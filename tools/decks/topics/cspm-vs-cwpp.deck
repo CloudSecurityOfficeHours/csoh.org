@@ -1,0 +1,282 @@
+title: CSPM vs CWPP
+page: cspm-vs-cwpp.html
+as-of: 2026-11-28
+promise: CSPM sees the outside of the box and CWPP sees the inside; at small scale buy CSPM first, and at container-and-VM scale you will want both.
+
+== The 30-second version
+layout: text
+section: top
+CSPM watches the cloud control plane: is this resource configured correctly right now? CWPP protects the workload itself, the VM, container or function: is something dangerous running inside?
+notes:
+CSPM, Cloud Security Posture Management, watches your cloud control plane and answers the question: is this resource configured correctly right now? It reads provider APIs and flags public buckets, open security groups and missing encryption.
+
+CWPP, the Cloud Workload Protection Platform, protects the workload itself, whether that is a VM, a container or a function. It answers a different question: is something dangerous running inside? It scans for vulnerable software, malware and suspicious runtime behavior.
+
+== Outside the box and inside it
+layout: text
+section: top
+They do not compete. CSPM sees the outside of the box; CWPP sees the inside.
+- At small scale, buy CSPM first
+- At container-and-VM scale, you will want both
+- That is why the market packaged them together as CNAPP
+notes:
+The two categories are not competitors. CSPM sees the outside of the box, and CWPP sees the inside.
+
+The page's sequencing advice starts here. At small scale, buy CSPM first. At container-and-VM scale you will want both, which is exactly why the market packaged them together as CNAPP. This page is the sibling of the broader CSPM vs CNAPP comparison on the site.
+
+== Draw the line: control plane and workload
+layout: compare
+section: control-plane-vs-workload
+col: Control plane | The provider's management layer: APIs and configuration | Buckets, IAM policies, security groups, encryption flags | Readable through APIs, so CSPM assesses it agentlessly
+col: Workload | What runs: the process, the container image's code, the function invocation | Provider APIs cannot see a vulnerable OpenSSL or a reverse shell | CWPP scans package manifests or watches syscalls
+CSPM never touches the operating system. It reads metadata.
+notes:
+The cleanest way to keep the two straight is to draw a line between the control plane and the workload.
+
+The control plane is the cloud provider's management layer, the set of APIs and configuration that describe your resources. Creating an S3 bucket, attaching an IAM policy, opening a security group or setting an encryption flag are all control-plane changes. All of that state is readable through the provider's APIs, which is why CSPM can assess it agentlessly: it authenticates to your account, enumerates resources and compares each one against a security baseline. It never touches the operating system. It reads metadata, such as a bucket with a public ACL or a database with encryption disabled.
+
+The workload is what runs: the process on a VM, the code in a container image, the function invocation. The provider's APIs cannot tell you whether a container is running a vulnerable version of OpenSSL, whether a process just spawned a reverse shell, or whether a Log4j gadget is sitting in a JAR file. To see that, you have to look inside the workload, by scanning the image's package manifest or watching the running process's syscalls. That is CWPP's job.
+
+== A worked example
+layout: compare
+section: control-plane-vs-workload
+col: Control-plane fact (CSPM) | EC2 instance in a public subnet | Security group open to the internet on port 443
+col: Workload fact (CWPP) | Web server library with a known remote-code-execution CVE | Or an attacker already running a crypto-miner in the background
+Both findings matter. Together they describe a real attack path, which is the argument for correlating them.
+notes:
+Here is the page's worked example. A CSPM tool can tell you that an EC2 instance sits in a public subnet with a security group open to the internet on port 443. That is a control-plane fact.
+
+What it cannot tell you is that the web server on that instance is running a version of a library with a known remote-code-execution CVE, or that an attacker has already exploited it and is running a crypto-miner as a background process. Those are workload facts, and you need a CWPP agent or scanner to surface them.
+
+Both findings matter, and together they describe a real attack path. That is the whole argument for correlating them.
+
+== Side by side: what each one watches
+layout: table
+section: comparison
+row: Dimension | CSPM | CWPP
+row: What it watches | Cloud control-plane configuration | Running workloads: VMs, containers, serverless
+row: Question it answers | Is this resource configured correctly right now? | Is something dangerous running inside this workload?
+row: How it collects data | Provider APIs, IaC scans (agentless) | Agents, eBPF, snapshot scanning, syscalls
+row: Catches things like | Public buckets, open security groups, no encryption, missing MFA | Vulnerable images, malware, unexpected processes, privilege escalation
+notes:
+The two categories snap into focus side by side. CSPM watches cloud control-plane configuration and asks whether a resource is configured correctly right now. CWPP watches running workloads, the VMs, containers and serverless functions, and asks whether something dangerous is running inside.
+
+CSPM collects its data agentlessly, from provider APIs and IaC scans. CWPP uses agents, eBPF, snapshot scanning and syscalls. So CSPM catches public buckets, open security groups, missing encryption and missing MFA, while CWPP catches vulnerable images, malware, unexpected processes and privilege escalation.
+
+== Side by side: timing, blind spots, compliance
+layout: table
+section: comparison
+row: Dimension | CSPM | CWPP
+row: Time dimension | Point-in-time posture, continuous re-scan | Runtime, continuous: catches what happens after deploy
+row: Blind spot | Anything happening inside the workload | Cloud misconfigurations around the workload
+row: Compliance angle | CIS Benchmarks, PCI, HIPAA config controls | File integrity monitoring, host audit, vuln evidence
+row: When you need it | From day one, every environment | When you run containers or VMs at scale
+notes:
+The rest of the comparison. CSPM gives point-in-time posture with a continuous re-scan. CWPP works at runtime, continuously, and catches what happens after deploy.
+
+The blind spots: CSPM misses anything happening inside the workload, and CWPP misses the cloud misconfigurations around the workload.
+
+For compliance, CSPM covers configuration controls in the CIS Benchmarks, PCI and HIPAA, while CWPP supplies file integrity monitoring, host audit and vulnerability evidence. CSPM is needed from day one, in every environment. CWPP is needed when you run containers or VMs at scale.
+
+== What good CSPM does
+layout: checklist
+section: cspm
+CSPM is the oldest and most mature cloud-security category. It enumerates every resource through the provider APIs and compares each one against a baseline.
+check: Continuous, agentless scanning across every account in the organization
+check: Findings mapped to CIS, NIST, PCI DSS, HIPAA and provider baselines
+check: IaC scanning at PR time: the shift-left half of the category
+check: Auto-remediation playbooks for high-frequency findings
+check: Drift detection when a resource changes outside your IaC pipeline
+notes:
+CSPM is the oldest and most mature cloud-security category. A CSPM tool continuously enumerates every resource across your cloud accounts through the provider APIs and compares each one against a baseline: public storage, security groups open to 0.0.0.0/0 on sensitive ports, unencrypted volumes, IAM principals without MFA, disabled audit logging, root-account access keys, and hundreds more checks.
+
+Good CSPM scans continuously and agentlessly across every account in the organization. It maps findings to standards such as the CIS Benchmarks, provider best-practice baselines, NIST, PCI DSS and HIPAA, so compliance reporting comes for free. It scans infrastructure as code at PR time, in Terraform, CloudFormation or Bicep, so misconfigurations never reach production; that is the shift-left half of the category. It offers auto-remediation playbooks for high-frequency findings, such as closing a public bucket, and it detects drift when a resource is changed outside your IaC pipeline.
+
+== CSPM: why it matters, and its limit
+layout: compare
+section: cspm
+col: Why it matters | Misconfiguration is the most common root cause of publicized cloud incidents | The cheapest credible cloud-security investment per dollar | If you buy exactly one tool, buy this
+col: Its limit | Sees only the control plane | A perfectly configured environment can still be actively compromised | CSPM-only teams sometimes mistake "0 findings" for "secure"
+notes:
+Misconfiguration is the most common root cause of publicized cloud incidents. A CSPM is the cheapest credible cloud-security investment per dollar, and every serious cloud-security platform ships one. The page's advice is direct: if you buy exactly one tool, buy this. The site's platform guides for AWS, Azure and GCP cover the provider-native starting points.
+
+The limit is that CSPM sees only the control plane. A perfectly configured environment with zero CSPM findings can still be actively compromised. The misconfiguration was never the whole story, and everything post-exploitation happens inside the workload, where CSPM cannot look. Teams that run CSPM alone sometimes mistake "0 findings" for "secure."
+
+== What good CWPP does
+layout: checklist
+section: cwpp
+CWPP is the cloud-era successor to endpoint protection. It watches a Linux VM's syscalls or a Kubernetes pod's network and filesystem activity, and adds container image scanning.
+check: Scan container images, in the registry and at runtime, and VM disk images
+check: Detect unexpected processes, known-bad connections, privilege escalation, file-integrity violations
+check: Baseline behavior and alert on anything the workload has never done
+check: Scan images and layers for secrets and malware
+check: Use eBPF agents that need no kernel modules and carry low overhead
+notes:
+CWPP protects the running workload. It is the cloud-era successor to endpoint protection: where endpoint detection watches a laptop's processes and registry, CWPP watches a Linux VM's syscalls or a Kubernetes pod's network and filesystem activity, and it adds cloud-native concerns like container image scanning.
+
+Good CWPP scans container images, in the registry and at runtime, and VM disk images, which connects directly to your broader vulnerability management program. It detects runtime threats: unexpected process execution, connections to known-bad infrastructure, privilege escalation and file-integrity violations. It baselines behavior and alerts when a workload starts doing something it has never done before. It scans images and layers for secrets and malware, and it uses eBPF-based agents that need no kernel modules and carry low overhead.
+
+== CWPP: why it matters, and its limit
+layout: compare
+section: cwpp
+col: Why it matters | Catches exploitation, persistence and lateral movement | A simple open-source rule has surfaced more than one supply-chain compromise | With containers in production, image scanning and runtime detection are not optional
+col: Its limit | Agents need deployment, coverage tracking and false-positive tuning | Serverless gap: no host-level agent on Lambda or Cloud Run | There it leans on provider telemetry and image scanning
+notes:
+CWPP catches what CSPM structurally cannot: the exploitation, persistence and lateral-movement stages of an attack. An open-source rule as simple as "an interactive shell was spawned inside a container" has surfaced more than one supply-chain compromise. If you run containers in production, the page treats image scanning and runtime detection as required, because they are the layer that sees the breach in progress.
+
+The limit is operational cost. Agents need deployment, coverage tracking and continuous false-positive tuning, and that is real ongoing work. There is also a coverage gap on serverless workloads such as Lambda, Cloud Run functions and Cloud Run, where you cannot run a host-level agent. Those lean on provider-side telemetry and image scanning, with in-process monitoring only where a vendor embeds its agent in the function, as a Lambda layer for example, or in the container image.
+
+== Overlap: image scanning
+layout: text
+section: overlap
+The control-plane-versus-workload line blurs at two seams. Both sides claim image vulnerability scanning, a CWPP-flavored capability that CSPM vendors absorbed. Treat it as one capability and do not pay for it twice.
+notes:
+The clean control-plane-versus-workload line blurs at two seams, and knowing where saves you from buying the same capability twice.
+
+The first is container image vulnerability scanning, which both sides claim. A CSPM that scans your IaC and registry configuration will often also scan image contents, and every CWPP scans images as a core function. In practice this is a CWPP-flavored capability that CSPM vendors absorbed because customers wanted one report. When you evaluate tools, treat image scanning as one capability regardless of which acronym the vendor files it under, and make sure you are not paying for it twice.
+
+== Overlap: Kubernetes posture (KSPM)
+layout: text
+section: overlap
+The cluster has its own control plane. Privileged pods, over-broad RBAC and missing network policies are posture work, sometimes marketed as KSPM, right against the workloads CWPP protects at runtime.
+notes:
+The second seam is Kubernetes, which muddies the line because the cluster has its own control plane. Checking whether a pod runs as privileged, whether RBAC is over-broad, or whether network policies exist is posture work, sometimes marketed as KSPM, but it lives right against the workloads that CWPP protects at runtime.
+
+Most platforms fold both the Kubernetes posture checks and the pod runtime detection into a single Kubernetes view. The site's Kubernetes security page goes deeper on that split.
+
+== The correlation seam
+layout: compare
+section: overlap
+col: CWPP finding | A critical CVE in a running container | Low priority in isolation
+col: CSPM finding | That pod's service is exposed to the internet | Low priority in isolation
+Together they are a live, exploitable path. Neither tool can make that call alone, and that gap is the problem CNAPP was built to solve.
+notes:
+The most valuable overlap is the join between the two, rather than a duplicated feature. A CWPP finding, a critical CVE in a running container, is low priority in isolation. So is a CSPM finding that the pod's service is exposed to the internet.
+
+Together they are a live, exploitable path. Neither tool can make that call alone, because each sees only half the picture. That gap is precisely the problem CNAPP was built to solve.
+
+== Why CNAPP bundles both
+layout: text
+section: cnapp
+CNAPP packages CSPM, CWPP, CIEM, vulnerability management and often DSPM into one platform on a shared data model. Every CNAPP contains a CSPM and a CWPP; the reverse is not true.
+notes:
+CNAPP, the Cloud-Native Application Protection Platform, is the umbrella category, coined by Gartner, that packages CSPM, CWPP, CIEM for identity entitlements, vulnerability management, and often DSPM for data posture into one platform on a shared data model.
+
+Every CNAPP contains a CSPM and a CWPP. The reverse is not true.
+
+== An attack path across the seam
+layout: layers
+section: cnapp
+layer: Control plane | Internet-exposed load balancer
+layer: Workload | Container with a critical unpatched CVE
+layer: Identity | Over-privileged role that can reach your data
+Seen alone, each finding drowns in a queue of thousands. Chained, they are the two or three issues you fix this week.
+notes:
+Beyond procurement convenience, the page says the real argument for the bundling is context. When posture and workload data live in the same graph, the platform can compute an attack path across the seam: an internet-exposed load balancer in the control plane, into a container with a critical unpatched CVE in the workload, into an over-privileged role that can reach your data, which is identity.
+
+Any one of those findings, seen alone, drowns in a queue of thousands. Chained, they are the two or three issues you fix this week. Correlating those signals is nearly impossible when CSPM and CWPP are separate products with separate data models and separate consoles.
+
+== A sign the market assumes they ship together
+layout: text
+section: cnapp
+Gartner's 2025 Market Guide for CNAPP defines the category as covering security from code creation to production runtime, so runtime workload protection is part of a complete platform rather than an add-on.
+notes:
+Gartner's 2025 Market Guide for CNAPP builds this into its definition, covering security from code creation to production runtime, so runtime workload protection is part of a complete platform rather than an add-on. The page reads that as a sign the market now assumes posture and workload protection ship together.
+
+For the full breakdown of the umbrella and its neighbors, CIEM, DSPM and SSPM, see the site's CSPM vs CNAPP page, and for choosing among vendors, the vendor landscape.
+
+== You need both, but which first?
+layout: text
+section: which-first
+"You need both" is true, but on its own it helps no one with a budget. The useful answer is a sequencing decision that depends on your scale and what your workloads are.
+notes:
+The page grants that "you need both" is true, but on its own it is a cop-out that helps no one with a budget. The honest, useful answer is a sequencing decision, and it depends on your scale and on what your workloads are. The next two slides take the two ends of that range.
+
+== Small scale or early stage: CSPM first
+layout: text
+section: which-first
+For a small team, an early cloud journey, or mostly managed and serverless services, buy CSPM first and do not overthink it. Pair it with your provider's native workload telemetry.
+notes:
+If you are a small team, early in your cloud journey, or running mostly managed and serverless services, buy CSPM first and do not overthink it. Misconfiguration is your dominant risk, CSPM is cheap and agentless, and it delivers the compliance reporting you will be asked for anyway.
+
+Pair it with your provider's native workload telemetry, such as GuardDuty-style findings, Defender for Cloud or Security Command Center, and the page says you have covered the majority of realistic risk without deploying a single agent. Add CWPP later, when you have enough long-lived workloads that "what is running inside them" becomes a question you cannot answer.
+
+== Containers or VMs at scale: both, quickly
+layout: text
+section: which-first
+CSPM stays the foundation, but the marginal, unaddressed risk lives inside the workloads. Stand up CWPP close behind CSPM: a mature config baseline with no runtime visibility is a known blind spot attackers exploit.
+notes:
+If you run a large fleet of containers or long-lived VMs, the calculus shifts. You still need CSPM as the foundation, but the marginal, unaddressed risk lives inside the workloads: unpatched images shipping to production, runtime behavior nobody is watching, lateral movement between pods.
+
+In that world, stand up CWPP close behind CSPM rather than treating it as a someday item, because a mature config baseline with no runtime visibility is a known blind spot that attackers exploit. If you are already at this scale and evaluating platforms, the page says buying a CNAPP that carries both is usually cheaper and less painful than integrating two point tools, and the correlation you get is the whole reason the category exists.
+
+== The decision in one line
+layout: text
+section: which-first
+Start with CSPM everywhere. Add CWPP the moment your running workloads hold more risk than your configuration does.
+- Container and VM shops at scale: almost immediately
+- Lean serverless shops: may be much later, or handled by native tooling
+notes:
+The page's decision in one line: start with CSPM everywhere, and add CWPP the moment your running workloads hold more risk than your configuration does.
+
+For container and VM shops at scale, that is almost immediately. For lean serverless shops it may be much later, or handled by native tooling.
+
+== Representative CSPM tooling
+layout: table
+section: tooling
+Listed neutrally and non-exhaustively; naming a tool is not an endorsement (disclosure: the site's author works at Wiz).
+row: Kind | Examples
+row: Open source | Prowler, ScoutSuite, Steampipe, Cloudsplaining
+row: Provider-native | AWS Security Hub, Microsoft Defender for Cloud, Google Security Command Center
+row: Commercial | Wiz, Orca, Palo Alto Cortex Cloud, CrowdStrike Falcon Cloud Security
+row: Commercial | Tenable Cloud Security, Lacework FortiCNAPP
+notes:
+The page lists representative tools neutrally and non-exhaustively, so you know where to start looking. Naming a tool here is not an endorsement, and the site's author works at Wiz, which is on the commercial list.
+
+For CSPM, the open-source options are Prowler, ScoutSuite, Steampipe and Cloudsplaining. The provider-native ones are AWS Security Hub, Microsoft Defender for Cloud and Google Security Command Center. The commercial list is Wiz, Orca, Palo Alto Cortex Cloud, which is Prisma Cloud's successor, CrowdStrike Falcon Cloud Security, Tenable Cloud Security, and Lacework FortiCNAPP, rebranded after Fortinet completed its acquisition of Lacework in 2024.
+
+== Representative CWPP tooling
+layout: table
+section: tooling
+The commercial lists overlap heavily: most vendors now sell a CNAPP with both a CSPM and a CWPP module.
+row: Kind | Examples
+row: Open source | Falco and Tetragon for eBPF-based runtime detection
+row: Open source | Trivy for image and filesystem vulnerability scanning
+row: Commercial | Sysdig Secure, Aqua, SentinelOne, CrowdStrike, Palo Alto Cortex Cloud
+row: Commercial | The CWPP module inside every full CNAPP platform
+notes:
+For CWPP, the open-source options are Falco and Tetragon for eBPF-based runtime detection, and Trivy for image and filesystem vulnerability scanning. Commercially there are Sysdig Secure, Aqua, SentinelOne, CrowdStrike and Palo Alto Cortex Cloud, plus the CWPP module inside every full CNAPP platform.
+
+Note how heavily the commercial lists overlap. Most vendors now sell a CNAPP that contains both a CSPM and a CWPP module, which the page takes as evidence that the market treats these as two halves of one problem. If you want hands-on practice with the open-source tools before you evaluate anything commercial, the site's best-practices guide points at where they fit in a real workflow.
+
+== Is CWPP the same as EDR for the cloud?
+layout: question
+section: faq
+EDR watches processes, files and registry activity on an endpoint. Consider how far that idea carries to a cloud workload.
+notes:
+This is one of the page's quick-answer questions. Ask it and let the room answer before moving on.
+
+== Close cousins
+layout: answer
+section: faq
+CWPP applies EDR's idea to cloud workloads: syscalls on a Linux VM, a pod's network and filesystem activity. It adds image vulnerability scanning and CI/CD integration. Many EDR vendors now sell CWPP modules.
+notes:
+They are close cousins. Traditional EDR watches processes, files and registry activity on an endpoint like a laptop or Windows server. CWPP applies the same idea to cloud workloads: it monitors syscalls on a Linux VM or the network and filesystem activity of a Kubernetes pod, and it adds cloud-specific features like container image vulnerability scanning and CI/CD integration.
+
+Many EDR vendors now sell CWPP modules, and many CWPP tools borrow EDR detection techniques.
+
+== Which should I buy first, CSPM or CWPP?
+layout: question
+section: faq
+Think about the most common root cause of cloud incidents, and what your auditors will expect to see.
+notes:
+This is the second quick-answer question. Ask it before showing the answer.
+
+== CSPM first, in almost every case
+layout: answer
+section: faq
+Misconfigurations are the most common root cause of cloud incidents, and CSPM is the cheapest credible investment per dollar. Buy CWPP second, once you need runtime detection or image scanning. Exception: a workload-heavy shop with a strong config baseline.
+notes:
+CSPM first, in almost every case. Misconfigurations are the most common root cause of cloud incidents, CSPM is the cheapest credible cloud-security investment per dollar, and it gives you the compliance reporting auditors expect. Buy CWPP second, once you have running workloads that CSPM cannot see into and you need runtime detection or image vulnerability scanning.
+
+The exception is a workload-heavy shop with an existing strong config baseline, where the marginal risk lives inside the containers.
