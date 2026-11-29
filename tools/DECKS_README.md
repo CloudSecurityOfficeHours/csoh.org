@@ -441,8 +441,9 @@ all the same: the career role pages, `breaking-into-cloud-security.html`,
 `None` when it has one. These pages get the deck line like any topic page and
 no hub strip, since no `topics.html` card names them. `--check` reports an
 entry whose page or tile is missing, a page `topics.html` already cards or
-`EXCLUDED` names, and a page with neither a hero nor a tile. A new entry needs
-a `page-meta` line in its `<main>` for the deck line to follow.
+`EXCLUDED` names, a page with neither a hero nor a tile, and a page with no
+one-line `page-meta` paragraph in its `<main>`, which the deck line follows (a
+`page-meta` wrapped over several lines does not count; join it).
 
 The topic tool is the breach tool's machinery run with a different
 `DeckKind`: the parser, style limits, mapping, stamping, staleness and build

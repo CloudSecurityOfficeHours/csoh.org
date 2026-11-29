@@ -234,7 +234,8 @@ def topic_tile(slug: str) -> tuple[Path, str] | None:
 def extra_page_findings() -> list[str]:
     """Every EXTRA_PAGES entry that is wrong: a page that is not there, that
     topics.html already cards or that EXCLUDED names, a tile that is not
-    there, and a page with no hero illustration and no tile."""
+    there, a page with no hero illustration and no tile, and a page with no
+    one-line page-meta paragraph for --stamp to put the deck line after."""
     out: list[str] = []
     carded = set(carded_pages())
     for page, tile in EXTRA_PAGES.items():
@@ -249,8 +250,13 @@ def extra_page_findings() -> list[str]:
             out.append(f"{where} is also in EXCLUDED; a page is one or the other")
         if tile is not None and not (bbd.ROOT / tile[0]).is_file():
             out.append(f"{where}: its tile {tile[0]} is missing")
-        if tile is None and not has_hero(path.read_text(encoding="utf-8")):
+        html = path.read_text(encoding="utf-8")
+        if tile is None and not has_hero(html):
             out.append(f"{where} has no hero illustration, so its cover needs a tile: give it one")
+        main = MAIN_OPEN_RE.search(html)
+        if not (main and PAGE_META_LINE_RE.search(html, main.end())):
+            out.append(f"{where} has no one-line <p class=\"page-meta\"> in its <main> for the deck line "
+                       "to follow: add one, or join a wrapped one onto a single line")
     return out
 
 
@@ -1619,6 +1625,10 @@ def _case_extra_pages(tmp: Path) -> None:
     outlines = {s: _clean_outline(s, f"{s}.html") for s in ("kube", "role", "lessons")}
     pages = {"kube.html": PAGE, "role.html": PAGE, "lessons.html": nohero, "glossary.html": PAGE}
     _topic_tree(tmp, outlines, pages, {}, cards=("kube.html",))
+    # A page-meta paragraph wrapped over two lines gives --stamp nothing to follow.
+    wrapped = PAGE.replace(META_LINE, META_LINE.replace(" · <a", " ·\n        <a", 1), 1)
+    assert wrapped != PAGE
+    (tmp / "wrapped.html").write_text(wrapped, encoding="utf-8")
     (tmp / "img" / "thumbs").mkdir(parents=True)
     (tmp / "img" / "thumbs" / "lessons.jpg").write_bytes(b"tile")
     decks = tmp / "tools" / "decks" / "topics"
@@ -1651,6 +1661,7 @@ def _case_extra_pages(tmp: Path) -> None:
             ({"role.html": ("img/thumbs/nope.jpg", "x")}, "img/thumbs/nope.jpg is missing"),
             ({"lessons.html": None}, "needs a tile"),
             ({"glossary.html": None}, "also in EXCLUDED"),
+            ({"wrapped.html": None}, "one-line"),
         ):
             with _extra_pages(bad):
                 _only(extra_page_findings(), next(iter(bad)), needle)
