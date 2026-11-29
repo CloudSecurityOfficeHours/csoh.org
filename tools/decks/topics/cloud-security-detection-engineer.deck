@@ -1,0 +1,453 @@
+title: The Cloud Detection Engineer Role
+page: cloud-security-detection-engineer.html
+as-of: 2026-11-28
+promise: One of the most technically demanding roles in cloud security: writing rules that catch real attackers while log sources and techniques keep changing.
+
+== The role at a glance
+layout: stats
+section: top
+stat: 3 | Providers | Separate log schemas to master
+stat: 0 | EDR agents | On most cloud infrastructure you defend
+Your job is to write rules that catch real attackers, against an ATT&CK Cloud coverage map that never finishes. The people who thrive enjoy the adversarial puzzle.
+notes:
+Cloud detection engineering is one of the most technically demanding roles in cloud security, and it stays that way. Your job is to write rules that catch real attackers, but the log sources keep changing, the attack techniques keep evolving, the SIEM never stops needing tuning, and every new managed service your engineering org adopts is a new class of telemetry you have never written a rule for.
+
+The figures come from the top of the page. There are three providers with separate log schemas to master. On most of the cloud infrastructure you defend there are no EDR agents at all. The ATT&CK Cloud matrix is the coverage map that never finishes. The page's headline pay figure is $145-260K, base, mid to senior (US), and it says its numbers are US-centric, 2026, and approximate.
+
+The engineers who thrive here enjoy the adversarial puzzle. The ones who burn out thought it was mostly a SIEM-admin job.
+
+== Eight threads in a normal week
+layout: text
+section: what
+Responding to alerts is not on the list.
+- Writing new detections
+- Tuning existing detections
+- Coverage mapping against ATT&CK Cloud
+- Purple-teaming
+- Rule lifecycle management
+- Detection-as-code pipeline work
+- Translating threat intel into logic
+- SOC enablement
+notes:
+The work is making sure that when an attacker is operating inside your cloud environment, something fires: a tuned, well-contextualized detection that routes to the right analyst, carries enough data to investigate without a second log query, and was validated against a real attack simulation before it shipped.
+
+On a normal week the work breaks into several threads running in parallel. You write new detections when a threat report, a purple-team gap or a newly available managed service calls for one. You tune existing rules: a rule that fires 400 times a day where a developer legitimately calls AssumeRole 200 times an hour is a noise machine. You keep a living map of which ATT&CK Cloud techniques have coverage. Roughly monthly, more often with a dedicated red team, you or a partner run attack simulations and check that your detections fire. You own the monitoring that notices when a provider schema change breaks a rule, and you maintain the CI/CD system that tests and deploys rules. You translate threat intel narratives into specific API calls and field combinations. And you make sure the SOC can act on your alerts, with good descriptions, playbooks and investigation context.
+
+Notice that responding to alerts is not on that list. At most orgs the detection engineer builds the detections and hands off to the SOC or IR team who respond to them. The primary output is code: rules, pipelines, coverage documentation and purple-team reports.
+
+== What you own grows with seniority
+layout: layers
+section: what
+layer: Staff | The program's measurement framework | How coverage reaches leadership | Prioritization across the team
+layer: Senior | A coverage domain end to end | Its purple-team validation schedule | The relationship with IR
+layer: Junior | Individual rules
+The work shifts heavily toward tuning as the library matures. A team with 50 rules mostly writes new ones; a team with 500 mostly keeps those 500 working.
+notes:
+The scope of what you own expands with seniority in ways that are not always obvious from the outside.
+
+A junior detection engineer owns their individual rules. A senior detection engineer owns a coverage domain, such as identity techniques or data access techniques, end to end, including the purple-team validation schedule for that domain and the relationship with the IR team that uses those detections. A staff detection engineer owns the detection program's measurement framework: how coverage is quantified, how it is communicated to leadership, and how prioritization decisions are made across the team. Each level adds a different kind of responsibility.
+
+The balance of the work moves too. The ratio of new-rule-writing to tuning shifts heavily toward tuning as the library matures. A team with 50 rules spends most of its time writing new ones. A team with 500 rules spends most of its time keeping those 500 working. The page says neither phase is more important, but candidates who have only worked in one phase often underestimate the other.
+
+== Why the cloud version is a different job
+layout: compare
+section: cloud-twists
+col: Traditional detection | Endpoint agents on every host | Network sensors on east-west traffic | Malware executed on a host | A relatively stable attack surface
+col: Cloud detection | Control-plane API logs, often the only telemetry | Serverless may have no useful network telemetry | A credential obtained, then used to call APIs | A matrix that keeps growing
+Roughly 60-70% of your cloud coverage should be on identity techniques, not on execution and exfiltration.
+notes:
+Traditional detection engineering matured with endpoint agents on every host, network sensors watching east-west traffic, and a relatively stable attack surface. Cloud removes most of that.
+
+The most important telemetry records what happened to the cloud API: CloudTrail, Azure Activity Logs and GCP Audit Logs. On an ephemeral Fargate task or a serverless function there may be no host to put an EDR agent on, so reading API-call logs fluently is as fundamental here as reading process-creation events is for an endpoint engineer.
+
+The dominant attacks are a credential obtained and then used to call APIs: role assumption chaining, key abuse, OAuth consent phishing, token replay. They often leave no trace in endpoint telemetry, so the page says roughly 60-70% of your coverage should be on identity techniques.
+
+Other twists: every provider and service structures logs differently; rules silently rot when schemas change; ephemeral workloads narrow the evidence window, so pipeline latency matters, with sub-five-minute latency achievable on streaming ingestion and thirty-plus minutes common with batch; detection-as-code is the baseline; and the ATT&CK Cloud matrix keeps growing.
+
+The page puts it this way: traditional detection asks whether malware executed. Cloud detection asks whether an identity did something it should not have, in a service that may not have existed two quarters ago, generating logs you have never seen before.
+
+== The log sources you read in volume
+layout: table
+section: log-sources
+row: Source | What matters for detection
+row: AWS CloudTrail | Management events; opt-in data events with far more volume
+row: Azure | Activity Logs, plus Entra ID sign-in and audit logs as separate streams
+row: GCP Audit Logs | Admin Activity always on; Data Access must be enabled per API, except BigQuery
+row: Kubernetes audit logs | Every kubectl command, RBAC change, pod creation and exec
+row: Container runtime | Falco or GuardDuty Runtime Monitoring add process-level visibility
+You cannot write good detections for events you haven't spent time reading in volume.
+notes:
+CloudTrail is the spine of AWS detection. Management events record control-plane calls such as CreateRole and GetSecretValue. Data events need explicit opt-in per service and generate orders of magnitude more volume. Fields that matter: userIdentity.type tells a human from an assumed role, errorCode values like AccessDenied on reconnaissance calls are often the earliest attacker signal, and requestParameters holds the operational detail. GuardDuty findings are not a substitute for custom CloudTrail detections.
+
+In Azure, Activity Logs are the control-plane equivalent, and Entra ID sign-in and audit logs are the identity plane, often the most detection-rich source for identity attacks. They need separate ingestion into Sentinel, and a common gap is ingesting Activity Logs but not Entra ID audit logs. KQL fluency is the differentiating skill in Azure-heavy environments.
+
+GCP Audit Logs have four types. Admin Activity is always on; Data Access must be enabled per API except for BigQuery. Google SecOps uses YARA-L, and service-account key creation is among the highest-fidelity attack signals in GCP.
+
+Kubernetes audit logs are often overlooked and extremely high-value, but schemas differ between managed providers, and CI/CD volume makes naive alerting noisy. Runtime tools add process-level visibility and complement control-plane detections rather than replacing them.
+
+== Six identity detections to have running
+layout: figure
+section: identity-detections
+figure: identity-detection-patterns
+caption: Legitimate pipelines assume roles too, so the detection has to notice the unusual hour, source, or sequence.
+Identity-based attacks dominate cloud intrusions, so detecting them is the core cloud detection skill. These are the patterns that matter most.
+notes:
+Because identity-based attacks dominate cloud intrusions, the page goes deeper on the detection patterns that matter most. These are the techniques you will meet in purple-team exercises, incident investigations and threat intelligence reports on cloud breaches.
+
+The figure shows six identity detections to have running: role chaining, stolen keys, OAuth consent, metadata credentials used off the instance, data-store reconnaissance, and tampering with a function.
+
+The caption carries the hard part. Legitimate pipelines assume roles too, so the detection has to notice the unusual hour, source or sequence, rather than stopping at the fact that a role was assumed.
+
+== What each identity detection looks for
+layout: table
+section: identity-detections
+row: Pattern | Signal
+row: Role chaining | A human assuming roles at unusual hours, IPs or sequence
+row: Stolen keys | A key used from a novel location, ASN or call pattern
+row: OAuth consent | Grants of high-privilege Graph permissions
+row: Metadata credentials | Instance-profile credentials used outside the EC2 range
+row: Data stores | Enumeration, then high-volume GetObject by new identities
+row: Functions | UpdateFunctionConfiguration changing role or environment
+notes:
+Role chaining: attackers chain sts:AssumeRole calls to higher-privilege roles. Legitimate CI/CD pipelines do the same at high volume, so the rule looks for a human doing it at unusual hours, from unusual IPs or in an unusual sequence. Cross-account assumptions are particularly high-signal.
+
+Stolen keys: baseline each key or role's normal source ASN, API call mix and time of day, and alert on significant deviation. The false-positive surface is developer travel and new CI runners, so use baseline windows and suppression for known-good patterns rather than hard IP allowlists.
+
+OAuth consent: in Azure and GCP, attackers increasingly abuse consent flows for persistent access without touching managed cloud resources. The signal is in Entra ID audit logs and GCP SetIamPolicy calls. The page says this is often missing from libraries built primarily around CloudTrail, because it is an Azure-first pattern.
+
+Metadata credentials: IMDS abuse was the core technique in the Capital One breach. IMDSv2 mitigates the common SSRF path, but detection is still valuable, and precise IP matching keeps the false-positive rate low.
+
+Data stores: enumeration followed by access from new principals is the canonical exfiltration pattern. It needs the data event tier, which many teams skip for cost.
+
+Functions: changing a Lambda's execution role or its environment variables shows up in UpdateFunctionConfiguration.
+
+== The learning treadmill, and how people keep up
+layout: table
+section: treadmill
+row: Cadence | What practitioners do
+row: Weekly | Skim new ATT&CK additions, new SigmaHQ rules, provider release notes
+row: Monthly | Run a purple-team exercise against one technique category
+row: Quarterly | Replay historical benign and attack traffic through every detection
+row: Community | fwd:cloudsec, SANS CloudSecNext, the CTID cloud analytics project
+New services, schema changes, new ATT&CK techniques, adapting attackers and SIEM changes all move at once. The engineers who stay current build a system rather than reading everything.
+notes:
+Every cloud security role has a treadmill, but detection engineering has an especially relentless version: the attack surface and the telemetry that covers it move at the same time, independently, in directions you do not control.
+
+Every new managed service is a detection gap until you close it, and attackers learn to exploit new services months before defenders write rules for them. Event schemas change without warning. ATT&CK Cloud adds techniques. Attacker tradecraft evolves to evade cloud detections: the rule for CreateRole with an inline policy does not catch the attacker who waits 48 hours between steps. And when an org migrates SIEMs, you re-translate the whole library.
+
+The engineers who stay current build a system: weekly reading, a monthly purple-team exercise, and a quarterly rule-staleness audit that replays historical traffic and confirms the results match expectations.
+
+The ones who survive long-term have automated the triage layer: filtered feeds, staleness monitoring that flags rules before they silently fail, and a library that traces which log source each rule depends on, so a format change finds every affected rule in seconds. The adversary learns too, so staying current means reading the offensive research as well as the defensive literature.
+
+== A week in the life
+layout: timeline
+section: week | wednesday
+event: Monday | ATT&CK gap review finds only partial coverage of T1578.005
+event: Tuesday | A Stratus Red Team scenario fires, but 40 minutes after the event
+event: Wednesday | OAuth consent KQL tuned from twelve benign matches to two
+event: Thursday | EKS audit logs configured but not shipped to Splunk
+event: Friday | A rule silent for 31 days: a field rename broke it
+The calendar looks more like a software engineer's than a SOC analyst's.
+notes:
+This is the page's representative week for a senior detection engineer at a scale-up on AWS with Splunk. Your stack and org size will change the proportions, but the shape repeats.
+
+Monday, the weekly ATT&CK gap review turns up T1578.005, Modify Cloud Compute Configurations, and existing rules miss the region opt-in case. Tuesday is purple-team day: the detection fires 40 minutes after the event because of indexing lag, against the 10 minutes being targeted. Wednesday is heads-down rule work on OAuth consent abuse in Azure, tested against the last 30 days of audit logs, with the two remaining matches documented as accepted baseline. Thursday, a review of a platform team's Terraform before go-live finds EKS audit logs not shipped, a one-hour engagement that prevents a three-month gap. Friday, monitoring flags a rule that has not fired in 31 days, and a field rename turns out to be the cause.
+
+What shows up every week is reading, writing and reviewing code, and running simulations. Responding to live alerts mostly does not; that is the SOC.
+
+The page also walks an illustrative, composite Wednesday at a fintech on AWS and Sentinel: about 4 hours of focused rule-writing, about 2.5 hours of collaboration and review, about 1.5 hours of research and reading, and about 1 hour of administration and documentation.
+
+== The stable core
+layout: checklist
+section: skills | multicloud
+check: One cloud at operational depth, with reading knowledge of the others
+check: Sigma plus your primary SIEM's native query language
+check: The ATT&CK Cloud matrix, each technique category in depth
+check: Log source internals, learned from real events
+check: Detection-as-code: Git, code review, CI tests, pipelines
+check: Scripting in Python or Go, and SQL
+check: Attacker technique depth, from running simulations yourself
+These don't expire; they compound. The moving edge, from new log sources to AI workload telemetry, never stops.
+notes:
+Detection engineering has a stable core that takes years to build and a moving edge that never stops.
+
+One cloud at operational depth means knowing the IAM model, the logging architecture and the ten services that show up in 80% of production environments well enough to write detections without looking up the field names every time. AWS first by default, but Azure-primary and GCP-primary engineers are fully hireable. In multi-cloud work, the page says most engineers should be fluent in one cloud, able to look at 50 events and spot the suspicious ones, with working reading knowledge of the other two.
+
+Sigma is the portable rule format. KQL dominates Microsoft shops, SPL Splunk shops, YARA-L Google SecOps. You need Sigma plus your primary SIEM's language, and enough reading fluency in the others to review and translate.
+
+Log source internals: engineers who treat them as black boxes write rules with subtle holes. And you cannot write a reliable detection for something you have not simulated: Stratus Red Team, CloudGoat and Atomic Red Team are the tools, and running them yourself is worth more than any certification.
+
+For the moving edge, the skill is a reliable method for getting current on new items fast.
+
+== The detection lifecycle
+layout: figure
+section: skills
+figure: detect-flow-title
+Peer review is the step most commonly skipped under time pressure, and most commonly behind rules that fail in production.
+notes:
+The figure shows the detection engineering lifecycle: steps from technique selection through production monitoring, forming a continuous loop.
+
+Technique selection is a risk prioritization exercise: a technique deserves a rule when it is likely in your threat model, has reliable telemetry and a false-positive ratio the SOC can sustain. Telemetry research finds which log source captures it and what a benign event with the same fields looks like. Rule drafting documents the rationale, the ATT&CK mapping and the expected false-positive classes. Attack simulation confirms the rule fires and checks whether the alert carries enough context. False-positive analysis runs the rule against 30 days of production data and scopes exclusions that are provably safe. Peer review catches logic errors and exclusions that are too broad. CI tests and version-controlled deployment let you roll back. Production monitoring tracks alert volume and SOC feedback. Periodic re-validation, quarterly or after major provider changes, re-runs the simulation.
+
+The caption makes the point: every step after attack simulation is as important as writing the rule itself, and most coverage failures happen in the last two steps, where rules were never re-validated after a schema change.
+
+== Detection-as-code in practice
+layout: table
+section: detection-as-code | cloud-twists
+row: Piece | What a mature workflow has
+row: Repository | Rules by tactic or log source, a metadata schema, test fixtures
+row: CI pipeline | Syntax checks, unit tests on sample events, schema validation, coverage diff
+row: Deployment | A staging SIEM for 24-48 hours, then production; Sigma compiled per SIEM
+row: Rule metadata | Technique, log sources, false-positive classes, simulation evidence, tuning history, owner
+Rules clicked into a SIEM console cannot cover dozens of accounts. Detection-as-code is the baseline.
+notes:
+A cloud environment spanning dozens of accounts, multiple regions and several managed service categories cannot be covered by rules someone clicked into a SIEM console. The page calls detection-as-code the baseline, not a pattern for mature teams only.
+
+The repository organizes rules by ATT&CK tactic or log source, gives each rule a metadata schema, keeps positive and negative sample events as test fixtures, and maps rules to the target SIEM. The structure is team-specific; what matters is that it exists and is enforced.
+
+Every pull request runs syntax validation, unit tests that replay known-malicious and known-benign events, schema validation that fails a rule referencing a field the log source lacks, and a coverage diff. That lets peer review focus on logic and rationale rather than typos.
+
+Approved rules go to a staging SIEM for 24-48 hours against production-shaped traffic without alerting the SOC, then to production after a quality gate. The pipeline compiles Sigma to KQL, SPL, YARA-L or EQL.
+
+The metadata feels painful at 20 rules and saves enormous time at 300, when a schema change means finding every rule that depends on one log source.
+
+== Catching rules that silently rot
+layout: list
+section: detection-as-code | cloud-twists
+item: Daily: flag a rule whose alert volume dropped over 80% from its 30-day average
+item: Weekly: replay historical attack events and check the expected alerts fire
+item: Release notes: tag rules whose log sources or fields appear in change announcements
+A schema change can stop a rule firing without any visible alert. Not every team has all three monitors; every team should have at least the first.
+notes:
+Cloud providers change API behavior, add and deprecate event fields, and sometimes restructure whole schemas with little announcement. A rule that worked last quarter may stop firing because its field no longer exists, has moved into a nested JSON structure, or is now empty by default. This rot reduces coverage without generating any visible alerts, and the page notes that monitoring for it is itself a detection problem.
+
+The page calls staleness monitoring the most sophisticated element of a mature detection-as-code setup, and gives three implementation options. A daily query checks alert volume for every active rule and flags any rule whose volume has dropped more than 80% from its trailing 30-day average. A weekly run replays a sample of historical attack events through each rule and checks that the expected alerts fire. A provider-change monitor watches the AWS, Azure and GCP release notes feeds and tags rules whose log sources or field names appear in change announcements.
+
+Not every team has all three. Every team should have at least the first one.
+
+== Tools of the trade, by category
+layout: table
+section: tools
+row: Category | Examples on the page
+row: SIEM and analytics | Sentinel (KQL), Splunk ES (SPL), Google SecOps (YARA-L), Elastic, Panther
+row: Rule authoring | SigmaHQ, and pySigma or sigma-cli to compile rules
+row: Simulation | Stratus Red Team, Atomic Red Team, Pacu, ROADtools
+row: Coverage mapping | ATT&CK Navigator, CTID Cloud Analytics
+row: Provider-native | CloudTrail, GuardDuty, Entra ID logs, Defender for Cloud, Security Command Center
+Know the category before the product: you'll change products more often than you change categories.
+notes:
+You will not use all of these everywhere. The specific products vary by org, and the categories are stable.
+
+On SIEMs, Sentinel uses KQL with deep Azure and Entra ID integration. Splunk Enterprise Security uses SPL, as a premium layer on top of core Splunk. Google SecOps uses YARA-L with native GCP integration. Elastic Security offers EQL and KQL with a self-hosted option. Panther is detection-as-code-first, with Python-based rules.
+
+SigmaHQ is the community rule repository and the first stop for whether a rule already exists, and pySigma and sigma-cli compile Sigma to SPL, KQL, YARA-L and others. For simulation, Stratus Red Team covers AWS, Azure, GCP and Kubernetes techniques with clean cleanup, Atomic Red Team has broader ATT&CK coverage, Pacu is an AWS exploitation framework, and ROADtools covers Entra ID.
+
+ATT&CK Navigator tracks which techniques have rules, partial coverage or none. Detection documentation tooling sounds boring, and the page says its absence is how coverage drift goes undetected for six months.
+
+Emerging tooling includes eBPF runtime agents for container workloads, and cloud-native SOAR: detection engineers who understand playbook design can close the loop between writing a detection and having an automated response.
+
+== How the role changes by company stage
+layout: table
+section: company-stage
+row: Where | What the job looks like
+row: Startup | You are also the SOC; a sparse library; months learning normal
+row: Scale-up, team of 2-6 | Peers review rules; you specialize; a tight loop with SOC and IR
+row: Enterprise | Thousands of rules to keep current; formal purple-teaming; highest comp
+row: MSSP or MDR vendor | Rules robust across many customer environments; little deep tuning
+Some practitioners do a tour at an MSSP early for the breadth, then move in-house for the depth.
+notes:
+At a startup you write the detections and you respond to them. The SIEM is whatever the previous person set up, the library is sparse, and you will spend your first six months understanding what normal looks like before you can tune anything reliably. If you are early enough, you choose the SIEM and build the pipeline from scratch, which is both an opportunity and a multi-month investment.
+
+At a scale-up with a detection team of 2-6, the practice develops. You have peers to review rules, a pipeline worth maintaining, and enough attack surface to specialize, for example one person on AWS IAM and another on container workloads.
+
+At an enterprise the primary challenge shifts from writing more rules to keeping existing rules current and effective. Purple-teaming is more formal, often with a dedicated red team. Compensation is highest here, and autonomy on individual rules is lower because every change affects dozens of analysts.
+
+In-house engineers can build precise knowledge of what normal looks like in one environment. Engineers at MSSP and MDR vendors write rules that must work across dozens or hundreds of customer environments, documented for junior analysts and tunable by customers. The breadth is educational, but the inability to tune deeply for any single environment is a real constraint.
+
+== Salary: US, 2026, base
+layout: table
+section: salary
+row: Level | Base salary | What the level does
+row: Junior / associate (0-2 yrs) | $100K-$140K | Builds rule-writing and log-analysis fundamentals
+row: Mid-level (2-5 yrs) | $145K-$200K | Owns detections; starts owning coverage areas
+row: Senior (5-8 yrs) | $195K-$260K | Owns ATT&CK domains; leads purple-team campaigns
+row: Staff / principal (8+ yrs) | $250K-$350K base, $400K+ total comp at large tech | Sets detection strategy
+Big-tech total comp runs well above base. MSSP and MDR roles typically pay below in-house rates. Adjust down outside major tech hubs and well down outside the US.
+notes:
+These are the page's US, 2026, base salary ranges. Big-tech total compensation runs well above base through equity and bonus.
+
+The page says the specialty tends to command a premium over the generalist cloud security engineer at equivalent levels, driven by the narrower skill set and harder hiring market. MSSP and MDR roles typically pay below in-house rates, and financial services and healthcare pay a meaningful premium for engineers who understand compliance-relevant cloud telemetry. For a rough non-US estimate, the page says to halve the number and add a question mark.
+
+Junior roles are often titled SOC Analyst Tier 2/3, Security Analyst or Threat Detection Analyst. Senior engineers also architect the detection-as-code pipeline, and staff engineers drive cross-team purple-team programs and contribute through the Sigma community or conference talks.
+
+The page says the step from mid to senior turns less on years or rule count than on systems thinking: a senior engineer treats coverage as a program, designing the measurement that shows the gaps and the purple-team cadence that validates coverage continuously. Those who reach staff made the team's detection capability better, not just their own library larger.
+
+For live data, the page points to levels.fyi, BLS data and recent compensation threads.
+
+== The interview loop
+layout: table
+section: interview
+row: Format | What it looks for
+row: Rule writing | False positives, edge cases, rationale in attacker terms
+row: Coverage mapping | Coverage as a continuous measurement problem
+row: Purple-team design | Stratus scenarios, a lab, a plan to close gaps
+row: Pipeline questions | Engineering-team quality rather than SOC-analyst quality
+row: Tuning walk-through | Knowing the first version is almost never right
+row: Take-home lab | 48 hours of CloudTrail: find, detect, explain the tuning
+Have one real story ready: a detection from first reading to production, tuning included.
+notes:
+Detection engineering loops are heavy on craft and simulation, and go deep on a few skills rather than sampling breadth.
+
+The most common format hands you cloud log events and asks for a detection. Beyond syntax, they check whether you understand the false-positive surface, handle edge cases such as a null field or a legitimate high-volume use, and explain the rationale in terms of attacker behavior. Coverage questions test whether you treat coverage as a continuous measurement rather than a one-time project. A purple-team design exercise, for example for credential-based lateral movement in AWS, rewards specific Stratus Red Team scenarios, a lab setup and a plan for the gaps. Pipeline questions surface whether you operate at engineering-team quality. The behavioral walk-through looks for someone who knows the first version of a detection is almost never the right one. Take-home labs are common and often the highest-signal part of the loop.
+
+The page names three things interviewers look for: technical fluency in reading events and writing queries, operational judgment that detection is a tuning problem as much as a logic problem, and a practice for keeping current.
+
+One underrated preparation: read ten Sigma rules you did not write and work out what benign behavior would trigger each and what attacker behavior would not. If you do not have a real end-to-end example, build one before you interview.
+
+== Portfolio projects that prove the role
+layout: checklist
+section: portfolio
+check: Build a detection lab: a real SIEM, CloudTrail, Stratus Red Team runs
+check: Walk CloudGoat and write Sigma rules for each step
+check: Contribute a SigmaHQ rule for an uncovered cloud technique
+check: Document detection coverage for an AWS Organization
+check: Recreate a public breach kill chain with detections
+check: Map CNAPP findings to detection gaps
+"Built a security dashboard" is not a portfolio for this role. Publish the rules, the coverage map and the false-positive analysis.
+notes:
+Detection engineering portfolios are specific: they show detections you have written, attacks you have simulated, and coverage gaps you have measured and closed.
+
+The page calls the detection lab the most effective artifact: set up Splunk Free, Elastic or a Sentinel trial, ingest CloudTrail from a personal AWS account, run Stratus Red Team against it, and write rules for each technique you simulate. CloudGoat is an intentionally vulnerable AWS environment; walk its IAM privilege escalation scenarios and write Sigma rules that would catch each step. A merged Sigma rule is a public, permanent credential. Coverage documentation for an AWS Organization shows enterprise-scale understanding. Recreating a public breach such as Capital One means building the detections that would have caught each step. Mapping a CNAPP tool's finding categories to ATT&CK techniques shows posture and detection thinking together.
+
+Write each project up as a blog post as well as a GitHub repository.
+
+In interviews, practise a five-part story for each artifact: the technique you covered, the log source and why, the false-positive surface and how you scoped it, how you validated it with simulation, and what you would do differently now. Narrating an imperfect rule's tuning history shows more craft than describing an elegant rule never run against real traffic.
+
+== How people break in
+layout: table
+section: break-in
+row: Coming from | The gap to close
+row: SOC analyst, Tier 2/3 | Cloud log depth and detection-as-code; the most natural pivot
+row: Threat hunter | Cloud log fluency and detection-as-code discipline
+row: Cloud security generalist | Usually query language depth, rule-lifecycle discipline
+row: Developer or data engineer | Attacker knowledge and cloud log semantics
+row: Threat intel analyst | Turning attacker knowledge into operational rules
+Realistically, three to four months of dedicated part-time lab work, write-ups and one Sigma rule builds a portfolio that can get you through the first resume screen at most mid-level employers.
+notes:
+Almost nobody enters cloud detection engineering cold. Almost everyone arrives from an adjacent role.
+
+The SOC analyst at Tier 2/3 who has written or tuned SIEM queries is the most natural pivot and the one hiring managers look for first. A threat hunter who has turned a successful hunt into a repeatable alert has already done detection engineering. A generalist who has built SIEM detections and triaged GuardDuty alerts has cloud context that takes SOC analysts months to build. A developer or data engineer fluent in event-stream pipelines faces a lower technical barrier than it seems, and fills the gap with CloudGoat, Stratus Red Team and the ATT&CK matrix. A threat intel analyst learns one SIEM query language, builds the lab and writes Sigma rules for techniques they already know.
+
+On credentials, GCTD maps most directly to this role, alongside blue-team SANS certs and cloud certs such as AWS Security Specialty and SC-200. The page says a blue-team cert plus a cloud provider cert plus a public portfolio is the strongest package, and none of the three alone is sufficient.
+
+The realistic timeline from an adjacent role, with dedicated part-time effort, is three to four months to build the lab, run the key scenarios, publish two or three write-ups and contribute one Sigma rule. The full senior ramp typically takes two to three years in the role.
+
+== Where this role leads
+layout: table
+section: trajectory
+row: Path | What changes
+row: Staff or principal IC | Sets detection strategy; the work stays technical
+row: Cloud IR lead | Leans into what happens when the alert fires
+row: Threat intel or research | From rules that fire today to what attackers do next
+row: Detection engineering manager | Coverage priorities, the platform, developing junior engineers
+row: Generalist or architect | Brings telemetry depth to posture and design review
+row: Security data engineering | Log collection, normalization, enrichment, SIEM architecture
+notes:
+Detection engineering is a deep specialist track with a clear IC progression, a branch into management, and demand for the skills in adjacent roles.
+
+Staff engineers set detection strategy for product lines or business units, and principals drive industry-level work through conference talks, Sigma contributions and threat-intel partnerships. The detection-to-response boundary blurs at senior levels, and many detection engineers who lean into what happens when the alert fires move into IR leadership, especially as cloud-native IR, with no disk image or memory dump, only API logs and timeline reconstruction, becomes its own discipline. Others with a strong attacker-research practice often move into threat intel, vendor research or adversary simulation.
+
+A detection engineering manager shifts from writing rules to setting coverage priorities, building the platform and developing juniors, with compensation comparable to staff IC at most companies. Some move to generalist or architect roles for broader scope. The page calls security data engineering an underappreciated exit, for those with deep pipeline and SIEM architecture expertise, and says those roles are in growing demand as SIEM data volumes scale.
+
+The page observes that the IC track stays technically interesting well into the staff and principal levels, and that this is a career where going deep pays off for a long time.
+
+== Common mistakes
+layout: list
+section: mistakes
+item: Writing rules without simulating attacks first
+item: Accepting false positives because they're technically correct
+item: Treating coverage as a checklist
+item: Working only from GuardDuty or Defender findings
+item: Not monitoring your own rules for staleness
+item: Building the library in isolation from the SOC
+item: Avoiding purple-team work because gaps are uncomfortable
+Also mistakes: treating every cloud's logs as identical, skipping the data-access tier for cost, and not owning the detection CI pipeline.
+notes:
+A rule that looks correct may not fire on a real attack, and the only way to know is to run the attack and watch the logs. Skip simulation and the library provides comfort, not coverage.
+
+A rule that fires 50 times a day for a technique an attacker uses once a quarter will be disabled by the SOC within a week. Having a rule for T1078.004 is not the same as detecting T1078.004 in your environment at realistic attacker dwell times; coverage is a continuous measurement.
+
+Provider-native ML findings are useful enrichment, not a substitute for custom detections. The techniques that matter most are often too environment-specific or too new for the provider's ML. Without automated monitoring for suspiciously low or zero event volume, you do not know when a schema change has broken coverage. If your alerts are being disabled for noise, you are generating work, so build the relationship with the SOC. And a detection engineer who has not run Stratus Red Team against their own SIEM in the last quarter has a coverage map they cannot trust.
+
+The other three: a CloudTrail rule does not translate automatically to Azure Activity Logs. Data-access logs are expensive, but a significant portion of exfiltration happens there, so ingest selectively rather than not at all. And rules deployed without automated testing are infrastructure without tests.
+
+== How AI is changing the role
+layout: compare
+section: ai-impact
+col: AI as a tool | Drafts first Sigma rules | Translates between query languages | Explains unfamiliar log structures
+col: AI as attack surface | New credential patterns | New data access paths | Model endpoints as new log sources and principals
+col: Not changing | AI cannot simulate an attack to validate a rule | Which gaps are acceptable stays your call
+A confident but subtly wrong AI-generated rule is a coverage gap that looks like coverage. Review everything.
+notes:
+Two things are happening at once, and they point in different directions.
+
+As a tool, LLMs are competent at drafting first Sigma rules, translating between query languages, explaining unfamiliar log structures and generating synthetic benign samples for testing. The engineer who uses them for the mechanical parts gets more done, but the judgment about whether a rule fires correctly and handles real attacker variation is still yours.
+
+As attack surface, agentic AI systems bring new credential patterns, data access paths and lateral movement techniques that do not fit neatly into existing ATT&CK categories. A model-as-a-service endpoint is a new log source, a new IAM principal and a new exfiltration path at once. Engineers who understand how AI workloads authenticate will be ahead; those who wait will write rules in response to incidents.
+
+The adversarial core is not changing: AI can translate a query but cannot tell you whether it handles your environment's edge cases.
+
+Over the medium term, the page expects a three-person team in 2028 will likely maintain coverage a five-person team maintains today, because mechanical translation and first-draft work will be automated. That gives people in the role leverage, and is bad news for teams hoping to staff junior engineers mainly on translation and maintenance, because those tasks will shrink. AI-assisted detection is also moving toward behavioral analytics over API call sequences: rules catch known techniques, analytics surface unknown deviations, and your job is to know which is which.
+
+== Who this role is not for
+layout: list
+section: not-for-you
+item: You want closure: the SIEM is never fully tuned
+item: You want to respond to incidents as well as build for them
+item: You prefer breadth to depth
+item: You don't enjoy code
+A great role if you love the adversarial puzzle, enjoy code and can maintain a system that is never done. It is a frustrating role if:
+notes:
+Cloud detection engineering is a great role if you love the adversarial puzzle, enjoy code, and have the disposition to maintain a system that is never done. The page lists four ways it frustrates people.
+
+If you want closure: the ATT&CK coverage map is never complete, schemas change and tradecraft evolves. If you treat the ongoing incompleteness as the interesting part, the page calls it one of the more intellectually stimulating jobs in security.
+
+If you want to be in the room when the breach is live, look at cloud IR. Many practitioners do a hybrid role, but few purely detection engineering roles include deep IR work.
+
+If you prefer breadth, this is a specialist track. The generalist cloud security engineer role is a better fit for the first several years, with detection as a future specialization.
+
+If you do not enjoy code: the pipeline and the scripting are engineering tasks. You do not need to be a software engineer, but you need Git and Python as daily tools, not occasional ones.
+
+== What is the hardest part of the job?
+layout: question
+section: faq
+Writing a rule that catches an attack is satisfying and takes maybe a few hours. Think about what happens next, in a busy production environment.
+notes:
+This is a question from the page's quick answers. Ask it and let the room answer before moving on.
+
+== Tuning
+layout: answer
+section: faq
+Tuning a rule to fire at a sustainable rate in production can take days, and the result is never perfect. Identity techniques in active engineering organizations are the hardest to tune.
+notes:
+Tuning. Writing the rule takes maybe a few hours. Tuning that same rule so it fires at a sustainable rate in production, where developers legitimately do things that look like attacks at scale, can take days, and the result is never perfect.
+
+The hardest problems are identity-based techniques in active engineering organizations: an AssumeRole call from an unusual source IP is highly suspicious in some environments and completely normal in others. The judgment about where to draw the line, and the discipline to document why it is there, is where most of the craft lives. People who expect the job to be mostly writing clever rules are often surprised by how much of it is understanding the environment well enough to know what normal looks like.
+
+== Do I need to know how to code?
+layout: question
+section: faq
+Consider where the rules live, and how they get reviewed, versioned and maintained.
+notes:
+This is another question from the page's quick answers. Again, ask it before showing the answer.
+
+== Yes, at the scripting level
+layout: answer
+section: faq
+Python for event manipulation, pipeline tooling and lab automation, plus Git fluency for detection-as-code. You don't need to be a software engineer; you need to be comfortable shipping code.
+notes:
+Yes, at the scripting level. Python covers event manipulation, detection pipeline tooling and lab automation.
+
+You also need Git fluency for detection-as-code workflows, because rules that live only in the SIEM console do not get reviewed, versioned or systematically maintained.
+
+You do not need to be a software engineer. You need to be comfortable shipping code.
