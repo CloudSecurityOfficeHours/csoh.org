@@ -105,9 +105,10 @@ TOPIC_KEYWORDS: dict[str, list[str]] = {
     "serverless.html": ["lambda function", "serverless function", "serverless security",
                         "serverless"],
     "landing-zones.html": ["landing zone", "control tower", "aws organizations"],
+    # No billing phrases: a recap about an AWS invoice is about cost, and this
+    # page's heading promises the community worked AWS security through.
     "aws-security.html": ["aws security hub", "amazon guardduty", "aws iam", "aws s3",
-                          "s3 bucket", "s3 buckets", "ec2 instance", "aws account",
-                          "aws billing"],
+                          "s3 bucket", "s3 buckets", "ec2 instance", "aws account"],
     "azure-security.html": ["azure sentinel", "defender for cloud", "microsoft defender",
                             "azure tenant", "azure", "entra"],
     "gcp-security.html": ["security command center", "gcp organization", "gcp project",
