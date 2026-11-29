@@ -1,0 +1,437 @@
+title: Cloud Incident Responder (DFIR)
+page: cloud-security-incident-responder.html
+as-of: 2026-11-28
+promise: Cloud IR is one of the most technically demanding and chronically under-staffed specializations, built around logs that may only exist if someone enabled them.
+
+== Who picks up the ticket
+layout: text
+section: top | what
+When a GuardDuty alert fires or a live key leaks, the cloud incident responder picks up the ticket and answers four questions:
+- What happened?
+- Who or what did it?
+- How far did it spread?
+- What stops it from spreading further?
+notes:
+The page calls cloud incident response one of the most technically demanding and chronically under-staffed specializations in the field.
+
+When a GuardDuty alert fires, a GitHub secret scan surfaces a live AWS key, or a customer reports that their S3 bucket appears in a breach report, the cloud incident responder is who picks up the ticket. The job is to answer these four questions as fast and as accurately as possible.
+
+The cloud makes that hard in ways the rest of this deck covers. When you open the ticket, the infrastructure you need to investigate may already be deallocated. Your evidence is a set of logs that exist only because someone enabled them, and a nontrivial fraction of the time, someone didn't. Blast radius expands at API speed across accounts and regions. Containment is an IAM action rather than a physical plug-pull. And every new cloud service your engineering org adopts is a new evidence story you have to learn before you need it at 2am.
+
+The page's numbers are US-centric, 2026, and approximate.
+
+== The work, from alert to report
+layout: table
+section: what
+row: Step | What it means
+row: Triage and scoping | Real incident or noisy detection? Decide within minutes
+row: Log analysis | What an identity did, when, and from where
+row: Blast-radius scoping | How far the attacker moved; often harder than detection
+row: Evidence preservation | Snapshots, logs, memory if possible, before containment
+row: Containment | Mostly IAM: deny policy, revoke session, disable key
+row: Root cause and handoff | The full timeline, then a detection improvement
+Written communication is a first-class skill. At consulting firms, client incident reports are most of the job.
+notes:
+For a GuardDuty finding, triage means pulling the raw CloudTrail event, cross-referencing the principal's normal behavior, checking the IP's history in threat intel, and deciding within minutes whether to escalate or close.
+
+Log analysis is the core technical skill: reading CloudTrail event records in Athena, CloudWatch Insights or a SIEM. CloudTrail alone generates thousands of event types across hundreds of services, and the page calls reading it quickly and accurately a learnable craft.
+
+Blast-radius scoping asks whether the attacker enumerated other accounts via sts:AssumeRole, listed S3 buckets across the organization, or created new IAM users or access keys. It requires understanding the full identity graph and cross-account trust relationships.
+
+Before you contain, preserve: EBS snapshots, CloudTrail exports, VPC Flow Logs, GuardDuty findings, and memory via SSM Run Command where possible. Containment is most often an IAM operation, with network isolation as the secondary lever. Containing without fully disrupting the business is a senior skill that takes time to develop.
+
+After containment, rebuild the timeline from initial access through lateral movement, persistence and impact. The best practitioners treat every incident as a detection-engineering opportunity: what rule would have caught this faster, and what log source was missing?
+
+At consulting firms, clear, scoped, legally defensible client reports are most of the job; on internal teams it is executive briefings, board-level summaries and regulator notifications.
+
+At smaller organizations the role often blends with detection engineering and SOC triage. At large enterprises and consulting firms it specializes, and at firms like Mandiant (now Google), CrowdStrike Services and big-4 cyber practices, cloud IR is a full-time billable specialization.
+
+== Why the cloud version is a different job
+layout: compare
+section: cloud-twists
+col: Traditional DFIR | The disk image is the investigation | The disk will be there tomorrow | Contain by isolating the host | Each hop leaves a network trace
+col: Cloud DFIR | Logs exist only if configured in advance | Infrastructure may have autoscaled away | Contain with IAM: revoke, disable, deny | Blast radius moves at API speed
+Methodology, communication, rigor and documenting everything still apply. The assumption that your evidence will be there when you get there does not.
+notes:
+If you have a traditional DFIR background, most of what you know still applies. What doesn't is the assumption that the evidence will be there.
+
+Traditional DFIR has a physical or virtual artifact at its center: the disk, the memory dump, the PCAP. Cloud DFIR's equivalent artifacts are logs the organization must have configured in advance, at a cost, before the incident happened. There is no mechanism to retroactively enable CloudTrail and collect logs from before you turned it on. Choices such as keeping CloudTrail in S3 for 1 year or 90 days were made before the incident, by people who may not have understood the forensic implications. The responder often inherits those decisions and works with whatever survived.
+
+The on-prem instinct is to isolate the host. In a cloud incident that is often counterproductive or impossible: the attacker's access is through an API call, and blocking network access doesn't revoke the credential they're using. The right action is revoking the session token, disabling the access key, detaching the permission or attaching an explicit deny. Doing that without also locking out the resource's legitimate owner takes a precise understanding of AWS IAM evaluation logic, Azure RBAC or GCP IAM inheritance.
+
+Containment also has to be scoped. Revoking the organization-level administrator role of a compromised developer is aggressive and correct. Revoking the role a production workload uses is containment that takes down the service. Senior practitioners develop judgment about the surgical middle path.
+
+== Evidence that may not exist, or may not last
+layout: text
+section: cloud-twists | top
+CloudTrail exists only where it was enabled, and S3 data events, flow logs and Lambda invocation logs are optional. Infrastructure may autoscale away before you get there. The page puts incidents where critical logs were never enabled at about 60%.
+notes:
+In a cloud incident your equivalent of the disk image is CloudTrail, and it only exists if it was enabled in the relevant regions and accounts. S3 data-plane events aren't in CloudTrail by default: you have to enable S3 data events explicitly, and that costs extra. VPC Flow Logs, load balancer logs, RDS enhanced logging and Lambda invocation logs are all optional, and absent by default or by cost-consciousness in a lot of real environments. So the first hour of many cloud investigations goes to finding out what evidence you have, before what happened.
+
+When the logs don't exist, you reconstruct from adjacent signals: the timing of S3 bucket policy changes, a new IAM user, modified resource tags, billing anomalies. That takes deep knowledge of what each service does and doesn't log, built service by service over years.
+
+Even evidence that exists may not last. In the page's examples, the compromised EC2 instance ran for 47 minutes and then autoscaled away, and the Lambda function that exfiltrated data executed in 200 milliseconds and wrote no persistent artifact to disk. Know which sources are durable, such as CloudTrail in a long-retention S3 bucket and centralized log aggregation, and which are fleeting: instance memory, local disk, container filesystems.
+
+For serverless workloads there is no persistent compute artifact at all. The investigation is the CloudWatch logs the function produced, the CloudTrail record of its invocation, and whatever it wrote to durable storage. Nothing else.
+
+== Blast radius at API speed
+layout: text
+section: cloud-twists | multi-cloud
+One valid set of AWS credentials can enumerate every account, assume any allowed role, read any secret it can access and launch resources in every region, in the time a Python script takes. Scope the whole identity graph.
+notes:
+On-prem, lateral movement is constrained by the network: each hop takes time and leaves a network-layer trace. In the cloud there is no network hop and no firewall to slow the attacker down. The blast radius expands at the speed of the IAM authorization check, which is measured in milliseconds.
+
+Cross-account roles and federation make scoping hard. A developer workstation with a cached AWS SSO session may have access to dozens of accounts through permission sets, and many orgs do not have that organization-wide identity graph documented anywhere.
+
+Flexera's 2026 State of the Cloud survey found 88% of the organizations it surveyed using more than one cloud. The page calls the hardest multi-cloud scenario a compromised identity whose blast radius crosses providers through federation. An Entra ID user with an AWS IAM Identity Center permission set, a GCP Workload Identity Federation binding and access to a GitHub Actions environment can, if compromised, reach resources across three cloud providers and a CI/CD pipeline. That federation graph is often not documented and has to be reconstructed from provider-specific identity logs. The page says this remains an unsolved problem in most organizations.
+
+== Keeping up with the learning treadmill
+layout: checklist
+section: treadmill
+Providers ship services, and engineering adopts them, faster than you can study them. Attackers often target legacy projects engineering stopped watching. For a responder, the gap in your knowledge is exactly the gap the attacker exploits.
+check: Simulate attacks with Stratus Red Team, then read the logs
+check: Own the logging config in your own environment
+check: Run a "new service" checklist whenever engineering adopts one
+check: Track provider changelogs and conference talks
+check: Read breach writeups and DFIR reports
+check: Lab in your own cloud account
+notes:
+The treadmill runs in two directions. Forward: every new managed service brings new APIs, logging behavior, data-plane access patterns and attack surface, and you need to understand them before an incident forces you to learn under pressure. Backward: you also need to hold the evidence story for every service your org has ever used, because attackers often target legacy infrastructure and abandoned projects.
+
+The page's minimum list for 2026 includes EC2, S3, IAM, Lambda, EKS, RDS, Secrets Manager, KMS, AssumeRole chains, Organizations and Identity Center on AWS, plus Entra ID, Activity Log, Defender for Cloud and Sentinel on Azure, and Cloud Audit Logs and Security Command Center on GCP.
+
+How practitioners keep up: Stratus Red Team generates real CloudTrail events from known attack techniques, so you know what an AssumeRole chain looks like before you meet one under pressure. The responder who maintains the logging config learns each service's evidence story while deciding how to instrument it. The new-service checklist asks what it logs, where the log goes, the default retention, and what normal and anomalous look like; written down, it becomes runbook content. Subscribe to the AWS What's New feed, Azure service updates and GCP release notes. Read Mandiant M-Trends, the CrowdStrike Global Threat Report and community post-incident reports. And a personal AWS free-tier account with CloudTrail and GuardDuty enabled and an intentionally misconfigured IAM user teaches more in a weekend than a week of reading.
+
+== A week at a glance
+layout: figure
+section: treadmill | week
+figure: week-at-a-glance
+caption: none
+Monday, Wednesday and Friday from the page's composite week for a senior cloud incident responder. The shape is real; the incidents are illustrative.
+notes:
+The chart covers Monday, Wednesday and Friday from the page's composite week for a senior cloud incident responder at a mid-to-large technology company with a dedicated cloud security team. Tuesday and Thursday are not in the page's account of the week, so they are not drawn.
+
+On the page, Monday is the quiet before it isn't: the weekend alert queue, a weekly sync with the SOC, and then a leaked access key that becomes yours. Wednesday is the one that keeps going: a real credential-exfiltration incident, from alert to root cause. Friday has no active incidents and goes to backlog and building.
+
+The next two slides walk through Monday and Wednesday.
+
+== Monday: a live key in a public commit
+layout: text
+section: week
+The key was public for 38 minutes and made 12 API calls: reconnaissance, then silence. S3 data events were enabled, so you know no data was read. Disable the key, check the user's other keys, write the summary.
+notes:
+The day starts at 9:00 AM with the weekend alert queue. A GuardDuty finding about a Lambda function calling an unusual external IP turns out to be a CDN edge node for a data analytics SaaS vendor engineering recently integrated. Confirm the traffic is expected, write a suppression rule scoped to that function and IP range, and document why for the next analyst. 25 minutes.
+
+At the 10:30 AM SOC sync, one investigation has just opened: a GitHub secret scan caught a live AWS access key in a public commit 45 minutes ago. You are now the lead.
+
+From 11:00 AM, query the CloudTrail trail for the key's access key ID. Event History alone shows only management events, so the S3 object-level calls come from the trail's data events. The calls were sts:GetCallerIdentity, ec2:DescribeInstances, s3:ListBuckets, and s3:ListObjectsV2 on two buckets. You know no data was read because you helped configure the S3 data events last year. The attacker ran reconnaissance, saw the buckets, and either got interrupted or moved on.
+
+At 2:30 PM, a post-incident review of last week's credential compromise, which led to EC2 instance creation in 3 regions, produces two detection rules: alerting on ec2:RunInstances from principals that haven't used it in 90+ days, and on cross-region API calls from developer credentials.
+
+== Wednesday: the one that keeps going
+layout: timeline
+section: week
+event: 8:45 AM | GuardDuty: instance credentials in use from outside AWS
+event: 9:00 AM | Snapshot the EBS volume, export CloudTrail, pull app logs
+event: Scoping | 23 objects read from a customer-data bucket: a potential breach
+event: 12:30 PM | Rotate secrets, deny S3 and Secrets Manager, keep it running
+event: 2:00 PM | Root cause: SSRF to IMDSv1; file a P0, brief the CISO
+The instance is production, so containment is surgical rather than a full shutdown.
+notes:
+The finding is UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS: a production instance's metadata credentials are being used from an external IP. Page the security lead, open the incident channel, pull the logs.
+
+The instance is still running, so snapshot the EBS volume immediately in case it is terminated, export the last 24 hours of CloudTrail for the role ARN, and pull the application logs. The attacker has been using the credentials for 4 hours. Their first calls came from an EC2 instance in their own AWS account, which raises the separate InsideAWS finding, and your alert routing only pages on OutsideAWS. That is a gap to note.
+
+The role can read an S3 bucket of customer data and three Secrets Manager secrets. S3 data events show 23 objects accessed in one prefix over 4 hours. Data was read, so legal and compliance join the channel.
+
+Detaching the role or terminating the instance would impact customers. After briefing the service owner and on-call SRE: rotate the Secrets Manager secrets, attach a scoped deny blocking S3 and Secrets Manager to the instance role, and let the instance run while engineering deploys a clean replacement.
+
+Root cause: an SSRF vulnerability let the attacker reach the instance metadata endpoint, and the application used IMDSv1, which allows unauthenticated metadata access, rather than IMDSv2's session-oriented token. File a P0 security bug, brief the CISO, and start drafting the customer notification with legal.
+
+Friday: finish the incident report, convert two findings into Sigma-compatible rules tested against historical CloudTrail in Athena, and spend an hour with Stratus Red Team simulating cloudtrail:StopLogging.
+
+== AWS evidence sources
+layout: table
+section: evidence
+row: Source | Defaults and limits | Gives you
+row: CloudTrail management | On; 90-day Event History | Control-plane API calls
+row: S3 data events | Off; costs per event | Object reads, writes, deletes
+row: VPC Flow Logs | Off | IPs, ports, bytes; no packet content
+row: GuardDuty | Enable per account, per region | Anomaly detection on the logs
+row: CloudWatch Logs | Indefinite; often set short | App, Lambda, container logs
+row: AWS Config | Point-in-time snapshots | Pre-incident configuration
+CloudTrail does not log everything: know each source's defaults, gaps and retention.
+notes:
+The page calls a precise mental map of the evidence landscape one of the most valuable things a cloud incident responder can build.
+
+CloudTrail management events cover the control plane: IAM operations, resource creation and deletion, configuration changes. The 90-day Event History is a rolling window. Best practice is a trail writing to S3 with a 1-3 year retention policy and CloudTrail Insights enabled. What it misses is data-plane events such as S3 GetObject, Lambda invocations and DynamoDB reads, unless you enable them.
+
+S3 data events are critical for any incident involving S3 data access. VPC Flow Logs help map lateral movement and exfiltration destinations. GuardDuty adds ML-based anomaly detection across CloudTrail, VPC Flow Logs and DNS logs, with optional sources, rather than replacing them.
+
+CloudWatch Logs retention is configurable per log group, and many orgs set a short retention to control cost, which the page calls a critical gap for instance-level and application-level forensics. AWS Config answers questions such as what an S3 bucket policy looked like 30 days ago, which establishes the pre-incident baseline.
+
+EBS snapshots are the disk-level artifact for EC2 and must be taken before the instance is terminated. Attach the snapshot to a forensic instance in a separate account, and never analyze in place.
+
+== Azure and GCP evidence sources
+layout: table
+section: evidence | cloud-twists
+row: Cloud | Source | By default
+row: Azure | Activity Log | 90 days
+row: Azure | Entra ID sign-in and audit logs | 30 days; sign-in assumes P1/P2
+row: Azure | VNet Flow Logs | Off; needs Network Watcher
+row: GCP | Admin Activity audit logs | On, 400 days, cannot be disabled
+row: GCP | Data Access audit logs | Off, except BigQuery
+row: GCP | Cloud Logging default bucket | 30 days; configurable to 10 years
+Each of these numbers is subject to change as providers update their defaults.
+notes:
+On Azure, diagnostic settings can route the Activity Log to Log Analytics, Storage or Event Hub for longer retention. Entra ID audit logs also retain for 30 days, and the sign-in figure assumes a P1/P2 license. Routing Entra ID logs to a Log Analytics workspace extends retention and enables Sentinel detection. Log Analytics is the central query surface for most Azure evidence, queried in KQL, with retention configurable up to 2 years in the hot tier and 7 years in archive. VNet Flow Logs replace NSG flow logs, which retire on 30 September 2027 and can no longer be created. Defender for Cloud needs Defender plans enabled per subscription per resource type.
+
+On GCP, Admin Activity has the longest default retention of the three major providers. Data Access logs are disabled by default (except for BigQuery) because the volume is enormous, must be enabled per service per project, and are critical for data-breach investigations. The _Default bucket's 30 days can be configured up to 10 years with custom retention. VPC Flow Logs are per subnet, not per VPC, with a configurable sampling rate; many orgs run 10-50%. Security Command Center's Premium tier is required for threat detection findings. Log Router sinks can send to Cloud Storage for archival, BigQuery for analytics, or Pub/Sub.
+
+Each provider also needs its own query syntax, its own access controls and its own mental model of what an event is.
+
+== Containment: IAM is your network cable
+layout: compare
+section: containment
+col: AWS | Disable the access key | Revoke active sessions for a role | Attach an explicit, narrowly scoped Deny | An SCP denying a whole compromised account
+col: Azure | Revoke all of a user's Entra ID sessions | Disable the user or service principal | Remove RBAC role assignments | Block sign-ins with Conditional Access
+Network moves are secondary in most cloud incidents: a quarantine security group does not revoke the IAM credentials the instance is using.
+notes:
+The page says the fastest and most effective containment action is almost always an IAM operation, and that knowing the options and their side effects separates the responder who contains cleanly from the one who accidentally takes down production.
+
+On AWS, disabling an access key stops that key without affecting the user's other keys, and it is reversible. Revoking active sessions adds a policy that denies any session token issued before a timestamp, which invalidates existing sessions without changing the role. Use it when role credentials, such as EC2 instance or Lambda execution role credentials, are being used externally. An explicit Deny is surgical, but an overly broad deny breaks the application. An SCP on a member account, or on a quarantine OU you move it into, can deny nearly every action by its users and roles, root included. SCPs do not apply to the management account, to service-linked roles, or to outside principals a resource-based policy lets in. The page calls this the nuclear option, for when the account itself is the blast-radius boundary.
+
+On Azure, revoking all sessions forces re-authentication and is most impactful for compromised user identities. Disabling the user or service principal is reversible. Role assignments can be removed at subscription, resource group or resource level. A Conditional Access block is enforced at the authentication layer, before any resource access.
+
+A quarantine security group does not revoke the instance's IAM credentials, so combine it with session revocation.
+
+== Before any containment action
+layout: checklist
+section: containment
+A session revocation destroys the active session state. An instance termination destroys the in-memory forensic state.
+check: Ask who or what depends on it, and what breaks
+check: Confirm the evidence is preserved
+check: Preserve first, contain second, remediate third
+notes:
+The page's containment decision framework is two questions that every containment action needs answered before you execute it.
+
+First: who or what else depends on this credential, role or resource, and what breaks if you revoke it?
+
+Second: is the evidence preserved before you act? Revoking a session destroys the active session state, and terminating an instance destroys its in-memory forensic state.
+
+The sequence matters: preserve first, contain second, remediate third.
+
+== The skill stack
+layout: compare
+section: skill-stack
+col: Stable core | IAM at depth on at least one cloud | Fast audit log query fluency | Scoping and containment judgment | Chain of custody and clear writing
+col: Moving edge | Evidence stories for new managed services | Attacker tradecraft and new detections | Toolchain updates and federation patterns | AI service and agent security
+The core changes little from year to year. The edge shifts with every new provider service, attacker technique and toolchain change.
+notes:
+AWS IAM is the most complex and most commonly tested. You need evaluation logic (explicit deny, resource-based versus identity-based policies, permission boundaries, SCPs), AssumeRole chains, how session credentials are scoped and revoked, and how federation through an external IdP affects the identity trail. Azure RBAC and GCP IAM are simpler but have their own gotchas.
+
+Query fluency means taking a known-bad event, such as a principal ID, an IP address or a resource ARN, and reconstructing everything that identity did, in Athena SQL, CloudWatch Logs Insights, the Cloud Logging query language, KQL, CrowdStrike's CQL, or Splunk and Sentinel. Speed matters.
+
+Scoping means bounding the investigation: a runaway scope is as dangerous as under-scoping, and your conclusions need enough rigor to withstand legal review. Containment judgment under time pressure takes repetitions to develop. Chain of custody matters when an investigation may have legal or regulatory consequences such as breach notification, SEC disclosure or a litigation hold; traditional DFIR backgrounds bring it, and cloud-native practitioners often miss it. IR reports are read by legal, compliance, regulators, executives and sometimes opposing counsel, so the writing has to be clear, precise and free of speculation.
+
+The moving edge covers evidence stories for services such as Bedrock, Azure OpenAI and Cloud Run jobs; attacker TTPs; new GuardDuty finding types and Defender for Cloud detectors; new versions of Stratus Red Team and forensics tooling; multi-cloud identity federation; and AI service security, such as what a compromised Bedrock agent looks like in the logs.
+
+== Tools of the trade
+layout: table
+section: tools
+row: Kind | Examples
+row: AWS native | CloudTrail with Athena, GuardDuty, Detective, Config, SSM Run Command
+row: Azure native | Sentinel, Log Analytics (KQL), Defender for Cloud, Entra ID audit
+row: GCP native | Cloud Logging, Security Command Center, BigQuery, Google SecOps
+row: Open source | Stratus Red Team, Pacu, CloudMapper, ROADtools, Hayabusa
+row: Commercial | Splunk, Elastic Security, CrowdStrike Falcon, Darktrace
+CNAPP and CSPM platforms with investigation and timeline features are not primarily IR tools, but give scoping context: a resource's posture before the incident.
+notes:
+On AWS, CloudTrail with Athena is the primary log analysis surface. Detective provides investigation graphs, Macie classifies data for scope assessment, and SSM Session Manager and Run Command give live response on running instances. On Azure, Sentinel is the primary SIEM and investigation platform, with KQL in Log Analytics and Azure Resource Graph for bulk resource enumeration. On GCP, BigQuery takes over when log volume exceeds Log Explorer, and Google SecOps, formerly Chronicle, is Google's SIEM.
+
+Stratus Red Team generates realistic CloudTrail events from known TTPs. Pacu is an AWS exploitation framework that shows how attackers enumerate and pivot. CloudMapper draws network and access diagrams, useful for blast-radius scoping and cross-account trust. ROADtools covers Entra ID reconnaissance and investigation. Hayabusa does Sigma-rule-based Windows event log analysis that carries to compatible cloud logs. Querying large CloudTrail archives through Athena and Glue is the standard pattern, and the page says AWS's reference architecture is worth building.
+
+On the commercial side, Splunk's SPL query fluency is a resume credential for enterprise IR roles. Elastic Security uses EQL for behavioral detection. CrowdStrike Falcon correlates endpoint telemetry with cloud activity. Darktrace's Forensic Acquisition & Investigation, formerly Cado Security, is a purpose-built cloud forensics platform covering evidence collection, cross-cloud timelines, and container and serverless forensics.
+
+== How the role changes by company stage
+layout: table
+section: stage
+row: Stage | What cloud IR looks like
+row: Startup (0-200) | Usually a hat worn by whoever is closest to the cloud
+row: Scale-up (200-2,000) | Often a named function; seniors give logging as much time as investigations
+row: Enterprise (2,000+) | Dedicated teams, often by cloud; slower and process-heavy
+row: Consulting | New environments, engagements of perhaps 2-6 weeks, the report a primary deliverable
+Consulting is how many of the deepest cloud IR practitioners in the field built their expertise.
+notes:
+At a startup, cloud IR is usually a hat worn by a cloud security engineer or a DevOps lead. You learn end-to-end ownership fast, but you triage, respond, improve logging and write runbooks all at once, with no institutional knowledge to lean on. If you are early-career there, the page says the breadth of learning is unmatched; document everything, because it won't be in any runbook yet.
+
+At a scale-up, cloud IR often becomes a named function for the first time. The engineering org grows faster than the security team, new services are adopted faster than they're instrumented, and logging built for 50 accounts doesn't scale cleanly to 500. A senior practitioner spends as much time improving logging and detection coverage as on active investigations.
+
+Enterprises have dedicated IR teams, often specialized by cloud, 24/7 SOC coverage and escalation paths into legal and communications. The investigations are more complex: thousands of accounts, cross-cloud blast radius, M&A-related orphaned infrastructure. The deepest specialist skills, such as forensic imaging, legal hold and expert witness preparation, become relevant here.
+
+At a consulting firm you work in environments you have never seen, and you can't assume anyone will tell you what's normal; you are on the clock; and the written report may end up in regulatory filings, board presentations or litigation. Compensation is typically lower base but sometimes higher total.
+
+== US base salary bands in 2026
+layout: figure
+section: comp
+figure: salary-bands
+caption: Consulting base is often $130-200k and is left off the chart because utilization, not the band, sets the pay.
+US base salary ranges in 2026, approximate: major tech hubs skew higher, secondary markets skew lower.
+notes:
+The chart draws range bars for the page's four employee bands, in thousands of US dollars of base salary.
+
+The bands are: entry-level or associate (0-2 years), $90K-$130K base. Mid-level (2-5 years, single-cloud fluent), $140K-$190K base. Senior (5-8 years, multi-cloud, lead investigator), $185K-$250K base. Staff or principal (8+ years, multi-cloud, program ownership), $230K-$300K+ base, with total comp $350K+ at large tech companies with equity. For a senior consulting practitioner, base is often lower ($130K-$200K), but total comp varies widely with billing rates, utilization and firm structure.
+
+The page says cloud IR is underpaid relative to the skill level required and the stakes involved. Part of that is market dynamics, since there are fewer dedicated cloud IR roles than cloud security engineer roles, and part is that IR is reactive: it's easier to justify headcount for engineers who prevent incidents than for responders who clean them up.
+
+Equity matters more at pre-IPO or growth-stage companies, where options may be worth nothing or everything depending on exit. Public company RSU grants at large tech firms compound predictably, and at consulting firms equity is typically not a factor.
+
+== The interview loop
+layout: table
+section: interview
+row: Round | What the panel looks for
+row: Investigation walk-through | Right questions first, then logs, scope, containment
+row: Log analysis (some employers) | Athena SQL or CloudWatch Insights fluency
+row: Behavioral | Two or three specific incidents, in detail
+row: Cross-account (often senior) | Walking the identity graph's account hops
+row: Take-home (some employers) | Writing a non-technical executive can follow
+Cloud IR loops are more standardized than some other security roles: the core skill is concrete and testable.
+notes:
+The investigation walk-through is the most common and most revealing format. You get a scenario, such as a GuardDuty finding, a set of CloudTrail events or anomalous S3 access, and talk through your investigation. The panel checks whether you ask the right questions first, such as what logging exists and what's normal for this principal, whether you read the logs accurately, whether you think about blast radius systematically, and whether your containment recommendation is appropriately scoped. They are watching how you think rather than expecting the right answer.
+
+For hands-on rounds, practice Athena queries against the AWS CloudTrail sample data in the public documentation. Can you spot the suspicious pattern in a wall of JSON?
+
+In behavioral rounds, have two or three incidents ready with what the log showed, what containment you took and what you learned. Vague answers about "large-scale incidents" signal shallow experience.
+
+A senior scenario might be a compromised developer laptop with an AWS SSO session into dev, staging and prod, where staging trusts a shared services account with org-wide S3 access. The correct answer enumerates the identity graph systematically, finds the account-hopping paths, and checks the AWS Organizations management account's CloudTrail for AssumeRole calls from the initial credential.
+
+A writing sample might be a sanitized incident report, a blog post or a detection rule write-up.
+
+== Portfolio projects that prove the role
+layout: checklist
+section: portfolio
+The strongest portfolio shows log-reading fluency, investigation method, and the step from an investigation to a detection improvement.
+check: Recreate the Capital One breach and write up the CloudTrail analysis
+check: Build a detection lab and run Stratus Red Team against it
+check: Walk CloudGoat, writing up its CloudTrail events as a defender
+check: Write an IR runbook for one GuardDuty finding type
+check: Publish a detection rule to the Sigma community repository
+notes:
+The page calls the Capital One recreation the single highest-signal portfolio item for cloud IR: SSRF to metadata credentials, S3 data exfiltration at scale, and the forensic trail left in CloudTrail.
+
+The detection lab is a personal AWS or Azure account with GuardDuty, CloudTrail to S3 and Athena configured. Run Stratus Red Team simulations against it, write up what you saw in the logs, and publish the write-ups.
+
+CloudGoat is Rhino Security Labs' deliberately vulnerable AWS environment; it gives you the attacker's view of how cloud compromises unfold.
+
+For the runbook, pick a finding type such as InstanceCredentialExfiltration, CryptoCurrency:EC2 or Discovery:IAMUser/AnomalousBehavior, and write down the questions to ask, the queries to run, the evidence to preserve, the containment action and the detection improvement. A public runbook also gives back to the community.
+
+For the detection rule, write a Sigma rule or a CloudWatch Insights query for a technique such as cloudtrail:StopLogging or excessive AssumeRole attempts.
+
+The page also lists a Prowler or Scout Suite audit of a personal account, which is less directly IR-focused, and an AWS Organizations build with SCPs, which demonstrates guardrail and containment skills.
+
+== Ways in from adjacent roles
+layout: table
+section: break-in
+row: From | What carries over | The gap to close
+row: Traditional DFIR | Methodology, documentation, timeline reading | Cloud evidence sources and the IAM layer
+row: SOC tier 2-3 | Investigation methodology | Depth in one cloud's evidence landscape
+row: SRE or cloud operations | Knowing normal, and what breaks if you revoke | Attacker TTPs, IAM logic, forensic evidence handling
+row: GCFA or GCIH holder | Credentials that pass resume screens | Hands-on cloud depth
+For a strong DFIR practitioner, the page says the gap can close in 3-6 months of deliberate practice.
+notes:
+Traditional DFIR is the most direct path. SANS FOR508 or FOR572 experience transfers, and SANS FOR509 is the most efficient bridge. The fastest transition: take FOR509 or self-study the equivalent, build the detection lab, get cloud certifications that pass the resume screen (AWS Security Specialty is the most valued), and apply to cloud IR roles at consulting firms such as Big4, CrowdStrike Services and Mandiant, which are more willing to hire strong DFIR practitioners and train the cloud layer.
+
+From a SOC, the extra challenge is that SOC work is often alert-driven and breadth-focused, while senior cloud IR needs depth in specific evidence sources and the ability to handle incidents with no prior runbook. Build depth in one cloud before applying.
+
+A strong SRE often knows the infrastructure and its normal behavior better than anyone on the security team. The page says this background produces some of the best cloud IR practitioners, because the judgment about what breaks if you revoke something is a lived operational skill.
+
+With GCFA or GCIH, the portfolio projects, particularly the Capital One recreation and the detection lab, are the most direct way to show applied cloud skills alongside the cert.
+
+== What hiring managers look for
+layout: checklist
+section: break-in
+Show all five through portfolio work, a published runbook and a well-told incident story, and the page says you are a strong hire at most orgs.
+check: Log-reading fluency shown in practice, not only theory
+check: Cross-account blast radius and federation as attack vectors
+check: Containment judgment, including the business impact
+check: The detection-improvement loop
+check: Writing a CISO can hand to a regulator
+notes:
+This is the combination the page says hiring managers at serious orgs are looking for in a cloud IR candidate in 2026.
+
+First, demonstrated log-reading fluency in practice as well as in theory. Second, an understanding of cross-account blast radius and federation as attack vectors. Third, containment judgment: knowing the IAM action, scoping it correctly, and understanding the business impact before executing. Fourth, the detection-improvement loop, in which every investigation should make the next one faster. Fifth, written communication that a CISO can hand to a regulator.
+
+== Common mistakes
+layout: list
+section: mistakes
+The page also lists neglecting the learning treadmill.
+item: Assuming the evidence exists
+item: Containment before preservation
+item: Treating cloud IR like on-prem IR
+item: Scoping too narrowly
+item: Containment without communication
+item: No runbook, every time
+item: Missing the logging gaps in the post-incident review
+notes:
+The page calls assuming the evidence exists the most common failure mode. Before the investigation starts, establish what logging was enabled, in which accounts and regions, and with what retention.
+
+Containment before preservation means revoking an EC2 role session before you've snapshotted the EBS volume and exported the CloudWatch Logs, which can lose the forensic record of what the attacker did on the instance. Preserve first, then contain.
+
+Treating cloud IR like on-prem IR looks like hunting for a disk to image, attempting memory forensics on an already-terminated instance, or underestimating how fast blast radius moves through AssumeRole chains.
+
+Scoping too narrowly means closing at the first compromised account without checking cross-account AssumeRole activity or the org-level CloudTrail trail. Cloud attackers pivot through trust relationships specifically because defenders scope at the account level.
+
+Containment without communication is revoking a production workload's IAM role without first telling the service owner and the on-call SRE. Containment that takes down production without warning creates a second incident on top of the first. Always brief before executing.
+
+No runbook means reinventing the investigation for each GuardDuty finding type. Missing the logging gaps means closing the report without documenting which log sources were absent; the infrastructure from this incident is the one the next incident will meet unless someone fixes it.
+
+Neglecting the treadmill: the attacker knows your engineering org adopted a new service before you've learned its logging behavior.
+
+== How AI is changing the role
+layout: compare
+section: ai
+col: Helping defenders | Flagging unusual patterns in large log windows | First drafts of summaries and runbooks | Mapping blast-radius paths, early but improving | Drafting detection rules for human review
+col: Enabling attackers | Enumerating faster than most detections fire | Scanning storage for sensitive data, no human needed | AI agents with cloud access as a new vector
+As AI compresses triage and log analysis on both sides, containment scoping, business impact, communication and the detection fix become proportionally more important.
+notes:
+The page says AI is both a tool for defenders and an accelerant for attackers, in roughly equal measure.
+
+For defenders, LLM-based assistants can flag unusual patterns in large CloudTrail windows faster than a human scrolling through JSON, and tools like Microsoft Security Copilot and Gemini in Google Security Operations are building this into native workflows. Practitioners still need to review and correct AI-drafted summaries. Blast-radius path mapping from a trust policy graph is early but improving rapidly. AI-drafted Sigma rules or CloudWatch Insights queries are not yet production-grade without human review.
+
+For attackers, the window between initial access and blast radius is shrinking, and the exfiltration volume before detection catches up is increasing. As organizations deploy AI agents with cloud API access, prompt injection becomes a vector: a crafted S3 object that instructs the agent to exfiltrate the data it is processing. What a compromised AI agent's CloudTrail looks like is the newest evidence story to learn.
+
+The net effect: the practitioner who only triages logs is more replaceable than the one who runs the full loop from initial alert to closed detection gap. The page says that has always been true, and AI is making it more true faster. Invest in the judgment skills.
+
+== Which certifications help in cloud IR?
+layout: question
+section: faq
+Think about three different readers: someone moving over from on-prem DFIR, someone facing a resume screen, and a senior practitioner.
+notes:
+This question is from the page's quick answers. Ask it and let the room answer before moving on.
+
+== SANS FOR509 is the most direct
+layout: answer
+section: faq
+FOR508 and FOR572 carry over from traditional DFIR. AWS Security Specialty and Microsoft SC-200 pass resume screens. GCFA and GCIH show foundational IR depth. At the senior level, hands-on labs and published writeups often matter more than cert names.
+notes:
+SANS FOR509, Enterprise Cloud Forensics and Incident Response, is the most direct certification for cloud incident response. FOR508 and FOR572 carry well from traditional DFIR backgrounds. AWS Security Specialty and Microsoft SC-200 pass resume screens, and GCFA and GCIH show foundational IR depth.
+
+At the senior level, the page says hands-on labs and published investigation writeups often matter more than cert names.
+
+== What is the biggest mistake cloud responders make?
+layout: question
+section: faq
+Consider what an on-prem investigator can take for granted that a cloud responder cannot.
+notes:
+This is the second question from the page's quick answers. Again, ask it before showing the answer.
+
+== Assuming the evidence exists
+layout: answer
+section: faq
+Investigations often stall because CloudTrail was off in a region, S3 access logging was off, or a 30-day retention met a 45-day-old incident. Next come containment before preservation, and scoping too narrowly.
+notes:
+Cloud IR constantly runs into investigations that stall because CloudTrail wasn't enabled in a region, S3 access logging was off, or the relevant service has a 30-day default retention and the incident is 45 days old.
+
+The second biggest mistake is containment before preservation: revoking a session before capturing the forensic evidence of what the attacker did.
+
+The third is scoping too narrowly. Cloud attackers pivot through cross-account roles and federation, and a single compromised credential can reach dozens of accounts before the first alert fires.
