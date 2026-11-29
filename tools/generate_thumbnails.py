@@ -156,6 +156,21 @@ THUMBS = [
     # card (EXTRA_PAGES in tools/build_topic_decks.py).
     ("how-csoh-org-is-secured",    "shield-keyhole",  "#4ade80", "This site"),
     ("breach-lessons",             "links",           "#fb7185", "Lessons"),
+
+    # cloud-security-careers.html: the role cards, in page order. Accents
+    # differ from each card's neighbours in the two-column grid.
+    ("cloud-security-engineer", "shield-keyhole", "#38bdf8", "Generalist"),
+    ("cloud-security-detection-engineer", "crosshair", "#f472b6", "Detection"),
+    ("cloud-security-incident-responder", "alert", "#facc15", "Response"),
+    ("cloud-security-penetration-tester", "terminal", "#7dd37d", "Offense"),
+    ("cloud-security-cnapp-analyst", "panels", "#22d3ee", "Posture"),
+    ("cloud-security-iam-architect", "key", "#a78bfa", "Identity"),
+    ("cloud-security-appsec-engineer", "code", "#fb7185", "AppSec"),
+    ("cloud-security-grc-engineer", "scales", "#fbbf24", "GRC"),
+    ("cloud-security-platform-engineer", "blocks", "#2dd4bf", "Platform"),
+    ("cloud-security-architect", "blueprint", "#818cf8", "Architect"),
+    ("cloud-security-sales-engineer", "briefcase", "#ff9d2e", "Pre-sales"),
+    ("cloud-security-customer-success-engineer", "users", "#4ade80", "Post-sale"),
 ]
 
 
