@@ -407,6 +407,7 @@ def display_values(counts: dict) -> dict:
         "breaches": str(counts["breaches"]),
         **{f"review_chains_{key}": str(n) for key, n in counts["review_chains"].items()},
         "howto_guides": str(counts["howto_guides"]),
+        "decks": str(counts["decks"]),
         "feeds": str(counts["feeds"]),
         "ctfs": str(counts["ctfs"]),
         "ctfs_floor": f"{floor10(counts['ctfs'])}+",
@@ -735,6 +736,20 @@ def session_digests() -> int:
     return len(list(REPO.glob("what-practitioners-think-about-*.html")))
 
 
+def deck_count() -> int:
+    """Published slide decks we build: how-to, breach and topic decks.
+
+    Each family records its published decks in a `published.json` keyed by
+    slug, written by that family's `build_*_decks.py --record`. An outline
+    with no entry there has no deck a reader can open, so it is not counted.
+    Speaker decks embedded on presentations.html are someone else's work and
+    are not counted either.
+    """
+    decks = REPO / "tools" / "decks"
+    return sum(len(json.loads((decks / sub / "published.json").read_text(encoding="utf-8")))
+               for sub in ("", "breaches", "topics"))
+
+
 def workflow_count() -> int:
     """GitHub Actions workflow files.
 
@@ -835,6 +850,7 @@ def canonical_counts() -> dict:
         "breaches": len(list((REPO / "breaches").glob("*.html"))),
         "review_chains": review_chains(),
         "howto_guides": len(list((REPO / "howto").glob("*.html"))),
+        "decks": deck_count(),
         "feeds": feeds_count(),
         "glossary_terms": len(re.findall(r'id="term-[a-z0-9-]+"', gloss)),
         "ctfs": card_count("ctfs.html"),
