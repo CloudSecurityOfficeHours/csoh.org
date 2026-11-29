@@ -631,18 +631,12 @@ Speaker notes, on every slide.
   topic pages, and `--check` fails a card that disagrees with it or any
   other Google Slides link on the page. The cross-linker skips both lines
   here too.
-- `cloud-security-careers.html` does the same for the role pages it cards. A
-  plain role card is its own link, `<a class="pillar-card ..." href>`, and a
-  link cannot hold the strip's links, so a card with a deck becomes
-  `<div class="pillar-card pillar-card--deck ...">` holding
-  `<a class="pillar-card-link" href>` (the card's h3 and p unchanged, one
-  level deeper), then the same two `data-topic-hub-deck` lines. The card's
-  modifier classes (`pillar-card-detect` and the rest) stay on the card in
-  both forms. The tool reads this hub whenever `EXTRA_PAGES` names a page,
-  writes it in the same plan as `topics.html`, and holds it to the same
-  `--check` rules. Both hubs are an `_Hub` in `build_topic_decks.py` (the
-  page, a pattern for each card form and a writer), run through one reader
-  and writer.
+- `cloud-security-careers.html` does the same for the role pages it cards,
+  with the same card markup in both forms. The tool reads this hub whenever
+  `EXTRA_PAGES` names a page, writes it in the same plan as `topics.html`,
+  and holds it to the same `--check` rules. Both hubs are an `_Hub` in
+  `build_topic_decks.py` (the page, a pattern for each card form and a
+  writer), run through one reader and writer.
 
 ## Topic build
 

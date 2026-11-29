@@ -99,7 +99,7 @@ import json
 import re
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
@@ -754,8 +754,6 @@ HUB = "topics.html"
 CAREERS_HUB = "cloud-security-careers.html"
 HUB_DECK_ATTR = "data-topic-hub-deck"
 HUB_CARD_CLASS = "resource-card--topic-deck"
-ROLE_CARD_CLASS = "pillar-card--deck"
-ROLE_LINK_CLASS = "pillar-card-link"
 SLIDES_LINK = "docs.google.com/presentation"
 
 # The two lines a decked card ends with, one level inside the card.
@@ -861,55 +859,8 @@ TOPICS_HUB = _Hub(
     write=_hub_card_html,
 )
 
-# A role card on the careers hub. Plain, the card is its link:
-# <a class="pillar-card pillar-card-detect" href="...">. Decked, the card is
-# a div holding that link, the strip and the preview, and the card's own
-# lines sit one level deeper. `dattr` is the card's modifier classes, which
-# stay on the card in both forms.
-_ROLE_MODS = r"(?P<dattr>(?: [a-z][a-z0-9-]*)*)"
-
-
-def _role_card_html(c: _HubCard, pres_id: str | None) -> str:
-    """The careers hub card as it is written for pres_id: decked, or plain
-    when None."""
-    i = c.ind
-    href = HREF_ATTR_RE.search(c.a).group(1)
-    depth = len(i) + (8 if c.decked else 4)
-    lines = [ln[depth:] for ln in c.inner.splitlines()]
-    if pres_id is None:
-        inner = "".join(f"{i}    {ln}\n" for ln in lines)
-        return f'{i}<a class="pillar-card{c.dattr}" href="{href}">\n{inner}{i}</a>\n'
-    inner = "".join(f"{i}        {ln}\n" for ln in lines)
-    return (
-        f'{i}<div class="pillar-card {ROLE_CARD_CLASS}{c.dattr}">\n'
-        f'{i}    <a class="{ROLE_LINK_CLASS}" href="{href}">\n{inner}{i}    </a>\n'
-        + _strip_html(c, pres_id) + f'{i}</div>\n'
-    )
-
-
-CAREERS = _Hub(
-    page=CAREERS_HUB,
-    what="page",
-    # "pillar-card" as a whole class, so the decked card's own link
-    # (pillar-card-link) is not read as a card.
-    start=re.compile(
-        r'^(?P<ind> *)(?:(?P<d><div class="pillar-card ' + ROLE_CARD_CLASS + r'(?: [^"\n]*)?"[^>\n]*>)|'
-        r'(?P<a><a\b[^>\n]*\bclass="pillar-card(?: [^"\n]*)?"[^>\n]*>))',
-        re.M,
-    ),
-    plain=re.compile(
-        r'(?P<ind> *)(?P<a><a class="pillar-card' + _ROLE_MODS + r'" href="[^"\n]*">)\n'
-        r"(?P<inner>(?:(?P=ind)    [^\n]*\n)*)"
-        r"(?P=ind)</a>\n"
-    ),
-    decked=re.compile(
-        r'(?P<ind> *)<div class="pillar-card ' + ROLE_CARD_CLASS + _ROLE_MODS + r'">\n'
-        r'(?P=ind)    (?P<a><a class="' + ROLE_LINK_CLASS + r'" href="[^"\n]*">)\n' + _INNER +
-        r"(?P=ind)    </a>\n" + _STRIP_LINES +
-        r"(?P=ind)</div>\n"
-    ),
-    write=_role_card_html,
-)
+# The careers hub cards the role pages in the same two forms as topics.html.
+CAREERS = replace(TOPICS_HUB, page=CAREERS_HUB, what="page")
 
 
 def hubs() -> list[_Hub]:
@@ -2407,95 +2358,43 @@ def _case_hub_wired_into_stamp_and_check(tmp: Path) -> None:
         assert hub.read_text(encoding="utf-8") == stamp_hub(plain_hub, {"kube": {"id": ID_B}})
 
 
-def _role_card(href: str, title: str, mods: str = "", text: str = "What the role does. Deep guide →") -> str:
-    """A role card as the careers hub writes it plain: the card is its link."""
-    i = HUB_IND
-    return (
-        f'{i}<a class="pillar-card{mods}" href="{href}">\n'
-        f'{i}    <h3>{title}</h3>\n'
-        f'{i}    <p>{text}</p>\n'
-        f'{i}</a>\n'
-    )
-
-
-def _decked_role_card(href: str, title: str, pres_id: str, mods: str = "",
-                      text: str = "What the role does. Deep guide →") -> str:
-    i = HUB_IND
-    base = f"https://docs.google.com/presentation/d/{pres_id}"
-    ext = 'target="_blank" rel="noopener noreferrer"'
-    return (
-        f'{i}<div class="pillar-card pillar-card--deck{mods}">\n'
-        f'{i}    <a class="pillar-card-link" href="{href}">\n'
-        f'{i}        <h3>{title}</h3>\n'
-        f'{i}        <p>{text}</p>\n'
-        f'{i}    </a>\n'
-        f'{i}    <p class="deck-actions" data-topic-hub-deck><strong>Slides:</strong> '
-        f'<a href="{base}/export/pdf" {ext}>PDF</a> <a href="{base}/copy" {ext}>Editable copy</a></p>\n'
-        f'{i}    <details class="deck-preview" data-topic-hub-deck><summary>Preview the slides</summary>'
-        f'<div class="deck-frame"><iframe data-src="{base}/embed" title="Preview of the {title} slides" '
-        'allowfullscreen></iframe></div>'
-        f'<noscript><p class="deck-preview-link"><a href="{base}/embed" {ext}>Open the slides in Google Slides</a> '
-        '(the preview here needs JavaScript).</p></noscript></details>\n'
-        f'{i}</div>\n'
-    )
-
-
-def _role_hub(*cards: str) -> str:
-    return '<main>\n            <div class="pillar-grid">\n' + "".join(cards) + "            </div>\n</main>\n"
-
-
 def _case_careers_hub_stamp(tmp: Path) -> None:
-    """A role card with a published deck becomes a div holding its link, the
-    strip and the preview; its modifier classes stay on the card; and the
-    same stamp with the entry gone gives back the plain card exactly."""
-    eng = _role_card("role-eng.html", "Cloud Security Engineer")
-    det = _role_card("role-det.html", "Detection Engineer", " pillar-card-detect")
-    plain = _role_hub(eng, det)
-    assert [(c.slug, c.name, c.decked, c.dattr) for c in _hub_cards(plain, CAREERS)] == [
-        ("role-eng", "Cloud Security Engineer", False, ""),
-        ("role-det", "Detection Engineer", False, " pillar-card-detect"),
+    """A role card on the careers hub takes the topics.html card's two forms:
+    stamped, reversed and re-stamped to the same markup."""
+    eng = _plain_card("role-eng.html", "Cloud Security Engineer")
+    det = _plain_card("role-det.html", "Detection Engineer")
+    plain = _hub(eng, det)
+    assert [(c.slug, c.name, c.decked) for c in _hub_cards(plain, CAREERS)] == [
+        ("role-eng", "Cloud Security Engineer", False),
+        ("role-det", "Detection Engineer", False),
     ], _hub_cards(plain, CAREERS)
     one = stamp_hub(plain, {"role-det": {"id": ID_A}}, CAREERS)
-    assert one == _role_hub(eng, _decked_role_card("role-det.html", "Detection Engineer", ID_A, " pillar-card-detect")), one
+    assert one == _hub(eng, _decked_card("role-det.html", "Detection Engineer", ID_A)), one
     both = stamp_hub(plain, {"role-det": {"id": ID_A}, "role-eng": {"id": ID_B}}, CAREERS)
-    assert both == _role_hub(_decked_role_card("role-eng.html", "Cloud Security Engineer", ID_B),
-                             _decked_role_card("role-det.html", "Detection Engineer", ID_A, " pillar-card-detect")), both
+    assert both == _hub(_decked_card("role-eng.html", "Cloud Security Engineer", ID_B),
+                        _decked_card("role-det.html", "Detection Engineer", ID_A)), both
     # Idempotent, reversible, and an id swap changes nothing but the id.
     assert stamp_hub(both, {"role-det": {"id": ID_A}, "role-eng": {"id": ID_B}}, CAREERS) == both
     assert stamp_hub(both, {}, CAREERS) == plain
     assert stamp_hub(one, {"role-det": {"id": ID_B}}, CAREERS) == one.replace(ID_A, ID_B)
-    # The decked card's own link is not read as a second card.
-    assert len(_hub_cards(both, CAREERS)) == 2
-    # A card whose page has no well-formed id, or that links off the root, stays plain.
+    # A card whose page has no well-formed id stays plain.
     assert stamp_hub(plain, {"role-det": {"id": "short"}}, CAREERS) == plain
-    away = _role_hub(_role_card("https://example.com/x.html", "Elsewhere"), _role_card("sub/role.html", "Nested"))
-    assert stamp_hub(away, {"x": {"id": ID_A}, "role": {"id": ID_A}}, CAREERS) == away
-    # The topics hub reads none of it, and the careers hub reads no topics card.
-    assert _hub_cards(both) == [] and _hub_cards(_hub(_plain_card("kube.html", "Kubernetes")), CAREERS) == []
-    # A title with a quote is escaped in the preview's title attribute.
-    quoted = stamp_hub(_role_hub(_role_card("role-eng.html", 'The "Staff" Engineer')), {"role-eng": {"id": ID_A}}, CAREERS)
-    assert 'title="Preview of the The &quot;Staff&quot; Engineer slides"' in quoted, quoted
 
 
 def _case_careers_hub_findings(tmp: Path) -> None:
-    plain = _role_hub(_role_card("role-eng.html", "Cloud Security Engineer"),
-                      _role_card("role-det.html", "Detection Engineer", " pillar-card-detect"))
+    plain = _hub(_plain_card("role-eng.html", "Cloud Security Engineer"),
+                 _plain_card("role-det.html", "Detection Engineer"))
     mapping = {"role-det": {"id": ID_A}}
     good = stamp_hub(plain, mapping, CAREERS)
     assert hub_findings(good, mapping, CAREERS) == [] and hub_findings(plain, {}, CAREERS) == []
     _only(hub_findings(plain, mapping, CAREERS), CAREERS_HUB, "Detection Engineer", "has no deck; it is published")
     _only(hub_findings(good.replace(ID_A, ID_B, 1), mapping, CAREERS), CAREERS_HUB, "wrong deck markup")
     _only(hub_findings(good, {}, CAREERS), CAREERS_HUB, "carries a deck, but the page is not published")
-    # Each way a card can be neither form: a dropped strip close, a second
-    # attribute on the plain link, a missing modifier space, an inner line
-    # at the wrong depth.
+    # A card of neither form: a dropped strip close, an inner line at the
+    # wrong depth.
     for broken, name in (
         (good.replace("Editable copy</a></p>\n", "Editable copy</a>\n", 1), "role-det"),
-        (plain.replace('<a class="pillar-card" href="role-eng.html">',
-                       '<a class="pillar-card" href="role-eng.html" id="x">'), "role-eng"),
-        (plain.replace('<a class="pillar-card" href="role-eng.html">',
-                       '<a href="role-eng.html" class="pillar-card">'), "role-eng"),
-        (plain.replace(HUB_IND + "    <h3>Detection Engineer</h3>", HUB_IND + "  <h3>Detection Engineer</h3>"), "role-det"),
+        (plain.replace(HUB_IND + "        <h3>Detection Engineer</h3>", HUB_IND + "  <h3>Detection Engineer</h3>"), "role-det"),
     ):
         assert broken not in (good, plain)
         f = hub_findings(broken, mapping if broken.count(ID_A) else {}, CAREERS)
@@ -2519,7 +2418,7 @@ def _case_careers_hub_wired(tmp: Path) -> None:
     EXTRA_PAGES names a page, and never when it names none."""
     _topic_tree(tmp, {"role": _clean_outline("role", "role.html")}, {"role.html": PAGE}, {}, cards=())
     hub, page = tmp / CAREERS_HUB, tmp / "role.html"
-    plain_hub = _role_hub(_role_card("role.html", "The Role", " pillar-card-iam"))
+    plain_hub = _hub(_plain_card("role.html", "The Role"))
     hub.write_text(plain_hub, encoding="utf-8")
     with _rooted(tmp):
         assert hubs() == [TOPICS_HUB]
