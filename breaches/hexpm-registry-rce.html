@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="An attacker ran commands on six Hex.pm web servers through CVE-2026-129514. Hex.pm found no modified package but cannot rule out that account data was read.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Hex.pm 2026, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, Hex.pm, Hex package manager, Elixir, Erlang, Gleam, package registry, CVE-2026-129514, unauthenticated remote code execution, deserialization of untrusted data, Erlang external term format, registry signing key, key rotation, software supply chain, Google Cloud, AWS, incident response">
+    <title>Hex.pm 2026 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/hexpm-registry-rce.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/hexpm-registry-rce.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/hexpm-registry-rce.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Hex.pm 2026 Breach Kill Chain">
+    <meta property="og:description" content="Hex.pm says an attacker exploited CVE-2026-129514, an unauthenticated flaw in how its server decoded Erlang term request bodies, to run commands on six web servers on November 23, 2026. It found no modified package, no unexplained database change and no lasting access, and says it cannot rule out that data was read, because reads were not logged. The registry signing key was readable by the compromised process and was left out of the credential rotation.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-11-29">
+    <meta property="article:modified_time" content="2026-11-29">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Hex.pm 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="Hex.pm">
+    <meta property="article:tag" content="package registry">
+    <meta property="article:tag" content="Elixir">
+    <meta property="article:tag" content="Erlang">
+    <meta property="article:tag" content="CVE-2026-129514">
+    <meta property="article:tag" content="deserialization">
+    <meta property="article:tag" content="registry signing key">
+    <meta property="og:url" content="https://csoh.org/breaches/hexpm-registry-rce.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/hexpm-registry-rce.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Hex.pm 2026 Breach Kill Chain">
+    <meta name="twitter:description" content="Hex.pm says an attacker exploited CVE-2026-129514, an unauthenticated flaw in how its server decoded Erlang term request bodies, to run commands on six web servers on November 23, 2026. It found no modified package, no unexplained database change and no lasting access, and says it cannot rule out that data was read, because reads were not logged. The registry signing key was readable by the compromised process and was left out of the credential rotation.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/hexpm-registry-rce.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=4a2aa0b9" integrity="sha384-KB7Ps+2ycZ8Q/2EoXYf48KCJ2b1GWGufz/a/DynzfalXUbVrBHfcVKx46+udF7WC"></script>
+    <link rel="preload" href="/style.css?v=f28b3002" as="style"
+        integrity="sha384-3cibXFuNabqd5hzAoOQKGOzY7CAAIlVY2pCD6fgD+HKme82DF63vOMFu0Kgzdqrw">
+    <link rel="stylesheet" href="/style.css?v=f28b3002"
+        integrity="sha384-3cibXFuNabqd5hzAoOQKGOzY7CAAIlVY2pCD6fgD+HKme82DF63vOMFu0Kgzdqrw">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ca1aae46" integrity="sha384-K9D7VmrBJIqZUn8oRSHUwPAmO3hjlLrsFfeRCBYwM/8wLsuTmpEG40pPZ5omM1oU">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Hex.pm - A Decoder Safety Check Removed in 2016 → Unauthenticated Erlang Term Bodies Decoded Before Authentication → 69 Exploit Requests, 18:16 to 18:29 UTC → Commands Run on Six Web Servers → Patched Build Everywhere by 18:31 → No Package Changed by Hex.pm's Checks, Data Reads Not Logged → Registry Signing Key Left Out of the Rotation",
+  "description": "An attacker ran commands on six Hex.pm web servers through CVE-2026-129514. Hex.pm found no modified package but cannot rule out that account data was read.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2026-11-29",
+  "dateModified": "2026-11-29",
+  "mainEntityOfPage": "https://csoh.org/breaches/hexpm-registry-rce.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Exploitation of CVE-2026-129514 against the hex.pm package registry on November 23, 2026",
+    "startDate": "2026-11-23",
+    "endDate": "2026-11-23",
+    "description": "On November 23, 2026 an unidentified party exploited CVE-2026-129514 against hex.pm, the package registry for Elixir, Erlang and Gleam, operated by Six Colors AB. According to Hex.pm, the server decoded unauthenticated request bodies in Erlang term format before routing and authentication, with a decoder that let struct values through, and chained struct values led to operating system command execution as the user of the server process. A safety check in that decoder had been removed on February 23, 2016. The Erlang Ecosystem Foundation's CVE Numbering Authority scores the flaw 10.0 under CVSS v4.0. Hex.pm counts 69 exploit requests from two addresses between 18:16:00 and 18:29:33 UTC, and says commands ran on six web servers, three of which were started at 18:28 still on the vulnerable build. Its error tracker recorded an error for each request, its first response on the servers was at 18:23:55, every server was replaced with a patched build by 18:31, and a firewall rule denied all attacker traffic from 18:33:48. Hex.pm says it found no modified packages, no unexplained database changes and no lasting access, and that all 23 releases published during the incident match its audit log. It says it cannot rule out that the attacker read data in the database, including email addresses, password hashes, API key hashes, 2FA secrets, sessions and audit logs, or read private packages or private documentation, because those reads were either not logged or would look like its own servers' reads. It rotated its storage, CDN, email and database credentials and the keys that sign sessions and access tokens, which logged every user out, and reported the incident to the Swedish data protection authority IMY, to CISA and to ENISA the same evening. The registry signing key was readable by the compromised process and was excluded from the rotation; Hex.pm told users to fetch packages only from repo.hex.pm and not to trust third-party mirrors until Hex clients ship with a new signing system, and as of November 29, 2026 no such release had been published. The attacker has not been identified, and Hex.pm's published review of earlier activity covers the attacker's two addresses from November 19, 2026."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Hex.pm"
+    },
+    {
+      "@type": "Organization",
+      "name": "Erlang Ecosystem Foundation"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cloud Security Alliance"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2026-129514"
+    },
+    {
+      "@type": "Thing",
+      "name": "Erlang external term format"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Hex.pm 2026",
+      "item": "https://csoh.org/breaches/hexpm-registry-rce.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Hex.pm 2026</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Hex.pm 2026</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="hexpm-registry-rce">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">November 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green">Package Registry / GCP / AWS</span>
+    </div>
+    <h2 class="inc-title">Hex.pm - A Decoder Safety Check Removed in 2016 &rarr; Unauthenticated Erlang Term Bodies Decoded Before Authentication &rarr; 69 Exploit Requests, 18:16 to 18:29 UTC &rarr; Commands Run on Six Web Servers &rarr; Patched Build Everywhere by 18:31 &rarr; No Package Changed by Hex.pm's Checks, Data Reads Not Logged &rarr; Registry Signing Key Left Out of the Rotation</h2>
+    <p class="inc-summary">Hex.pm is the package registry for Elixir, Erlang and Gleam, operated by Six Colors AB, a Swedish company. On November 24, 2026 it published a post saying that the day before, an unauthorized third party had exploited a vulnerability in hex.pm "that let them run commands on our web servers". The flaw is <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2026-129514, scored 10.0 under <a class="glossary-link" href="../glossary.html#term-cvss">CVSS</a> v4.0 by the Erlang Ecosystem Foundation's <a class="glossary-link" href="../glossary.html#term-cna">CVE Numbering Authority</a>, which assigned it. The hex.pm server decoded request bodies sent in Erlang's native term format before routing and authentication, and the decoder let through values the runtime treats as structs. Chained together, by Hex.pm's account, those values ended in operating system commands running as the user of the server process. Hex.pm counts 69 exploit requests from two addresses between 18:16:00 and 18:29:33 UTC on November 23, and matched files created on six web servers to those requests. Its error tracker recorded an error for every request, its first response on the servers came at 18:23:55, every server was replaced with a patched build by 18:31, and a firewall rule denied all of the attacker's traffic from 18:33:48. Hex.pm says it found no evidence of modified packages, of database changes, or of lasting access. <strong>Four caveats belong next to the headline.</strong> Everything on this page rests on Hex.pm's own investigation: the CVE record credits the post's three authors among its analysts, the press coverage restates the post, and no outside responder has published findings. The words "no evidence" cover what was logged, and database reads, environment variable reads, shell commands, direct reads from cloud storage and reads of private documentation were not. Hex.pm says it "cannot rule out" that data stored in the database was accessed. The registry signing key, which Hex clients use to verify the registry, was readable by the compromised process and was left out of the credential rotation. And the attacker is unknown: Hex.pm names nobody, and no source this page read reports a claim of responsibility or publishes indicators of compromise.</p>
+    <p class="inc-summary"><strong>The signing key is the open item, and as of November 29, 2026 nothing public shows it replaced.</strong> Hex.pm's post says that by 10:42 UTC on November 24 it had rotated every credential the attacker could have read, including the database password, "except the registry signing key and a few low-impact secrets". The keys it did replace are a different set, the ones that sign sessions and access tokens, which is why everyone was logged out of hex.pm and of Hex clients. A summary that says Hex.pm rotated its signing keys, without saying which, merges the two. For the registry key, the post says Hex.pm is building a new registry signing system that supports key rotation, with new Hex client releases "in the coming days", and that until then users should not trust third-party mirrors and should fetch packages only from repo.hex.pm. This page checked on November 29: the newest Hex client release is still v2.7.0, from November 6; Hex's public keys page still lists one active key, released in March 2016, with the line "Last changed: never"; and the replacement design is a draft pull request on Hex's specifications repository. Two more questions are open. The CVE record lists hex.pm as affected from February 23, 2016, and the lookbacks Hex.pm describes follow the attacker's two addresses only: request logs from November 19, 2026, and 30 days of <a class="glossary-link" href="../glossary.html#term-cdn">CDN</a> logs for private documentation. The post does not say whether older logs were searched for the same activity from anyone else. No source this page read reports earlier exploitation, and none reports a check that rules it out. And at 19:07 UTC, after the attack had ended, Hex.pm received an email with a security report describing the same vulnerability. It does not say who sent it or whether the sender has any connection to the attacker, and this page does not guess.</p>
+    <p class="inc-summary"><strong>Hex.pm's post asks three things, in this order. The first two need a Hex.pm account, and the third is for everyone who fetches Hex packages.</strong> Change your password at hex.pm. Reset your two-factor authentication at hex.pm/dashboard/security by choosing "Setup New App" under "Authenticator App", which gives you a new secret and new recovery codes to store. Update your Hex client when the release with the new signing system is out, and until then fetch only from repo.hex.pm, not from mirrors. The post adds that email addresses may have been exposed, so be careful with emails that claim to come from Hex and check that their links lead to hex.pm. It says API keys do not need rotating, because they are 128-bit random values stored as HMAC-SHA256 hashes. One of the post's authors, writing on the Elixir Forum, adds a step between the second and third: log in to your Hex client again with <code>mix hex.user auth</code> or <code>rebar3 hex user auth</code>. Asked whether the incident affects only people with a Hex.pm account, and not someone who just runs <code>mix deps.get</code>, the same author answered yes: for someone who never signed up and only uses <code>mix deps.get</code>, "this does not apply to you". This page reads that answer as covering the account steps, since with no account there is no password or 2FA to reset. The mirror instruction is a separate matter. The post gives it in its general text, without limiting it to account holders, so on this page's reading of the post everyone who fetches Hex packages should fetch only from repo.hex.pm until the new client is out, and should update the client when it is, account or not. The same author says that people who signed up through GitHub should still log their clients back in and reset 2FA if they had set it up. Hex.pm's post asks nobody to roll back, re-fetch or audit a dependency, and by its checks no package changed. The <a class="glossary-link" href="../glossary.html#term-csa">Cloud Security Alliance</a>'s research note adds steps of its own for build teams, which are in the defender section below with their source named.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>69</strong> exploit requests reached hex.pm from two addresses between 18:16:00 and 18:29:33 UTC on November 23, 2026, by Hex.pm's count from its load balancer logs</div>
+      <div class="inc-stat"><strong>Six</strong> web servers ran the attacker's commands; three of them were started by a restart at 18:28, during the response, still on the vulnerable build</div>
+      <div class="inc-stat"><strong>18:31 UTC</strong> is when every web, worker and job server was running the patched build; the firewall rule added at 18:27 denied every attacker request from 18:33:48</div>
+      <div class="inc-stat"><strong>10.0</strong> is the CVSS v4.0 score the Erlang Ecosystem Foundation's CNA gives CVE-2026-129514; <a class="glossary-link" href="../glossary.html#term-nvd">NVD</a> lists the record as awaiting analysis and has not scored it</div>
+      <div class="inc-stat"><strong>February 23, 2016</strong> is when the decoder's safety check was removed; the CVE record lists hex.pm as affected from that day until November 23, 2026</div>
+      <div class="inc-stat"><strong>23</strong> releases were published during the incident; Hex.pm says all of them match its audit log and that no older release changed</div>
+      <div class="inc-stat"><strong>Not logged</strong>, so Hex.pm cannot say whether they happened: database reads, environment variable reads, shell commands, direct reads from cloud storage and reads of private documentation</div>
+      <div class="inc-stat"><strong>The registry signing key</strong> was readable by the compromised process, was excluded from the rotation, and is not shown replaced as of November 29, 2026</div>
+      <div class="inc-stat"><strong>Threat actor:</strong> not identified; no attribution, claim of responsibility or indicators of compromise in any source this page read</div>
+    </div>
+    <a class="pm-link" href="https://hex.pm/blog/security-incident-on-hexpm" target="_blank" rel="noopener">📄 Hex.pm: Security incident on hex.pm (November 24, 2026) ↗</a>
+    <a class="pm-link" href="https://cna.erlef.org/cves/CVE-2026-129514.html" target="_blank" rel="noopener">📄 Erlang Ecosystem Foundation CNA: CVE-2026-129514 ↗</a>
+    <a class="pm-link" href="https://elixirforum.com/t/hex-pm-security-incident/77503" target="_blank" rel="noopener">📄 Elixir Forum: announcement thread, with replies from one of the post's authors ↗</a>
+    <a class="pm-link" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-hexpm-registry-server-compromise-20261125/" target="_blank" rel="noopener">📄 Cloud Security Alliance: research note on the incident (November 25, 2026) ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/138IXEwuU2VtYKHu4SHacOmGP3ZZqnnM68jPHBMwhb3E/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/138IXEwuU2VtYKHu4SHacOmGP3ZZqnnM68jPHBMwhb3E/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🕰️ Background: A Safety Check Removed in 2016</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The hex.pm server decoded request bodies in Erlang's native term format before authentication, and the check that limited what such a body could contain was removed on February 23, 2016</div>
+        </div>
+        <p class="step-desc">The hex.pm server accepted request bodies in a content type of its own, <code>application/vnd.hex+erlang</code>, which carries Erlang's external term format, the runtime's native way of turning a value into bytes. Hex.pm's post says a custom parser in the endpoint handled that type, and that the endpoint ran the parser before routing and authentication, so an unauthenticated POST with that content type reached it on every route. The decoding itself was done with <code>Plug.Crypto.non_executable_binary_to_term/2</code> in its <code>[:safe]</code> mode. By the post's account that function rejected functions and new atoms and never checked maps.</p>
+        <p class="step-desc">For a reader who does not write Elixir, the danger is a general one, and what follows in this paragraph is this page's explanation. A data format such as JSON can describe strings, numbers, lists and plain key-value objects. A language's native serialization format can describe any value the language has, and decoding it rebuilds those values inside the program, where other code may treat some of them specially. Erlang's documentation says the <code>safe</code> option keeps the runtime itself from being attacked, by refusing data that would create new atoms or external function references, and warns that the option "does not guarantee that the data is safe for your application". Plug.Crypto's documentation describes its function as a restricted decoder that forbids executable terms such as anonymous functions. A warning committed on November 24, the day after the attack, and now on that page, says that a payload which is sent to an untrusted party and decoded when it comes back should be signed or encrypted before sending and verified on receipt, because module, function and argument tuples "may still be injected" anywhere in the decoded data. In Elixir a struct, the language's typed record, is a map with one extra key that names its type, and Elixir's protocols pick which code handles a value by reading that key. A decoder that accepts any map therefore lets a stranger hand the program a value of any type the program has loaded, with every field set as the stranger chooses. The Cloud Security Alliance's research note compares the result with the deserialization chains long known from Java and .NET.</p>
+        <p class="step-desc">Hex.pm's post says the git history of the request decoder shows that "the safety check was removed" on February 23, 2016. The commit is public. Its message is "Fix for some bad requests", which does not say why the check went, and its diff deletes a function that accepted only numbers, binaries, booleans, lists, tuples and maps built from those. The deleted function accepted no atoms other than true and false, under a comment that says no atoms are allowed. This page has not tested how it behaved when handed a struct, and Hex.pm says only that the check was removed. The CVE record lists hex.pm as affected from that day until November 23, 2026, which is ten years and nine months (this page's arithmetic).</p>
+        <p class="step-desc">Seven months before the attack, in April 2026, Hex.pm published two third-party audit reports, by Paraxial.io and zentrust partners. Both reports list the hexpm server repository as in scope. Paraxial's says a full source code review was performed on all in-scope repositories, and zentrust's says its limited time did not allow every topic to be examined in depth. Both reported unsafe decoding of Erlang terms on the client side: Paraxial's finding HX-1, rated High, in the hex_core library, and zentrust's finding 5.14, rated Low, in the Hex client. Neither report names the server's request-body decoder or lists a finding against it. The reports do not say whether the decoder was examined. Hex.pm's incident post does not mention the audit.</p>
+        <div class="step-code">
+          <span class="hl">Flaw:</span> CVE-2026-129514, <a class="glossary-link" href="../glossary.html#term-cwe">CWE</a>-502 Deserialization of Untrusted Data; CVSS v4.0 10.0 from the Erlang Ecosystem Foundation's CNA<br>
+          <span class="hl">Entry point:</span> a custom parser for <code>application/vnd.hex+erlang</code> bodies, run before routing and authentication (Hex.pm's post)<br>
+          <span class="hl">Decoder:</span> rejected functions and new atoms, placed no restriction on maps (CVE record)<br>
+          <span class="hl">Check removed:</span> February 23, 2016, in a commit titled "Fix for some bad requests"<br>
+          <span class="hl">Affected:</span> hex.pm from February 23, 2016 until November 23, 2026 (CVE record)<br>
+          <span class="hl">April 2026 audits:</span> the server repository was in scope for both; neither report names this decoder, lists a finding against it, or says whether it was examined<br>
+          <span class="hl">Why it worked:</span> a client that had not logged in could hand the server values of any type the server had loaded<br>
+          <span class="hl">Defend:</span> accept plain data formats from clients (this page's suggestion); where a native format cannot be avoided, sign or encrypt the payload and verify it before decoding (Plug.Crypto's documentation), and validate what comes out (Erlang's documentation)
+        </div>
+        <div class="step-tags"><span class="stag">CVE-2026-129514</span><span class="stag">CWE-502</span><span class="stag">Erlang Term Format</span><span class="stag">Before Authentication</span><span class="stag">Check Removed in 2016</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🧰 Preparation: A Local Copy to Test Against, by Hex.pm's Inference</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm's review of the attacker's two addresses, going back to November 19, found repeated downloads of hex.pm's own dependencies, which it reads as the attacker building a local copy of hex.pm to test against</div>
+        </div>
+        <p class="step-desc">Hex.pm reviewed its request logs for hex.pm, repo.hex.pm, builds.hex.pm and hexdocs.pm for both attacker addresses, starting at November 19, 2026. It found repeated downloads of hex.pm's own dependencies, which it says "suggests" that the attacker built a local copy of hex.pm to test against. The word is Hex.pm's, and it is an inference from download records. The server's code is a public repository, so a private copy needs nothing from Hex.pm beyond packages anyone can fetch (this page's observation). How the attacker found the flaw is not known.</p>
+        <p class="step-desc">The review has edges, and they matter for what can be said about the ten years before. It follows two addresses, and it starts on November 19. The flaw was reachable from February 23, 2016. Hex.pm's post does not say whether older load balancer or error tracker records were searched for the same error from any other address, or how far back such records go. The Hacker News puts it in one sentence: "Exploitation before Monday has not been established." This page reads that in both directions. No source this page read reports that anyone exploited the flaw before November 23, 2026, and none reports a check that would rule it out.</p>
+        <p class="step-desc">On November 23 the attacker's first request of any kind arrived at 18:14:21 UTC. Hex.pm does not say what it was, so this page maps nothing to it. At 19:07, after the attack, Hex.pm received an email with a security report that described the same vulnerability. The post does not identify the sender or say whether the report has any connection to the attacker, and the CVE record credits no outside finder or reporter. This page does not call the sender a researcher, and does not tie the report to the attacker.</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step, because the rehearsal is inferred and not observed. Building and testing an exploit ahead of an attack would be Develop Capabilities: Exploits.</p>
+        <div class="step-code">
+          <span class="hl">Seen:</span> repeated downloads of hex.pm's own dependencies, found in a review of both attacker addresses (Hex.pm's post)<br>
+          <span class="hl">Hex.pm's reading:</span> the attacker built a local copy of hex.pm to test against<br>
+          <span class="hl">Review window:</span> from November 19, 2026, for the two attacker addresses<br>
+          <span class="hl">November 23, 18:14:21 UTC:</span> the attacker's first request of any kind; what it was is not stated<br>
+          <span class="hl">Exploitation before November 23, by anyone:</span> not reported, and not addressed in the post<br>
+          <span class="hl">The 19:07 report:</span> an email describing the same vulnerability; sender not identified<br>
+          <span class="hl">Why it worked:</span> not applicable; downloading a public project's dependencies is ordinary traffic<br>
+          <span class="hl">Detect:</span> nothing here was detectable beforehand. Once a flaw like this is known, search every retained log for its error, from any address and as far back as the logs go, and say how far that was (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Local Test Copy</span><span class="stag">Inferred by Hex.pm</span><span class="stag">Review From November 19</span><span class="stag">Earlier Use Not Addressed</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: 69 Requests to a Parser That Ran Before Authentication</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Between 18:16:00 and 18:29:33 UTC the attacker sent 69 unauthenticated exploit requests from two addresses, each carrying a forged struct in an Erlang term body</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">Hex.pm reviewed its load balancer logs for both attacker addresses and counts 69 exploit requests. The first arrived at 18:16:00 UTC and the last one to reach a server at 18:29:33, a span of 13 minutes 33 seconds (this page's arithmetic). The requests needed no account and no credential, because the parser in step 01 ran before routing and authentication. The investigation section of the post speaks of "both attacker addresses", while one line of its timeline says "the attacking address". Neither address has been published.</p>
+        <p class="step-desc">The route from a decoded value to a command is described here at the level of Hex.pm's summary. The forged struct became the request's parameters. An ordinary early stage of request handling tried to read a field from it and raised an error. Error reporting then did its normal job of turning the request data and the stack trace into text for the error tracker and the logs. In Elixir the code that renders a value is chosen by the value's type, and the attacker had chosen the type. From there, by Hex.pm's account, a chain of type-driven calls through the Ecto and DBConnection database libraries reached a point where the server called a module, function and argument list taken from the request, which led to operating system command execution "as the BEAM's user" (the BEAM is the Erlang virtual machine that runs the server). This page stops at that level on purpose. Hex.pm's post and the CVE record hold the full sequence, and nothing a defender needs from this chain depends on reproducing it. The Cloud Security Alliance's note observes that "no single step would have given code execution on its own".</p>
+        <p class="step-desc">The CVE record says each request ended with "the ordinary 500 response". The same error path was Hex.pm's detection: its error tracker, Sentry, recorded its first error at 18:16:00 and an error for each request, and the first response on the servers followed at 18:23:55, which is 7 minutes 55 seconds after the first error (this page's arithmetic). The Cloud Security Alliance's note points out that error reporting was therefore both a link in the chain and the alarm. A logging gap shows in a commit Hex.pm made at 20:55 that evening. Its message says the application's request log line had carried no client address and nothing about the body, so a request could be matched to its load balancer entry only by time, and a POST's content type and size were recorded nowhere. The commit adds the client address, content type and content length to that line.</p>
+        <p class="step-desc">This page maps the step to Exploit Public-Facing Application, because Hex.pm and the CVE record both state that the flaw was exploited against the public hex.pm service. Three chains on this site share the class. In <a href="php2shell-pan-os.html">PHP2Shell / PAN-OS</a> the flaw is reached before any application code runs, so a login page protects nothing. <a href="sharepoint-toolshell.html">SharePoint ToolShell</a> began with unauthenticated deserialization on an internet-facing server. In <a href="log4shell.html">Log4Shell</a> the vulnerable code was the logging library, acting on input it had been asked to record. The resemblance is one of class, and no source connects any of them to this incident.</p>
+        <div class="step-code">
+          <span class="hl">Requests:</span> 69, from two addresses, 18:16:00 to 18:29:33 UTC on November 23, 2026 (Hex.pm, from load balancer logs)<br>
+          <span class="hl">Authentication needed:</span> none; the parser ran before routing and authentication<br>
+          <span class="hl">Trigger:</span> a struct value inside an Erlang term body, rendered by error reporting<br>
+          <span class="hl">Response to each request:</span> "the ordinary 500 response" (CVE record)<br>
+          <span class="hl">Detected by:</span> the error tracker, with one error per request, the first at 18:16:00<br>
+          <span class="hl">First response on the servers:</span> 18:23:55<br>
+          <span class="hl">Why it worked:</span> the decoder let struct values through, and error reporting ran type-driven code on them<br>
+          <span class="hl">Detect:</span> a new exception on a route that needs no login, repeating from one address, deserves a page within minutes; put each request's client address, content type and body size in the application's own log, as Hex.pm did that evening (the first half is this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Unauthenticated</span><span class="stag">69 Exploit Requests</span><span class="stag">Two Addresses</span><span class="stag">Error Tracker Alarm</span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+    <div class="phase-lbl ph-exec">🧪 Execution: Commands as the Server Process's User on Six Web Servers</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker's commands ran as the user of the BEAM process on six web servers; which commands ran is not public, because shell commands were not logged</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">T1059 - Command and Scripting Interpreter</a>
+        </div>
+        <p class="step-desc">Hex.pm's evidence that commands ran is on the servers themselves. It matched files created on each server to the timestamps of exploit requests, and the first file appeared 3 milliseconds after a request at 18:16:46 UTC. That is the first evidence of execution, 46 seconds after the first exploit request (this page's arithmetic). The post does not say what the files were.</p>
+        <p class="step-desc">Six servers were hit, and three of them did not exist when the attack began. Hex.pm says a restart at 18:28 "brought up three new servers still on the vulnerable build". By then the fix had been committed (its commit is timestamped 18:26:41) and had not yet been deployed, and the team's first response on the servers had come at 18:23:55, so the restart fell inside the response. The post does not say what caused it. The Cloud Security Alliance's note calls it "A restart during the response". The word servers is Hex.pm's, and this page keeps it without guessing what kind of machine or instance each one is.</p>
+        <p class="step-desc">What the attacker did with the access is the gap. The post says shell commands are not logged, so which commands ran, and whether anything was downloaded to the servers, cannot be reconstructed from Hex.pm's records. What Hex.pm could check, it did. It listed running processes on the affected servers before replacing them and found no shells, and a local reproduction confirmed that the old build runs the command and the fixed build rejects the request.</p>
+        <p class="step-desc">This page maps the step to the parent technique, Command and Scripting Interpreter, because Hex.pm states that operating system commands ran. No sub-technique is used, because no source names the shell or interpreter.</p>
+        <div class="step-code">
+          <span class="hl">Ran:</span> operating system commands, as the user of the BEAM process (Hex.pm's post and the CVE record)<br>
+          <span class="hl">Where:</span> six web servers; files created on each were matched to exploit request times<br>
+          <span class="hl">First evidence:</span> a file created 3 ms after a request at 18:16:46 UTC<br>
+          <span class="hl">Three of the six:</span> started by a restart at 18:28, still on the vulnerable build<br>
+          <span class="hl">Which commands, and what the files were:</span> not published; shell commands were not logged<br>
+          <span class="hl">Checked before the servers were replaced:</span> running processes, with no shells found<br>
+          <span class="hl">Why it worked:</span> the web application's process could start operating system commands, and nothing recorded which ones<br>
+          <span class="hl">Detect:</span> record process starts on application hosts and alert when the application's runtime starts a shell or a download tool, which a web application should rarely do (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">BEAM Process User</span><span class="stag">Six Web Servers</span><span class="stag">Old Build Restarted at 18:28</span><span class="stag">Commands Not Logged</span><span class="stag">T1059</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Credential Access: Secrets in the Application's Environment, Readable and Not Shown Read</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The commands could read the credentials the servers used, among them the database URL and the storage credentials; whether they did was not logged, and Hex.pm replaced them</div>
+        </div>
+        <p class="step-desc">Hex.pm's post says the attacker's commands "could read the credentials our servers use". The CVE record is more specific: the user of the BEAM process can read the environment of the application, which holds the database URL, the storage credentials and the registry signing key. The post also says that environment variable reads are not logged. Put together, the secrets were within reach and nothing records whether they were read. This page writes that they could be read, which is as far as either source goes.</p>
+        <p class="step-desc">Hex.pm acted as though they had been read. At 18:47 UTC it created a replacement for the AWS access key the affected servers used, and at 18:49 it deactivated the old one. By 20:21 most infrastructure credentials had been rotated. The database password followed on November 24, and by 10:42 UTC that day Hex.pm had rotated every credential the attacker could have read, with two stated exceptions: the registry signing key, and a few secrets the post calls low-impact. The post names what was replaced: the storage, CDN, email and database credentials, and the keys that sign sessions and access tokens, which logged everyone out of hex.pm and of Hex clients. It does not list the low-impact secrets. The registry signing key is step 07.</p>
+        <p class="step-desc">Hex.pm also looked for use of the credentials from outside, and found none. In the storage access logs it reviewed, all 6,279 requests logged for the <code>hexpm-prod</code> identity came from what the post calls the three node IPs. Cloud audit logs showed no new keys, accounts or API calls from the attacker's addresses, and no writes by hex.pm's <a class="glossary-link" href="../glossary.html#term-kubernetes">Kubernetes</a> service accounts. That is evidence about use during the period reviewed. It does not show whether a secret was read (this page's reading).</p>
+        <p class="step-desc">One web process held credentials for several providers because the service spans them. Hex.pm's list of subprocessors gives Google Cloud Platform for application hosting and the primary database, Amazon Web Services for package and documentation storage, Fastly for the package repository's CDN, Twilio SendGrid for email and Sentry for error tracking.</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step, because no credential read is shown. If the environment was read, Unsecured Credentials would describe it.</p>
+        <div class="step-code">
+          <span class="hl">Within reach:</span> the application's environment, holding the database URL, the storage credentials and the registry signing key (CVE record)<br>
+          <span class="hl">Read or not:</span> not logged<br>
+          <span class="hl">18:47 and 18:49 UTC, November 23:</span> a replacement AWS access key created, and the key the affected servers used deactivated<br>
+          <span class="hl">20:21:</span> most infrastructure credentials rotated<br>
+          <span class="hl">By 10:42 on November 24:</span> everything the attacker could have read rotated, the database password included, apart from the registry signing key and a few secrets the post calls low-impact<br>
+          <span class="hl">Use from outside:</span> none found in the storage access logs or cloud audit logs Hex.pm reviewed<br>
+          <span class="hl">Why it worked:</span> every secret the application needed was readable by the application's own process, so code running as that process could read them all<br>
+          <span class="hl">Defend:</span> give the workload short-lived credentials in place of static keys, scope each one to what the web tier does, and keep any key the web tier does not need at request time out of its environment (this page's suggestions)
+        </div>
+        <div class="step-tags"><span class="stag">Environment Secrets</span><span class="stag">Credentials Replaced</span><span class="stag">No Outside Use Found</span><span class="stag">Not Shown</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📥 Collection: The Database, Private Packages and Private Docs, Not Ruled Out</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm found no unexplained database change and no private package read it could not account for, and says it cannot rule out that account data, private packages or private documentation were read, because those reads were either not logged or would look like its own servers' reads</div>
+        </div>
+        <p class="step-desc">The hedge is Hex.pm's own and this page keeps it as written. Because database reads are not logged, the post says, Hex.pm "cannot rule out" that the attacker accessed data stored in the database, and it lists what that data includes: email addresses, password hashes, API key hashes, 2FA secrets, sessions and audit logs. The post does not say that any of it was read. It does not say that none was. This page says neither.</p>
+        <p class="step-desc">On writes Hex.pm is firmer, and it explains the method. It restored a copy of the database from 18:13:59 UTC, before the attacker's first request, and compared every row of every table with the live database. Every row added, changed or removed since then was explained by an audit log entry from another address, by background jobs, or by the team's own actions during the response, and it found no unexpected change to tables, functions, roles or permissions. It states the method's limit too: a row that was changed and then changed back, or one that a later legitimate change overwrote, would not show up.</p>
+        <p class="step-desc">Private packages and private documentation get the same care. Reads of private packages during the period came from Hex.pm's own servers and coincide with releases the same organizations published at the time. The post then says why that does not settle it: a read made from a compromised server would look like one of Hex.pm's own. For private documentation, CDN logs show no requests from either attacker address in the last 30 days, and direct reads from cloud storage are not logged. Hex.pm says it will contact affected organizations directly. It gives no count and names none.</p>
+        <p class="step-desc">One measurement is left unexplained. Network traffic stayed within normal levels, the post says, except for one worker server that peaked at 0.47 MB/s against a usual maximum of 0.29 MB/s. The commands ran on web servers, and the post does not say what the worker's traffic was or whether it relates to the attack. The Cloud Security Alliance's note makes the same observation. This page does not read the peak as <a class="glossary-link" href="../glossary.html#term-exfiltration">exfiltration</a>, and does not read the normal levels elsewhere as proof that nothing left.</p>
+        <p class="step-desc">Hex.pm's advice follows from how each secret is stored. API keys are 128-bit random values stored as HMAC-SHA256, which Hex.pm considers far beyond the reach of brute force, so it sees no need to rotate them. Passwords are hashed with bcrypt, which the post says slows guessing and does not prevent it for a weak password, so it asks users to change theirs. Two-factor secrets are on the list of data that may have been read, and the post asks users to set up a new authenticator entry, which issues a new secret.</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step, because no read is shown. A read of the database would be Data from Information Repositories: Databases, and a read of stored packages or documentation would be Data from Cloud Storage. No exfiltration technique is mapped either.</p>
+        <div class="step-code">
+          <span class="hl">Database writes:</span> none unexplained, by a row-by-row comparison with a copy from 18:13:59 UTC<br>
+          <span class="hl">Database reads:</span> not logged; Hex.pm "cannot rule out" access<br>
+          <span class="hl">In the database:</span> email addresses, password hashes, API key hashes, 2FA secrets, sessions, audit logs<br>
+          <span class="hl">Private packages:</span> the reads seen came from Hex.pm's servers and line up with the owners' own releases; a read from a compromised server would look the same<br>
+          <span class="hl">Private documentation:</span> no CDN request from either attacker address in 30 days; direct storage reads are not logged<br>
+          <span class="hl">Network:</span> normal, except one worker server at 0.47 MB/s against a usual maximum of 0.29 MB/s, unexplained<br>
+          <span class="hl">Affected organizations:</span> Hex.pm says it will contact them directly; no count is published<br>
+          <span class="hl">Why it worked:</span> not shown to have happened; what kept it open is that reads of the database and of stored objects left no record<br>
+          <span class="hl">Detect:</span> turn on read logging where account data and private content live, and keep it somewhere the application cannot erase. The defender section below gives the settings for PostgreSQL, Google Cloud and AWS (this page's suggestion, from the vendors' documentation)
+        </div>
+        <div class="step-tags"><span class="stag">Reads Not Logged</span><span class="stag">Cannot Be Ruled Out</span><span class="stag">No Database Changes Found</span><span class="stag">Not Shown</span></div>
+      </div>
+    </div>
+    <div class="phase-lbl ph-cred">🔐 Exposure: The Registry Signing Key, Readable and Left Out of the Rotation</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The registry signing key was readable by the compromised process and was excluded from the credential rotation, because replacing it needs new client releases; as of November 29, 2026 nothing public shows it replaced</div>
+        </div>
+        <p class="step-desc">A Hex client does not trust the registry because of the host that serves it. Hex's public keys page says the clients use Hex.pm's public key to guarantee that developers can safely fetch the registry, and it lists one active key, released on March 3, 2016, with the line "Last changed: never". The private half of that key signs the registry's files. The CVE record places it in the application's environment, which the user of the BEAM process could read. A draft specification opened in Hex's specifications repository two days after the attack, by a member of the Hex project, states the difficulty: the public half is compiled into Hex, rebar3 and Gleam, so replacing the key requires a release of every client.</p>
+        <p class="step-desc">That is why the key is the exception in Hex.pm's rotation. The post says every credential the attacker could have read was rotated by 10:42 UTC on November 24 "except the registry signing key and a few low-impact secrets". Hex.pm does not say the key was taken. Environment variable reads were not logged, so its records cannot show whether it was, and the Cloud Security Alliance's note says that the forensic evidence shows no misuse. This page says the key was readable and was not rotated, and nothing more.</p>
+        <p class="step-desc">The keys Hex.pm did rotate are the ones that sign sessions and access tokens, a different set with a different job. Replacing them is what logged every user out, and it changed nothing about the registry key.</p>
+        <p class="step-desc">What Hex.pm tells users to do in the meantime is one instruction, given twice in the post: do not trust third-party mirrors, and fetch packages only from repo.hex.pm, until the Hex client release with the new signing system is out. Hex's mirrors page lists repo.hex.pm, served by Fastly, as the only official location, and marks the jsDelivr and UPYUN mirrors as not official. The Cloud Security Alliance's note explains the logic, and the explanation is CSA's: clients check a signature and do not rely on the host, which CSA presumes is what lets a mirror be used without trusting its operator, and for the same reason someone holding the private key could in principle present forged registry data to any client that reaches the registry through a path that person controls. CSA's examples are a malicious mirror, an internal proxy that caches from untrusted sources, and a network position that can also defeat <a class="glossary-link" href="../glossary.html#term-tls">TLS</a>. Fetching straight from repo.hex.pm over HTTPS narrows that.</p>
+        <p class="step-desc">This page checked the status on November 29, 2026. Hex.pm has published no follow-up post, and the git history of the incident post shows two small edits on November 24 and none since. The newest Hex client release is v2.7.0, dated November 6. The newest rebar3 and Gleam releases are from October. Four commits about how the client stores and sends login credentials (user sessions, tokens and repository authentication keys) have landed on the Hex client's main branch since November 27. None changes how the registry's signature is verified, and none is in a release. The public keys page is unchanged. The replacement design is a pull request titled "Registry Signing Key Management / Rotation" on Hex's specifications repository, opened on November 25, marked as a draft, and described by its author as a "Work in progress proposal". As a plan, it would put two root keys on offline hardware tokens, an intermediate key in a cloud <a class="glossary-link" href="../glossary.html#term-hsm">HSM</a> in a separate Google Cloud project, and signing keys in a <a class="glossary-link" href="../glossary.html#term-kms">key management service</a> where the hexpm service can sign with a key and cannot export it. None of that is in effect.</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step, because no theft of the key is shown. If it was read from the environment, Unsecured Credentials: Private Keys would describe it. <a href="sharepoint-toolshell.html">SharePoint ToolShell</a> shows why responders care about key material that a compromised server could read: there, keys stolen from the server during exploitation let attackers keep forging requests after the patch, until the keys were rotated. That is a point about keys in general. At Hex.pm nothing shows that the key was taken.</p>
+        <div class="step-code">
+          <span class="hl">Key:</span> the key that signs the registry's files; its public half was released on March 3, 2016, "Last changed: never" (Hex's public keys page)<br>
+          <span class="hl">Where it was:</span> in the application's environment, readable by the user of the BEAM process (CVE record)<br>
+          <span class="hl">Read or not:</span> not logged; Hex.pm does not say it was taken<br>
+          <span class="hl">Rotation:</span> excluded, along with a few secrets the post calls low-impact; everything else the attacker could have read was rotated<br>
+          <span class="hl">Rotated, and different:</span> the keys that sign sessions and access tokens<br>
+          <span class="hl">Hex.pm's instruction until new clients ship:</span> fetch only from repo.hex.pm, and do not trust third-party mirrors<br>
+          <span class="hl">As of November 29, 2026:</span> no new client release (Hex v2.7.0, November 6, is the newest); the replacement design is a draft pull request<br>
+          <span class="hl">Why it matters:</span> clients trust the key and not the host, so a copy of the key would let another server pass verification (the Cloud Security Alliance's reasoning)<br>
+          <span class="hl">Defend:</span> keep a signing key in a KMS or HSM behind a signer the application calls, so the application can request a signature and cannot read the key, and build rotation into clients before it is needed (the Cloud Security Alliance's recommendation, and the direction of Hex's own draft)
+        </div>
+        <div class="step-tags"><span class="stag">Registry Signing Key</span><span class="stag">Excluded From Rotation</span><span class="stag">repo.hex.pm Only</span><span class="stag">New Clients Pending</span><span class="stag">Not Shown</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🧱 Boundary: Packages and Registry Files, Unchanged by Hex.pm's Checks</div>
+    <div class="kc-step step-y">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm checked every file written to package storage during the incident and found no modified package, no changed older release and no lasting access</div>
+        </div>
+        <p class="step-desc">The question every Hex user asks first is whether a package was tampered with, and Hex.pm's answer is that it found no sign of it, with the checks listed. All 23 releases published during the incident match a publish or stage entry in its audit log, and no older release changed. Storage writes came only from Hex.pm's own services. All 62 package files written since 18:00 UTC match the checksums in the database, and all 186 registry files written since 18:00 match the database contents. The post names one thing it could not compare: documentation archives have no stored checksum. It does not define the window that "during the incident" covers.</p>
+        <p class="step-desc">The storage review went wider than the files. Hex.pm extended its access log review to 11,379 log objects and 15,635 records, matched each of the 288 object versions and markers listed for 18:00 to 20:00 to a log record, and found no deletes, no requests for a specific version, no permission or tagging writes, no copies, and no bucket listing by <code>hexpm-prod</code>. On lasting access, it found no shells in the process listings, no new cloud keys or accounts, and it replaced every server.</p>
+        <p class="step-desc">By Hex.pm's checks, then, no package was modified, so this page files the incident as an intrusion into a registry's own servers and keeps it apart from the poisoned-package chains on this site. The contrast is <a href="microsoft-agent-framework-pypi.html">the Microsoft agent-framework PyPI hijack</a> six days earlier, where two malicious versions were published under a real project's name and had to be removed. Nothing like that is reported here. What remains for people who depend on Hex runs through two other things: the signing key in step 07, and the account data in step 06, which the Cloud Security Alliance's note lists as material for <a class="glossary-link" href="../glossary.html#term-phishing">phishing</a>, password cracking and 2FA bypass against maintainers. Hex.pm warns about emails that claim to come from Hex. No phishing campaign is reported.</p>
+        <p class="step-desc">The Cloud Security Alliance's note credits the precision of these checks to preparation: a database copy from just before the attack, file creation times that could be matched to requests, and a full comparison of package and registry files. The note adds that the same evidence marks where knowledge stops, at the reads that left no record. All of it is Hex.pm's own work. No outside party has published a review of it.</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step. It records a boundary that Hex.pm says held. Tampering with a published package would be Supply Chain Compromise: Compromise Software Supply Chain, and none was found.</p>
+        <div class="step-code">
+          <span class="hl">Releases published during the incident:</span> 23, each matching a publish or stage entry in the audit log<br>
+          <span class="hl">Older releases:</span> none changed<br>
+          <span class="hl">Package files written since 18:00 UTC:</span> 62, all matching the checksums in the database<br>
+          <span class="hl">Registry files written since 18:00 UTC:</span> 186, all matching the database contents<br>
+          <span class="hl">Not comparable:</span> documentation archives, which have no stored checksum<br>
+          <span class="hl">Lasting access:</span> none found; no shells, no new cloud keys or accounts, and every server replaced<br>
+          <span class="hl">Who checked:</span> Hex.pm; no outside review has been published<br>
+          <span class="hl">Why the boundary matters:</span> a registry that was entered and served only what its publishers uploaded is a different event from a registry that served altered packages, and Hex.pm's evidence is for the first
+        </div>
+        <div class="step-tags"><span class="stag">No Modified Package Found</span><span class="stag">23 Releases Matched</span><span class="stag">Hex.pm's Own Checks</span><span class="stag">No Lasting Access Found</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Response: Patched by 18:31, Reported the Same Evening</div>
+    <div class="kc-step step-p">
+      <div class="step-num">09</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm first acted on the servers at 18:23:55, committed a fix at 18:26:41, had every server on the patched build by 18:31 and all attacker traffic denied from 18:33:48, and reported to IMY, <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a> and <a class="glossary-link" href="../glossary.html#term-enisa">ENISA</a> the same evening</div>
+        </div>
+        <p class="step-desc">All times are UTC, as Hex.pm gives them. The first exploit request arrived at 18:16:00, when the error tracker recorded its first error, and the first response on the servers came at 18:23:55. The fix was committed at 18:26:41 by the commit's own timestamp, 10 minutes 41 seconds after the first exploit request (this page's arithmetic). A firewall rule to block the attacker's traffic was added at 18:27 and took full effect between 18:30 and 18:33. All web, worker and job servers were created from the fixed build between 18:30 and 18:31, and the last exploit request to reach a server was at 18:29:33. From 18:33:48 every request from the attacker was denied, and further requests kept arriving, and being denied, until 18:38. The investigation of production logs and the database began at 18:35.</p>
+        <p class="step-desc">Three descriptions of the speed are in circulation, and they are not the same claim. Hex.pm says it blocked the traffic and deployed a fix "within 20 minutes". The Hacker News says every server was on a patched build within "about 15 minutes" of the first malicious request. Both fit the timeline: 18:16:00 to 18:31 is 15 minutes, and from the attacker's first request of any kind at 18:14:21 to the moment every request was denied at 18:33:48 is 19 minutes 27 seconds (this page's arithmetic). SecurityWeek writes that the attack was "immediately blocked", and the timeline does not support that. The firewall rule was added eleven minutes after the first exploit request and did not deny every request until 18:33:48, and exploit requests kept reaching servers until 18:29:33.</p>
+        <p class="step-desc">The fix makes the decoder reject any term that contains a map with a struct's type key, and the request gets a 400. Because the check sits in the one decoder used for this format, Hex.pm says, it covers every route that accepts it. A second commit at 19:06 refuses structs in release tarball metadata, and the request log was extended at 20:55. Hex.pm lists further <a class="glossary-link" href="../glossary.html#term-hardening">hardening</a> it is working on in the plug_crypto, plug, ecto and db_connection libraries, so that the attack would be stopped at more than one level. While investigating, it found the same class of flaw in the Ash framework and reported it, and a fix shipped in ash 3.38.0 on November 24. One of the post's authors lists three library upgrades on the Elixir Forum: ash 3.38.0 or later, db_connection 2.10.3 or later, and the latest flop. The Hacker News describes these as separate disclosures and not as further attacks on Hex.pm.</p>
+        <p class="step-desc">The notifications went out that night. At 22:58 Hex.pm reported a personal data breach to IMY, the Swedish data protection authority. At 23:05 it reported the incident to CISA, which confirmed receipt at 23:43, and at 23:26 it submitted an early warning to ENISA. The CVE was published at 13:48 on November 24 and the post the same day. A report to CISA is a different thing from a listing in CISA's <a class="glossary-link" href="../glossary.html#term-kev">Known Exploited Vulnerabilities</a> catalog, and the catalog's November 27 version, checked for this page on November 29, does not list the CVE.</p>
+        <p class="step-desc">Nobody has attributed the attack. Hex.pm's phrase is "an unauthorized third party", The Hacker News writes that who was behind it is unknown, and no source this page read reports a claim, a demand or any published indicator. The post ends by saying Hex.pm will update it as the investigation continues, so read it again before relying on this page.</p>
+        <div class="step-code">
+          <span class="hl">18:16:00 UTC, November 23:</span> first exploit request; the error tracker records its first error<br>
+          <span class="hl">18:23:55:</span> first response on the servers<br>
+          <span class="hl">18:26:41:</span> fix committed (commit timestamp)<br>
+          <span class="hl">18:27:</span> firewall rule added; full effect between 18:30 and 18:33<br>
+          <span class="hl">18:28:</span> a restart brings up three new servers still on the vulnerable build<br>
+          <span class="hl">18:29:33:</span> last exploit request to reach a server<br>
+          <span class="hl">18:30 to 18:31:</span> every web, worker and job server replaced with the patched build<br>
+          <span class="hl">18:33:48:</span> every request from the attacker denied from here on<br>
+          <span class="hl">18:47 to 20:21:</span> AWS access key replaced, then most infrastructure credentials rotated<br>
+          <span class="hl">19:07:</span> an emailed security report describes the same vulnerability; sender not identified<br>
+          <span class="hl">22:58, 23:05, 23:26:</span> reports to IMY, CISA and ENISA<br>
+          <span class="hl">November 24, by 10:42:</span> all readable credentials rotated except the registry signing key and a few low-impact secrets<br>
+          <span class="hl">November 24, 13:48:</span> CVE-2026-129514 published<br>
+          <span class="hl">Pending as of November 29:</span> the new registry signing system and the client releases that carry it, and any update to the post
+        </div>
+        <div class="step-tags"><span class="stag">Fix Committed at 18:26:41</span><span class="stag">Patched by 18:31 UTC</span><span class="stag">IMY, CISA, ENISA</span><span class="stag">Attacker Unknown</span></div>
+      </div>
+    </div>
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>If you have a Hex.pm account, do what Hex.pm asks, in its order.</strong> The post's three steps are: change your password at hex.pm; reset 2FA at hex.pm/dashboard/security by setting up a new authenticator app entry, which gives a new secret and new recovery codes (it says this works even where an organization requires 2FA and disabling is refused); and update your Hex client when the release with the new signing system is out, with <code>mix local.hex --force</code>, updating rebar3 or Gleam too if you use them. The first two need an account. The third is for anyone who fetches Hex packages, and the next item covers it. One of the post's authors adds on the Elixir Forum that you should log in to your Hex client again after the first two steps, that people who signed up through GitHub should still do that and should reset 2FA if they had enabled it, and that if dependency fetching then fails with an error about exchanging an API key for an OAuth token, deleting <code>~/.hex/hex.config</code> and logging in again fixes it. The client's changelog on its main branch lists a fix for that error, for configs that still hold a key stored by Hex 2.2 or earlier, and the fix is not yet in a release (commit e964569, read November 29, 2026). The post asks for care with emails claiming to come from Hex: check that links lead to hex.pm, and forward suspicious messages to the security address the post gives. Hex.pm says API keys do not need rotating. The Cloud Security Alliance's note repeats that advice and adds that an organization wanting more assurance may still choose to rotate the publishing keys it uses in <a class="glossary-link" href="../glossary.html#term-ci-cd">CI</a>. That addition is CSA's.</div>
+        <div class="def-item"><strong>Until the new clients ship, fetch only from repo.hex.pm, and know what a lockfile covers.</strong> The first half is Hex.pm's instruction. It applies to everyone who fetches Hex packages, with or without an account, and so does the client update that ends it (this page's reading: the post gives both without limiting them to account holders). Hex's mirrors page documents where a different source can be set, so those are the places to check: the <code>mirror_url</code> setting and the <code>HEX_MIRROR</code> environment variable for Mix, and <code>rebar_packages_cdn</code> and <code>HEX_CDN</code> for rebar3. The Cloud Security Alliance's note adds steps that Hex.pm's post does not ask for: confirm that any internal caching proxy fetches from the official repository and holds no registry data cached from an untrusted source, check that <code>mix.lock</code> and <code>rebar.lock</code> are committed and enforced in CI, give closer review to dependency upgrades merged since November 23 until the new clients are in use, and put the new client into CI base images when it ships, because an old client keeps trusting the old key. On lockfiles Hex's own documentation says two things. Its usage page says Mix locks each dependency's version in the lockfile and that you should "always commit mix.lock to version control". Its FAQ says package checksums make sure a user is told if they receive a changed version of a package they have already fetched and locked. A lockfile therefore protects versions you had already locked. Resolving a new dependency or an upgrade relies on the registry's signed data, and that is where the unrotated key matters (this reading is the Cloud Security Alliance's).</div>
+        <div class="def-item"><strong>If you run your own hexpm, or decode Erlang terms anywhere, patch and search.</strong> The flaw is in the hexpm server and not in the Hex client, so The Hacker News notes that organizations running their own copy of the registry are affected until they deploy the patch, and the Cloud Security Alliance says to deploy a build that includes the fix commit, 379b0a2. One of the post's authors lists the library upgrades that came out of the investigation: ash 3.38.0 or later, db_connection 2.10.3 or later, and the latest flop, for which The Hacker News gives the fixed versions as 0.26.7, 0.27.3, 0.28.1 and 0.29.2. The Cloud Security Alliance's note recommends searching your own Elixir and Erlang code for any decoding of externally supplied term data, including <code>binary_to_term</code> and <code>Plug.Crypto.non_executable_binary_to_term</code>, and either limiting it to authenticated, trusted input or rejecting structs outright. The same author's forum reply gives an example of the function used behind a signature check: Phoenix uses it to decode cookies, and only after verifying a signature. The author adds that this may change.</div>
+        <div class="def-item"><strong>Never decode a native serialization format from input you have not authenticated.</strong> This is the root cause, and it is not specific to Erlang. Erlang's documentation says its safe mode protects the runtime and does not make the data safe for your application, and Plug.Crypto's documentation now says to sign or encrypt such payloads and verify them before decoding. Hex.pm's fix refuses any decoded term that contains a struct. The broader rule is this page's: the same class of flaw exists wherever a language can rebuild its own objects from bytes, so treat every such decoder as code execution waiting for a path, give clients a plain data format, and review hardest the parsers that run before authentication, because every route inherits them. The Cloud Security Alliance's note suggests variant analysis for deserialization flaws and fuzzing of content-type parsers that run before authentication as continuing practices, since an audit is a point-in-time control.</div>
+        <div class="def-item"><strong>Allowlist content types at the edge, as a second layer and not as the fix.</strong> The zentrust audit report of April 2026 has a finding titled "Missing <a class="glossary-link" href="../glossary.html#term-waf">WAF</a>", rated Low, with the result "Accepted": it records that the Erlang Ecosystem Foundation and the Hex.pm team decided to accept the risk at that time, based on the system's design and planned mitigations. No source says whether a web application firewall would have stopped a binary term body, and this page does not claim one would. What follows is this page's suggestion. At the load balancer or CDN, pass each route only the content types and body sizes it needs, and pass a native-format body only on the routes, methods and clients that require one. Hex's own clients use this content type (the zentrust report shows a rebar3 client sending the header), so a blanket block would break them, which is why the rule has to be an allowlist by route. The audit's other argument for an edge layer is visibility: its finding says the lack of one reduces the traceability of attack attempts and the ability to do forensic analysis.</div>
+        <div class="def-item"><strong>Keep signing keys where the application cannot read them.</strong> The registry signing key sat in the web application's environment, and that is why one flaw in a request parser became a question about a whole ecosystem's trust anchor. The Cloud Security Alliance's recommendation is that registry signing keys should not be readable from internet-facing application servers and belong in offline or hardware-backed signing services, with rotation and revocation designed into clients from the start. Hex's own draft design goes the same way: root keys held offline, and signing keys in a key management service that the application can ask for a signature and cannot export, with the service's audit log recording each signature. The general form, for any team that signs releases, tokens or updates, is this page's: the application should hold permission to request a signature, and the key itself should live in a KMS or HSM. Then an intruder can sign only while the intrusion lasts, every signature is logged, and there is nothing to rotate in a hurry except that permission.</div>
+        <div class="def-item"><strong>Scope the runtime identity, and make rotation cover every secret the process could read.</strong> Hex.pm had replaced the storage, CDN, email and database credentials and the session and token signing keys by 10:42 UTC the next morning, and says what it left: the registry signing key and "a few low-impact secrets". These are this page's suggestions for getting there faster. Keep an inventory of every secret in each service's environment, with an owner and a rotation procedure that has been run at least once. Prefer short-lived credentials issued to the workload's identity over static keys, so that a copied credential expires without anyone acting. Give the web tier only the storage and database permissions its requests need. And rehearse the awkward ones: a key that cannot be rotated without shipping new clients is the one an incident will find. <a href="sharepoint-toolshell.html">SharePoint ToolShell</a> is the cautionary case on this site, where keys stolen during exploitation kept working after the patch.</div>
+        <div class="def-item"><strong>Log the reads you will be asked about.</strong> Hex.pm could account for every changed database row and every package and registry file written during the incident, within limits it states, and could not say whether anything was read, because database reads, environment variable reads, shell commands and direct storage reads left no record. These are this page's suggestions, with the defaults taken from the vendors' documentation. For PostgreSQL, the pgAudit extension has a READ class that logs SELECT and COPY statements, and its default setting logs nothing. On Google Cloud, Data Access audit logs, which record reads of user data, are disabled by default for every service except BigQuery. On AWS, <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> does not log data events such as <a class="glossary-link" href="../glossary.html#term-s3">S3</a> object reads unless a trail is configured for them. Turn these on for the tables and buckets that hold account data and private content, send the logs somewhere the application's own credentials cannot alter, and record process starts on application hosts. In the application's request log, keep the client address, content type and body size, as Hex.pm added on the evening of the attack. Measure outbound traffic per server against its usual level and alert on a departure, which is how the one network anomaly in Hex.pm's post is stated, and limit where application servers may connect, so that a command run on one has few places to send data. Keep what did work here too: a database you can restore to a moment just before an attack, a stored checksum for every package file, and an error tracker that someone watches. Hex.pm names the one gap in its own comparison, documentation archives with no stored checksum, so store one for every artifact you serve.</div>
+        <div class="def-item"><strong>Make sure a restart during an incident cannot bring back the vulnerable build.</strong> Three of the six servers were started at 18:28, after the fix was committed and before it was deployed, and they came up on the old build. Hex.pm does not say what triggered the restart, so these are this page's suggestions for the general case. While a fix for a flaw under active exploitation is being built, stop the platform from starting new instances of the old image: pause autoscaling and automatic restarts, or block the route at the edge first. Put one question on the incident checklist: if an instance restarts right now, which build does it run? And once the fixed build is live, list every instance with its creation time and build, as Hex.pm did, to confirm nothing old is left.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://hex.pm/blog/security-incident-on-hexpm" target="_blank" rel="noopener">Hex.pm: Security incident on hex.pm (November 24, 2026; last edited the same day, by its git history)</a>
+        <a class="src-link" href="https://cna.erlef.org/cves/CVE-2026-129514.html" target="_blank" rel="noopener">Erlang Ecosystem Foundation CNA: CVE-2026-129514 (published and updated November 24, 2026)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/security/advisories/GHSA-9pmm-hf4r-27pg" target="_blank" rel="noopener">GitHub advisory GHSA-9pmm-hf4r-27pg, hexpm/hexpm (the same description as the CVE record)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/commit/379b0a29bcc95164249f38ad7d772a37a8ff9533" target="_blank" rel="noopener">hexpm commit 379b0a2: Refuse structs in Erlang term request bodies (the fix, November 23, 2026, 18:26:41 UTC)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/commit/ab1bbcef7cc8395d1056d3b1aa6a174353492d59" target="_blank" rel="noopener">hexpm commit ab1bbce: Fix for some bad requests (February 23, 2016; removes the decoder's check)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/commit/4c9aba5d6a2ca3fd3ba55e7c0af4268b565df300" target="_blank" rel="noopener">hexpm commit 4c9aba5: Log the client IP and body headers of every request (November 23, 2026, 20:55 UTC)</a>
+        <a class="src-link" href="https://elixirforum.com/t/hex-pm-security-incident/77503" target="_blank" rel="noopener">Elixir Forum: Hex.pm security incident thread (opened by one of the post's authors; last reply November 26, 2026)</a>
+        <a class="src-link" href="https://hex.pm/docs/public-keys" target="_blank" rel="noopener">Hex.pm documentation: Public keys (one active key, released March 3, 2016, "Last changed: never", as read November 29, 2026)</a>
+        <a class="src-link" href="https://hex.pm/docs/mirrors" target="_blank" rel="noopener">Hex.pm documentation: Mirrors (repo.hex.pm is the official location; how a mirror is configured)</a>
+        <a class="src-link" href="https://hex.pm/docs/usage" target="_blank" rel="noopener">Hex.pm documentation: Usage (lockfiles)</a>
+        <a class="src-link" href="https://hex.pm/docs/faq" target="_blank" rel="noopener">Hex.pm documentation: FAQ (package checksums and locked versions)</a>
+        <a class="src-link" href="https://hex.pm/policies/subprocessors" target="_blank" rel="noopener">Hex.pm: Subprocessors (where the service is hosted)</a>
+        <a class="src-link" href="https://hex.pm/policies/privacy" target="_blank" rel="noopener">Hex.pm: Privacy Policy (Six Colors AB as operator)</a>
+        <a class="src-link" href="https://github.com/hexpm/specifications/pull/96" target="_blank" rel="noopener">hexpm/specifications pull request 96: Registry Signing Key Management / Rotation (draft, opened November 25, 2026; a proposal)</a>
+        <a class="src-link" href="https://github.com/hexpm/hex/releases" target="_blank" rel="noopener">Hex client releases (v2.7.0, November 6, 2026, was the newest on November 29, 2026)</a>
+        <a class="src-link" href="https://github.com/hexpm/hex/commit/e964569104aab5d37f833f14fb57ada345f66735" target="_blank" rel="noopener">hex commit e964569: Drop credentials that earlier Hex versions stored (November 27, 2026; on the main branch, not in a release on November 29, 2026)</a>
+        <a class="src-link" href="https://hex.pm/blog/security-audit" target="_blank" rel="noopener">Hex.pm: Security Audit: Results and Next Steps (April 8, 2026), with the Paraxial.io and zentrust partners reports, both v1.1</a>
+        <a class="src-link" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-hexpm-registry-server-compromise-20261125/" target="_blank" rel="noopener">Cloud Security Alliance: Hex.pm Registry Server Compromise: When the Registry Is the Target (research note, November 25, 2026; analysis of the public record)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/11/hackers-exploited-cvss-100-hexpm-rce.html" target="_blank" rel="noopener">The Hacker News: Hackers Exploited CVSS 10.0 Hex.pm RCE Flaw to Compromise 6 Package Registry Servers (November 25, 2026)</a>
+        <a class="src-link" href="https://www.securityweek.com/hex-package-manager-warns-of-potential-data-breach/" target="_blank" rel="noopener">SecurityWeek: Hex Package Manager Warns of Potential Data Breach (November 27, 2026)</a>
+        <a class="src-link" href="https://hexdocs.pm/plug_crypto/Plug.Crypto.html" target="_blank" rel="noopener">Plug.Crypto documentation: non_executable_binary_to_term/2 (with the warning committed November 24, 2026)</a>
+        <a class="src-link" href="https://github.com/elixir-plug/plug_crypto/commit/661a43f1d8c056c7bab031fa9c8aba84b7d57c22" target="_blank" rel="noopener">plug_crypto commit 661a43f: More disclaimers on non_executable_binary_to_term (November 24, 2026)</a>
+        <a class="src-link" href="https://www.erlang.org/doc/apps/erts/erlang.html#binary_to_term/2" target="_blank" rel="noopener">Erlang/OTP documentation: binary_to_term/2 (what the safe option does and does not guarantee)</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2026-129514" target="_blank" rel="noopener">NVD: CVE-2026-129514 (awaiting analysis on November 29, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities catalog, JSON feed (version 2026.11.27 does not list the CVE)</a>
+        <a class="src-link" href="https://github.com/pgaudit/pgaudit/blob/main/README.md" target="_blank" rel="noopener">pgAudit README (the READ class, and the default of logging nothing)</a>
+        <a class="src-link" href="https://cloud.google.com/logging/docs/audit" target="_blank" rel="noopener">Google Cloud: Cloud Audit Logs overview (Data Access audit logs are disabled by default except for BigQuery)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html" target="_blank" rel="noopener">AWS CloudTrail: Logging data events (not logged by default)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">MITRE T1059</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../ci-cd.html">CI/CD &amp; supply chain</a>
+    <a class="src-link" href="../data-security.html">Data security &amp; KMS</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../cloud-logging.html">Logging &amp; telemetry</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="1password-github-backend.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=7fd587a3" integrity="sha384-pUzZ5O29tcjiC54IFtj7rugkE74ssYzWDiFVtjqTPFcL8LURa2i6In+Zp6XZaaxF"
+        defer></script>
+    <script src="/page-finder.js?v=8885d5b3" defer integrity="sha384-Y8PcmoxiSnX+kEojCVWxOXsmMzoaz6Y5ZkCmlNWJYlGnzZCTQt3y4VzlMiIAJLEL"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=32a32552" defer integrity="sha384-ObOhzog52CljOXuYB632Z7vqGPbDMFN6J9jxRkkgcseQi+82fyfDkZYzPmr3zrIi"></script>
+</body>
+
+</html>

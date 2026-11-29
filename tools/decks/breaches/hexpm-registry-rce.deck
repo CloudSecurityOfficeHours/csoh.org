@@ -1,0 +1,621 @@
+title: Hex.pm Registry Server Intrusion
+page: breaches/hexpm-registry-rce.html
+as-of: 2026-11-29
+promise: Hex.pm says an unauthorized third party ran commands on six web servers; by its checks no package changed, but reads were not logged and the registry signing key was not rotated.
+
+== At a glance: November 2026
+layout: stats
+stat: 69 | exploit requests, by Hex.pm's count | Two addresses, 18:16:00 to 18:29:33 UTC, November 23
+stat: Six | web servers ran the attacker's commands | Three started at 18:28, on the vulnerable build
+stat: 18:31 | UTC: patched build on every server | Every attacker request denied from 18:33:48
+By Hex.pm's checks, no package changed. Reads were not logged: Hex.pm "cannot rule out" that data stored in the database was accessed. The registry signing key was readable and was left out of the rotation. The attacker is unknown.
+notes:
+Start with the page's headline figures, and with whose account this is.
+
+Hex.pm is the package registry for Elixir, Erlang and Gleam, operated by Six Colors AB, a Swedish company. On November 24, 2026 it published a post saying that the day before, an unauthorized third party had exploited a vulnerability in hex.pm "that let them run commands on our web servers".
+
+Hex.pm counts 69 exploit requests from two addresses between 18:16:00 and 18:29:33 UTC on November 23, from its load balancer logs. Six web servers ran the attacker's commands, and three of them were started by a restart at 18:28, during the response, still on the vulnerable build. By 18:31 every web, worker and job server was running the patched build, and from 18:33:48 every attacker request was denied.
+
+The flaw is CVE-2026-129514, scored 10.0 under CVSS v4.0 by the Erlang Ecosystem Foundation's CVE Numbering Authority, which assigned it. NVD lists the record as awaiting analysis and has not scored it.
+
+Then the caveats, which belong next to the headline. The words "no evidence" cover what was logged, and reads were not. The registry signing key was readable by the compromised process and was left out of the credential rotation. Hex.pm names nobody as the attacker. Everything here rests on Hex.pm's own investigation.
+
+== What happened, and when
+layout: timeline
+event: February 23, 2016 | The decoder's safety check is removed
+event: November 23, 2026, 18:16:00 | First exploit request
+event: 18:31 | Every server on the patched build
+event: 18:33:48 | Every attacker request denied from here on
+event: November 24, by 10:42 | Credentials rotated, except the registry signing key and a few secrets
+event: November 29 | Registry signing key not shown replaced
+Times are UTC, as Hex.pm gives them; spacing is not to scale. Exploitation before November 23 is not reported, and no check that rules it out is reported.
+notes:
+This is the long view, and every date and time on it is one the page gives. Times are UTC, as Hex.pm gives them, and the spacing is not to scale.
+
+The decoder's safety check was removed on February 23, 2016. The CVE record lists hex.pm as affected from that day until November 23, 2026, which is ten years and nine months by the page's arithmetic.
+
+On November 23 the attacker's first request of any kind arrived at 18:14:21. Hex.pm does not say what it was. The first exploit request came at 18:16:00 and the last one to reach a server at 18:29:33, a span of 13 minutes 33 seconds by the page's arithmetic. Every server was on the patched build by 18:31, and from 18:33:48 every request from the attacker was denied.
+
+By 10:42 on November 24 Hex.pm had rotated every credential the attacker could have read, with two stated exceptions: the registry signing key and a few secrets the post calls low-impact.
+
+The last marker is the page's own check on November 29: nothing public shows the registry signing key replaced.
+
+One gap to say aloud: no source the page read reports exploitation before November 23, and none reports a check that rules it out.
+
+== Who reported what
+layout: table
+row: Source | What the page takes from it
+row: Hex.pm's post, November 24 | The account of the incident; all else rests on it
+row: Erlang Ecosystem Foundation CNA | CVE record, CVSS v4.0 10.0; NVD has not scored it
+row: Elixir Forum thread | Replies from one of the post's authors, for users
+row: Cloud Security Alliance | A research note: analysis of the public record
+row: The Hacker News, SecurityWeek | Press coverage, which restates the post
+row: Hex documentation, repositories | What the page checked on November 29, 2026
+No outside responder has published findings. The CVE record credits the post's three authors among its analysts. Nobody is named as the attacker.
+notes:
+Almost everything in this deck rests on Hex.pm's own investigation, so be clear about who said what.
+
+Hex.pm's post of November 24, 2026 is the account of the incident. The CVE record comes from the Erlang Ecosystem Foundation's CVE Numbering Authority, which assigned the CVE and gives it 10.0 under CVSS v4.0. NVD lists the record as awaiting analysis and has not scored it. The record credits the post's three authors among its analysts, so it is not an independent account.
+
+One of the post's authors answered questions on the Elixir Forum. Those replies add steps for users, and this deck attributes them to the forum each time.
+
+The Cloud Security Alliance's research note of November 25 is an analysis of the public record. Its conclusions and its recommendations are CSA's, and the deck labels them that way.
+
+The Hacker News and SecurityWeek covered the incident. The press coverage restates the post.
+
+The page also read Hex's own documentation and repositories on November 29, 2026: the public keys page, the mirrors page, the client's releases and the draft design for a new signing system.
+
+No outside responder has published findings. Hex.pm names nobody as the attacker, and no source the page read reports a claim of responsibility or publishes indicators of compromise. Do not suggest an attribution.
+
+== Found, not logged, and open
+layout: compare
+col: Hex.pm found no evidence of | Modified packages | Database changes | Lasting access | Outside credential use
+col: Not logged, so not known | Database reads | Environment variable reads | Shell commands | Direct storage and private docs reads
+col: Open on November 29, 2026 | Whether any data was read | Signing key replacement | Earlier exploitation | The attacker, and the 19:07 UTC report's sender
+Hex.pm says it "cannot rule out" that data stored in the database was accessed. Its post does not say any was read, and does not say none was.
+notes:
+This slide sorts what follows into three columns, and the middle one is the reason for the hedges in this deck.
+
+Left, what Hex.pm says it found no evidence of: modified packages, database changes, or lasting access. It also looked for use of the credentials from outside and found none in the logs it reviewed. Each of those is a finding by Hex.pm's own checks, within limits the post states, and later slides give the checks and the limits.
+
+Middle, what was not logged: database reads, environment variable reads, shell commands, direct reads from cloud storage and reads of private documentation. The words "no evidence" cover what was logged, and these were not. So Hex.pm says it "cannot rule out" that data stored in the database was accessed. The post does not say that any of it was read, and it does not say that none was. Say neither.
+
+Right, what is open as of November 29, 2026. The registry signing key was left out of the rotation and nothing public shows it replaced. The post does not say whether older logs were searched for the same activity from anyone else. The sender of a security report received at 19:07 UTC is not identified. And the attacker is unknown.
+
+== The kill chain, stages 01 to 05
+layout: flow
+step: 01 | Background | Check removed in 2016 | -
+step: 02 | Preparation | Local test copy, inferred | -
+step: 03 | Initial Access | 69 exploit requests | T1190
+step: 04 | Execution | Commands on six servers | T1059
+step: 05 | Credential Access | Readable; no read shown | -
+The page maps ATT&CK techniques to stages 03 and 04 only. Stage 02 is Hex.pm's inference. Stage 05 is tagged Not Shown: the secrets could be read, and nothing records whether they were.
+notes:
+The page has nine stages, so the chain takes two slides. Each box gives the stage number, the page's phase label, a short title and, where the page maps one, the ATT&CK technique.
+
+Stage 01 is background: the hex.pm server decoded request bodies in Erlang's native term format before authentication, and the check that limited what such a body could contain was removed on February 23, 2016.
+
+Stage 02 is preparation, and it is an inference. Hex.pm found repeated downloads of hex.pm's own dependencies and reads them as the attacker building a local copy to test against. The page maps no technique, because the rehearsal is inferred and not observed.
+
+Stage 03 is initial access: 69 unauthenticated exploit requests. The page maps it to T1190, Exploit Public-Facing Application.
+
+Stage 04 is execution: operating system commands on six web servers. The page maps it to T1059, Command and Scripting Interpreter, the parent technique.
+
+Stage 05 carries the phase label Credential Access and the tag Not Shown. The commands could read the credentials the servers used, and whether they did was not logged. The page maps no technique, because no credential read is shown. Present it as exposure, not as theft.
+
+== The kill chain, stages 06 to 09
+layout: flow
+step: 06 | Collection | Reads not logged, not ruled out | -
+step: 07 | Exposure | Signing key readable, not rotated | -
+step: 08 | Boundary | No package changed, by Hex.pm's checks | -
+step: 09 | Response | Patched build everywhere by 18:31 UTC | -
+No technique is mapped here. The page tags 06 and 07 Not Shown: no read of data and no theft of the key is shown. Stage 08 is a boundary Hex.pm says held; 09 is its response.
+notes:
+The second half holds four stages, and the page maps no ATT&CK technique to any of them.
+
+Stage 06 carries the phase label Collection and the tag Not Shown. Hex.pm found no unexplained database change and no private package read it could not account for, and says it cannot rule out that account data, private packages or private documentation were read. No read is shown.
+
+Stage 07 is the registry signing key. It was readable by the compromised process and was excluded from the credential rotation, because replacing it needs new client releases. The page tags it Not Shown, because no theft of the key is shown.
+
+Stage 08 is a boundary, not an attacker action. Hex.pm checked every file written to package storage during the incident and found no modified package, no changed older release and no lasting access.
+
+Stage 09 is Hex.pm's response: the first action on the servers at 18:23:55 UTC, a fix committed at 18:26:41, every server on the patched build by 18:31, and reports to three authorities the same evening.
+
+Across both slides the page maps two techniques and no others. The phase labels Credential Access and Collection, on stages 05 and 06, are the page's headings for what could have happened there. They are not findings. The next slides take each stage in turn.
+
+== A decoder that ran before authentication, its check removed in 2016
+layout: stage
+stage: 01
+phase: Background
+fact: Entry point | a parser for Erlang term bodies, run before authentication
+fact: Decoder | rejected functions and new atoms; no restriction on maps
+fact: Check removed | February 23, 2016: "Fix for some bad requests" (the commit)
+fact: Affected | hex.pm, February 23, 2016 to November 23, 2026 (CVE record)
+fact: Flaw | CVE-2026-129514, CWE-502 Deserialization of Untrusted Data
+The removed function accepted only numbers, binaries, booleans, lists, tuples and maps built from those. The page has not tested how it treated a struct.
+notes:
+The hex.pm server accepted request bodies in a content type of its own, application/vnd.hex+erlang, which carries Erlang's external term format, the runtime's native way of turning a value into bytes. Hex.pm's post says a custom parser in the endpoint handled that type, and that the endpoint ran the parser before routing and authentication. So an unauthenticated POST with that content type reached it on every route.
+
+The decoding was done with Plug.Crypto.non_executable_binary_to_term/2 in its [:safe] mode. By the post's account that function rejected functions and new atoms and never checked maps.
+
+Hex.pm's post says the git history of the request decoder shows that "the safety check was removed" on February 23, 2016. The commit's message is "Fix for some bad requests", which does not say why the check went. Its diff deletes a function that accepted only numbers, binaries, booleans, lists, tuples and maps built from those.
+
+Keep the page's limit here. The page has not tested how that function behaved when handed a struct, and Hex.pm says only that the check was removed. Do not say what the old check would have stopped.
+
+Why it worked, in the page's words: a client that had not logged in could hand the server values of any type the server had loaded. The next slide explains that danger in general.
+
+== Background: plain data and native formats
+layout: compare
+source: Erlang/OTP documentation: binary_to_term/2 | https://www.erlang.org/doc/apps/erts/erlang.html#binary_to_term/2
+col: A plain data format, such as JSON | Describes strings, numbers, lists and plain key-value objects
+col: A language's native format | Can describe any value the language has | Decoding rebuilds those values inside the program
+col: An Elixir struct | A map with one extra key that names its type | That key picks the code | Accept any map, and a stranger picks the type
+Erlang's documentation warns that its safe option "does not guarantee that the data is safe for your application". The explanation is the page's own, in general terms.
+notes:
+This is background for a reader who does not write Elixir. The explanation is the page's own, and the quoted warning is from Erlang's documentation. It describes a general danger, not the attacker's steps.
+
+A data format such as JSON can describe strings, numbers, lists and plain key-value objects. A language's native serialization format can describe any value the language has, and decoding it rebuilds those values inside the program, where other code may treat some of them specially.
+
+Erlang's documentation says the safe option keeps the runtime itself from being attacked, by refusing data that would create new atoms or external function references, and warns that the option "does not guarantee that the data is safe for your application". Plug.Crypto's documentation describes its function as a restricted decoder that forbids executable terms such as anonymous functions.
+
+In Elixir a struct, the language's typed record, is a map with one extra key that names its type, and Elixir's protocols pick which code handles a value by reading that key. A decoder that accepts any map therefore lets a stranger hand the program a value of any type the program has loaded, with every field set as the stranger chooses.
+
+The Cloud Security Alliance's research note compares the result with the deserialization chains long known from Java and .NET.
+
+== The April 2026 audits: what the reports say
+layout: table
+row: In the report | Paraxial.io | zentrust partners
+row: The hexpm server repository | In scope | In scope
+row: Depth of review | A full source code review of all in-scope repositories | Limited time: not every topic examined in depth
+row: Client-side finding on unsafe term decoding | HX-1, rated High, in the hex_core library | 5.14, rated Low, in the Hex client
+row: The server's request-body decoder | Not named; no finding listed against it | Not named; no finding listed against it
+The reports do not say whether the decoder was examined. The zentrust report's "Missing WAF" finding was rated Low, and the risk accepted; no source says a WAF would have stopped this.
+notes:
+Say only what the reports say here, and nothing about what an audit should have found.
+
+Seven months before the attack, in April 2026, Hex.pm published two third-party audit reports, by Paraxial.io and zentrust partners. Both list the hexpm server repository as in scope. Paraxial's says a full source code review was performed on all in-scope repositories, and zentrust's says its limited time did not allow every topic to be examined in depth.
+
+Both reported unsafe decoding of Erlang terms on the client side: Paraxial's finding HX-1, rated High, in the hex_core library, and zentrust's finding 5.14, rated Low, in the Hex client. Neither report names the server's request-body decoder or lists a finding against it. The reports do not say whether the decoder was examined. Hex.pm's incident post does not mention the audit.
+
+The zentrust report also has a finding titled "Missing WAF", rated Low, with the result "Accepted". It records that the Erlang Ecosystem Foundation and the Hex.pm team decided to accept the risk at that time, based on the system's design and planned mitigations. No source says whether a web application firewall would have stopped a binary term body, and the page does not claim one would.
+
+== A local copy to test against, by Hex.pm's inference
+layout: stage
+stage: 02
+phase: Preparation
+fact: Seen | repeated downloads of hex.pm's own dependencies (Hex.pm's post)
+fact: Hex.pm's reading | it "suggests" the attacker built a local copy to test against
+fact: Review window | from November 19, 2026, for the two attacker addresses only
+fact: Earlier use | before November 23, by anyone: not reported, not addressed
+fact: 19:07 UTC report | after the attack: the same vulnerability; sender not identified
+The flaw was reachable from February 23, 2016. No source the page read reports earlier exploitation, and none reports a check that rules it out.
+notes:
+Hex.pm reviewed its request logs for hex.pm, repo.hex.pm, builds.hex.pm and hexdocs.pm for both attacker addresses, starting at November 19, 2026. It found repeated downloads of hex.pm's own dependencies, which it says "suggests" that the attacker built a local copy of hex.pm to test against. The word is Hex.pm's, and it is an inference from download records. How the attacker found the flaw is not known.
+
+The review has edges. It follows two addresses, and it starts on November 19. The flaw was reachable from February 23, 2016. The post does not say whether older load balancer or error tracker records were searched for the same error from any other address, or how far back such records go. The Hacker News puts it in one sentence: "Exploitation before Monday has not been established." The page reads that in both directions, so do not imply earlier exploitation happened, and do not imply it did not.
+
+At 19:07 UTC on November 23, after the attack, Hex.pm received an email with a security report that described the same vulnerability. The post does not identify the sender or say whether the report has any connection to the attacker, and the CVE record credits no outside finder or reporter. Do not call the sender a researcher, and do not tie the report to the attacker.
+
+== 69 exploit requests, no login needed
+layout: stage
+stage: 03
+phase: Initial Access
+technique: T1190 | Exploit Public-Facing Application
+fact: Requests | 69, from two addresses, 18:16:00 to 18:29:33 UTC (Hex.pm)
+fact: Login needed | none: the parser ran before routing and authentication
+fact: Each response | "the ordinary 500 response" (CVE record)
+fact: Detected by | the error tracker: one error per request, first at 18:16:00
+Error reporting was both a link in the chain and the alarm (Cloud Security Alliance). The first response on the servers came at 18:23:55.
+notes:
+Hex.pm counts 69 exploit requests in its load balancer logs. The first arrived at 18:16:00 UTC and the last one to reach a server at 18:29:33, a span of 13 minutes 33 seconds by the page's arithmetic. Neither address has been published.
+
+The page describes the route from a decoded value to a command at the level of Hex.pm's summary, and so should you. The forged struct became the request's parameters. An ordinary early stage of request handling tried to read a field from it and raised an error. Error reporting then turned the request data into text for the error tracker and the logs. In Elixir the code that renders a value is chosen by the value's type, and the attacker had chosen the type. From there, by Hex.pm's account, a chain of type-driven calls ended in operating system commands. The page stops at that level on purpose: nothing a defender needs depends on reproducing it.
+
+The same error path was the detection. Hex.pm's error tracker, Sentry, recorded an error for each request, and the first response on the servers followed 7 minutes 55 seconds after the first error, by the page's arithmetic.
+
+That evening Hex.pm added the client address, content type and content length to its request log line.
+
+== Commands ran on six web servers
+layout: stage
+stage: 04
+phase: Execution
+technique: T1059 | Command and Scripting Interpreter
+fact: Ran (Hex.pm) | operating system commands, as the user of the server process
+fact: Where | six web servers; files on each matched exploit request times
+fact: Three of the six | from a restart at 18:28 UTC, still on the vulnerable build
+fact: Which commands | not published; shell commands were not logged
+Nothing recorded which commands ran, or whether anything was downloaded. Hex.pm found no shells running before it replaced the servers.
+notes:
+Hex.pm's evidence that commands ran is on the servers themselves. It matched files created on each server to the timestamps of exploit requests, and the first file appeared 3 milliseconds after a request at 18:16:46 UTC. That is 46 seconds after the first exploit request, by the page's arithmetic. The post does not say what the files were.
+
+Six servers were hit, and three of them did not exist when the attack began. Hex.pm says a restart at 18:28 "brought up three new servers still on the vulnerable build". By then the fix had been committed, at 18:26:41, and had not yet been deployed. The post does not say what caused the restart. The Cloud Security Alliance's note calls it "A restart during the response".
+
+What the attacker did with the access is the gap. Shell commands are not logged, so which commands ran, and whether anything was downloaded to the servers, cannot be reconstructed from Hex.pm's records. Hex.pm listed running processes on the affected servers before replacing them and found no shells.
+
+The page maps the parent technique, because Hex.pm states that operating system commands ran, and uses no sub-technique, because no source names the shell or interpreter. The word servers is Hex.pm's, and the page keeps it without guessing what kind of machine each one is.
+
+== Secrets in the environment: readable, and not shown read
+layout: stage
+stage: 05
+phase: Credential Access
+fact: Within reach | DB URL, storage credentials, registry signing key (CVE record)
+fact: 18:47, 18:49 UTC | a new AWS access key created; the old one deactivated
+fact: By 10:42, November 24 | everything readable rotated "except the registry signing key and a few low-impact secrets"
+fact: Use from outside | none found in the logs Hex.pm reviewed
+Tagged Not Shown: no credential read is shown. Nothing records whether the secrets were read. Hex.pm rotated as though they had been, with the exceptions above.
+notes:
+Hex.pm's post says the attacker's commands "could read the credentials our servers use". The CVE record is more specific: the user of the BEAM process can read the application's environment, which holds the database URL, the storage credentials and the registry signing key. The post says environment variable reads are not logged. The secrets were within reach, and nothing records whether they were read. Say that they could be read, which is as far as either source goes.
+
+Hex.pm acted as though they had been read. At 18:47 UTC it created a replacement for the AWS access key the affected servers used, and at 18:49 it deactivated the old one. By 20:21 most infrastructure credentials had been rotated. The database password followed on November 24. The post names what was replaced: the storage, CDN, email and database credentials, and the keys that sign sessions and access tokens.
+
+Hex.pm also looked for use of the credentials from outside. In the storage access logs it reviewed, all 6,279 requests logged for the hexpm-prod identity came from what the post calls the three node IPs, and cloud audit logs showed no new keys, accounts or API calls from the attacker's addresses. That is evidence about use during the period reviewed. It does not show whether a secret was read, on the page's reading.
+
+== Data reads: not logged, and not ruled out
+layout: stage
+stage: 06
+phase: Collection
+fact: Database writes | none unexplained, row by row against a copy from 18:13:59 UTC
+fact: Database reads | not logged; Hex.pm "cannot rule out" access
+fact: In the database | email addresses, password hashes, API key hashes, 2FA secrets, sessions, audit logs
+fact: Private packages | reads came from Hex.pm's servers; a compromised one's would too
+fact: Private docs | direct reads from cloud storage are not logged
+Tagged Not Shown: the post does not say any was read, and does not say none was.
+notes:
+Because database reads are not logged, the post says, Hex.pm "cannot rule out" that the attacker accessed data stored in the database. The post does not say that any of it was read, and it does not say that none was.
+
+On writes Hex.pm is firmer. It compared every row of every table with a copy of the database from 18:13:59 UTC, before the attacker's first request, and every difference was explained. It states the method's limit: a row that was changed and then changed back, or one that a later legitimate change overwrote, would not show up.
+
+Reads of private packages during the period came from Hex.pm's own servers and coincide with releases the same organizations published at the time. The post says why that settles nothing: a read made from a compromised server would look like one of Hex.pm's own.
+
+For private documentation, CDN logs show no requests from either attacker address in the last 30 days. Hex.pm says it will contact affected organizations directly, and gives no count.
+
+One measurement is unexplained. Network traffic stayed within normal levels except for one worker server that peaked at 0.47 MB/s against a usual maximum of 0.29 MB/s. The page does not read the peak as exfiltration, and does not read the normal levels elsewhere as proof that nothing left.
+
+== The registry signing key: readable, left out of the rotation
+layout: stage
+stage: 07
+phase: Exposure
+fact: Key | signs the registry; one active key, "Last changed: never"
+fact: Where (CVE record) | in the application's environment, readable by its process
+fact: Read or not | not logged; Hex.pm does not say it was taken
+fact: Rotation | excluded: replacing it requires a release of every client
+fact: Until new clients | fetch only from repo.hex.pm; do not trust mirrors (Hex.pm)
+Tagged Not Shown: no theft is shown. Clients trust the key, not the host, so a copy would let another server pass verification (Cloud Security Alliance).
+notes:
+A Hex client does not trust the registry because of the host that serves it. Hex's public keys page says the clients use Hex.pm's public key to guarantee that developers can safely fetch the registry, and it lists one active key, released on March 3, 2016. The private half signs the registry's files, and the CVE record places it in the application's environment.
+
+A draft specification from a member of the Hex project states the difficulty: the public half is compiled into Hex, rebar3 and Gleam, so replacing the key requires a release of every client.
+
+Hex.pm does not say the key was taken. Environment variable reads were not logged, so its records cannot show whether it was, and the Cloud Security Alliance's note says the forensic evidence shows no misuse. The page says the key was readable and was not rotated, and nothing more.
+
+The reasoning on the slide is CSA's. Clients check a signature and do not rely on the host, so someone holding the private key could in principle present forged registry data to any client that reaches the registry through a path that person controls. CSA's examples are a malicious mirror, an internal proxy that caches from untrusted sources, and a network position that can also defeat TLS. Fetching straight from repo.hex.pm over HTTPS narrows that.
+
+== Two sets of keys, and only one was rotated
+layout: compare
+col: The registry signing key | Hex clients verify the registry with it | Readable by the compromised process | Left out of the rotation | Not shown replaced on November 29, 2026
+col: Session and token signing keys | They sign sessions and access tokens | Rotated by Hex.pm | Rotating them logged every user out | No effect on the registry key
+A summary that says Hex.pm rotated its signing keys, without saying which, merges the two. Hex.pm does not say the registry key was taken; its records cannot show whether it was.
+notes:
+This slide exists because the two sets of keys are easy to merge, and merging them turns the open item into a closed one.
+
+Hex.pm's post says that by 10:42 UTC on November 24 it had rotated every credential the attacker could have read, including the database password, "except the registry signing key and a few low-impact secrets".
+
+The keys it did replace are a different set: the ones that sign sessions and access tokens. Replacing them is why everyone was logged out of hex.pm and of Hex clients, and it changed nothing about the registry key.
+
+The registry signing key is the one Hex clients use to verify the registry. It was readable by the compromised process and was left out of the credential rotation. As of November 29, 2026, nothing public shows it replaced.
+
+So a summary that says Hex.pm rotated its signing keys, without saying which, merges the two. If you hear it in the room, correct it.
+
+Hold the other edge as well. Hex.pm does not say the registry key was taken, and its records cannot show whether it was read. Do not say it was stolen. The page's wording is that the key was readable and was not rotated.
+
+The next slide gives what had and had not shipped when the page checked.
+
+== The signing key on November 29, 2026
+layout: table
+row: What the page checked | What it found on November 29, 2026
+row: Hex client releases | Newest is still v2.7.0, from November 6
+row: rebar3 and Gleam releases | Newest are from October
+row: Hex's public keys page | One active key, from March 2016; "Last changed: never"
+row: Replacement design | A draft pull request: a "Work in progress proposal"
+row: Hex client main branch | Four commits on stored login credentials; none released
+row: Follow-up post from Hex.pm | None published
+Hex.pm's post says new Hex client releases will follow "in the coming days". The four commits do not change signature verification. None of the draft design is in effect.
+notes:
+The page checked the status on November 29, 2026, and this slide is that check. It will go out of date, so look again before you present.
+
+Hex.pm's post says it is building a new registry signing system that supports key rotation, with new Hex client releases "in the coming days".
+
+On November 29 Hex.pm had published no follow-up post. The newest Hex client release was v2.7.0, dated November 6, and the newest rebar3 and Gleam releases were from October. Four commits about how the client stores and sends login credentials had landed on the Hex client's main branch since November 27. None changes how the registry's signature is verified, and none is in a release.
+
+The replacement design is a pull request titled "Registry Signing Key Management / Rotation" on Hex's specifications repository, opened on November 25, marked as a draft, and described by its author as a "Work in progress proposal". As a plan, it would put two root keys on offline hardware tokens, an intermediate key in a cloud HSM in a separate Google Cloud project, and signing keys in a key management service where the hexpm service can sign with a key and cannot export it. None of that is in effect.
+
+== Packages and registry files: unchanged, by Hex.pm's checks
+layout: stage
+stage: 08
+phase: Boundary
+fact: Releases published | 23 during the incident, each matching an audit log entry
+fact: Older releases | none changed
+fact: Package files | 62 written since 18:00 UTC, all matching stored checksums
+fact: Registry files | 186 written since 18:00 UTC, all matching the database
+fact: Not comparable | documentation archives, which have no stored checksum
+All of this is Hex.pm's own work; no outside review has been published. It found no lasting access. Its window for "during the incident" is not defined.
+notes:
+The question every Hex user asks first is whether a package was tampered with. Hex.pm's answer is that it found no sign of it.
+
+All 23 releases published during the incident match a publish or stage entry in its audit log, and no older release changed. All 62 package files written since 18:00 UTC match the checksums in the database, and all 186 registry files written since 18:00 match the database contents. The post names one thing it could not compare: documentation archives have no stored checksum.
+
+The storage review went wider. Hex.pm extended its access log review to 11,379 log objects and 15,635 records, and found no deletes, no requests for a specific version, no permission or tagging writes, no copies, and no bucket listing by hexpm-prod. On lasting access, it found no shells in the process listings and no new cloud keys or accounts, and it replaced every server.
+
+So the page files the incident as an intrusion into a registry's own servers, apart from the poisoned-package chains on csoh.org. Always attach the words: by Hex.pm's checks.
+
+What remains for people who depend on Hex runs through the signing key in stage 07 and the account data in stage 06. Hex.pm warns about emails that claim to come from Hex. No phishing campaign is reported.
+
+== Patched by 18:31 UTC, reported that evening
+layout: stage
+stage: 09
+phase: Response
+fact: 18:23:55 | first response on the servers
+fact: 18:26:41 | fix committed (commit timestamp)
+fact: 18:30 to 18:31 | every web, worker and job server on the patched build
+fact: 18:33:48 | every request from the attacker denied from here on
+fact: 22:58 to 23:26 | reports to IMY, CISA and ENISA
+Hex.pm says "within 20 minutes", which fits its timeline. SecurityWeek's "immediately blocked" does not: exploit requests reached servers until 18:29:33.
+notes:
+All times are UTC, as Hex.pm gives them. The fix was committed at 18:26:41, 10 minutes 41 seconds after the first exploit request, by the page's arithmetic. A firewall rule was added at 18:27 and took full effect between 18:30 and 18:33. From 18:33:48 every request from the attacker was denied.
+
+Three descriptions of the speed are in circulation. Hex.pm says it blocked the traffic and deployed a fix "within 20 minutes". The Hacker News says every server was on a patched build within "about 15 minutes" of the first malicious request. Both fit the timeline. SecurityWeek writes that the attack was "immediately blocked", and the timeline does not support that.
+
+The fix makes the decoder reject any term that contains a map with a struct's type key.
+
+The notifications went out that night: a personal data breach report to IMY, the Swedish data protection authority, at 22:58; a report to CISA at 23:05; and an early warning to ENISA at 23:26. A report to CISA is a different thing from a listing in its Known Exploited Vulnerabilities catalog, which did not list the CVE when the page checked.
+
+Nobody has attributed the attack. The post says Hex.pm will update it as the investigation continues, so read it again before relying on this deck.
+
+== Which stages each defense names
+layout: table
+row: Defense (the page's nine, in six rows) | Stages it names
+row: Hex users: Hex.pm's three steps; fetch only from repo.hex.pm | 06, 07
+row: Patch and search; no native format from unauthenticated input | 01, 03, 09
+row: Allowlist content types at the edge, as a second layer | 01, 03
+row: Keep signing keys out of reach; rotate every readable secret | 05, 07
+row: Log the reads you will be asked about | 03, 04, 05, 06, 08
+row: No restart onto the vulnerable build during an incident | 04, 09
+This mapping is the deck's, not the page's: a stage is listed where a defense's own words name something from it. No defense names stage 02.
+notes:
+The page gives nine defenses and does not tie them to stage numbers, so this mapping is the deck's. A stage is listed only where a defense's own words name something from that stage. The nine are grouped into six rows.
+
+The two defenses for Hex users name the password, the 2FA secret and the emails, which are stage 06's account data, and the client release and the mirrors, which are stage 07's signing key.
+
+Patching and searching, and never decoding a native format from unauthenticated input, name the decoder of stage 01, the parsers that run before authentication in stage 03, and the fix from stage 09.
+
+The edge allowlist names the content type from stage 01 and the term bodies of stage 03.
+
+Keeping signing keys out of reach, and making rotation cover every secret, name the application's environment, stage 05, and the registry signing key, stage 07.
+
+Logging names the request log of stage 03, shell commands and process starts in stage 04, environment variable reads in stage 05, database and storage reads in stage 06, and the stored checksums of stage 08.
+
+The restart defense names the three servers of stage 04 and the fix of stage 09.
+
+No defense names stage 02. The page's own line for that stage says nothing there was detectable beforehand.
+
+== What Hex.pm's post asks, in its order
+layout: compare
+col: First and second: these need a Hex.pm account | Change your password at hex.pm | Reset 2FA: "Setup New App" at hex.pm/dashboard/security | Forum: then log in to your Hex client again; GitHub sign-ups too
+col: Third: for everyone who fetches Hex packages | Update your Hex client, and rebar3 or Gleam, once the new signing system ships | Until then, fetch only from repo.hex.pm, not from mirrors | Account or not: the page's reading of the post
+The post asks nobody to roll back, re-fetch or audit a dependency, says API keys do not need rotating, and asks for care with emails claiming to come from Hex.
+notes:
+Hex.pm's post asks three things, in this order. The first two need a Hex.pm account, and the third is for everyone who fetches Hex packages.
+
+First, change your password at hex.pm. Second, reset your two-factor authentication at hex.pm/dashboard/security by choosing "Setup New App" under "Authenticator App", which gives a new secret and new recovery codes to store. Third, update your Hex client, and rebar3 or Gleam if you use them, when the release with the new signing system is out, and until then fetch only from repo.hex.pm, not from mirrors.
+
+On the Elixir Forum, one of the post's authors adds a step between the second and third: log in to your Hex client again with mix hex.user auth or rebar3 hex user auth. The same author says people who signed up through GitHub should still log their clients back in and reset 2FA if they had set it up.
+
+The post adds that email addresses may have been exposed, so be careful with emails claiming to come from Hex and check that their links lead to hex.pm. It says API keys do not need rotating, because they are 128-bit random values stored as HMAC-SHA256 hashes.
+
+Hex.pm's post asks nobody to roll back, re-fetch or audit a dependency. The new client was not out when the page checked on November 29.
+
+== Without a Hex.pm account: what still applies
+layout: compare
+col: Forum answer (one of the post's authors) | Asked: does this affect only people with a Hex.pm account? | Answered: yes | Never signed up, only use mix deps.get: "this does not apply to you"
+col: The page's reading | It covers the account steps: no account, no password or 2FA to reset | The mirror instruction is not limited to account holders | So: fetch only from repo.hex.pm, and update the client when it ships
+The page reads the forum answer as covering the account steps. On its reading of the post, the third step is for everyone who fetches Hex packages, with or without an account.
+notes:
+Present this one slowly. The forum answer is easy to read as saying that people without an account can ignore the incident, and the page does not read it that way.
+
+On the Elixir Forum, one of the post's authors was asked whether the incident affects only people with a Hex.pm account, and not someone who just runs mix deps.get. The author answered yes: for someone who never signed up and only uses mix deps.get, "this does not apply to you".
+
+The page reads that answer as covering the account steps, since with no account there is no password or 2FA to reset.
+
+The mirror instruction is a separate matter. The post gives it in its general text, without limiting it to account holders. So on the page's reading of the post, everyone who fetches Hex packages should fetch only from repo.hex.pm until the new client is out, and should update the client when it is, account or not.
+
+Label the right column as the page's reading when you present it. The forum author did not say it.
+
+Hex's mirrors page lists repo.hex.pm as the only official location. The next slide covers where a different source can be set.
+
+== Until the new clients ship: mirrors, lockfiles and CI
+layout: compare
+col: Hex.pm's instruction | Fetch only from repo.hex.pm; do not trust third-party mirrors | The page's check (Hex's mirrors page): | Mix: mirror_url and HEX_MIRROR | rebar3: rebar_packages_cdn and HEX_CDN
+col: The Cloud Security Alliance adds | Internal proxies: official source only | Lockfiles committed and enforced in CI | Closer review of upgrades since November 23 | New client in CI base images, once out
+The page's check and the right column are not asked by Hex.pm's post. A lockfile protects versions you had already locked; a new dependency or an upgrade relies on the registry's signed data (the Cloud Security Alliance's reading).
+notes:
+The first column starts from Hex.pm's instruction, which on the page's reading applies to everyone who fetches Hex packages. The check under it is the page's step. Hex's mirrors page documents where another source can be set: the mirror_url setting and HEX_MIRROR environment variable for Mix, and rebar_packages_cdn and HEX_CDN for rebar3.
+
+The second column is the Cloud Security Alliance's, and Hex.pm's post does not ask for these steps. Confirm that any internal caching proxy fetches from the official repository and holds no registry data cached from an untrusted source. Check that mix.lock and rebar.lock are committed and enforced in CI. Give closer review to dependency upgrades merged since November 23 until the new clients are in use. Put the new client into CI base images when it ships, because an old client keeps trusting the old key. CSA also says an organization wanting more assurance may still rotate the publishing keys it uses in CI.
+
+On lockfiles, Hex's documentation says you should "always commit mix.lock to version control", and that package checksums make sure a user is told if they receive a changed version of a package they have already fetched and locked. Resolving a new dependency or an upgrade relies on the registry's signed data, and that is where the unrotated key matters. That reading is CSA's.
+
+== Native formats: patch, search, authenticate
+layout: compare
+col: Patch | The flaw is in the hexpm server, not the Hex client | Your own hexpm: a build with the fix commit, 379b0a2 (CSA) | ash 3.38.0 or later, db_connection 2.10.3 or later, latest flop (forum)
+col: Search your own code | Decoding of externally supplied Erlang term data (CSA) | Limit it to authenticated, trusted input, or reject structs (CSA) | Sign or encrypt payloads; verify before decoding (Plug.Crypto docs)
+CSA is the Cloud Security Alliance's note. Never decode a native serialization format from input you have not authenticated. An edge allowlist is a second layer, not the fix (the page).
+notes:
+If you run your own hexpm, patch. The flaw is in the hexpm server and not in the Hex client. The Hacker News notes that organizations running their own copy of the registry are affected until they deploy the patch, and the Cloud Security Alliance says to deploy a build that includes the fix commit, 379b0a2. One of the post's authors lists the library upgrades that came out of the investigation: ash 3.38.0 or later, db_connection 2.10.3 or later, and the latest flop.
+
+If you decode Erlang terms anywhere, search. CSA recommends searching your own code for any decoding of externally supplied term data, including binary_to_term and Plug.Crypto.non_executable_binary_to_term, and either limiting it to authenticated, trusted input or rejecting structs outright.
+
+The broader rule is the page's: the same class of flaw exists wherever a language can rebuild its own objects from bytes, so give clients a plain data format, and review hardest the parsers that run before authentication, because every route inherits them.
+
+The edge allowlist is the page's suggestion, as a second layer and not as the fix. Hex's own clients use this content type, so a blanket block would break them, and the rule has to be an allowlist by route. No source says whether a web application firewall would have stopped a binary term body.
+
+== Keys and credentials the application can read
+layout: compare
+col: Signing keys (CSA; Hex's draft) | Off internet-facing application servers | Offline or hardware-backed signing | The application can request a signature, not export the key | Rotation built into clients from the start
+col: Runtime credentials (the page) | Inventory every secret in each service | Short-lived workload credentials | Only the permissions the web tier's requests need | Rehearse the key that needs new clients to rotate
+CSA is the Cloud Security Alliance's note. The registry signing key sat in the web application's environment, where one flaw in a request parser could reach it.
+notes:
+The left column is the Cloud Security Alliance's recommendation and the direction of Hex's own draft design. Registry signing keys should not be readable from internet-facing application servers and belong in offline or hardware-backed signing services, with rotation and revocation designed into clients from the start. Hex's draft has root keys held offline, and signing keys in a key management service that the application can ask for a signature and cannot export. None of the draft is in effect.
+
+The general form is the page's, for any team that signs releases, tokens or updates: the application should hold permission to request a signature, and the key itself should live in a KMS or HSM. Then an intruder can sign only while the intrusion lasts, and every signature is logged.
+
+The right column is the page's suggestions. Keep an inventory of every secret in each service's environment, with an owner and a rotation procedure that has been run at least once. Prefer short-lived credentials issued to the workload's identity over static keys. Give the web tier only the storage and database permissions its requests need. And rehearse the awkward ones: a key that cannot be rotated without shipping new clients is the one an incident will find.
+
+== Log the reads you will be asked about
+layout: table
+row: Where | The default, or the page's suggestion
+row: PostgreSQL, pgAudit | READ logs SELECT and COPY; the default logs nothing
+row: Google Cloud | Data Access audit logs: disabled by default, except BigQuery
+row: AWS CloudTrail | S3 object reads: not logged unless a trail is configured
+row: Application request log | Client address, content type, body size, as Hex.pm added
+row: Application hosts | Record process starts
+These are the page's suggestions. Hex.pm could account for every changed row and written file, within limits it states, and could not say whether anything was read.
+notes:
+Hex.pm could account for every changed database row and every package and registry file written during the incident, within limits it states. It could not say whether anything was read, because database reads, environment variable reads, shell commands and direct storage reads left no record.
+
+These are the page's suggestions, with the defaults taken from the vendors' documentation. For PostgreSQL, the pgAudit extension has a READ class that logs SELECT and COPY statements, and its default setting logs nothing. On Google Cloud, Data Access audit logs, which record reads of user data, are disabled by default for every service except BigQuery. On AWS, CloudTrail does not log data events such as S3 object reads unless a trail is configured for them.
+
+Turn these on for the tables and buckets that hold account data and private content, send the logs somewhere the application's own credentials cannot alter, and record process starts on application hosts. In the application's request log, keep the client address, content type and body size, as Hex.pm added on the evening of the attack.
+
+Measure outbound traffic per server against its usual level and alert on a departure, which is how the one network anomaly in Hex.pm's post is stated, and limit where application servers may connect.
+
+== Check your own environment
+layout: checklist
+check: Does any parser that runs before authentication decode a native serialization format?
+check: Do your builds fetch Hex packages only from repo.hex.pm, with no mirror configured?
+check: Could a signing key be read from an internet-facing application's environment?
+check: Which secret could you not rotate without shipping new clients?
+check: Are reads of account data and private content logged, out of the application's reach?
+check: Would your application's request log show the client address, content type and body size?
+check: If an instance restarts during an incident, which build does it run?
+notes:
+Turn the page's defenses into questions about your own estate. Each question comes from one of them.
+
+Start with the root cause: does any parser that runs before authentication decode a native serialization format? The page's rule is to treat every such decoder as code execution waiting for a path.
+
+If your builds fetch Hex packages, check where they fetch from. Hex's mirrors page documents the settings: mirror_url and HEX_MIRROR for Mix, and rebar_packages_cdn and HEX_CDN for rebar3. The Cloud Security Alliance adds internal caching proxies to that check.
+
+Ask whether a signing key could be read from an internet-facing application's environment, and which secret you could not rotate without shipping new clients. The page says that is the one an incident will find.
+
+Ask whether reads of account data and private content are logged, and whether the logs sit where the application's own credentials cannot alter them. The vendors' defaults, as the page reads them, log none of those reads.
+
+Ask whether your application's own request log would show the client address, content type and body size of a request, which Hex.pm added on the evening of the attack.
+
+Finish with the question the page puts on the incident checklist: if an instance restarts right now, which build does it run?
+
+== Which reads could you account for after an intrusion?
+layout: question
+Hex.pm could account for every changed database row and every package and registry file written, within limits it states. It could not say whether anything was read. For one service you run, which reads would your records show?
+notes:
+Give the room a minute with this one. It is the question this incident leaves open for Hex.pm, turned on your own systems.
+
+The page's facts: Hex.pm restored a copy of its database from 18:13:59 UTC, before the attacker's first request, and compared every row of every table with the live database. It matched every package and registry file written since 18:00 UTC to the database. The Cloud Security Alliance's note credits the precision of those checks to preparation, and adds that the same evidence marks where knowledge stops, at the reads that left no record.
+
+So Hex.pm can say a great deal about what changed, and says it "cannot rule out" that data stored in the database was accessed.
+
+Ask each person to pick one service that holds account data or private content. If an intruder ran commands as that service for a quarter of an hour, what would the records show about reads of the database, reads of stored objects, reads of the environment and the commands themselves?
+
+Keep the discussion on their own systems. Do not let the group settle what the attacker read at Hex.pm. Nothing public says, in either direction.
+
+== The page's suggestions: log the reads, and keep what worked
+layout: answer
+The page suggests:
+- Read logging on the tables and buckets that hold account data and private content.
+- Logs kept where the application's credentials cannot alter them.
+- A database copy from just before an attack; a checksum for every package file.
+notes:
+Everything on this slide is the page's suggestion. The post itself states what was and was not logged.
+
+Turn on read logging for the tables and buckets that hold account data and private content. The page gives the vendors' defaults: pgAudit's READ class logs nothing by default, Google Cloud's Data Access audit logs are disabled by default for every service except BigQuery, and CloudTrail does not log data events such as S3 object reads unless a trail is configured for them.
+
+Send the logs somewhere the application's own credentials cannot alter, and record process starts on application hosts.
+
+Keep what did work here too: a database you can restore to a moment just before an attack, a stored checksum for every package file, and an error tracker that someone watches. Hex.pm names the one gap in its own comparison, documentation archives with no stored checksum, so store one for every artifact you serve.
+
+Bring the group's answers back to these. Where someone says a read would be logged, ask where the log is kept and whether the application could erase it.
+
+== If an instance restarts right now, which build does it run?
+layout: question
+Three of the six affected web servers were started at 18:28 UTC, after the fix was committed and before it was deployed, still on the vulnerable build. Hex.pm does not say what triggered the restart. Could that happen to you?
+notes:
+This question comes from one line of Hex.pm's timeline.
+
+The page's facts: the team's first response on the servers came at 18:23:55 UTC, and the fix was committed at 18:26:41. At 18:28 a restart, in Hex.pm's words, "brought up three new servers still on the vulnerable build". Every server was replaced with the patched build between 18:30 and 18:31, and the last exploit request to reach a server was at 18:29:33. Three of the six servers that ran the attacker's commands were the ones started at 18:28.
+
+Hex.pm does not say what triggered the restart. Do not guess, and do not let the group settle on a cause. The Cloud Security Alliance's note calls it "A restart during the response".
+
+Ask each person to think of a service they run. While a fix is being built and the old build is still serving, what starts new instances? An autoscaler? A crash and an automatic restart? Which image would each of those start?
+
+Let the group answer before you show the next slide.
+
+== The page's suggestions: no new instances of the old build
+layout: answer
+The page's suggestions, while a fix is being built:
+- Pause autoscaling and automatic restarts, or block the route at the edge first.
+- Ask which build a restart would run.
+- Afterwards, list every instance with its creation time and build.
+notes:
+Hex.pm does not say what triggered the restart, so these are the page's suggestions for the general case. They do not describe what Hex.pm did or did not have in place.
+
+While a fix for a flaw under active exploitation is being built, stop the platform from starting new instances of the old image: pause autoscaling and automatic restarts, or block the route at the edge first.
+
+Put one question on the incident checklist: if an instance restarts right now, which build does it run?
+
+Once the fixed build is live, list every instance with its creation time and build, as Hex.pm did, to confirm nothing old is left.
+
+Bring the group's answers back to these three. For each mechanism someone named on the question slide, ask which of the three would have covered it.
+
+Then give the timeline its due. Hex.pm had every web, worker and job server on the patched build by 18:31 UTC, 15 minutes after the first exploit request by the page's arithmetic, and it published the restart in its own timeline.
+
+== Primary sources
+layout: links
+link: Hex.pm: incident post, November 24 | https://hex.pm/blog/security-incident-on-hexpm
+link: CVE-2026-129514, the CNA's record | https://cna.erlef.org/cves/CVE-2026-129514.html
+link: Elixir Forum: the incident thread | https://elixirforum.com/t/hex-pm-security-incident/77503
+link: Cloud Security Alliance note | https://labs.cloudsecurityalliance.org/research/csa-research-note-hexpm-registry-server-compromise-20261125/
+link: hexpm commit 379b0a2: the fix | https://github.com/hexpm/hexpm/commit/379b0a29bcc95164249f38ad7d772a37a8ff9533
+link: Hex.pm documentation: Public keys | https://hex.pm/docs/public-keys
+link: Hex.pm documentation: Mirrors | https://hex.pm/docs/mirrors
+link: Draft signing design: pull request 96 | https://github.com/hexpm/specifications/pull/96
+Hex.pm's post says it will be updated as the investigation continues. Read it again before relying on this deck.
+notes:
+These are eight of the primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which links them all.
+
+Hex.pm's post of November 24, 2026 is the account of the incident. The post ends by saying Hex.pm will update it as the investigation continues, so read it again before you present. The CVE record is from the Erlang Ecosystem Foundation's CVE Numbering Authority. The Elixir Forum thread holds the replies from one of the post's authors. The Cloud Security Alliance's research note of November 25 is an analysis of the public record.
+
+The fix is hexpm commit 379b0a2. Hex's public keys and mirrors pages, and the draft pull request on Hex's specifications repository, are what the page read for the signing key's status.
+
+Left out here, and linked on the page: the GitHub advisory; four other commits, among them the one that removed the check in 2016; Hex's usage, FAQ, subprocessors and privacy pages; the Hex client's releases; Hex.pm's audit post of April 8, 2026, with both reports; The Hacker News and SecurityWeek; the Plug.Crypto and Erlang/OTP documentation; the NVD record and CISA's catalog; the pgAudit, Google Cloud and AWS documentation; and the MITRE ATT&CK pages for the two techniques.
+
+The background slide names its own source, from Erlang's documentation.
+
+== Related kill chains and defense topics
+layout: links
+link: PHP2Shell / PAN-OS: before any login | breaches/php2shell-pan-os.html
+link: SharePoint ToolShell: deserialization | breaches/sharepoint-toolshell.html
+link: Log4Shell: a logging library | breaches/log4shell.html
+link: agent-framework on PyPI: the contrast | breaches/microsoft-agent-framework-pypi.html
+link: Vulnerability management | vulnerability-management.html
+link: CI/CD and supply chain | ci-cd.html
+link: Data security and KMS | data-security.html
+link: Logging and telemetry | cloud-logging.html
+The first three resemble this incident in class only; no source connects them to it. The fourth is the page's contrast.
+notes:
+The page links four other kill chains. For the first three the resemblance is one of class, and no source connects them to this incident.
+
+Three share the class of an exploited flaw in a public service. In PHP2Shell / PAN-OS the flaw is reached before any application code runs, so a login page protects nothing. SharePoint ToolShell began with unauthenticated deserialization on an internet-facing server. In Log4Shell the vulnerable code was the logging library, acting on input it had been asked to record.
+
+SharePoint ToolShell is also the page's cautionary case on keys: there, keys stolen from the server during exploitation let attackers keep forging requests after the patch, until the keys were rotated. That is a point about keys in general. At Hex.pm nothing shows that the key was taken.
+
+The Microsoft agent-framework PyPI hijack, six days earlier, is the contrast: two malicious versions were published under a real project's name and had to be removed. Nothing like that is reported here. By Hex.pm's checks no package was modified, so the page keeps this incident apart from the poisoned-package chains.
+
+The page also links defense topics. Four are on the slide: vulnerability management, CI/CD and supply chain, data security and KMS, and logging and telemetry. Non-human identity, detection engineering and incident response are left off for space.
