@@ -283,12 +283,39 @@ jobs:
             category pages, and in particular not resources.html, which is
             generated. Do not commit or push: the workflow handles that.
 
+      # THIS STEP EXECUTES REPO CODE AFTER THE MODEL STEP. KEEP THE GUARD.
+      #
+      # The Claude Code step above has an unrestricted `Edit` tool, so every
+      # file in the working tree is something a prompt injection could have
+      # rewritten or created, including tools/stamp_card_ids.py and the
+      # modules it imports. Running the stamper is therefore running whatever
+      # the model step left behind, and code that runs here can reach the
+      # later steps that hold the App token and CSOH_PAT (through GITHUB_PATH,
+      # GITHUB_ENV or a background process).
+      #
+      # So the stamper runs only when the working tree differs from HEAD in
+      # the eight category pages and nothing else, which proves the Python it
+      # executes is byte-for-byte what was checked out. Untracked files are
+      # listed WITHOUT --exclude-standard: a git-ignored file is still on
+      # Python's import path. `-B` stops the stamper leaving bytecode behind.
+      #
+      # When anything else changed, the cards stay unstamped. The "Detect
+      # changed files" step below then keeps auto-merge off, and the card-id
+      # gate in validate-html.yml fails the PR until a human has looked.
       - name: Stamp resource card IDs
         run: |
-          if ! git diff --quiet -- 'resources-*.html'; then
-            python3 tools/stamp_card_ids.py
-            python3 tools/stamp_card_ids.py --check
+          set -euo pipefail
+          changed="$(git diff --name-only HEAD; git ls-files --others)"
+          if [ -z "$changed" ]; then
+            echo "No changes - nothing to stamp."
+            exit 0
           fi
+          if printf '%s\n' "$changed" | grep -vE '^resources-(ctf-challenges|labs-training|security-tools|certifications|ai-security|job-search|newsletters|github-projects)\.html$'; then
+            echo "::warning::Files other than the category pages changed (listed above). Not running the stamper."
+            exit 0
+          fi
+          python3 -B tools/stamp_card_ids.py
+          python3 -B tools/stamp_card_ids.py --check
 
       # Mint a short-lived installation token from the csoh-ci GitHub App so
       # the create-PR step has push access AND the PR can trigger downstream
