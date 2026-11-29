@@ -282,11 +282,14 @@ class _TopicPage(r._Page):
 
     NOTES_LINK = "Full page"
     PAGE_NOUN = "page"
-    HOW_TO_INTRO = (
-        "Read it on your own or present it. Every slide draws on the csoh.org page.",
-        "The diagrams are the page's own, with the page's captions. The speaker notes are a "
-        "presenter's script.",
-    )
+    @property
+    def HOW_TO_INTRO(self) -> tuple[str, str]:
+        """The how-to slide's lines. Only a deck that shows a diagram says
+        where its diagrams come from."""
+        notes = "The speaker notes are a presenter's script."
+        if any(s.layout == "figure" for s in self.deck.slides):
+            notes = "The diagrams are the page's own, with the page's captions. " + notes
+        return ("Read it on your own or present it. Every slide draws on the csoh.org page.", notes)
     CLOSING_HEADING = "Read the full page"
     CLOSING_LEAD = "Every section, source and diagram in detail: "
 
@@ -761,6 +764,17 @@ def _case_cover_hero_or_tile(tmp: Path) -> None:
         _layout_error(lambda: _render(tmp, deck, figs, html=nohero, name="none.pptx"), "tile")
 
 
+def _case_how_to_names_diagrams_only_when_shown(tmp: Path) -> None:
+    def how_to(deck, name: str) -> str:
+        out = _render(tmp, deck, _art(tmp), name=name)
+        slide = list(r.reopen(out).slides)[1]
+        return " ".join(sh.text_frame.text for sh in slide.shapes if sh.has_text_frame)
+    with_fig = how_to(_deck(FIG_A), "fig.pptx")
+    assert "The diagrams are the page's own" in with_fig and "presenter's script" in with_fig, with_fig
+    without = how_to(_deck(), "nofig.pptx")
+    assert "diagram" not in without and "presenter's script" in without, without
+
+
 def _case_breach_still_refuses_pictures(tmp: Path) -> None:
     assert bbd.BREACH.pictures is False and btd.TOPIC.pictures is True
     deck = bbd._render_sample()
@@ -966,6 +980,7 @@ RENDER_CASES: list = [
     ("picture_alt_text", _case_picture_alt_text),
     ("blank_png_refused", _case_blank_png_refused),
     ("cover_hero_or_tile", _case_cover_hero_or_tile),
+    ("how_to_names_diagrams_only_when_shown", _case_how_to_names_diagrams_only_when_shown),
     ("breach_still_refuses_pictures", _case_breach_still_refuses_pictures),
     ("render_png_cached_and_checked", _case_render_png_cached_and_checked),
     ("code_box_from_howto", _case_code_box_from_howto),
