@@ -148,6 +148,14 @@ THUMBS = [
     ("github-actions",             "workflow",        "#f87171", "Actions"),
     ("terraform",                  "blocks",          "#34d399", "Terraform"),
     ("version-control",            "branch",          "#fb7185", "Git"),
+    # topics.html: the two comparison cards after CSPM vs CNAPP.
+    ("cspm-vs-cwpp",               "split-panel",     "#fbbf24", "Posture"),
+    ("cnapp-vs-xdr",               "crosshair",       "#f472b6", "XDR"),
+
+    # Deck covers for pages with no hero illustration and no topics.html
+    # card (EXTRA_PAGES in tools/build_topic_decks.py).
+    ("how-csoh-org-is-secured",    "shield-keyhole",  "#4ade80", "This site"),
+    ("breach-lessons",             "links",           "#fb7185", "Lessons"),
 ]
 
 

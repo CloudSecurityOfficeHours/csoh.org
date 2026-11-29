@@ -373,13 +373,13 @@ RENDERERS = {**r.RENDERERS, "figure": _render_figure, "code": _render_code, "lis
 
 def _cover_art(deck, html: str, art: dict[str, Path]) -> tuple[Path, str]:
     """The cover's picture and alt text, from build_topic_decks.cover_source
-    (which verify_pptx reads too): the rendered hero, else the page's
-    topics.html tile. Raises FigureError when there is nothing to show."""
+    (which verify_pptx reads too): the rendered hero, else the page's tile
+    from its topics.html card or EXTRA_PAGES. Raises FigureError when there is nothing to show."""
     where = f"{deck.slug}.deck (cover)"
     source = btd.cover_source(deck.slug, html)
     if source is None:
-        raise FigureError(f"{where}: {deck.page} has no hero illustration, and its topics.html card "
-                          "has no tile image to show instead")
+        raise FigureError(f"{where}: {deck.page} has no hero illustration, and no tile image to show "
+                          "instead on its topics.html card or in EXTRA_PAGES")
     kind, path, alt = source
     if kind == "hero":
         path = art.get("hero")

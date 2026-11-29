@@ -432,7 +432,17 @@ Google Slides and linked from one line under the page's `page-meta` line. The
 page set is every root-level card on `topics.html` less `EXCLUDED` in
 `tools/build_topic_decks.py` (`glossary.html`, `faq.html` and
 `vendor-landscape.html`), so a new topic card shows up in `--status` without a
-code change.
+code change, followed by the pages `EXTRA_PAGES` names.
+
+`EXTRA_PAGES` holds teaching pages with no `topics.html` card that take a deck
+all the same: the career role pages, `breaking-into-cloud-security.html`,
+`breach-lessons.html` and `how-csoh-org-is-secured.html`. Each entry gives the
+`img/thumbs/` tile its cover shows when the page has no hero illustration, or
+`None` when it has one. These pages get the deck line like any topic page and
+no hub strip, since no `topics.html` card names them. `--check` reports an
+entry whose page or tile is missing, a page `topics.html` already cards or
+`EXCLUDED` names, and a page with neither a hero nor a tile. A new entry needs
+a `page-meta` line in its `<main>` for the deck line to follow.
 
 The topic tool is the breach tool's machinery run with a different
 `DeckKind`: the parser, style limits, mapping, stamping, staleness and build

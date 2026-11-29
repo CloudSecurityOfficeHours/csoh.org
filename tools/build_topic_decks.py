@@ -2,8 +2,8 @@
 """
 Topic slide decks: the topic kind of the shared deck builder.
 
-Each teaching page carded on topics.html (less EXCLUDED) can have a slide
-deck, written as an outline in tools/decks/topics/<slug>.deck, built into a
+Each teaching page carded on topics.html (less EXCLUDED), and each page
+EXTRA_PAGES names, can have a slide deck, written as an outline in tools/decks/topics/<slug>.deck, built into a
 .pptx with tools/topic_deck_render.py, published to Google Slides and linked
 from one line under the page's page-meta line. The parser, style limits,
 mapping, stamping, staleness and build loop are build_breach_decks.py's,
@@ -67,8 +67,9 @@ hash of the cover's art (cover_sha256), the hash of each section the deck
 cites (sections) and the publish date. A section's hash covers its text and
 the SVG markup of its figures, so a redrawn diagram flags the deck; --stale
 names the cited sections that changed, and a change to a section no slide
-cites does not flag the deck. The cover's art (the hero, or the topics.html
-tile on a page without one) sits outside <main> and is hashed on its own.
+cites does not flag the deck. The cover's art (the hero, or on a page
+without one the tile from its topics.html card or EXTRA_PAGES) sits outside
+<main> and is hashed on its own.
 
 --self-test and --check use the standard library only. --build and
 --self-test-render need python-pptx and Pillow, and --build needs Playwright
@@ -88,6 +89,7 @@ Usage:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import html as htmllib
 import json
@@ -106,6 +108,29 @@ from build_howto_decks import is_contiguous_run, preview_html  # noqa: E402
 
 # Carded on topics.html, but reference pages rather than teaching topics.
 EXCLUDED = frozenset({"glossary.html", "faq.html", "vendor-landscape.html"})
+# Teaching pages that take a topic deck without a card on topics.html, in the
+# order --status lists them. Each maps to the tile its cover shows when the
+# page has no hero illustration (an img/thumbs/ image and its alt text), or
+# None when the page has one. They get the deck line under their page-meta
+# line like any topic page, and no hub strip, since no topics.html card
+# names them.
+EXTRA_PAGES: dict[str, tuple[str, str] | None] = {
+    "how-csoh-org-is-secured.html": ("img/thumbs/how-csoh-org-is-secured.jpg", "This site graphic"),
+    "breach-lessons.html": ("img/thumbs/breach-lessons.jpg", "Lessons graphic"),
+    "breaking-into-cloud-security.html": ("img/thumbs/careers.jpg", "Careers graphic"),
+    "cloud-security-engineer.html": None,
+    "cloud-security-architect.html": None,
+    "cloud-security-iam-architect.html": None,
+    "cloud-security-platform-engineer.html": None,
+    "cloud-security-appsec-engineer.html": None,
+    "cloud-security-detection-engineer.html": None,
+    "cloud-security-incident-responder.html": None,
+    "cloud-security-penetration-tester.html": None,
+    "cloud-security-grc-engineer.html": None,
+    "cloud-security-cnapp-analyst.html": None,
+    "cloud-security-customer-success-engineer.html": None,
+    "cloud-security-sales-engineer.html": None,
+}
 # The id of the text before a page's first h2.
 TOP = "top"
 TOPIC_PAGE_RE = re.compile(r"[a-z0-9][a-z0-9-]*\.html")
@@ -172,7 +197,7 @@ def _cards() -> list[tuple[str, str]]:
     return out
 
 
-def topic_pages() -> list[str]:
+def carded_pages() -> list[str]:
     """Every root-level page carded on topics.html, less EXCLUDED, in card
     order. A new card shows up here without a change to this tool."""
     out: list[str] = []
@@ -182,12 +207,19 @@ def topic_pages() -> list[str]:
     return out
 
 
+def topic_pages() -> list[str]:
+    """The carded pages, then each EXTRA_PAGES page no card names."""
+    out = carded_pages()
+    return out + [p for p in EXTRA_PAGES if p not in out and p not in EXCLUDED]
+
+
 def topic_page_paths() -> list[Path]:
     return [bbd.ROOT / p for p in topic_pages()]
 
 
 def topic_tile(slug: str) -> tuple[Path, str] | None:
-    """The image on the page's topics.html card and its alt text, or None."""
+    """The image on the page's topics.html card and its alt text, else the
+    tile EXTRA_PAGES gives it, else None."""
     for href, body in _cards():
         if href == f"{slug}.html":
             img = IMG_RE.search(body)
@@ -195,7 +227,31 @@ def topic_tile(slug: str) -> tuple[Path, str] | None:
             if src:
                 alt = ALT_ATTR_RE.search(img.group(0))
                 return bbd.ROOT / htmllib.unescape(src.group(1)), htmllib.unescape(alt.group(1)) if alt else ""
-    return None
+    extra = EXTRA_PAGES.get(f"{slug}.html")
+    return (bbd.ROOT / extra[0], extra[1]) if extra else None
+
+
+def extra_page_findings() -> list[str]:
+    """Every EXTRA_PAGES entry that is wrong: a page that is not there, that
+    topics.html already cards or that EXCLUDED names, a tile that is not
+    there, and a page with no hero illustration and no tile."""
+    out: list[str] = []
+    carded = set(carded_pages())
+    for page, tile in EXTRA_PAGES.items():
+        where = f"build_topic_decks.py: EXTRA_PAGES {page}"
+        path = bbd.ROOT / page
+        if not TOPIC_PAGE_RE.fullmatch(page) or not path.is_file():
+            out.append(f"{where} is not a page at the repository root")
+            continue
+        if page in carded:
+            out.append(f"{where} has a card on topics.html, so it is a topic page already; drop it from EXTRA_PAGES")
+        if page in EXCLUDED:
+            out.append(f"{where} is also in EXCLUDED; a page is one or the other")
+        if tile is not None and not (bbd.ROOT / tile[0]).is_file():
+            out.append(f"{where}: its tile {tile[0]} is missing")
+        if tile is None and not has_hero(path.read_text(encoding="utf-8")):
+            out.append(f"{where} has no hero illustration, so its cover needs a tile: give it one")
+    return out
 
 
 def cover_source(slug: str, page_html: str) -> tuple[str, Path | None, str] | None:
@@ -650,8 +706,8 @@ def extract(slug: str, only: list[str] | None = None) -> str:
     page = f"{slug}.html"
     if page not in topic_pages():
         raise ValueError(
-            f"{page} is not a topic page: topics.html has no card for it, or it is one of "
-            f"{', '.join(sorted(EXCLUDED))}"
+            f"{page} is not a topic page: topics.html has no card for it and EXTRA_PAGES does not "
+            f"name it, or it is one of {', '.join(sorted(EXCLUDED))}"
         )
     return extract_text((bbd.ROOT / page).read_text(encoding="utf-8"), page, only)
 
@@ -1048,7 +1104,8 @@ def topic_page_findings(deck: bbd.BDeck, html: str, today: date | None = None,
     if deck.page not in pages:
         if deck.page in EXCLUDED:
             return [f"{where}: page {deck.page} gets no deck; it is in EXCLUDED in build_topic_decks.py"]
-        return [f"{where}: page {deck.page} is not a card on topics.html, so it is not a topic page"]
+        return [f"{where}: page {deck.page} is not a card on topics.html or in EXTRA_PAGES, so it is not "
+                "a topic page"]
     page = parse_topic_page(html, deck.page)
     out: list[str] = []
     if date.fromisoformat(deck.as_of) > (today or date.today()):
@@ -1144,7 +1201,7 @@ TOPIC = bbd.DeckKind(
     page_state=_page_state,
     page_changes=_page_changes,
     extra_plan=hub_plan,
-    extra_findings=hub_check,
+    extra_findings=lambda mapping: hub_check(mapping) + extra_page_findings(),
 )
 
 
@@ -1540,6 +1597,69 @@ def _case_page_not_a_topic(tmp: Path) -> None:
         f = bbd.outline_findings(decks / "about.deck", TOPIC)
         assert any("about.html" in x and "not a card on topics.html" in x for x in f), f
         assert bbd.outline_findings(decks / "kube.deck", TOPIC) == []
+
+
+@contextlib.contextmanager
+def _extra_pages(pages: dict[str, tuple[str, str] | None]):
+    """Swap EXTRA_PAGES for the body of the with block. The cases run with
+    it empty, so a scratch tree holds only the pages a case writes."""
+    global EXTRA_PAGES
+    old, EXTRA_PAGES = EXTRA_PAGES, pages
+    try:
+        yield pages
+    finally:
+        EXTRA_PAGES = old
+
+
+def _case_extra_pages(tmp: Path) -> None:
+    """A page EXTRA_PAGES names is a topic page with no topics.html card:
+    listed after the carded pages, gated, extracted, and given its tile for
+    the cover. --check names every wrong entry."""
+    nohero = bbd._plant(PAGE, HERO, "")
+    outlines = {s: _clean_outline(s, f"{s}.html") for s in ("kube", "role", "lessons")}
+    pages = {"kube.html": PAGE, "role.html": PAGE, "lessons.html": nohero, "glossary.html": PAGE}
+    _topic_tree(tmp, outlines, pages, {}, cards=("kube.html",))
+    (tmp / "img" / "thumbs").mkdir(parents=True)
+    (tmp / "img" / "thumbs" / "lessons.jpg").write_bytes(b"tile")
+    decks = tmp / "tools" / "decks" / "topics"
+    good = {"role.html": None, "lessons.html": ("img/thumbs/lessons.jpg", "Lessons graphic")}
+    with _rooted(tmp), _extra_pages(good):
+        assert topic_pages() == ["kube.html", "role.html", "lessons.html"], topic_pages()
+        assert bbd.outline_findings(decks / "role.deck", TOPIC) == []
+        assert bbd.outline_findings(decks / "lessons.deck", TOPIC) == []
+        assert extract("role").startswith("# "), extract("role")[:80]
+        assert topic_tile("lessons") == (tmp / "img" / "thumbs" / "lessons.jpg", "Lessons graphic")
+        assert cover_source("lessons", nohero) == ("tile", tmp / "img" / "thumbs" / "lessons.jpg", "Lessons graphic")
+        # The page's own hero wins over a tile.
+        assert cover_source("role", PAGE)[0] == "hero"
+        assert extra_page_findings() == []
+        # Control: with the entry gone, the same outline is not a topic page.
+        with _extra_pages({"lessons.html": good["lessons.html"]}):
+            _only(bbd.outline_findings(decks / "role.deck", TOPIC), "role.html", "EXTRA_PAGES")
+            try:
+                extract("role")
+            except ValueError as e:
+                assert "EXTRA_PAGES" in str(e), e
+            else:
+                raise AssertionError("extract read a page that is not a topic page")
+        # A carded page is listed once, in card order, and the entry is a finding.
+        with _extra_pages({"kube.html": None, **good}):
+            assert topic_pages() == ["kube.html", "role.html", "lessons.html"], topic_pages()
+            _only(extra_page_findings(), "kube.html", "has a card on topics.html")
+        for bad, needle in (
+            ({"gone.html": None}, "not a page at the repository root"),
+            ({"role.html": ("img/thumbs/nope.jpg", "x")}, "img/thumbs/nope.jpg is missing"),
+            ({"lessons.html": None}, "needs a tile"),
+            ({"glossary.html": None}, "also in EXCLUDED"),
+        ):
+            with _extra_pages(bad):
+                _only(extra_page_findings(), next(iter(bad)), needle)
+        # An excluded page never becomes a topic page through EXTRA_PAGES.
+        with _extra_pages({"glossary.html": None}):
+            assert "glossary.html" not in topic_pages()
+        # --check reports the entries with the hub's findings.
+        with _extra_pages({"gone.html": None}):
+            _only(TOPIC.extra_findings({}), "gone.html")
 
 
 def _case_figure_unknown(tmp: Path) -> None:
@@ -2424,6 +2544,7 @@ CASES: list = [
     ("section_cap", _case_section_cap),
     ("layout_not_allowed", _case_layout_not_allowed),
     ("page_not_a_topic", _case_page_not_a_topic),
+    ("extra_pages", _case_extra_pages),
     ("figure_unknown", _case_figure_unknown),
     ("figure_outside_section", _case_figure_outside_section),
     ("figure_twice", _case_figure_twice),
@@ -2466,7 +2587,8 @@ CASES: list = [
 
 
 def self_test() -> int:
-    return _run_cases(CASES, "self-test")
+    with _extra_pages({}):
+        return _run_cases(CASES, "self-test")
 
 
 def self_test_render() -> int:
@@ -2475,7 +2597,8 @@ def self_test_render() -> int:
     except ImportError as e:
         print(f"self-test-render: cannot import the renderer: {e}")
         return 1
-    return _run_cases(topic_deck_render.RENDER_CASES, "self-test-render")
+    with _extra_pages({}):
+        return _run_cases(topic_deck_render.RENDER_CASES, "self-test-render")
 
 
 def main() -> int:
