@@ -42,7 +42,14 @@
 		if (typeof(data.t) === 'function') tcb = data.t
 		if (typeof(data.p) === 'function') pcb = data.p
 
-		if (is_empty(data.r)) data.r = document.referrer
+		// CSOH LOCAL MODIFICATION (see vendor/README.md): upstream sends
+		// document.referrer whole. A same-site referrer is the previous page's
+		// full URL, so a visitor who opens /search.html?q=<term> and follows a
+		// link would send <term> in `r` from the next page. Send the referrer
+		// without its query string or fragment, for every referrer: the site
+		// has no use for another site's query string either.
+		// RE-CHECK THIS AFTER ANY RE-VENDOR of count.js.
+		if (is_empty(data.r)) data.r = document.referrer.split(/[?#]/)[0]
 		if (is_empty(data.t)) data.t = document.title
 		if (is_empty(data.p)) data.p = get_path()
 		if (vars.no_session) data.ns = (typeof(vars.no_session) === 'function' ? vars.no_session(false) : vars.no_session)

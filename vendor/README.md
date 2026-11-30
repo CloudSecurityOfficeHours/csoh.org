@@ -26,7 +26,7 @@ See `tools/UPDATE_SRI_README.md` for the full story.
 ## Local modifications
 
 `minisearch-7.1.2.min.js` is a pristine upstream copy.
-`goatcounter-count.js` is **not** - it carries two local patches, each marked in
+`goatcounter-count.js` is **not** - it carries three local patches, each marked in
 the source with a `CSOH LOCAL MODIFICATION` comment. If you ever re-vendor a
 newer upstream release, you must re-apply them: a straight overwrite silently
 reverts the change and resumes sending data we tell visitors we do not collect.
@@ -39,11 +39,12 @@ filename).
 
 ### `goatcounter-count.js`
 
-Two changes, both narrowing what the analytics beacon transmits. Neither
+Three changes, all narrowing what the analytics beacon transmits. None
 affects page-view counting.
 
 1. **`q: location.search` → `q: ''`** (in `get_data`)
 2. **`return (loc.pathname + loc.search)` → `return loc.pathname`** (in `get_path`)
+3. **`data.r = document.referrer` → `data.r = document.referrer.split(/[?#]/)[0]`** (in `get_data`)
 
 **Why.** Upstream sends the full query string to the analytics host, both as a
 dedicated `q` field and appended to the `p` (path) field. On this site that
@@ -51,6 +52,13 @@ leaks visitor search terms: `/search.html?q=<term>` is a deep-linkable URL
 (`search-init.js` reads `params.get('q')` and pre-fills the box), and
 `/resources.html?q=`/`?category=` behave the same way. Unpatched, a shared or
 bookmarked search URL would send the search term to `csoh.goatcounter.com`.
+
+The third patch closes the same leak one page later. The beacon's `r` field is
+`document.referrer`, and for a same-site navigation the browser reports the
+previous page's whole URL. A visitor who opens `/search.html?q=<term>` and
+follows a result would send `<term>` in `r` from the page they land on. The
+patch sends the referrer without its query string or fragment. It applies to
+every referrer, because the site has no use for another site's query string.
 
 Our published privacy statement says the analytics record "only the page path,
 referrer, browser and OS, and screen size, in aggregate" (`privacy.html`). These
