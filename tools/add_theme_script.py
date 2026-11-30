@@ -18,6 +18,12 @@ to keep:
   carries the Do Not Track / Global Privacy Control opt-out, which only works
   if it runs before the counter does. A page that loads the counter without
   it counts visitors the site says it does not count.
+- A page that depends on noscript.css must link it inside a <noscript>. The
+  file holds the rules that apply only with scripts off: it reveals the nav
+  that <body class="js-enabled"> hides behind the hamburger at phone and
+  tablet widths, and hides the "Find on this page" field and the empty slide
+  preview frames, which do nothing without scripts. A page with any of those
+  and no link leaves a reader without scripts no way to reach the nav.
 
 `--check` runs `self_test()` first and refuses to report a clean result unless
 each detector fires on planted bad input and stays quiet on planted good
@@ -84,6 +90,37 @@ def counter_problems(text: str) -> list[str]:
     return problems
 
 
+NOSCRIPT_BLOCK = re.compile(r'<noscript\b[^>]*>(.*?)</noscript>', re.S | re.I)
+NOSCRIPT_SHEET = re.compile(
+    r'<link\b(?=[^>]*\brel\s*=\s*["\']stylesheet["\'])[^>]*\bhref\s*=\s*["\']/noscript\.css(?:\?[^"\']*)?["\']', re.I)
+# Each thing on a page that noscript.css has a rule for. The lookarounds keep
+# a longer class name (js-enabled-x, page-finder-input) from counting.
+NOSCRIPT_NEEDS = [
+    ('<body class="js-enabled">, which hides the nav behind the hamburger',
+     re.compile(r'<body\b[^>]*\bclass\s*=\s*"[^"]*(?<![\w-])js-enabled(?![\w-])', re.I)),
+    ('a "Find on this page" field',
+     re.compile(r'\bclass\s*=\s*"[^"]*(?<![\w-])page-finder(?![\w-])', re.I)),
+    ('a slide preview iframe that has only a data-src',
+     re.compile(r'<iframe\b[^>]*\bdata-src\s*=', re.I)),
+]
+
+
+def noscript_problems(text: str) -> list[str]:
+    """What on this page needs noscript.css while the page does not link it.
+
+    Empty when nothing on the page depends on the file, or when a stylesheet
+    link to it sits inside a <noscript> (anywhere else it would apply with
+    scripts on too).
+    """
+    text = COMMENT.sub('', text)
+    needs = [what for what, pattern in NOSCRIPT_NEEDS if pattern.search(text)]
+    if not needs:
+        return []
+    if any(NOSCRIPT_SHEET.search(block) for block in NOSCRIPT_BLOCK.findall(text)):
+        return []
+    return [f'has {what}, but no <noscript> link to /noscript.css' for what in needs]
+
+
 def self_test() -> list[str]:
     """Prove each detector fires on planted input and passes planted good input.
 
@@ -113,6 +150,31 @@ def self_test() -> list[str]:
             bad.append(f'counter check flagged good input ({name}): {found}')
         if expected is not None and not any(expected in f for f in found):
             bad.append(f'counter check missed planted input ({name})')
+
+    sheet = '<noscript><link rel="stylesheet" href="/noscript.css?v=0" integrity="sha384-x"></noscript>'
+    js_body = '<body class="js-enabled home-page">'
+    finder = '<div class="page-finder" role="search"><input class="page-finder-input"></div>'
+    frame = '<iframe data-src="https://example.test/embed" title="t"></iframe>'
+    cases = [
+        ('js-enabled body with the link', sheet + js_body, None),
+        ('finder field and preview frame with the link', sheet + js_body + finder + frame, None),
+        ('page with nothing that needs the file', '<body><iframe src="https://example.test/"></iframe></body>', None),
+        ('longer class names only', '<body class="js-enabled-later"><p class="page-finder-status"></p></body>', None),
+        ('js-enabled body, no link', js_body, 'js-enabled'),
+        ('link outside a noscript',
+         '<link rel="stylesheet" href="/noscript.css">' + js_body, 'js-enabled'),
+        ('link only inside a comment', '<!-- ' + sheet + ' -->' + js_body, 'js-enabled'),
+        ('noscript holding some other stylesheet',
+         '<noscript><link rel="stylesheet" href="/other.css"></noscript>' + js_body, 'js-enabled'),
+        ('finder field, no link', '<body>' + finder + '</body>', 'Find on this page'),
+        ('preview frame, no link', '<body>' + frame + '</body>', 'data-src'),
+    ]
+    for name, html, expected in cases:
+        found = noscript_problems(html)
+        if expected is None and found:
+            bad.append(f'noscript check flagged good input ({name}): {found}')
+        if expected is not None and not any(expected in f for f in found):
+            bad.append(f'noscript check missed planted input ({name})')
     return bad
 
 
@@ -121,6 +183,7 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
     changed, already, skipped = [], 0, []
     counted, counter_bad = 0, []
+    dependent, noscript_bad = 0, []
 
     if check:
         broken = self_test()
@@ -139,6 +202,10 @@ def main() -> int:
             if any(COUNTER_ATTR.search(bare) for _, bare in script_tags(text)):
                 counted += 1
             counter_bad += [f'{rel}: {problem}' for problem in counter_problems(text)]
+            bare = COMMENT.sub('', text)
+            if any(pattern.search(bare) for _, pattern in NOSCRIPT_NEEDS):
+                dependent += 1
+            noscript_bad += [f'{rel}: {problem}' for problem in noscript_problems(text)]
         if '/theme.js' not in text and 'style.css' not in text:
             continue  # not one of ours
         if '/theme.js' in text:
@@ -164,10 +231,16 @@ def main() -> int:
                   'theme.js has to run before the counter:', file=sys.stderr)
             for line in counter_bad:
                 print(f'  {line}', file=sys.stderr)
-        if changed or counter_bad:
+        if noscript_bad:
+            print(f'{len(noscript_bad)} noscript.css problem(s); without the link the nav '
+                  'cannot be reached with scripts off:', file=sys.stderr)
+            for line in noscript_bad:
+                print(f'  {line}', file=sys.stderr)
+        if changed or counter_bad or noscript_bad:
             return 1
         print(f'✓ theme.js tag present on all {already} pages')
         print(f'✓ theme.js runs ahead of the analytics counter on all {counted} pages that load it')
+        print(f'✓ noscript.css linked in a <noscript> on all {dependent} pages that depend on it')
         return 0
 
     print(f'inserted={len(changed)} already-present={already} skipped={len(skipped)}')
