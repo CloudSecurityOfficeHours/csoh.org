@@ -376,13 +376,13 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 | `normalize-urls.yml`, `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
 | `weekly-docs-review.yml` | `csoh-ci` App for the mechanical fixes; the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` for the model job; `issues: write` for the tracking issue | n/a | PR that a human reviews and merges |
 | `security-impact-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the review job; `pull-requests: write` in the separate comment job | n/a | no |
-| `deploy.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` for OIDC) | keyless OIDC under `environment: production` (GCP WIF, AWS IAM role, Azure federated credential), plus the stored Cloudflare purge token | no |
-| `deploy-qa.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write`) | keyless OIDC under `environment: qa`, GCP only | no |
+| `deploy.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` for OIDC, in the three publish jobs only) | keyless OIDC under `environment: production` (GCP WIF, AWS IAM role, Azure federated credential), plus the stored Cloudflare purge token | no |
+| `deploy-qa.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` in the publish job only) | keyless OIDC under `environment: qa`, GCP only | no |
 | `pr-preview.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` and `pull-requests: write` in the deploy and remove jobs only) | keyless OIDC under `environment: pr-preview`, the GCP preview service only | no |
 | `lint.yml`, `validate-html.yml`, `check-broken-links.yml`, `check-url-safety.yml`, `check-mobile-layout.yml` | auto-injected `GITHUB_TOKEN` | n/a | no |
 | `check-reading-list-staleness.yml`, `check-meeting-staleness.yml`, `check-conference-staleness.yml` | auto-injected `GITHUB_TOKEN` with `issues: write` | n/a | no |
 
-Every workflow declares an explicit top-level `permissions:` block scoping the auto-injected `GITHUB_TOKEN`. The check workflows use `contents: read`, plus `pull-requests: write` or `issues: write` where they post a comment or keep a tracking issue. The write-capable workflows declare `contents: read` for the auto-injected token, because they handle write access through the App instead, which keeps the default token minimal. `deploy.yml` and `deploy-qa.yml` add `id-token: write` for the OIDC exchange, and `pr-preview.yml` grants it only to the two jobs that deploy. The repository's default workflow permission is read-only, and Actions is not allowed to approve pull requests.
+Every workflow declares an explicit top-level `permissions:` block scoping the auto-injected `GITHUB_TOKEN`. The check workflows use `contents: read`, plus `pull-requests: write` or `issues: write` where they post a comment or keep a tracking issue. The write-capable workflows declare `contents: read` for the auto-injected token, because they handle write access through the App instead, which keeps the default token minimal. `deploy.yml`, `deploy-qa.yml` and `pr-preview.yml` grant `id-token: write` for the OIDC exchange only to the jobs that sign in to a cloud; their validate and build jobs, which run the repository's scripts over the site's content, cannot mint an OIDC token. The repository's default workflow permission is read-only, and Actions is not allowed to approve pull requests.
 
 In `normalize-urls.yml`, for example, both `actions/checkout` and
 `peter-evans/create-pull-request` are handed the App token explicitly and
@@ -689,7 +689,7 @@ state. Both are listed under
 - The cleanup policy on `csoh-containers` keeps the most recent 10 versions and deletes any other version, tagged or untagged, once it is a day old. The preview repository keeps every image for 30 days. This depends on `immutable_tags=false`: with immutability on, every image is tagged at birth (so an untagged rule never *matches*) and Artifact Registry refuses to delete a tagged artifact (so a tagged rule never *executes*). The two settings are a package, and re-enabling immutability silently breaks the sweep.
 
 **Workflow hardening:**
-- `permissions:` block scopes the auto-injected `GITHUB_TOKEN` to `contents: read` + `id-token: write` (id-token is required for the OIDC exchanges; nothing else is granted).
+- `permissions:` scopes the auto-injected `GITHUB_TOKEN` to `contents: read` for every job. The three publish jobs add `id-token: write` for themselves, which the OIDC exchanges require; nothing else is granted.
 - Every publish job declares the `production` GitHub Environment, which allows deployments only from `main`, so a pull request from a fork cannot enter it. A change to the workflow file itself needs a code-owner review under the `Main` ruleset ([`.github/CODEOWNERS`](.github/CODEOWNERS)).
 
 **Edge defenses (Cloudflare, in front of all three origins):**
