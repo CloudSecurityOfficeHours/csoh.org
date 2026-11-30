@@ -10,7 +10,7 @@ Every script in this directory, and the two kept at the repo root, with one line
 - **Python 3.11 or later.** That is the version `pyproject.toml` targets (`target-version = "py311"`), and the linter checks every script against it.
 - **Standard library first.** Most tools need nothing installed. The exceptions name what they need in their docstring: the screenshot and image tools need Playwright and Pillow, and the slide deck renderers need python-pptx.
 - **Tools import each other by bare module name**, for example `from sync_counts import canonical_counts`. That works because Python puts the directory of the script it was asked to run on its import path. So run a tool as a file, as above, and put a shared helper in `tools/` beside the scripts that use it. To import a tool from a Python prompt or a scratch script, add `tools/` to `sys.path` first.
-- **Some files are imported, not run.** `site_pages.py`, `jsonld_safe.py`, `local_server.py`, `glossary_terms.py`, `card_finder.py`, `breach_deck_render.py` and `howto_deck_render.py` hold shared code. Started on their own they do nothing, or only run their self-test.
+- **Some files are imported, not run.** `site_pages.py`, `jsonld_safe.py`, `commit_markers.py`, `local_server.py`, `glossary_terms.py`, `card_finder.py`, `breach_deck_render.py` and `howto_deck_render.py` hold shared code. Started on their own they do nothing, or only run their self-test.
 
 ## What a run changes
 
@@ -60,8 +60,9 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `sync_page_finder.py` | Stamps the "Find on this page" field into the contents box of the long guides it lists and above every kill chain | docstring |
 | `card_finder.py` | Shared markup for a card finder (search field plus a year-grouped index of a page's cards), used by both index generators above; `card-finder.js` reads everything it needs from this markup | docstring |
 | `glossary_terms.py` | Shared headword parsing behind both cross-linkers, so there is one answer to "what strings link to this `<dt>`?" and no second copy to drift | docstring |
-| `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `sync_chrome.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
+| `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `check_all_site_urls.py`, `sync_chrome.py`, `sync_counts.py`, `sync_glossary_usage.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
 | `jsonld_safe.py` | Writes JSON so it is safe inside `<script type="application/ld+json">`: every `<` becomes the escape `\u003c`, so text that reached a title cannot close the script element or open a comment. Every tool that writes a JSON-LD block uses it | docstring |
+| `commit_markers.py` | Finds a CI-skip marker in text that is about to become a commit message. The three submit tools import it and refuse a name that holds one, because GitHub runs no workflow for such a commit and nothing reports it | docstring |
 | `local_server.py` | A throwaway static file server on 127.0.0.1, started by the tools that drive a browser (`check_mobile_layout.py` and the image generators) | docstring |
 | `inject_meeting_topic_links.py` | Injects contextual topic-page links into recap bodies | [README](INJECT_MEETING_TOPIC_LINKS_README.md) |
 | `inject_session_blocks.py` | Stamps a "From the Friday sessions" block onto topic pages | [README](INJECT_SESSION_BLOCKS_README.md) |

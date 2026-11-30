@@ -50,15 +50,6 @@ CATEGORY_LEAD_TAG = {
     'github-projects': ('github', 'GitHub'),
 }
 
-# Available tags
-AVAILABLE_TAGS = [
-    'AWS', 'Azure', 'GCP', 'Kubernetes', 'Multi-Cloud',
-    'CTF', 'Labs & Training', 'Tool', 'Certification', 'Job Search', 'Newsletter',
-    'Vulnerability Testing', 'Penetration Testing', 'Cloud Scanning',
-    'Secrets Management', 'Compliance', 'AI Security', 'IAM', 'DevSecOps',
-    'NEW 2026', 'Free', 'Paid', 'Open Source'
-]
-
 def print_header(text):
     """Print a formatted header."""
     print(f"\n{'='*70}")
@@ -162,7 +153,7 @@ def select_tags():
         print(f"    {i}. {tag}")
 
     print("\n  Other Tags:")
-    other = ['NEW 2026', 'Free', 'Paid', 'Open Source']
+    other = ['Free', 'Paid', 'Open Source']
     for i, tag in enumerate(other, len(platforms) + len(types) + len(focus) + 1):
         print(f"    {i}. {tag}")
 
@@ -270,10 +261,12 @@ def find_existing(url):
 
 
 def run_generators():
-    """Stamp the card id and refresh every count, as CI's gates expect.
+    """Stamp the card id and refresh every count.
 
-    stamp_card_ids.py --check and sync_counts.py --check both run in CI, so a
-    card committed without these fails the PR even though it renders fine.
+    stamp_card_ids.py --check runs in CI, so a card committed without its id
+    fails the PR even though it renders fine. No workflow runs
+    sync_counts.py --check; running the fixer here keeps the totals right
+    without waiting for the weekly run.
     """
     for script in ('stamp_card_ids.py', 'sync_counts.py'):
         result = subprocess.run([sys.executable, str(REPO / 'tools' / script)],
@@ -541,7 +534,8 @@ def main():
     print_section("Step 10: Next Steps - Create Pull Request")
 
     print("Your changes are ready! Here's what to do next:\n")
-    print("1. Push your branch to GitHub:")
+    print("1. Push your branch to GitHub. Without write access to the repository,")
+    print("   fork it on GitHub first and push to your fork:")
     print(f"   git push origin {branch_name}\n")
     print("2. Go to GitHub and create a Pull Request:")
     print("   https://github.com/CloudSecurityOfficeHours/csoh.org/pulls\n")

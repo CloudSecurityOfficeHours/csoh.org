@@ -214,7 +214,7 @@ Tags are offered in four groups:
 - **Platform**: `AWS`, `Azure`, `GCP`, `Kubernetes`, `Multi-Cloud`
 - **Resource Type**: `CTF`, `Labs & Training`, `Tool`, `Certification`, `Job Search`, `Newsletter`
 - **Security Focus**: `Vulnerability Testing`, `Penetration Testing`, `Cloud Scanning`, `Secrets Management`, `Compliance`, `AI Security`, `IAM`, `DevSecOps`
-- **Other**: `NEW 2026`, `Free`, `Paid`, `Open Source`
+- **Other**: `Free`, `Paid`, `Open Source`
 
 ### 🌿 Git Integration
 
