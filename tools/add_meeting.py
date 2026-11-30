@@ -48,6 +48,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jsonld_safe import json_for_script  # noqa: E402
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MEETINGS_HTML = REPO_ROOT / "meetings.html"
@@ -205,7 +208,79 @@ def run_self_test() -> int:
         return 1
     print(f"✓ roster guard: {len(ROSTER_CASES)} cases correct "
           f"({n_cut} cut, {len(ROSTER_CASES) - n_cut} benign controls)")
+    return _jsonld_self_test()
+
+
+def _jsonld_self_test() -> int:
+    """Recap text in JSON-LD: nothing an HTML parser can act on, nothing escaped twice.
+
+    The visible copy of a headline is HTML-escaped; the JSON-LD copy is a
+    second, separate write. The planted headline holds the two sequences that
+    matter inside a script element, a comment opener followed by a script tag
+    and a closing script tag. The control is a plain headline, which has to be
+    written exactly as json.dumps writes it so existing pages do not change.
+    """
+    import json
+    import tempfile
+
+    global MEETINGS_HTML
+    failures = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            failures.append(what)
+
+    ldjson = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.DOTALL)
+    title = "Why <" + "!-- and <" + "script> still bite </" + "script>"
+    meeting = {"date": "2000-01-07", "recap": title + " in the recap.", "topics": [(title, "body")], "tags": []}
+
+    blocks = ldjson.findall(render_full_page(meeting, title, "", ""))
+    check(bool(blocks) and all("<" not in b for b in blocks), "recap page: no '<' inside any JSON-LD block")
+    try:
+        article = next(d for d in map(json.loads, blocks) if "headline" in d)
+        check(article["headline"] == title and title in article["description"],
+              "recap page: headline and description read back as written")
+    except (json.JSONDecodeError, StopIteration):
+        check(False, "recap page: JSON-LD parses and carries the headline")
+
+    plain = "IAM roles and SCPs"
+    plain_page = render_full_page({**meeting, "recap": "Plain recap.", "topics": [(plain, "body")]}, plain, "", "")
+    check(f'"headline": {json.dumps(plain)},' in plain_page, "control: a plain headline is written exactly as json.dumps writes it")
+
+    real = MEETINGS_HTML
+    with tempfile.TemporaryDirectory(prefix="add_meeting-") as tmp:
+        MEETINGS_HTML = Path(tmp) / "meetings.html"
+        original = real.read_text(encoding="utf-8")
+        MEETINGS_HTML.write_text(original, encoding="utf-8")
+        try:
+            update_meetings_index(meeting, title)
+            once = MEETINGS_HTML.read_text(encoding="utf-8")
+            update_meetings_index(meeting, title)
+            twice = MEETINGS_HTML.read_text(encoding="utf-8")
+        finally:
+            MEETINGS_HTML = real
+    lists = [b for b in ldjson.findall(once) if '"ItemList"' in b]
+    check(len(lists) == 1 and "<" not in lists[0], "index: no '<' inside the ItemList block")
+    try:
+        names = [item["name"] for item in json.loads(lists[0])["itemListElement"]]
+        check(f"2000-01-07: {title}" in names, "index: the new entry's name reads back as written")
+        before = [item["name"] for b in ldjson.findall(original) if '"ItemList"' in b
+                  for item in json.loads(b)["itemListElement"]]
+        check([n for n in names if not n.startswith("2000-01-07")] == before,
+              "control: every existing entry keeps its name")
+    except (json.JSONDecodeError, IndexError, KeyError):
+        check(False, "index: the ItemList parses")
+    check(once == twice, "index: a second run changes nothing, so no escape is applied twice")
+
+    print()
+    if failures:
+        for f in failures:
+            print(f"  FAIL: {f}", file=sys.stderr)
+        return 1
+    print("✓ JSON-LD: recap text is written safely and once")
     return 0
+
 
 def clean_text(s: str) -> str:
     for before, after in ENTITY_FIXES:
@@ -397,8 +472,6 @@ def find_template_page() -> Path:
 def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str) -> str:
     """Build the full HTML for /meetings/YYYY-MM-DD.html by deriving from the
     current newest page."""
-    import json
-
     iso = meeting["date"]
     human = human_date(iso)
     body = render_article_body(meeting, headline)
@@ -474,13 +547,15 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
         f'<meta name="twitter:description" content="{h.escape(meta_desc, quote=True)}">',
         out, count=1,
     )
-    headline_json = json.dumps(headline)
+    # Recap text goes into JSON-LD through json_for_script, never bare
+    # json.dumps: the page's visible copy is HTML-escaped, this copy is not.
+    headline_json = json_for_script(headline)
     out = re.sub(
         r'"headline":\s*"(?:[^"\\]|\\.)+",',
         lambda mm: f'"headline": {headline_json},',
         out, count=1,
     )
-    desc_json = json.dumps(meta_desc)
+    desc_json = json_for_script(meta_desc)
     out = re.sub(
         r'"description":\s*"(?:[^"\\]|\\.)*"',
         lambda mm: f'"description": {desc_json}',
@@ -488,7 +563,7 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     )
     # Breadcrumb final item (name/item pair). The Apple Notes-generated
     # template uses single quotes around the name, so handle both quote styles.
-    name_json = json.dumps(human)
+    name_json = json_for_script(human)
     repl = f'"name": {name_json},\n          "item": "https://csoh.org/meetings/{iso}.html"'
     out = re.sub(
         r"\"name\":\s*['\"][^'\"]+['\"],\s*\n\s*\"item\":\s*\"https://csoh\.org/meetings/[^\"]+\"",
@@ -668,12 +743,16 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
     )
     if ld_match:
         block = ld_match.group(1)
+        # Read each entry back as JSON, so an escape already in the block
+        # (a quote, a non-ASCII letter, a "<") is decoded once here and
+        # written once below instead of being escaped a second time.
         existing = []
         for em in re.finditer(
-            r'\{\s*"@type":\s*"ListItem",\s*"position":\s*\d+,\s*"url":\s*"([^"]+)",\s*"name":\s*"([^"]+)"\s*\}',
+            r'\{\s*"@type":\s*"ListItem",\s*"position":\s*\d+,'
+            r'\s*"url":\s*("(?:[^"\\]|\\.)*"),\s*"name":\s*("(?:[^"\\]|\\.)*")\s*\}',
             block, re.DOTALL,
         ):
-            existing.append((em.group(1), em.group(2)))
+            existing.append((json.loads(em.group(1)), json.loads(em.group(2))))
         new_url = f"https://csoh.org/meetings/{iso}.html"
         new_name = f"{iso}: {headline.replace(chr(34), chr(39))}"
         # Drop any prior entry for this iso (replace path), then re-sort the
@@ -692,8 +771,8 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
                 "    {\n"
                 '      "@type": "ListItem",\n'
                 f'      "position": {pos},\n'
-                f"      \"url\": {json.dumps(url)},\n"
-                f"      \"name\": {json.dumps(name)}\n"
+                f"      \"url\": {json_for_script(url)},\n"
+                f"      \"name\": {json_for_script(name)}\n"
                 "    }"
             )
         items_str = ",\n".join(rebuilt)
@@ -702,9 +781,11 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
             f'"numberOfItems": {len(full)}',
             block, count=1,
         )
+        # A function, not a template string: the entries hold JSON escapes,
+        # and re.sub would read their backslashes as its own.
         new_block = re.sub(
             r'"itemListElement":\s*\[.*?\]',
-            f'"itemListElement": [\n{items_str}\n  ]',
+            lambda mm: f'"itemListElement": [\n{items_str}\n  ]',
             new_block, count=1, flags=re.DOTALL,
         )
         txt = txt.replace(block, new_block, 1)

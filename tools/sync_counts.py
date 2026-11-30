@@ -36,6 +36,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jsonld_safe import json_for_script  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 
 # Category sections on resources.html, in the order they appear on the page.
@@ -122,8 +125,8 @@ def _resource_itemlist_block(resources: list[tuple[str, str]]) -> str:
         "    {\n"
         '      "@type": "ListItem",\n'
         f'      "position": {i},\n'
-        f"      \"url\": {json.dumps(u, ensure_ascii=False)},\n"
-        f"      \"name\": {json.dumps(n, ensure_ascii=False)}\n"
+        f"      \"url\": {json_for_script(u, ensure_ascii=False)},\n"
+        f"      \"name\": {json_for_script(n, ensure_ascii=False)}\n"
         "    }"
         for i, (u, n) in enumerate(resources, start=1)
     )
@@ -151,8 +154,8 @@ def _collectionpage_block(categories: list[str], floor: int) -> str:
         f'            "position": {i},\n'
         '            "item": {\n'
         '              "@type": "WebPage",\n'
-        f"              \"name\": {json.dumps(CATEGORY_META[cid][0], ensure_ascii=False)},\n"
-        f"              \"description\": {json.dumps(CATEGORY_META[cid][1], ensure_ascii=False)},\n"
+        f"              \"name\": {json_for_script(CATEGORY_META[cid][0], ensure_ascii=False)},\n"
+        f"              \"description\": {json_for_script(CATEGORY_META[cid][1], ensure_ascii=False)},\n"
         f'              "url": "https://csoh.org/resources-{cid}.html"\n'
         "            }\n"
         "          }"
@@ -220,16 +223,16 @@ def rebuild_category_page(cid: str, html: str) -> str:
         "{\n"
         '  "@context": "https://schema.org",\n'
         '  "@type": "ItemList",\n'
-        f"  \"name\": {json.dumps(name, ensure_ascii=False)},\n"
-        f"  \"description\": {json.dumps(desc, ensure_ascii=False)},\n"
+        f"  \"name\": {json_for_script(name, ensure_ascii=False)},\n"
+        f"  \"description\": {json_for_script(desc, ensure_ascii=False)},\n"
         f'  "numberOfItems": {len(items)},\n'
         '  "itemListElement": [\n'
         + ",\n".join(
             "    {\n"
             '      "@type": "ListItem",\n'
             f'      "position": {i},\n'
-            f"      \"url\": {json.dumps(u, ensure_ascii=False)},\n"
-            f"      \"name\": {json.dumps(n, ensure_ascii=False)}\n"
+            f"      \"url\": {json_for_script(u, ensure_ascii=False)},\n"
+            f"      \"name\": {json_for_script(n, ensure_ascii=False)}\n"
             "    }"
             for i, (u, n) in enumerate(items, start=1))
         + "\n  ]\n}\n    </script>"
@@ -361,8 +364,8 @@ def rebuild_reading_list(html: str) -> str:
     items = reading_list_items(html)
     entries = ",\n".join(
         f'        {{ "@type": "ListItem", "position": {i}, '
-        f"\"name\": {json.dumps(n, ensure_ascii=False)}, "
-        f"\"url\": {json.dumps(u, ensure_ascii=False)} }}"
+        f"\"name\": {json_for_script(n, ensure_ascii=False)}, "
+        f"\"url\": {json_for_script(u, ensure_ascii=False)} }}"
         for i, (u, n) in enumerate(items, start=1)
     )
     block = (

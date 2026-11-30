@@ -15,10 +15,10 @@ Usage:
 
 import sys
 import re
-import json
 import subprocess
 from pathlib import Path
 from check_url_safety import URLSafetyChecker
+from jsonld_safe import json_for_script
 
 # Section IDs in ctfs.html - each maps to a section heading on the page
 SECTIONS = {
@@ -188,8 +188,8 @@ def update_ctf_itemlist(html_content, url, name):
         '    {\n'
         '      "@type": "ListItem",\n'
         f'      "position": {new_pos},\n'
-        f'      "url": {json.dumps(url)},\n'
-        f'      "name": {json.dumps(name)}\n'
+        f'      "url": {json_for_script(url)},\n'
+        f'      "name": {json_for_script(name)}\n'
         '    }'
     )
     new_block = block.replace(inner + "\n" + indent + "]",
