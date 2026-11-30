@@ -127,7 +127,7 @@
             a.className = 'card-link';
             a.href = dest;
             a.innerHTML =
-                '<div class="resource-card" data-icon="🔎">' +
+                '<div class="resource-card">' +
                 '<h3>' + esc(c.n) + '</h3>' +
                 '<p>' + esc((c.t || '').slice(0, 160)) + '…</p>' +
                 '</div>';

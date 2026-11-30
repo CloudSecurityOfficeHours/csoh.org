@@ -12,7 +12,6 @@ function debounce(func, wait) {
 
 const domCache = {
     searchInput: null,
-    categoryHeaders: null,
     cards: null
 };
 
@@ -26,7 +25,6 @@ document.addEventListener('DOMContentLoaded', function() {
     document.body.classList.add('js-enabled');
 
     domCache.searchInput = document.getElementById('searchInput');
-    domCache.categoryHeaders = document.querySelectorAll('.category-summary');
     domCache.cards = document.querySelectorAll('.resource-card');
 
     initThemeToggle();
@@ -103,51 +101,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 getToggleTarget(card).style.display = '';
             });
             updateVisibleCount();
-            syncCategorySections(true);
         });
     }
 
     // Search functionality with debounce for better performance
     if (domCache.searchInput) {
+        // ?q= pre-fills the box. The value goes into an input and a text
+        // comparison, neither of which reads markup, so it is used as given:
+        // HTML-escaping it would search for "&amp;" where the link said "&".
         const params = new URLSearchParams(window.location.search);
-        const query = sanitize(params.get('q') || '');
+        const query = params.get('q') || '';
         if (query) {
             domCache.searchInput.value = query;
             filterResources(query.toLowerCase());
-        }
-        // #security-tools and friends have to arrive open.
-        openSectionFromHash();
-        window.addEventListener('hashchange', openSectionFromHash);
-
-        // Support ?category= URL parameter for deep-linking from footer/nav
-        const categoryParam = params.get('category');
-        const validCategories = ['all', 'ctf', 'tool', 'certification', 'lab', 'ai-security', 'job', 'new'];
-        if (categoryParam && !query && validCategories.includes(categoryParam)) {
-            // Defer to allow DOM to fully settle (tag filters, card icons, etc.)
-            setTimeout(function() {
-                // Activate the matching filter button
-                document.querySelectorAll('button[data-category]').forEach(function(b) {
-                    b.classList.remove('active');
-                    b.setAttribute('aria-pressed', 'false');
-                });
-                var btn = document.querySelector('button[data-category="' + categoryParam + '"]');
-                if (btn) {
-                    btn.classList.add('active');
-                    btn.setAttribute('aria-pressed', 'true');
-                }
-                // Apply the filter
-                if (categoryParam === 'all') {
-                    document.querySelectorAll('.resource-card').forEach(function(card) {
-                        getToggleTarget(card).style.display = '';
-                    });
-                } else if (categoryParam === 'new') {
-                    filterByTagText('new');
-                } else {
-                    filterBySection(categoryParam);
-                }
-                updateVisibleCount();
-                syncCategorySections(categoryParam === 'all');
-            }, 50);
         }
 
         const debouncedSearch = debounce(function(e) {
@@ -156,54 +122,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 150);
         domCache.searchInput.addEventListener('input', debouncedSearch);
     }
-
-    // Category filter buttons - direct attachment for better mobile support
-    const categoryButtons = document.querySelectorAll('button[data-category]:not(.tag-filter)');
-    categoryButtons.forEach(btn => {
-        btn.addEventListener('click', function(e) {
-            e.preventDefault();
-            const category = this.dataset.category;
-            
-            // Remove active class from all category buttons
-            document.querySelectorAll('button[data-category]:not(.tag-filter)').forEach(b => {
-                b.classList.remove('active');
-                b.setAttribute('aria-pressed', 'false');
-            });
-            
-            // Add active class to clicked button
-            this.classList.add('active');
-            this.setAttribute('aria-pressed', 'true');
-            
-            // Clear search input
-            if (domCache.searchInput) {
-                domCache.searchInput.value = '';
-            }
-            
-            // Filter by category
-            if (category === 'all') {
-                // Show all cards
-                const cards = document.querySelectorAll('.resource-card');
-                cards.forEach(card => {
-                    getToggleTarget(card).style.display = '';
-                });
-            } else if (category === 'new') {
-                // Filter by 'new' tag
-                filterByTagText('new');
-            } else {
-                // Filter by section (ctf, tool, certification, lab, ai-security, job)
-                filterBySection(category);
-            }
-
-            updateVisibleCount();
-            // "All" is the unfiltered state, so it closes everything rather
-            // than opening all six categories at once.
-            syncCategorySections(category === 'all');
-        });
-    });
-
-    // Category sections are <details>, so opening and closing them (by
-    // pointer, by keyboard, and with JavaScript off) is the browser's job.
-    labelCategoryCounts();
 
     // Card clicks are handled by the HTML <a> wrapper.
 
@@ -224,9 +142,9 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Initialize dynamic tag filters and visible count on load
-    if (typeof generateSourceFilters === 'function') generateSourceFilters();
-    if (typeof generateTagFilters === 'function') generateTagFilters();
-    if (typeof updateVisibleCount === 'function') updateVisibleCount();
+    generateSourceFilters();
+    generateTagFilters();
+    updateVisibleCount();
 
     // Reading aids.
     initCodeBlocks();
@@ -386,8 +304,7 @@ function filterBySource(slug) {
     cards.forEach(function (card) {
         getToggleTarget(card).style.display = card.dataset.source === slug ? '' : 'none';
     });
-    if (typeof updateVisibleCount === 'function') updateVisibleCount();
-    syncCategorySections(false);
+    updateVisibleCount();
 }
 
 let previewMap = {};
@@ -428,100 +345,6 @@ function filterByTagText(tagText) {
         getToggleTarget(card).style.display = tags.includes(search) ? '' : 'none';
     });
     updateVisibleCount();
-    syncCategorySections(false);
-}
-
-// --- Collapsible category sections (resources.html) -------------------------
-//
-// The page opens with every category closed. Hundreds of cards in one
-// document is not something anyone reads top to bottom, and the search box is
-// what most visitors came for. Expanding is the browser's <details> behaviour;
-// what needs code is keeping that state honest while a filter is running.
-//
-// The rule: a section opens when it holds a card the current filter is showing,
-// and closes when it does not. With no filter, everything closes. Otherwise a
-// search would report matches the visitor cannot see, which is worse than no
-// search at all.
-//
-// Every function that changes which cards are displayed calls syncCategorySections
-// itself, rather than leaving it to the click handler that invoked it: a call
-// site can forget, a primitive cannot, and a filter that skips it leaves its
-// matches inside shut accordions under a counter that says they are there.
-// Repeat calls are free, since this only assigns `open`.
-
-// Card counts come from the DOM rather than the markup so they cannot drift
-// away from the cards the way a hand-typed number would.
-function labelCategoryCounts() {
-    document.querySelectorAll('.category-section').forEach(function (section) {
-        const badge = section.querySelector('.category-count');
-        if (!badge) return;
-        const n = section.querySelectorAll('.resource-card').length;
-        badge.textContent = n ? String(n) : '';
-    });
-}
-
-// Open the sections holding a visible card, close the rest. `collapseAll`
-// forces everything shut, which is what "no filter is running" means.
-function syncCategorySections(collapseAll) {
-    const sections = document.querySelectorAll('details.category-section');
-    if (!sections.length) return;
-    sections.forEach(function (section) {
-        if (collapseAll) {
-            section.open = false;
-            return;
-        }
-        const cards = section.querySelectorAll('.resource-card');
-        let anyVisible = false;
-        for (let i = 0; i < cards.length; i++) {
-            if (getToggleTarget(cards[i]).style.display !== 'none') { anyVisible = true; break; }
-        }
-        section.open = anyVisible;
-    });
-}
-
-// A link to #security-tools has to land on an open section, and a search
-// result's link to #card-open-policy-agent-opa has to land on the card - which
-// sits inside one of those sections and is closed until something opens it.
-// Browsers have started auto-opening a <details> when the fragment points
-// *inside* it, but that is not everywhere yet, and it never covered the first
-// case at all: there the id is on the element itself, which is not the same
-// case. Either way the browser's own fragment scroll has already run against
-// the collapsed layout, so wherever it settled describes a page that no longer
-// exists once the section opens - scroll again afterwards.
-function openSectionFromHash() {
-    const id = (window.location.hash || '').slice(1);
-    if (!id) return;
-    const el = document.getElementById(id);
-    if (!el || !el.matches || !el.closest) return;
-    const section = el.matches('details.category-section')
-        ? el
-        : el.closest('details.category-section');
-    if (!section) return;
-    section.open = true;
-    el.scrollIntoView({ block: 'start' });
-}
-
-// Map category button values to their section IDs in resources.html
-const categorySectionMap = {
-    'ctf': 'ctf-challenges',
-    'tool': 'security-tools',
-    'certification': 'certifications',
-    'lab': 'labs-training',
-    'ai-security': 'ai-security',
-    'job': 'job-search'
-};
-
-function filterBySection(category) {
-    const sectionId = categorySectionMap[category];
-    if (!sectionId) return;
-    const cards = document.querySelectorAll('.resource-card');
-    cards.forEach(card => {
-        const section = card.closest('.category-section');
-        const inSection = section && section.id === sectionId;
-        getToggleTarget(card).style.display = inSection ? '' : 'none';
-    });
-    updateVisibleCount();
-    syncCategorySections(false);
 }
 
 // news.html's article cards are rewritten from the RSS feeds every week by
@@ -686,9 +509,6 @@ function filterResources(searchTerm) {
         });
 
         updateVisibleCount();
-        // An empty term is "no filter", which means closed, not "every section
-        // open with every card in it".
-        syncCategorySections(searchTerm === '');
     });
 }
 
@@ -1094,8 +914,6 @@ function initDropdownNav() {
     const items = document.querySelectorAll('.has-dropdown');
     if (!items.length) return;
 
-    const isMobile = () => window.matchMedia('(max-width: 768px)').matches;
-
     const closeAll = (except) => {
         items.forEach(item => {
             if (item === except) return;
@@ -1148,9 +966,7 @@ function initDropdownNav() {
 }
 // Localize the weekly session time. The session is Friday 07:00-08:00
 // America/Los_Angeles; csoh.ics is the source of truth for both ends.
-// Three consumers:
-//   [data-session-localtime] - inline "(that's X your time)" after an
-//     advertised "7am PT", so members outside Pacific don't do the math.
+// Two consumers:
 //   [data-next-session]      - the homepage next-session banner, which needs
 //     the concrete upcoming date, not just the weekly cadence.
 //   [data-session-countdown] - the homepage countdown, which ticks once a
@@ -1162,10 +978,9 @@ function initDropdownNav() {
 (function () {
     var TZ = 'America/Los_Angeles';
     var DURATION_MS = 60 * 60 * 1000;   // csoh.ics: DTSTART 07:00, DTEND 08:00
-    var els = document.querySelectorAll('[data-session-localtime]');
     var nextEls = document.querySelectorAll('[data-next-session]');
     var countdown = document.querySelector('[data-session-countdown]');
-    if (!els.length && !nextEls.length && !countdown) return;
+    if (!nextEls.length && !countdown) return;
     if (typeof Intl === 'undefined' || !Intl.DateTimeFormat) return;
 
     // Offset (ms) of TZ at a given instant: local wall time minus UTC.
@@ -1292,13 +1107,6 @@ function initDropdownNav() {
         setInterval(tick, 1000);
     })();
 
-    if (!els.length || isPacific) return; // already Pacific - nothing to add
-    var local = new Intl.DateTimeFormat(undefined, {
-        weekday: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
-    }).format(state.start);
-    for (var j = 0; j < els.length; j++) {
-        els[j].textContent = ' (that’s ' + local + ' your time)';
-    }
 })();
 
 /* =========================================================================
