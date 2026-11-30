@@ -78,8 +78,42 @@ def is_shortener_domain(url: str) -> bool:
         return False
 
 
+class _ChainRecorder(urllib.request.HTTPRedirectHandler):
+    """Follows redirects as urllib does, and notes the status code of each hop.
+
+    The final URL alone cannot say whether a redirect is permanent. A 301 or
+    308 is the site saying "this page lives there now"; a 302, 303 or 307 says
+    "go there for now", which is what a login wall, a maintenance page, a
+    parked domain and a hijacked site all send. Callers that rewrite links
+    need to tell the two apart.
+
+    A hop that leaves http(s) is refused: urllib would otherwise follow a
+    redirect to ftp:.
+    """
+
+    def __init__(self) -> None:
+        self.chain: List[int] = []
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlparse(newurl).scheme.lower() not in {"http", "https"}:
+            raise urllib.error.HTTPError(newurl, code, "redirect leaves http(s)", headers, fp)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            self.chain.append(code)
+        return new
+
+
 def resolve_url(url: str, timeout: int = 5) -> Tuple[str, Optional[str]]:
-    """Follow redirects and return (final_url, error_or_none).
+    """Follow redirects and return (final_url, error_or_none)."""
+    final, error, _chain = resolve_url_chain(url, timeout)
+    return final, error
+
+
+def resolve_url_chain(url: str, timeout: int = 5) -> Tuple[str, Optional[str], List[int]]:
+    """Follow redirects and return (final_url, error_or_none, status code of each hop).
+
+    The chain is empty when nothing redirected, and also when the request
+    failed, so an empty chain never means "permanent".
 
     Uses HEAD first; falls back to GET if HEAD gets 405 Method Not Allowed.
 
@@ -92,9 +126,9 @@ def resolve_url(url: str, timeout: int = 5) -> Tuple[str, Optional[str]]:
     try:
         scheme = urlparse(url).scheme.lower()
     except Exception:
-        return url, "unparseable URL"
+        return url, "unparseable URL", []
     if scheme not in {"http", "https"}:
-        return url, f"unsupported scheme: {scheme or '(none)'}"
+        return url, f"unsupported scheme: {scheme or '(none)'}", []
 
     headers = {
         "User-Agent": (
@@ -107,12 +141,14 @@ def resolve_url(url: str, timeout: int = 5) -> Tuple[str, Optional[str]]:
     }
     for method in ("HEAD", "GET"):
         req = urllib.request.Request(url, method=method, headers=headers)
+        recorder = _ChainRecorder()
+        opener = urllib.request.build_opener(recorder)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with opener.open(req, timeout=timeout) as resp:
                 final = resp.url
                 if final and final != url:
-                    return final, None
-                return url, None
+                    return final, None, recorder.chain
+                return url, None, []
         except urllib.error.HTTPError as e:
             if method == "HEAD" and (e.code == 405 or e.code >= 400):
                 continue  # HEAD is unreliable on many hosts; try GET
@@ -121,11 +157,11 @@ def resolve_url(url: str, timeout: int = 5) -> Tuple[str, Optional[str]]:
             if e.code == 308:
                 location = e.headers.get("Location")
                 if location:
-                    return urljoin(url, location), None
-            return url, f"HTTP {e.code}"
+                    return urljoin(url, location), None, recorder.chain + [308]
+            return url, f"HTTP {e.code}", []
         except Exception as e:
-            return url, str(e)
-    return url, None
+            return url, str(e), []
+    return url, None, []
 
 
 def resolve_urls_concurrent(
@@ -134,34 +170,41 @@ def resolve_urls_concurrent(
     timeout: int = 5,
     skip_domains: Optional[List[str]] = None,
     deadline: Optional[float] = None,
-) -> Dict[str, Tuple[str, Optional[str]]]:
+    with_chain: bool = False,
+) -> Dict[str, tuple]:
     """Resolve multiple URLs concurrently, returning {original: (resolved, error)}.
 
     URLs whose domain is in skip_domains are returned unchanged without
     making HTTP requests. `deadline` caps the wall-clock time spent on any
     one URL (default: four times `timeout`); a URL that overruns it is
     returned unchanged with an error.
+
+    With `with_chain`, each value is (resolved, error, chain): the status
+    code of every redirect hop, as resolve_url_chain() returns it.
     """
     if skip_domains is None:
         skip_domains = WHITELIST
 
-    results: Dict[str, Tuple[str, Optional[str]]] = {}
+    results: Dict[str, tuple] = {}
+
+    def finish() -> Dict[str, tuple]:
+        return results if with_chain else {u: r[:2] for u, r in results.items()}
     to_resolve: List[str] = []
 
     for url in urls:
         try:
             domain = urlparse(url).netloc.lower()
         except Exception:
-            results[url] = (url, None)
+            results[url] = (url, None, [])
             continue
 
         if any(wd in domain for wd in skip_domains):
-            results[url] = (url, None)
+            results[url] = (url, None, [])
         else:
             to_resolve.append(url)
 
     if not to_resolve:
-        return results
+        return finish()
 
     # `timeout` bounds each socket operation, not the request. A server that
     # sends a byte every few seconds, or streams an endless redirect body
@@ -191,9 +234,9 @@ def resolve_urls_concurrent(
             with lock:
                 in_flight[url] = time.monotonic()
             try:
-                outcome = resolve_url(url, timeout)
+                outcome = resolve_url_chain(url, timeout)
             except Exception as e:
-                outcome = (url, str(e))
+                outcome = (url, str(e), [])
             with lock:
                 # Absent means the deadline already reported this URL.
                 if in_flight.pop(url, None) is not None:
@@ -215,12 +258,12 @@ def resolve_urls_concurrent(
             overdue = [u for u, t in in_flight.items() if now - t > deadline]
             for url in overdue:
                 del in_flight[url]
-                results[url] = (url, f"no complete response within {deadline:g}s")
+                results[url] = (url, f"no complete response within {deadline:g}s", [])
         for _ in overdue:
             start_worker()
         time.sleep(0.1)
 
-    return results
+    return finish()
 
 
 class URLSafetyChecker:
