@@ -54,7 +54,9 @@ Shows every recording in the last 14 days, whether it has a transcript, duration
 python3 tools/fetch_zoom_transcript.py --last
 ```
 
-Downloads to `/tmp/csoh-YYYY-MM-DD-transcript.vtt` and prints `OUTPUT=…` + meeting metadata.
+Downloads to `/tmp/csoh-transcripts/csoh-YYYY-MM-DD-transcript.vtt` and prints `OUTPUT=…` + meeting metadata. Read the path from the `OUTPUT=` line.
+
+A transcript is everything said on the call, with speakers' names. The script creates `/tmp/csoh-transcripts/` readable by you alone (mode 0700) and writes the file with mode 0600. If something else already sits at that path (a symlink, a file, a directory owned by another user) the script stops and says so: remove it and run again.
 
 ### Fetch a specific date
 
@@ -69,7 +71,8 @@ python3 tools/fetch_zoom_transcript.py --date 2026-04-24
 - `--csoh-only`: keep only recordings that started on a Friday near the session's start time in US/Pacific. It applies to `--list`, `--last` and `--date`.
 - `--target-hour H`: the Pacific hour that `--csoh-only` looks for (default 7).
 - `--hour-slack M`: how many minutes either side of `--target-hour` still count (default 45).
-- `--output /path/to/file.vtt` - override the output path.
+- `--output /path/to/file.vtt`: override the output path. The file is still written with mode 0600, and anything already at that path is replaced, not written through.
+- `--self-test`: check the credential, redirect and file rules against planted cases. Contacts nothing.
 - `--user-id SOMEONE` - fetch a different user's recordings. Default `me` uses the S2S app's owner, i.e. **the Zoom account that created the app**.
 - `--env-file /path/to/.env` - use a non-default `.env` location.
 
@@ -89,6 +92,10 @@ Claude runs:
 
 If you prefer to run it by hand, stop after step 1 and paste the VTT into a chat for summarization.
 
+## Where the credentials go
+
+The client secret and the access token are sent only over https, and only to `zoom.us` or a host under it. If Zoom answers a download with a redirect to another host, the redirect is followed without the `Authorization` header; a redirect to plain http is refused.
+
 ## Troubleshooting
 
 | Problem | Cause / Fix |
@@ -98,6 +105,8 @@ If you prefer to run it by hand, stop after step 1 and paste the VTT into a chat
 | `Zoom OAuth failed: HTTP 400 unsupported_grant_type` | The app isn't **activated**. Go back to the Zoom Marketplace app settings and click Activate. |
 | `HTTP 403` on recordings list | Missing scope. Add `recording:read` to the app and re-activate. |
 | `No recording with a transcript found for YYYY-MM-DD` | Either the meeting wasn't cloud-recorded, transcription is off, or Zoom hasn't finished processing it. Try again later or run `--list` to see what's actually available. |
+| `Refusing to send Zoom credentials to ...` | The API returned a download address that is not https on `zoom.us`. The token was not sent. Run `--list` and try again; if it repeats, the response is wrong, not your setup. |
+| `... exists and is not a directory owned by this user` | Something other than your own directory is at `/tmp/csoh-transcripts` (or `/tmp/csoh-backfill`). Remove it and run again. |
 | `Selected meeting has no transcript file` | Transcription toggle was off for that specific meeting. Nothing to do retroactively - Zoom only transcribes during recording. |
 
 ## Requirements
