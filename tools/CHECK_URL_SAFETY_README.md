@@ -38,6 +38,8 @@ The `check_all_site_urls.py` script scans **all HTML files** in your site (not j
 - All `src` attributes in `<img>`, `<script>`, `<iframe>`, etc.
 - Any standalone URLs in content
 
+**Link schemes.** The scan above collects `http` and `https` URLs, so it also checks every `href` on its own: a link may use `http`, `https` or `mailto`, and nothing else. A link with any other scheme (`javascript:`, `data:`, an app scheme, `file:`, `tel:`) is reported as unsafe and fails the run. The one exception is the calendar's `webcal:` subscribe link, listed whole in `ALLOWED_HREFS`. Relative links and `#fragment` links have no scheme and pass. To prove the check on planted links, run `python3 tools/check_all_site_urls.py --self-test`.
+
 **Report includes:**
 - Per-file URL counts and status
 - Comprehensive summary with percentages

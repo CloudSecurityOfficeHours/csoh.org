@@ -192,10 +192,25 @@ python3 update_news.py \
 
 `--today-target` sets the minimum number of today-dated entries the page should hold. If the strict keyword filter plus preserved cards don't hit this number, the script tops up from today-dated items on the same security feeds that narrowly missed the strict filter. Set to `0` to disable the top-up.
 
+To check the script without fetching anything:
+
+```bash
+python3 update_news.py --self-test
+```
+
+This runs planted feed items and cards through the same functions a real run uses and writes nothing.
+
 ### Requirements
 
 - Python 3.9+ (standard library only - no `pip install` needed)
 - Internet access (to fetch RSS feeds)
+
+### What a feed is not allowed to do
+
+Cards are merged without a person reading them, so the script does not trust a feed beyond its words:
+
+- **Links must be web addresses.** An item whose link is not `http` or `https` with a host is dropped: `javascript:`, `data:`, app schemes, `file:`, relative paths. The same rule is applied after redirects are followed, and to the cards already on the page each time they are read back. `tools/check_all_site_urls.py` enforces the rule again on the finished page.
+- **Sizes are bounded.** A feed response over 10 MB is skipped for that run, a title is cut at 1,000 characters and a summary at 20,000 before any other processing. A card shows at most 180 characters of summary and a tooltip at most 400, so nothing a reader sees is lost.
 
 ---
 
