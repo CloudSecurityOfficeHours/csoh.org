@@ -25,7 +25,21 @@ See `tools/UPDATE_SRI_README.md` for the full story.
 
 ## Local modifications
 
-`minisearch-7.1.2.min.js` is a pristine upstream copy.
+`minisearch-7.1.2.min.js` is unmodified, but it is not a file from the npm
+package: it is the minified build jsDelivr generates from the package's
+`dist/umd/index.js` (the file's own header says so). That means it cannot be
+checked against the registry's integrity value for the tarball. Check it by
+its hash instead:
+
+```
+shasum -a 256 vendor/minisearch-7.1.2.min.js
+e6162fca999680e676640b37cb93c94f460407624ec853e4f26cabc11e0e73a1
+```
+
+To re-vendor in a way that can be verified against the registry, take
+`dist/umd/index.js` from the npm tarball and minify it locally, or serve it
+unminified.
+
 `goatcounter-count.js` is **not** - it carries four local patches, each marked in
 the source with a `CSOH LOCAL MODIFICATION` comment. If you ever re-vendor a
 newer upstream release, you must re-apply them: a straight overwrite silently

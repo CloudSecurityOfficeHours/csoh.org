@@ -530,10 +530,14 @@ both sides use it. The indexer **reads** the id from the HTML rather than
 recomputing it, so an unstamped card falls back to its category anchor instead
 of pointing at an id that doesn't exist.
 
-Browsers auto-open a `<details>` when the fragment points inside it, but not
-universally, so `openSectionFromHash()` opens the ancestor section and
-re-scrolls. When verifying the `:target` highlight, assert on `outline-style`:
-`outline-width` computes to `3px` even with no outline.
+In-page links and deep links are plain browser navigation: no script
+intercepts them, so the URL hash changes, Back works, and `:target` applies.
+Keep it that way. A click handler that calls `preventDefault()` and scrolls by
+hand loses all three, and `querySelector('#' + id)` throws on an id that starts
+with a digit, which is valid HTML. When verifying the `:target` highlight,
+assert on `outline-style`: `outline-width` computes to `3px` even with no
+outline. A smooth scroll down a long page takes over a second, so wait before
+measuring where the target landed.
 
 Check (want 0), then control by removing one card's `id`, rebuilding, and
 confirming the number moves:
@@ -820,12 +824,24 @@ instructions in CONTRIBUTING.md") that must stay CLEAR.
 
 ### `vendor/` files carry local patches
 
-`vendor/goatcounter-count.js` is patched so the beacon never sends the query
-string (`q: ''`, and `get_path()` returns `loc.pathname`), because
-`/search.html?q=` would otherwise report visitors' search terms, and
-`privacy.html` and `llms.txt` promise it isn't collected. Edits are marked
+`vendor/goatcounter-count.js` carries four local patches. Three keep a
+visitor's search terms out of the beacon: the query field is empty, the path
+has no query string, and the referrer is sent without its query string or
+fragment (`/search.html?q=` is a real URL, and the page a reader opens next
+reports it as the referrer). The fourth removes the `#toggle-goatcounter`
+block, which let any link raise a dialog and write to localStorage.
+`privacy.html` and `llms.txt` promise all of this. Edits are marked
 `CSOH LOCAL MODIFICATION` and listed in `vendor/README.md`. Re-apply them after
 any re-vendor, then run `python3 update_sri.py`.
+
+The Do Not Track / Global Privacy Control opt-out is ours, not the vendor's,
+and it lives at the top of `theme.js` because that is the one script every
+counted page loads. `tools/add_theme_script.py --check` fails if a page loads
+the counter without `theme.js` ahead of it, and if a page with a static
+`js-enabled` class does not link `noscript.css`.
+
+To see what the beacon would send without sending it, open a page and call
+`goatcounter.url()` in the console.
 
 ---
 
