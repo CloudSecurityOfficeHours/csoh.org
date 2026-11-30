@@ -97,6 +97,17 @@ The note must contain:
 
 An empty `<h2>Summary</h2>` placeholder (as produced by some Apple Notes transcription tools) is ignored.
 
+## What the script removes or escapes
+
+Recap text comes from a transcript summary, so the script does not trust it:
+
+- **Email addresses** are replaced with "one attendee" (Zoom shows some people by their address). Names in any script are covered. `@csoh.org` addresses are kept.
+- **A participant roster** is dropped, with a warning. It is recognised after a horizontal rule (`--- **Attendees:** ...`, with or without a count such as `(14)`, with a colon or a dash), as a bold label with a colon, as a bare capitalised `Attendees:` or `Participants:` at the start of a sentence when a list of names follows, and as a whole section headed `Attendees` or `Participants` whose body is a list of names. The guard deletes the rest of the paragraph, so it is biased toward missing a roster: a lower-case "attendees:" in the middle of a sentence is prose and is left alone, and `Present:` is never treated as a roster.
+- **Markup characters** are escaped for HTML where the text is shown, and separately for JSON-LD through `tools/jsonld_safe.py`.
+- **Backslashes** (a Windows path, a regular expression) are written as they stand.
+
+`python3 tools/add_meeting.py --self-test` runs planted cases for each of these, with controls that must come through untouched, and publishes nothing.
+
 ## What doesn't happen automatically
 
 - **OG card generation.** The new meeting page initially uses `banner.png` as its `og:image` fallback. Run `python3 tools/generate_meeting_og_images.py --pages meetings/YYYY-MM-DD.html` to render a per-meeting 1200×630 card and rewrite the meta tags. See [GENERATE_MEETING_OG_IMAGES_README.md](GENERATE_MEETING_OG_IMAGES_README.md).
