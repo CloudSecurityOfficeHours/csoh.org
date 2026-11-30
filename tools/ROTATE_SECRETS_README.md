@@ -113,15 +113,18 @@ Note the deliberate wording in those steps: **create a new token, do not use
 replacement has been verified, and Actions secrets are write-only so there is no
 undo. Same caution as `CLAUDE.md`'s Cloudflare section.
 
-## Org-level secrets need a scope you probably do not have
+## Writing org-level secrets needs a scope you probably do not have
 
 `CSOH_CI_PRIVATE_KEY`, `CSOH_CI_CLIENT_ID` and `CSOH_PAT` live at the org. The
-default `gh` token here carries `gist, read:org, repo, workflow`, so it can
-neither read nor write them. The audit reports their age as **`unknown`**, not
-as clean - reporting "no problems" about something it cannot see would be the
-exact failure this script exists to catch.
+default `gh` token here carries `gist, read:org, repo, workflow`. That is enough
+to read their names and ages: the script asks the repo-scoped endpoint, which
+lists the org secrets shared with this repository, so the audit checks their
+rotation cadence like any other. Where the list cannot be read (on a runner),
+the audit reports their age as **`unknown`**, not as clean: reporting "no
+problems" about something it cannot see would be the exact failure this script
+exists to catch.
 
-To let it write them:
+The same token cannot write them. To let the script do that:
 
 ```sh
 gh auth refresh -h github.com -s admin:org
@@ -181,7 +184,7 @@ Coverage
   enforced     registry entry is consumed by a workflow
   not checked  repo secret exists / is not orphaned - needs the Actions secrets API (GITHUB_TOKEN cannot read it)
   not checked  repo secret is within its rotation cadence - needs the Actions secrets API (GITHUB_TOKEN cannot read it)
-  not checked  org secret age and orphan status - needs admin:org
+  not checked  org secret age and orphan status - needs the Actions secrets API (GITHUB_TOKEN cannot read it)
 ```
 
 A gate that skips checks silently is worse than no gate: the green tick gets
