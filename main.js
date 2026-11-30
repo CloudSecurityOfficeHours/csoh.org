@@ -692,7 +692,14 @@ function filterResources(searchTerm) {
     });
 }
 
+// Show the "no results" message when a filter leaves no card on display, and
+// hide it again otherwise. The message ships with .is-hidden, which is the one
+// thing that hides it, so this toggles that class: an inline display value
+// would lose to the class's !important.
 function updateVisibleCount() {
+    const noResults = document.getElementById('noResults');
+    if (!noResults) return;
+
     // Use cached cards or query if not available
     const cards = domCache.cards.length > 0 ? domCache.cards : document.querySelectorAll('.resource-card');
     let visibleCount = 0;
@@ -703,25 +710,7 @@ function updateVisibleCount() {
         }
     });
 
-    const countElement = document.getElementById('visibleCount');
-    if (countElement) {
-        countElement.textContent = visibleCount;
-    }
-
-    // Show/hide "no results" message
-    const noResults = document.getElementById('noResults');
-    if (noResults) {
-        // '' would fall back to .no-results { display: none } in CSS, so be explicit.
-        noResults.style.display = visibleCount === 0 ? 'block' : 'none';
-    }
-
-    // Announce to screen readers
-    const announce = document.getElementById('searchAnnounce');
-    if (announce) {
-        announce.textContent = visibleCount === 0
-            ? 'No resources match your search.'
-            : 'Showing ' + visibleCount + ' resource' + (visibleCount !== 1 ? 's' : '') + '.';
-    }
+    noResults.classList.toggle('is-hidden', visibleCount !== 0);
 }
 
 // Sticky-header offset for anchor jumps.
