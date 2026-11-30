@@ -4,9 +4,15 @@ CI gate: refuse private join links in anything we publish.
 
 A private invite link is an unguessable join token for a members-only space:
 a Signal group invite, a Signal direct-contact link, a Telegram private
-invite, a WhatsApp group invite. Publishing one silently converts "vetted,
-members-only" into "open to anyone who reads the page", and no link checker
-notices, because the URL resolves perfectly - that is the whole point of it.
+invite, a WhatsApp group invite, a Zoom join link. Publishing one silently
+converts "vetted, members-only" into "open to anyone who reads the page", and
+no link checker notices, because the URL resolves perfectly - that is the
+whole point of it.
+
+A link is the same link however it is spelled, so each pattern matches the
+host with or without a scheme (`https://`, `//`, none, or the app's own such
+as `sgnl://`), and the token whether "#" or "+" is written literally, as a
+character reference, or percent-encoded.
 
 The main route in is the resource-card pipeline, which harvests links from
 the group chat, while `community.html` promises the invite is deliberately
@@ -21,6 +27,11 @@ What is NOT flagged, deliberately:
   - `t.me/<name>`. That is a public Telegram channel. Only the `t.me/+token`
     and `t.me/joinchat/token` forms are private invites, and the patterns
     below are written to tell those two apart.
+  - Zoom pages that are not a way into a meeting: the product site, settings,
+    support articles, and `/meeting/register/` or `/webinar/register/` sign-up
+    forms, which are public by design. Only `/j/`, `/w/`, `/s/`, `/my/` and
+    `/wc/join/` paths, `zoommtg://` links and any Zoom URL carrying `pwd=`
+    are join links.
 
 So the rule is not "no chat links". It is "no unguessable join token".
 
@@ -54,6 +65,9 @@ from pathlib import Path
 PUBLISHED_SUFFIXES = {
     ".html", ".htm", ".json", ".xml", ".txt", ".ics",
     ".css", ".js", ".webmanifest", ".md",
+    # The Terraform under infra/ is published as teaching content, and an SVG
+    # can carry a link like any page.
+    ".tf", ".svg",
 }
 
 # Paths `tools/site-publish.filter` keeps out of the published site. Markdown
@@ -63,29 +77,60 @@ PUBLISHED_SUFFIXES = {
 UNPUBLISHED_PREFIXES = ("tools/",)
 
 # Each pattern must match the *invite* form and not the public form.
+#
+# The host must not be the tail of a longer host name or of an email address,
+# and that is all that is asked of what comes before it, so `https://`, `//`,
+# a bare host in prose and `sgnl://` all match.
+_HOST_START = r"(?<![\w.@-])"
+# "#" as written, as a character reference, or percent-encoded.
+_HASH = r"(?:#|&\#35;|&\#x23;|&num;|%23)"
+# An optional query string between the path and the fragment.
+_QUERY = r"""(?:\?[^#\s"'<>]*)?"""
+_ZOOM_HOST = rf"{_HOST_START}(?:[a-z0-9-]+\.)*zoom(?:gov)?\.(?:us|com)"
+
 PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
     (
         "Signal group invite",
-        re.compile(r"https?://signal\.group/#[A-Za-z0-9_+/=-]+", re.I),
+        re.compile(rf"{_HOST_START}signal\.group/?{_QUERY}{_HASH}[A-Za-z0-9_+/=-]+", re.I),
         "Signal group links are invite-only by construction; publishing one "
         "opens the group to anyone who reads the page.",
     ),
     (
         "Signal direct-contact link",
-        re.compile(r"https?://signal\.me/#[A-Za-z0-9_+/=-]+", re.I),
+        re.compile(rf"{_HOST_START}signal\.me/?{_QUERY}{_HASH}[A-Za-z0-9_+/=-]+", re.I),
         "A signal.me link lets any reader message that person directly on "
         "Signal, and the token identifies them.",
     ),
     (
         "Telegram private invite",
-        re.compile(r"https?://t\.me/(?:\+[A-Za-z0-9_-]+|joinchat/[A-Za-z0-9_-]+)", re.I),
+        re.compile(
+            rf"{_HOST_START}(?:t\.me|telegram\.me|telegram\.dog)/(?:\+|%2B|joinchat/)[A-Za-z0-9_-]+"
+            r"|\btg://join\?invite=[A-Za-z0-9_-]+",
+            re.I,
+        ),
         "The t.me/+token and t.me/joinchat/ forms are private group invites. "
         "A public channel is t.me/<name> and is not flagged.",
     ),
     (
         "WhatsApp group invite",
-        re.compile(r"https?://chat\.whatsapp\.com/[A-Za-z0-9]+", re.I),
+        re.compile(
+            rf"{_HOST_START}chat\.whatsapp\.com/(?:invite/)?[A-Za-z0-9]+"
+            rf"|{_HOST_START}api\.whatsapp\.com/accept/?\?code=[A-Za-z0-9]+"
+            r"|\bwhatsapp://chat/?\?code=[A-Za-z0-9]+",
+            re.I,
+        ),
         "chat.whatsapp.com links are group join tokens.",
+    ),
+    (
+        "Zoom join link",
+        re.compile(
+            rf"{_ZOOM_HOST}/(?:j|w|s|my|wc/join)/[A-Za-z0-9._-]+"
+            rf"""|{_ZOOM_HOST}/[^\s"'<>]*[?&;]pwd="""
+            r"|\bzoommtg://[^\s\"'<>]+",
+            re.I,
+        ),
+        "A Zoom join link lets any reader into the session. The link is given "
+        "out through the mailing list and is deliberately not on the site.",
     ),
 ]
 
@@ -129,12 +174,38 @@ def self_test() -> int:
     # GitHub, and a real token here would republish it. URLs are assembled at runtime so a repo-wide grep for invite links does
     # not match this file.
     fake = "EXAMPLE0example0EXAMPLE0example0"
+    group, me, tme, zoom = "signal" + ".group", "signal" + ".me", "t" + ".me", "zoom" + ".us"
+    meeting, code = "8123" + "4567890", "AbCdEf" + "123456"
     must_match = [
-        ("Signal group invite", "https://signal.group/" + "#" + fake),
-        ("Signal direct-contact link", "https://signal.me/" + "#eu/" + fake),
-        ("Telegram private invite", "https://t.me/" + "+" + fake[:16]),
-        ("Telegram private invite", "https://t.me/" + "joinchat/" + fake),
-        ("WhatsApp group invite", "https://chat.whatsapp.com/" + fake),
+        ("Signal group invite", "https://" + group + "/#" + fake),
+        ("Signal direct-contact link", "https://" + me + "/#eu/" + fake),
+        ("Telegram private invite", "https://" + tme + "/+" + fake[:16]),
+        ("Telegram private invite", "https://" + tme + "/joinchat/" + fake),
+        ("WhatsApp group invite", "https://chat.whatsapp" + ".com/" + fake),
+        # The same links in other spellings.
+        ("Signal group invite", "https://" + group + "#" + fake),               # no slash before the fragment
+        ("Signal group invite", '<a href="//' + group + "/#" + fake + '">'),    # scheme-relative
+        ("Signal group invite", "join at " + group + "/#" + fake),              # no scheme at all
+        ("Signal group invite", "https://" + group + "/&#35;" + fake),          # "#" as a character reference
+        ("Signal group invite", "https://" + group + "/&num;" + fake),
+        ("Signal group invite", "https://" + group + "/%23" + fake),
+        ("Signal group invite", "sgnl://" + group + "/#" + fake),               # the app's own scheme
+        ("Signal group invite", "https://" + group + "/?x=1#" + fake),          # a query before the fragment
+        ("Signal direct-contact link", "//" + me + "/#p/+15555550100"),
+        ("Telegram private invite", "https://telegram" + ".me/+" + fake[:16]),
+        ("Telegram private invite", "https://" + tme + "/%2B" + fake[:16]),
+        ("Telegram private invite", "tg://join?invite=" + fake[:16]),
+        ("WhatsApp group invite", "https://api.whatsapp" + ".com/accept?code=" + fake),
+        ("WhatsApp group invite", "whatsapp://chat?code=" + fake),
+        ("WhatsApp group invite", "chat.whatsapp" + ".com/invite/" + fake),
+        ("Zoom join link", "https://us02web." + zoom + "/j/" + meeting + "?pwd=" + code),
+        ("Zoom join link", "us02web." + zoom + "/j/" + meeting),
+        ("Zoom join link", "https://" + zoom + "/my/some.room"),
+        ("Zoom join link", "https://" + zoom + "/wc/join/" + meeting),
+        ("Zoom join link", "https://example." + zoom + "/rec/share/abc?pwd=" + code),
+        ("Zoom join link", "https://" + zoom + "/meeting/x?a=1&amp;pwd=" + code),
+        ("Zoom join link", "zoommtg://" + zoom + "/join?confno=" + meeting),
+        ("Zoom join link", "https://www.zoomgov" + ".com/j/" + meeting),
     ]
     must_not_match = [
         "https://discord.gg/cloudsec",              # public server invite
@@ -143,6 +214,19 @@ def self_test() -> int:
         "https://signal.org/download/",             # product page
         "https://whatsapp.com/",                    # product page
         "confirm in the signal group at the next session",  # prose, no URL
+        "https://" + group + "/",                   # the host with no token
+        "https://notsignal" + ".group/#" + fake,    # a different host that ends the same way
+        "mail someone@" + tme + "/+x",              # an address, not a host
+        "https://smart" + ".me/+" + fake[:16],      # a host that only ends in t.me's letters
+        "https://" + zoom + "/profile/setting?tab=recording",   # settings page (linked from the site)
+        "https://" + zoom + "/download",
+        "https://" + zoom + "/signin",
+        "https://support." + zoom + "/hc/en-us/articles/201362033",
+        "https://" + zoom + "/webinar/register/WN_abc123",      # public sign-up form
+        "https://" + zoom + "/meeting/register/tJ0abc",
+        "https://explore." + zoom + "/en/products/meetings/",
+        "the Friday Zoom session (link via the mailing list)",
+        "https://example.com/reset?pwd=x",          # pwd= on a host that is not Zoom
     ]
     failures = []
     for expect_kind, sample in must_match:
