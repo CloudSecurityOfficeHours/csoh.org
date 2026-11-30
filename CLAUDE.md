@@ -3,6 +3,10 @@
 Notes for anyone (human or agent) working in this repo: the rules that are not
 obvious from the code, why they hold, and how to check them.
 
+New here? [ARCHITECTURE.md](ARCHITECTURE.md) is the map of the repository and
+how a change reaches production, and [tools/README.md](tools/README.md) says
+what each script does. This file assumes both.
+
 **Read [docs/agent-lessons.md](docs/agent-lessons.md) and follow it.** It holds
 the working rules from past sessions: what needs Shawn's approval, how to
 write, and the site conventions that are easy to get wrong. It adds to this
@@ -136,8 +140,9 @@ over what it audits, so an unregistered directory never lowers the score.
 A tool that keeps its own list of page directories passes a new directory
 without reading it. Tools that mean "every page" call `site_pages()` in
 `tools/site_pages.py` instead, which asks git for every `.html` file outside
-`tools/`. `sync_chrome.py`, `check_csp.py` and `check_svg_dimensions.py` do;
-when you touch a tool that still globs directories by name, move it over.
+`tools/`. `sync_chrome.py`, `check_csp.py`, `check_svg_dimensions.py`,
+`sync_counts.py`, `sync_glossary_usage.py` and `wrap_img_webp.py` do; when you
+touch a tool that still globs directories by name, move it over.
 
 ---
 
@@ -716,9 +721,13 @@ tools/check_readme_coverage.py --check` (in `validate-html.yml`) asserts:
 
 - every in-repo Markdown link in every tracked doc resolves, relative to the
   linking document;
-- every root page is named in each doc in `CATALOGS` (README.md and
-  DEVELOPMENT.md, which carry full directory trees; CONTRIBUTING.md is a
-  shortlist and deliberately excluded);
+- every root page is named in each doc in `CATALOGS`. That is
+  ARCHITECTURE.md alone: its repo map is the one list of the whole
+  repository, and README.md and DEVELOPMENT.md point to it and do not repeat
+  it;
+- every Python script in `tools/` and at the repo root is named in
+  `tools/README.md`, or is in `NOT_IN_TOOLS_INDEX` with a reason. A new tool
+  needs its row there;
 - every published subdirectory (derived by globbing for `*.html`) is
   documented and is in `check-broken-links.yml`'s inputs;
 - every link from a published page or `.tf` file into this repo on GitHub
@@ -729,8 +738,8 @@ tools/check_readme_coverage.py --check` (in `validate-html.yml`) asserts:
 
 Page families collapsed behind `<placeholder>` tokens are expanded from the
 adjacent comment. Counts inside a fence belong to `MD_PROSE_RULES` in
-`sync_counts.py`; match the wording both docs share and capture differences
-with a backreference. `--check` self-tests against planted cases and refuses a
+`sync_counts.py`; where two docs share the wording, match what they share and
+capture differences with a backreference. `--check` self-tests against planted cases and refuses a
 verdict if a detector stays silent; add a planted case with any new detector.
 
 ### Treat the weekly docs review as unverified
