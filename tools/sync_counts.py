@@ -540,46 +540,14 @@ def sync_html_prose(text: str, disp: dict, name: str = "") -> str:
     return text
 
 
-# README.md's directory tree is a fenced code block, and a fence renders its
-# contents verbatim - an HTML comment inside one shows up as literal text
-# instead of disappearing, so a count marker there would display to every
-# reader on GitHub. Same constraint as llms.txt and JSON-LD, so the same answer: own the numbers
-# with narrow regexes anchored to the surrounding words, from outside the fence.
+# A count marker cannot go where an HTML comment would show or change
+# something: inside a code fence, which renders its contents verbatim, or in a
+# heading, where it would change the anchor GitHub derives. Numbers in those
+# places are owned from here by narrow regexes anchored to the words around
+# them. Prefer a marker everywhere else.
 MD_PROSE_RULES = [
-    (r"# \d+\+ cloud-security vendors across \d+ categories",
-     "# {vendors_floor} cloud-security vendors across {vendor_categories} categories"),
-    # README says "cloud security terms ... & cross-links"; DEVELOPMENT.md says
-    # "cloud-security terms ... + cross-links". A rule pinned to one file's
-    # wording would silently skip the other, so match the part both spellings
-    # share.
-    (r"# \d+ (cloud.security) terms with live search",
-     r"# {glossary_terms} \1 terms with live search"),
-    (r"# \d+ curated resources \(largest page",
-     "# {resources} curated resources (largest page"),
-    (r"Session-digest hub . \d+ per-topic digests",
-     "Session-digest hub \u2192 {session_digests} per-topic digests"),
-    (r"\(\d+\+ resources in \d+ categories\)",
-     "({resources_floor} resources in {resource_categories} categories)"),
-    (r"recaps \(\d+ entries, topic-by-topic\)",
-     "recaps ({meetings} entries, topic-by-topic)"),
-    (r"# \d+ per-breach kill chain pages",
-     "# {breaches} per-breach kill chain pages"),
-    # README.md and DEVELOPMENT.md both describe howto/ in their directory
-    # trees; DEVELOPMENT.md also names the count against the hub page.
-    (r"# \d+ how-to guides", "# {howto_guides} how-to guides"),
-    (r"# Hub for \d+ how-to guides", "# Hub for {howto_guides} how-to guides"),
-    (r"# \d+ per-meeting recap pages",
-     "# {meetings} per-meeting recap pages"),
-    (r"across the \d+ chains", "across the {breaches} chains"),
-    (r"\(\d+ RSS feeds, runs every 3 hours\)",
-     "({feeds} RSS feeds, runs every 3 hours)"),
-    (r"# News aggregation from \d+ RSS feeds",
-     "# News aggregation from {feeds} RSS feeds"),
     # A heading, where a marker would change GitHub's anchor for it.
     (r"## News Sources \(\d+ feeds\)", "## News Sources ({feeds} feeds)"),
-    (r"# \d+ CI/CD workflows", "# {workflows} CI/CD workflows"),
-    (r"cloud CTF directory \(\d+\+? challenges\)",
-     "cloud CTF directory ({ctfs} challenges)"),
 ]
 
 

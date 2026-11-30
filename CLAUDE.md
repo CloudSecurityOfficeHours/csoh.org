@@ -132,7 +132,8 @@ say so rather than implying nginx checked it.
 highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) ·
 `tools/check_all_site_urls.py` · `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
-(`SUBDIR_PATTERNS`) · `sitemap.xml`. The search, cross-link and sitemap entries
+(`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md`
+(`check_readme_coverage.py` fails without it). The search, cross-link and sitemap entries
 are judgement calls: `homelab/` and `portfolio/` are search-indexed as `guide`
 but deliberately excluded from glossary cross-linking. The SEO audit averages
 over what it audits, so an unregistered directory never lowers the score.
@@ -628,8 +629,12 @@ paragraphs apart from the quick recap. Every rule is scoped under
 `.meeting-page` because `faq.html` uses the same class for its accordion, where
 `<details>` is correct.
 
-After editing recap prose, rebuild both `build_search_index.py` and
-`build_meetings_search_index.py`.
+After editing recap prose, run both `build_search_index.py` and
+`build_meetings_search_index.py` to check the result. On a direct push to
+`main`, commit what they wrote. In a pull request, restore their output with
+`git checkout origin/main -- <file>` before committing: the pipeline rebuilds
+both on `main`, and a committed copy conflicts by the time the pull request is
+reviewed.
 
 ### Zoom attendee rosters are stripped in `add_meeting.py`
 
@@ -737,9 +742,9 @@ tools/check_readme_coverage.py --check` (in `validate-html.yml`) asserts:
 - no count marker sits inside a code fence, where it would render literally.
 
 Page families collapsed behind `<placeholder>` tokens are expanded from the
-adjacent comment. Counts inside a fence belong to `MD_PROSE_RULES` in
-`sync_counts.py`; where two docs share the wording, match what they share and
-capture differences with a backreference. `--check` self-tests against planted cases and refuses a
+adjacent comment. A count inside a fence or a heading belongs to
+`MD_PROSE_RULES` in `sync_counts.py`, as a pattern anchored to the words
+around the number. `--check` self-tests against planted cases and refuses a
 verdict if a detector stays silent; add a planted case with any new detector.
 
 ### Treat the weekly docs review as unverified
@@ -1193,8 +1198,9 @@ curl -s -H "Authorization: Bearer $(gcloud auth application-default print-access
 `main` is production and deploys on every push. Promotion is **Actions →
 Promote QA to production**, which fast-forwards `main`.
 
-Work on QA in `../csoh-qa`, a worktree permanently on `qa`. Don't `git switch
-qa` in the main checkout; other sessions share it.
+Work on QA in `../csoh-qa`, a worktree permanently on `qa` (create it once
+with `git worktree add ../csoh-qa qa`). Don't `git switch qa` in the main
+checkout; other sessions share it.
 
 - `deploy-qa.yml` has **no `paths:` filter** on purpose: `promote-qa.yml`
   only promotes commits that have a QA run.

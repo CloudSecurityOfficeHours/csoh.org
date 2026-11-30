@@ -23,7 +23,7 @@ What it writes
 The block between `<!-- calendar:events:start -->` and
 `<!-- calendar:events:end -->` in calendar.html, and nothing outside it: the
 page's title, description and prose stay hand-written, following the same rule
-as the other generators (DEVELOPMENT.md, "page-level SEO metadata").
+as the other generators (tools/README.md, "Writing or changing a tool").
 
 Times are shown in Pacific first, because every other page says "7am PT", with
 Eastern alongside. Subscribers get their own timezone from the feed itself.

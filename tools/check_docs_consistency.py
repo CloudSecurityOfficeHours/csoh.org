@@ -75,14 +75,6 @@ DOC_GLOBS = ("*.md", "tools/*.md", "docs/*.md")
 COUNT_EXCEPTIONS = {
     # RSA Conference's exhibitor hall, not our vendor landscape.
     ("conferences.html", "600"): "RSA exhibitor count, not a CSOH inventory number",
-    # A per-section subtotal inside the README's own resource breakdown.
-    ("README.md", "50"): "AI Security section subtotal, not the site-wide total",
-    # An instruction to contributors about section size, not a claim.
-    ("CONTRIBUTING.md", "30"): "guidance on section size, not an inventory count",
-    # This tool's own README quotes a false count as the example of why
-    # counts are reported and not auto-fixed. The checker cannot tell a
-    # quotation from a claim.
-    ("tools/DOCS_CONSISTENCY_README.md", "102"): "quotes the defect it documents",
     # "the 24 vendors that appear under more than one category" - describing how
     # the vendor count is computed, not claiming an inventory total. Prose
     # about a number and prose asserting one look identical to a regex, which

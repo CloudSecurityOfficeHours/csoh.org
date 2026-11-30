@@ -71,7 +71,7 @@ def build_report(newest: dt.date, path: Path, today: dt.date, max_age: int) -> s
             "",
             "**To clear the backlog:** run `tools/add_meeting.py` for each missing "
             "session, then refresh the chat-resources export and the presentations "
-            "page. See DEVELOPMENT.md for the recap pipeline.",
+            "page. See tools/ADD_MEETING_README.md for the recap pipeline.",
         ]
     else:
         lines.append("Cadence is healthy - no action needed.")

@@ -95,11 +95,7 @@ NOT_IN_README: dict[str, str] = {
 # list. Keep the reason attached here too. An entry whose file is gone is
 # inert, so deleting a script does not need this dict edited in the same change.
 TOOLS_INDEX = "tools/README.md"
-NOT_IN_TOOLS_INDEX: dict[str, str] = {
-    "generate_rss.py": "scheduled for deletion; not part of the documented tool set",
-    "inject_goatcounter.py": "scheduled for deletion; not part of the documented tool set",
-    "retire_merged_career_pages.py": "scheduled for deletion; not part of the documented tool set",
-}
+NOT_IN_TOOLS_INDEX: dict[str, str] = {}
 
 # Site URLs that are not files in this repo: directory indexes and redirect
 # targets that nginx resolves. Anchored exactly so a typo'd path still fails.
