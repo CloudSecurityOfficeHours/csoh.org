@@ -144,9 +144,12 @@ The lookup is an exact string match. If a card's URL changes, even by a trailing
 | `python3 tools/generate_preview.py --check` | Lists the card URLs that have no good preview. Writes nothing. | 0 in both cases. The workflow reads the report text. |
 | `python3 tools/generate_preview.py --batch-auto` | Captures every URL that `--check` lists, with a one-second pause between URLs. | 0 |
 | `python3 tools/generate_preview.py --fix-html` | Rewrites card image paths on the card pages to match the mapping (see below). | 0 |
+| `python3 tools/generate_preview.py --self-test` | Runs the planted cases for the address check, redirects, image tags and image formats. No network, no browser. | 0, or 1 when a case fails |
+| `python3 tools/generate_preview.py --self-test-browser` | Runs real captures against a server on 127.0.0.1 (see above). Needs Playwright. | 0, or 1 when a case fails or Playwright is missing |
+| `python3 tools/generate_preview.py --help` | Prints the usage text. | 0 |
 | `python3 tools/generate_preview.py` | Prints the usage text. | 1 |
 
-The script reads its first argument directly and has no `--help`. A first argument that is not one of the three flags is treated as a URL to capture.
+The script reads its first argument directly. A first argument that starts with a dash and is not one of these flags is an error (exit code 2); anything else is treated as a URL to capture.
 
 ### `--fix-html`
 

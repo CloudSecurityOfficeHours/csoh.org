@@ -84,7 +84,7 @@ ALLOWED_IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF")
 # Names that are never a public site: reserved for local or private use, or
 # commonly pointed at this machine by a local resolver.
 _LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".test", ".lan",
-                   ".home.arpa", ".home", ".corp", ".intranet")
+                   ".home.arpa", ".home", ".corp", ".intranet", ".svc")
 # Addresses a cloud VM's own platform answers on, although they sit outside
 # the private ranges.
 _PLATFORM_ADDRESSES = frozenset({ipaddress.ip_address("168.63.129.16")})
@@ -1086,6 +1086,7 @@ _NOT_PUBLIC = [
     "data:image/png;base64,AAAA", "//example.com/card.png", "", "http://",
     "http://localhost/", "http://localhost:8080/x", "http://LOCALHOST./", "http://app.localhost/",
     "http://printer.local/", "http://build.test/", "http://metadata/",
+    "http://kubernetes.default.svc/",
     "http://metadata.google.internal/computeMetadata/v1/",
     "http://127.0.0.1/", "http://127.1/", "http://2130706433/", "http://0x7f000001/",
     "http://0x7f.1/", "http://0177.0.0.1/", "http://0/", "http://0.0.0.0:8000/", "http://127.0.0.1./",
@@ -1394,17 +1395,32 @@ def self_test_browser():
     return 1 if failed else 0
 
 
+USAGE = """Usage:
+  python3 tools/generate_preview.py <url> [output_filename]
+  python3 tools/generate_preview.py --check
+  python3 tools/generate_preview.py --batch-auto
+  python3 tools/generate_preview.py --fix-html
+  python3 tools/generate_preview.py --self-test
+  python3 tools/generate_preview.py --self-test-browser"""
+FLAGS = ('--check', '--batch-auto', '--fix-html', '--self-test', '--self-test-browser')
+
+
 def main():
     """Main entry point."""
     if len(sys.argv) < 2:
-        print("Usage:")
-        print("  python3 tools/generate_preview.py <url> [output_filename]")
-        print("  python3 tools/generate_preview.py --check")
-        print("  python3 tools/generate_preview.py --batch urls.txt")
-        print("  python3 tools/generate_preview.py --fix-html")
-        print("  python3 tools/generate_preview.py --self-test")
-        print("  python3 tools/generate_preview.py --self-test-browser")
+        print(USAGE)
         return 1
+
+    if sys.argv[1] in ('-h', '--help'):
+        print(USAGE)
+        return 0
+
+    # Anything else that starts with a dash is a mistyped flag, not a URL to
+    # capture: without this it would get a placeholder image and a mapping row.
+    if sys.argv[1].startswith('-') and sys.argv[1] not in FLAGS:
+        print(f"Unknown option: {sys.argv[1]}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
 
     if sys.argv[1] == '--self-test':
         return self_test()
