@@ -19,11 +19,11 @@ Durable rules learned from Shawn's past agent sessions. They add to CLAUDE.md an
 
 ## 2. Writing style and editorial
 
-- **No em dashes, en dashes, or spaced hyphens used as dashes.** Literal U+2014 and U+2013, HTML entities, and generator templates all count. A spaced hyphen (` - `) used as a dash substitute is an AI tell and is not allowed either. This corrects the old prescription in [EDITORIAL_STANDARDS.md](EDITORIAL_STANDARDS.md), which told writers to use a spaced hyphen. That file now matches this rule. Rewrite the sentence with a comma, a period, a colon, or parentheses.
+- **No em dashes, en dashes, or spaced hyphens used as dashes.** Literal U+2014 and U+2013, HTML entities, and generator templates all count. A spaced hyphen (` - `) used as a dash substitute is an AI tell and is not allowed either. [EDITORIAL_STANDARDS.md](EDITORIAL_STANDARDS.md) section 5 states the same rule. Rewrite the sentence with a comma, a period, a colon, or parentheses.
 - **De-AI by structure, not by word lists.** The tells are spaced hyphens used as dashes, `<strong>X</strong>:` bullets, "actually/genuinely/highest-leverage", "not X. It is Y.", and stacks of verbless fragments. Edit only sentences that show a named tell.
 - **De-AI rewrites must keep the meaning.** Keep every hedge, trend word, and quantifier ("increasingly", "most", "can") exactly as written. Run an adversarial meaning review with a fresh reviewer before calling a rewrite fact-preserving; a token diff is not enough.
 - **Leave some pages out of style sweeps.** Exclude recaps, news, `chat-resources.html`, `resources.html`, policy pages, the bio, and the Mitnick pages.
-- **Comments and docs state the current rule and its reason.** Leave out incident history, dates, commit hashes, and before/after counts; those belong in the commit message. Shawn had the whole repo scrubbed to this standard.
+- **Comments and docs state the current rule and its reason.** Leave out incident history, dates, commit hashes, and before/after counts; those belong in the commit message.
 - **Never put Shawn's X/Twitter handle on the site.** This covers sameAs, the footer, and social links. `twitter:card` meta tags are fine.
 - **Never give a years-in-security figure.** The bio's wording is "in technology since 1983", with cloud from Exodus Communications in 1999.
 - **Tell the Mitnick/Novell story as the trap that caught him.** It was not a successful breach. Shawn was the network admin who taped the call, and `kevin-mitnick.html` is canonical and in his voice. Don't rewrite it.
@@ -41,17 +41,17 @@ Durable rules learned from Shawn's past agent sessions. They add to CLAUDE.md an
 - **`resources.html` is a generated hub.** Cards go only in the `resources-<category>.html` pages.
 - **Glossary links:** don't run the whole of `crosslink_pages.py` for one page. Import it and call `crosslink_page()` on that page, or revert every other file the script touched.
 - **Digest pages (`what-practitioners-think-*`) hand-write their session count in about 12 places,** plus the hub card and the OG tuple. To extend one, sweep every recap since its cutoff.
-- **The `howto/` pages are search-indexed and cross-linked; `homelab/` is neither.** Shell blocks readers will paste must not contain `#` comments, because zsh errors on them.
+- **The `howto/` pages are search-indexed and cross-linked; `homelab/` and `portfolio/` are search-indexed but not cross-linked.** Shell blocks readers will paste must not contain `#` comments, because zsh errors on them.
 - **The Organization node `#org` exists only on index.html.** Don't swap inline publisher blocks for an `@id`. The site has no YouTube channel URL.
 - **Settled decisions, don't re-raise:** resource-card tooltips stay as they are, and preview images stay without width/height attributes, since CSS aspect-ratio reserves the space.
-- **Card grids never stretch a card past half the page width.** This includes the Wiz championship section of ctfs.html, and Shawn has had to correct it repeatedly.
+- **Card grids never stretch a card past half the page width.** This includes the Wiz championship section of ctfs.html.
 - **Judge layout by composition.** Every top-level block shares the header's centre line. Check with a full-page screenshot, not with one metric.
 - **Shawn dislikes duplicate hero images and collapsed-by-default content he never asked for.** Recap topics render open. The Resources hub collapse was his own request.
 - **Use ATT&CK v19 names.** The old Defense Evasion tactic is now Stealth and Defense Impairment. T1562.* and T1656 are revoked. Stratus Red Team IDs and ATLAS keep their old names.
 
 ## 4. Deploy and CI
 
-- **Stale SRI is local-only.** `deploy.yml` re-stamps hashes on every deploy, so run `update_sri.py`, reload, and move on. Never block a push or warn about production over a stale local hash. CLAUDE.md states the same rule.
+- **Never block a push or warn about production over a stale local SRI hash.** Run `update_sri.py`, reload, and move on. CLAUDE.md, "The site looks unstyled: check SRI first", has the reason.
 - **main gets dozens of bot commits a day.** Fetch and rebase before every push. Resolve conflicts in generated files by regenerating them, never by picking a side.
 - **A PR that waits for review must not commit what main's pipeline regenerates.** Bots rewrite these files on main several times a day, so a committed copy becomes a merge conflict that blocks the PR, and the pipeline rebuilds each one from the edited pages anyway. This covers the nightly bot's PRs, and for PRs it corrects CLAUDE.md's "rebuild both indexes after editing recap prose": run the generators to check your work, then restore their output with `git checkout origin/main -- <file>` before you commit. A direct push to `main` lands on current main, so committing regenerated files there is fine.
   - `search-index.json`: the deploy rebuilds it on every build. Don't edit it in place either.

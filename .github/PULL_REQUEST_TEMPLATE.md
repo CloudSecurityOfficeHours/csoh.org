@@ -23,7 +23,7 @@
 - [ ] Checked light mode and dark mode
 - [ ] Checked mobile layout (DevTools responsive mode)
 - [ ] Verified links work
-- [ ] Ran `python3 tools/check_all_site_urls.py` (if adding URLs)
+- [ ] Ran `python3 tools/check_all_site_urls.py --no-resolve` (if adding URLs)
 
 ## Screenshots
 

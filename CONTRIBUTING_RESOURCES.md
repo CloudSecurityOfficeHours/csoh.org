@@ -56,9 +56,9 @@ If you are new to GitHub or the command line, this is the easiest path. Follow t
   - Mac: Spotlight → Terminal
   - Windows: Start → Command Prompt or PowerShell
 
-3. **Clone the repository** (one time only)
+3. **Fork the repository on GitHub, then clone your fork** (one time only). The script pushes to `origin`, and only your own fork lets you push
   ```bash
-  git clone https://github.com/CloudSecurityOfficeHours/csoh.org.git
+  git clone https://github.com/YOUR-USERNAME/csoh.org.git
   cd csoh.org
   ```
 
@@ -82,7 +82,7 @@ If you are new to GitHub or the command line, this is the easiest path. Follow t
 ### 🔒 URL Safety, SRI, and Preview Images
 
 The script checks URL safety and can optionally generate a preview image for you.
-If you skip the preview, the unified workflow will capture a screenshot and update SRI hashes after you open a PR. You do not need to run any extra scripts - just open a pull request and the automation will handle it.
+If you skip the preview, the housekeeping workflow captures a screenshot after your pull request is merged. You do not need to run any extra scripts.
 
 ### 🧰 Common Errors and Fixes
 
@@ -107,16 +107,18 @@ If you skip the preview, the unified workflow will capture a screenshot and upda
 
 ### 🧪 Copy/Paste Commands
 
+Fork the repository on GitHub first, then put your GitHub username in the clone URL.
+
 **Mac or Linux (Terminal):**
 ```bash
-git clone https://github.com/CloudSecurityOfficeHours/csoh.org.git
+git clone https://github.com/YOUR-USERNAME/csoh.org.git
 cd csoh.org
 python3 tools/submit_resource.py
 ```
 
 **Windows (PowerShell):**
 ```powershell
-git clone https://github.com/CloudSecurityOfficeHours/csoh.org.git
+git clone https://github.com/YOUR-USERNAME/csoh.org.git
 cd csoh.org
 python3 tools/submit_resource.py
 ```
@@ -131,12 +133,14 @@ If you prefer the manual web-based method, continue reading below!
 
 A **resource** is anything that helps cloud security professionals learn, practice, or advance their careers. Examples:
 
-- 🎯 **CTF Challenges** - Intentionally broken cloud setups you practice hacking
-- 🛠️ **Security Tools** - Software that scans or protects cloud infrastructure
-- 🎓 **Certifications** - Official courses that teach cloud security skills
-- 🧪 **Hands-On Labs** - Interactive exercises where you learn by doing
-- 💼 **Job Boards** - Places to find cloud security careers
-- 🤖 **AI Security Resources** - Tools and training for AI/ML security
+- 🎯 **CTF Challenges**: intentionally broken cloud setups you practice hacking
+- 🧪 **Hands-On Labs**: interactive exercises where you learn by doing
+- 🛠️ **Security Tools**: software that scans or protects cloud infrastructure
+- 🎓 **Certifications**: official courses that teach cloud security skills
+- 🤖 **AI Security Resources**: tools and training for AI/ML security
+- 💼 **Job Boards**: places to find cloud security careers
+- 📬 **Newsletters**: regular digests of cloud security news and research
+- 🐙 **GitHub Projects**: open-source cloud security code you can read, run and contribute to
 
 ---
 
@@ -174,11 +178,11 @@ Tags help people find resources. Pick 2-5 tags from this list:
 
 **Security Focus:** `Vulnerability Testing` • `Penetration Testing` • `Cloud Scanning` • `Secrets Management` • `Compliance` • `AI Security` • `IAM` • `DevSecOps`
 
-**Other:** `NEW 2026` • `Free` • `Paid` • `Open Source`
+**Other:** `Free` • `Paid` • `Open Source`
 
 ### Step 3: Preview Image (Skip This)
 
-Preview images auto-generate after you open a PR. You can skip to Step 4.
+Preview images are generated after your pull request is merged. You can skip to Step 4.
 
 If you want to provide your own, save a JPG under ~150 KB with a clear name (e.g. `cloudgoat-preview.jpg`) and come back to Step 5.
 
@@ -186,10 +190,9 @@ If you want to provide your own, save a JPG under ~150 KB with a clear name (e.g
 
 ### Which file do I edit?
 
-Until September 2026 every resource lived in one `resources.html`. It reached
-572 cards and 936 KB, so each category is now its own page and `resources.html`
-is just a hub that links to them. **Add your resource to the category page, not
-to the hub** - the hub's contents are generated, so an edit there is overwritten.
+`resources.html` is a hub: it links to one page per category and holds no
+resource cards. **Add your resource to the category page, not to the hub.** The
+hub's contents are generated, so an edit there is overwritten.
 
 | Category | File |
 |---|---|
@@ -248,7 +251,7 @@ site search links to.
 
 > **Note:** All tag colors automatically adapt to dark mode - you don't need to add any dark mode-specific styles.
 
-**Don't worry about images or SRI hashes!** The site will handle those automatically after you open a pull request. If you want to add a custom preview image, [see Step 5](#step-5-add-a-preview-image-optional).
+**Don't worry about images or SRI hashes!** The site handles those automatically after your pull request is merged. If you want to add a custom preview image, [see Step 5](#step-5-add-a-preview-image-optional).
 
 ### Step 5: Add a Preview Image (Optional)
 
@@ -343,16 +346,16 @@ When you submit your pull request, our automated security system will validate a
 
 ### ✅ What Gets Checked
 
-Every URL is automatically scanned for:
-- **Suspicious patterns** - URL shorteners, raw IP addresses, phishing indicators
-- **Security best practices** - HTTPS usage, domain legitimacy
-- **Blocklisted domains** - Known malicious or spam sites
-- **Whitelisted domains** - Trusted sources (GitHub, AWS, Microsoft, etc.)
+Every URL is checked by how it is written and where it redirects. It is a static check, not a malware or reputation lookup:
+- **Suspicious patterns**: URL shorteners, raw IP addresses, lookalike hostnames, throwaway top-level domains
+- **HTTPS**: an `http://` link is reported as a warning
+- **A short blocklist** of domains the maintainers have ruled out
+- **A list of trusted hosts** (GitHub, AWS, Microsoft and similar) whose redirects are not followed
 
 ### 🤖 The Validation Process
 
-1. **GitHub Actions workflow runs** - Automatically triggered when any HTML file changes
-2. **All 1,000+ site URLs are scanned** - Your new URL plus all existing ones
+1. **A GitHub Actions workflow runs** on every pull request
+2. **Every URL on the site is scanned**, your new one and the existing ones
 3. **Results posted as a check** - You'll see ✅ or ❌ in the PR
 4. **Report generated** - Full details available as a workflow artifact
 
@@ -459,6 +462,20 @@ Places to find cloud security careers.
 **Examples:** LinkedIn, CloudSecurityJobs.com, Indeed
 
 **When to use this:** You found a job board or career resource
+
+### 📬 Cloud Security Newsletters
+Regular digests of news, research and tooling.
+
+**Examples:** tl;dr sec, CloudSecList, Detection Engineering Weekly
+
+**When to use this:** You found a newsletter worth subscribing to
+
+### 🐙 Cloud Security GitHub Projects
+Open-source code for auditing, detecting and defending.
+
+**Examples:** Prowler, Trivy, Falco, Sigma
+
+**When to use this:** You found a public repository that practitioners use
 
 ---
 

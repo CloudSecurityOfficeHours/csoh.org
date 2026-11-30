@@ -22,10 +22,10 @@ A resource belongs on **ctfs.html** if users can *play it* - interactively explo
 
 **Not a good fit for the CTF page:**
 
-- Passive training material (videos, slides) → add to [resources.html](resources.html) instead
-- Generic security tools (scanners, linters) → `security-tools` section of resources.html
-- Certification prep content → `certifications` section of resources.html
-- Closed/paid platforms where you can't self-host (unless notable - e.g. HackTheBox BlackSky) → usually resources.html
+- Passive training material (videos, slides) → add to a resources category page instead (see [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md))
+- Generic security tools (scanners, linters) → `resources-security-tools.html`
+- Certification prep content → `resources-certifications.html`
+- Closed/paid platforms where you can't self-host (unless notable, for example HackTheBox BlackSky) → usually `resources-labs-training.html`
 
 When in doubt: if someone can point at the URL and say *"here's a thing you exploit"*, it belongs on ctfs.html.
 
@@ -87,14 +87,14 @@ A CTF card on ctfs.html looks like this:
 
 ## Image preview
 
-You don't have to generate a preview image yourself. When a PR with a new card lands, GitHub Actions runs `tools/generate_preview.py` which:
+You don't have to generate a preview image yourself. After a pull request with a new card is merged, the housekeeping workflow runs `tools/generate_preview.py`, which:
 
 1. Reads the card's `href`
 2. Checks `preview-mapping.json` to see if a preview already exists
 3. If not, captures a screenshot via Playwright
 4. Saves it as `img/previews/<slugified-domain-path>.jpg`
 5. Adds the mapping to `preview-mapping.json`
-6. Commits back to the PR branch
+6. Commits the image and the mapping to `main`
 
 **Filename convention** - the slug is derived by lowercasing the domain + path and replacing non-alphanumerics with dashes. Example:
 
@@ -140,12 +140,12 @@ Before submitting:
 - [ ] No secrets or personal info in the URL or description
 - [ ] The CTF is genuinely playable (not just docs or marketing)
 
-When you push a PR, CI will run:
-- URL safety check (`tools/check_url_safety.py`)
-- URL normalization (strip tracking params, resolve redirects)
-- HTML validation
+On the pull request, CI runs:
+- URL safety check (`tools/check_all_site_urls.py`)
+- HTML validation and the repo gates
 - Broken-link check (`lychee`)
-- Auto-generated preview image (if missing)
+
+After the merge, the housekeeping workflow normalizes URLs (strips tracking parameters, resolves redirects) and generates the preview image if it is missing.
 
 ## Questions?
 

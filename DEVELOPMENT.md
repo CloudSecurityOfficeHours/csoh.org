@@ -46,7 +46,7 @@ git checkout -b fix/typo-on-resources-page
 # Preview at http://localhost:8091
 
 # Stage and commit
-git add resources.html
+git add resources-security-tools.html
 git commit -m "fix: correct typo in AWS CloudTrail description"
 
 # Push and create a PR
@@ -84,7 +84,7 @@ csoh.org/
 ├── cnapp-to-ai-app.html             # Case study: Wiz from CNAPP to AI-APP (disclosed)
 ├── vendor-landscape.html            # 320+ cloud-security vendors across 32 categories
 ├── glossary.html                    # 331 cloud-security terms with live search + cross-links
-├── topics.html                      # Complete A-Z topic index - every page in one flat list
+├── topics.html                      # Topic map: the curriculum pages, grouped by section
 ├── faq.html                         # Frequently asked questions
 │
 │  ── Platform topics ──
@@ -262,7 +262,6 @@ Every workflow has its own header banner - but if you just want to know "what ru
 | [`normalize-urls.yml`](.github/workflows/normalize-urls.yml) | 1st of month, 08:00 | Strips tracking params, upgrades http→https, follows redirects; opens a PR | No - human approves and merges |
 | [`site-update-deploy.yml`](.github/workflows/site-update-deploy.yml) | push to `main` on site files | Chained housekeeping commits: SRI hashes, URL safety, normalization, sitemap, OG previews | N/A - commits directly |
 | [`update-counts.yml`](.github/workflows/update-counts.yml) | Mon 07:30 | Recomputes every site count (JSON-LD `numberOfItems`, OG-card subtitles) from the real cards and refreshes the count share-cards | N/A - commits directly |
-
 | [`publish-recaps.yml`](.github/workflows/publish-recaps.yml) | Sat 15:00 | Pulls the week's Zoom summary and opens a PR adding the meeting recap under `meetings/` | No - human merges |
 
 **Deploy and promotion**
@@ -284,11 +283,11 @@ below for the full walk-through.
 | Workflow | When | What it does | Blocks PR? |
 | --- | --- | --- | --- |
 | [`security-impact-review.yml`](.github/workflows/security-impact-review.yml) | PR opened/updated by anyone other than the owner or `csoh-ci` | Two layers over the PR diff: `tools/pr_security_triage.py` applies fixed rules and sets the verdict, then a Claude Code pass writes an advisory narrative that *cannot* change it. Posts one sticky comment. Uses `pull_request_target` so it runs before the fork-approval gate - read that file's header before touching it | Run goes red; not a required check |
-| [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | `actionlint` + `ruff` + `yamllint` in parallel | Yes |
-| [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Far more than its name suggests. W3C HTML5 validation, plus fourteen repo gates: inline scripts, SVG dimensions, JSON-LD, crosslink coverage, glossary integrity, docs consistency, FAQ parity, README links, code-block languages, card ids, recap videos, private invites, theme.js, and news dates | Yes, with PR comment |
+| [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | Five jobs in parallel: `actionlint`, `ruff`, `yamllint`, the workflow-secret audit (`tools/rotate_secrets.py audit --check`) and the dark-mode mirror check (`tools/sync_dark_branch.py --check`) | Yes |
+| [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Far more than its name suggests. W3C HTML5 validation, plus the repo gates: the CSP check, SVG dimensions, JSON-LD, crosslink and glossary coverage, docs consistency, FAQ parity, README coverage, code-block languages, card ids, recap videos, the latest-recap link, glossary usage lists, the three deck builders, the breach indexes and kill chain registration, the page finder, private invites, theme.js, the nav and footer, and news dates. The workflow file is the list of record | Yes, with PR comment |
 | [`check-url-safety.yml`](.github/workflows/check-url-safety.yml) | every PR + Mon 06:30 | Flags phishing patterns, suspicious TLDs, shortener domains | Yes |
 | [`check-mobile-layout.yml`](.github/workflows/check-mobile-layout.yml) | every PR, push to `main` on html/css/js + Mon 07:20 | Drives Playwright/Chromium at mobile widths and fails on overflow, tap-target, and layout regressions | Yes |
-| [`check-broken-links.yml`](.github/workflows/check-broken-links.yml) | PRs on `**.html`/`**.tf` + Mon 06:00 | Lychee crawl of every link, including the published Terraform comments; PR comment on failures. A broken link never fails the job - a crawl that *did not run* always does | No - link rot is everywhere |
+| [`check-broken-links.yml`](.github/workflows/check-broken-links.yml) | PRs on `**.html`/`**.tf` + Mon 06:00 | Lychee crawl of every link, including the published Terraform comments. Findings go to the weekly tracking issue and nothing is posted on the PR. A broken link never fails the job; a crawl that *did not run* always does | No. Link rot is everywhere |
 
 **Periodic audits (report-only, never edits the site)**
 
@@ -306,9 +305,9 @@ A few patterns worth knowing before you touch any of these:
 - **App token vs PAT.** Writes (push, PR, approve, merge) use a `csoh-ci` GitHub App installation token, not the auto-injected `GITHUB_TOKEN` - App tokens can trigger downstream workflows on the PRs they create. `CSOH_PAT` is a separate fine-grained PAT used *only* to approve the bot's own PRs, since GitHub blocks self-approval and auto-merge doesn't honor the ruleset bypass list for the approval requirement. See the comments in `update-news.yml` for details.
 - **Auto-merge safety valve.** Workflows that auto-merge always check that the diff is restricted to a known set of files. If the bot touches anything outside that set, the PR stays open for a human.
 - **Pinned action SHAs.** All `uses:` references pin to a full commit SHA with the version as a trailing comment (`@de0fac…  # v6.0.2`). Don't replace these with tag refs.
-- **`permissions:` is `contents: read` unless a step really uses the ambient token.** Every write here (push, PR, approve, merge) goes through the App token or `CSOH_PAT`, both passed explicitly to the step that needs them, so the auto-injected `GITHUB_TOKEN` almost never needs a write scope. The extra scopes on `check-broken-links.yml`, `check-url-safety.yml`, and `validate-html.yml` (`pull-requests: write`) and on the three staleness workflows (`issues: write`) are real - those steps comment on PRs and manage sticky issues with the default token.
+- **`permissions:` is `contents: read` unless a step really uses the ambient token.** Every write here (push, PR, approve, merge) goes through the App token or `CSOH_PAT`, both passed explicitly to the step that needs them, so the auto-injected `GITHUB_TOKEN` almost never needs a write scope. The extra scopes on `check-url-safety.yml` and `validate-html.yml` (`pull-requests: write`) and on `check-broken-links.yml` and the three staleness workflows (`issues: write`) are real: those steps comment on PRs and manage sticky issues with the default token.
 - **`persist-credentials: false` on any checkout handed a write-scoped token.** `actions/checkout` defaults to leaving the token it was given in `.git/config` as an `http.extraheader`, readable by every later step in the job with a plain file read. Set `persist-credentials: false` whenever nothing after the clone talks to git over the network - which is the normal case here, since `peter-evans/create-pull-request` is passed the token directly. It is set in `update-resources.yml` (the job that runs a model over fetched web pages) and in `deploy.yml`'s `purge-cloudflare` checkout, and in both jobs of `security-impact-review.yml` and `weekly-docs-review.yml`.
-- **`id-token: write` without an `environment:` is the seatbelt, and it is easy to unfasten by accident.** Three workflows hold `id-token: write` purely so `claude-code-action` can exchange an OIDC token for Claude credentials: `update-resources.yml`, `weekly-docs-review.yml`, and `security-impact-review.yml`. None of them declares an `environment:`, and that is the only reason the token they mint cannot be traded for cloud access - every cloud pins its trust to a `sub` claim naming a specific environment. Adding *any* `environment:` value to one of those jobs breaks it open; on GCP, `qa` or `pr-preview` is enough to reach a real service account. See CLAUDE.md, "A workflow that needs cloud credentials must declare an `environment:`".
+- **The three model workflows run on the job's read-only token and cannot mint an OIDC token.** `update-resources.yml`, `weekly-docs-review.yml`, and `security-impact-review.yml` run `claude-code-action` over input they do not control. Each passes `github_token: ${{ github.token }}`, holds no `id-token: write`, and declares no `environment:`. Without the first, the action trades the job's OIDC token for an App token that can write to the repo. An `environment:` value is what every cloud's trust condition matches on, so adding one to these jobs is never safe. See CLAUDE.md, "A workflow that needs cloud credentials must declare an `environment:`".
 
 ### The deploy pipeline, end to end
 
@@ -325,7 +324,7 @@ production and request it enough times to land on every origin.
 to a second Cloud Run service behind `qa.csoh.org`. QA is deliberately outside
 the load-balancer pool, and its Cloudflare Access gate is not a secrecy
 boundary - the origin's `*.run.app` hostname is publicly reachable. Work on QA
-in the `../csoh-qa` worktree; do not `git switch qa` in the main checkout.
+in the `../csoh-qa` worktree (create it once with `git worktree add ../csoh-qa qa`); do not `git switch qa` in the main checkout.
 
 **Promotion.** Actions → *Promote QA to production* fast-forwards `main` to
 `qa`, which triggers the production deploy. It refuses if `main` has commits
@@ -352,14 +351,15 @@ QA run and is therefore unpromotable.
    one redundant deploy of identical bytes, a missing one costs a change that
    never goes live.
 
-2. **The two origin content sets are defined by different mechanisms.** S3 and
-   Azure get exactly what `tools/stage_site.sh` stages through
-   `tools/site-publish.filter` (a deny-list). The GCP container gets `COPY . `
-   minus `.dockerignore`, minus the Dockerfile's `rm`/`find` list, minus
-   nginx's request-time denies. Three files have to agree, and nothing in CI
-   compares them. If you touch any of the three, check the other two resolve to
-   the same file count. Re-derive the count rather than citing a figure; it grows
-   with content.
+2. **One file decides what is public, and it is a deny-list.**
+   `tools/site-publish.filter`, applied by `tools/stage_site.sh`, defines the
+   published set for all three origins: S3 and Azure get the staged `dist/` as
+   an artifact, and the first stage of the GCP image build runs the same
+   script. Anything no rule names is published, so a new kind of file ships
+   unless the filter excludes it. nginx refuses the same kinds of file at
+   request time as a second lock; keep it in step with the filter. CLAUDE.md,
+   "How each origin gets its files", has the command that compares the image
+   with the staged set.
 
 3. **The housekeeping workflow's commits do not deploy.** `site-update-deploy.yml`
    re-stamps SRI, refreshes the sitemap, and generates previews, and every one
@@ -415,7 +415,7 @@ QA run and is therefore unpromotable.
 - Every CSS/JS file has a `integrity="sha384-..."` attribute for security
 - Query params like `?v=d2217342` bust browser caches on file changes
 - Both are auto-generated by `update_sri.py` and committed via GitHub Actions
-- **You do not need to update SRI hashes manually** -- CI handles it on merge
+- **The deploy re-stamps the hashes, so a pull request never needs to carry them.** To preview an edited asset locally, run `python3 update_sri.py` first: the browser refuses a file whose hash does not match, and the page renders unstyled. Then commit only the asset
 - The self-hosted third-party files in `vendor/` are SRI-hashed too, but not identically: `vendor/goatcounter-count.js` is in `update_sri.py`'s `ASSETS` list and is re-stamped automatically, while `vendor/minisearch-7.1.2.min.js` carries a hand-stamped `integrity` in `search.html` and no `?v=` cache-bust (the file is pinned to a version and never regenerated). `goatcounter-count.js` is also **not** a pristine upstream copy - it carries two local patches. See [vendor/README.md](vendor/README.md) before you touch or re-vendor anything in that directory
 
 **News Aggregation**
@@ -431,17 +431,17 @@ QA run and is therefore unpromotable.
 - See [tools/CHECK_READING_LIST_STALENESS_README.md](tools/CHECK_READING_LIST_STALENESS_README.md) for the discovery rules and known limitations
 
 **Resources Auto-Refresh** (`.github/workflows/update-resources.yml`)
-- Mondays at 14:00 UTC, `anthropics/claude-code-action@v1` invokes Claude with a structured prompt to research and add 2-3 new resources to each of the eight `resources-*.html` category pages (CTF, Labs, Tools, Certifications, AI Security, Job Search, Newsletters, GitHub Projects)
+- Mondays at 14:00 UTC, the pinned `anthropics/claude-code-action` invokes Claude with a structured prompt to research and add 2-3 new resources to each of the eight `resources-*.html` category pages (CTF, Labs, Tools, Certifications, AI Security, Job Search, Newsletters, GitHub Projects)
 - Auth: `CLAUDE_CODE_OAUTH_TOKEN` (subscription quota, not API billing) + the `csoh-ci` GitHub App for write-scoped PRs + `CSOH_PAT` to approve the bot's own PR so auto-merge can satisfy the "1 required approval" rule
-- The model checks for duplicates by grepping for URL + name before adding, follows the existing resource-card HTML pattern, and bumps the `<span id="visibleCount">` counter
+- The model checks for duplicates by grepping for URL + name before adding and follows the existing resource-card HTML pattern
 - **Auto-merge only fires when the diff is purely the eight `resources-*.html` category pages.** `resources.html` itself is excluded, because the hub's counts are generated and a card added there would be both misplaced and overwritten. If Claude touches anything else, the PR stays open with a banner asking for human review. That is the safety valve.
-- **The `--allowedTools` list must not contain any shell entry.** It is `Read,Edit,Glob,Grep,WebSearch,WebFetch` - every entry an in-process tool, no `Bash(...)` pattern of any kind. `Bash(python3:*)` matches `python3 -c '<anything>'`, which is arbitrary code execution and makes the rest of the allowlist decorative. Less obviously, `Bash(grep:*)` or `Bash(wc:*)` would be a read primitive over the entire runner filesystem including `/proc/self/environ`, because `grep` takes a path like nearly every Unix command. The built-in `Grep` tool that remains searches the checked-out workspace and is not a shell. This step reads pages it does not control (`WebFetch` / `WebSearch`) in a job that also holds `id-token: write` and the `csoh-ci` App token, so a prompt injection in a fetched page is a realistic path to those credentials. If a future prompt genuinely needs Python, add a checked-in script to `tools/` and allowlist that exact path - never the interpreter
+- **The `--allowedTools` list must not contain any shell entry.** It is `Read,Edit,Glob,Grep,WebSearch,WebFetch`: every entry an in-process tool, no `Bash(...)` pattern of any kind. `Bash(python3:*)` matches `python3 -c '<anything>'`, which is arbitrary code execution and makes the rest of the allowlist decorative. Less obviously, `Bash(grep:*)` or `Bash(wc:*)` would be a read primitive over the entire runner filesystem including `/proc/self/environ`, because `grep` takes a path like nearly every Unix command. The built-in `Grep` tool that remains searches the checked-out workspace and is not a shell. This step reads pages it does not control (`WebFetch` / `WebSearch`) in a job that later mints the `csoh-ci` App token, so a prompt injection in a fetched page is a realistic path to that credential. If a future prompt genuinely needs Python, add a checked-in script to `tools/` and allowlist that exact path - never the interpreter
 - **The `csoh-ci` App token is minted *after* the Claude step, not before it.** The mint step sits immediately above `create-pull-request`, so the repo-write credential does not exist on the runner while the model is reading the open web. Moving it to the top of the job, which is where mint steps usually go, silently removes that protection
 - **The job's `actions/checkout` sets `persist-credentials: false`** so the App token isn't left in `.git/config` for the model's step to read. This is safe because `peter-evans/create-pull-request` is handed the token explicitly. Don't drop it while re-arranging the job
 - Preview images for newly-added cards are generated post-merge by `site-update-deploy.yml`
 
 **Site-wide Search** (`search.html`, MiniSearch)
-- `tools/build_search_index.py` walks every `.html` file at repo root at deploy time and emits one entry per `<section id="…">` plus one per glossary `<dt id="term-…">` to `search-index.json` (~3.4MB raw, ~1.0MB gzipped)
+- `tools/build_search_index.py` walks every root page and the five page directories at deploy time and emits one entry per `<section id="…">` plus one per glossary `<dt id="term-…">` to `search-index.json` (~3.4MB raw, ~1.0MB gzipped)
 - The index ships with the static site; `search-init.js` lazy-loads it on first keystroke and feeds it into [MiniSearch](https://lucaong.github.io/minisearch/) (self-hosted at `vendor/minisearch-*.min.js` with SRI)
 - `search-synonyms.json` provides acronym ↔ expansion mappings (`NHI ↔ non-human identity`, `CIEM ↔ cloud infrastructure entitlement management`, etc.) - expanded at both index-time and query-time so `NHI` matches docs that only spell out "non-human identity" and vice versa
 - Results return with section anchors (`iam.html#nhi`), grouped by URL, with a "+ N more sections on this page" sublist when multiple sections of one page match
@@ -506,7 +506,11 @@ If you changed shared files (`style.css`, `main.js`), verify these pages:
 These run automatically when you push, but you can run them locally too:
 
 ```bash
-# Check URLs for safety issues (phishing, suspicious patterns)
+# Check URLs for safety issues (phishing, suspicious patterns).
+# --no-resolve checks each URL as written and finishes in seconds.
+python3 tools/check_all_site_urls.py --no-resolve
+# Without the flag the script follows every external URL's redirects over the
+# network, which takes several minutes. CI does that for you.
 python3 tools/check_all_site_urls.py
 
 # Validate a specific resource URL
@@ -526,7 +530,7 @@ The structural gates below run inside `validate-html.yml` alongside the W3C
 validator and **fail** the PR. They are stdlib-only and take about a second each:
 
 ```bash
-python3 tools/check_no_inline_scripts.py  # the strict CSP forbids inline <script>
+python3 tools/check_csp.py                # nothing the production CSP drops: inline script or style, style= and on*= attributes, unlisted sources
 python3 tools/check_svg_dimensions.py     # width/height on every <svg> with a viewBox
 python3 tools/check_jsonld.py             # ld+json parses; breadcrumbs end at their page, match the visible trail
 python3 tools/check_docs_consistency.py --check   # dates, punctuation, count claims
@@ -548,12 +552,12 @@ FAQ or the `<dt>`/`<dd>`, run `python3 tools/check_faq_jsonld_parity.py --fix`
 it with no flags first to see what `--fix` will change, including any
 JSON-LD-only claim it is about to drop.
 
-Three more checks run post-merge rather than on the PR, but are worth running
+Three more checks are not pull request gates, but are worth running
 locally if you touched what they cover:
 
 ```bash
 python3 tools/check_news_banners.py    # site-update-deploy.yml: every news source has a banner
-python3 tools/sync_counts.py --check   # update-counts.yml: no count on the site may lie
+python3 tools/sync_counts.py --check   # no workflow runs this; update-counts.yml runs the fixer weekly
 python3 tools/check_edge_headers.py    # deploy.yml: the live security headers match rules.tf
 ```
 
@@ -578,9 +582,15 @@ ruff check --fix .   # auto-fix the easy stuff (unused imports, whitespace, etc.
 
 # Lint every YAML file (config in .yamllint.yml)
 yamllint .
+
+# The generated dark-mode block in style.css matches the toggle branch
+python3 tools/sync_dark_branch.py --check
+
+# Every secret a workflow names is in the rotation registry
+python3 tools/rotate_secrets.py audit --check
 ```
 
-Configs: `pyproject.toml` (ruff) and `.yamllint.yml` (yamllint). All three commands should exit 0 before opening a PR.
+Configs: `pyproject.toml` (ruff) and `.yamllint.yml` (yamllint). All five commands should exit 0 before opening a PR.
 
 ---
 
@@ -606,16 +616,17 @@ See [SUBMIT_NEWS_SOURCE_README.md](tools/SUBMIT_NEWS_SOURCE_README.md) for detai
 
 ### Fixing a Typo or Content Issue
 
-1. Find the file (e.g., `resources.html`)
+1. Find the file (e.g., `resources-security-tools.html`)
 2. Search for the text you want to fix
 3. Edit, preview locally, commit, and push
 
 ### Modifying Styles
 
 1. Edit `style.css`
-2. Check both light and dark mode
-3. Check at mobile, tablet, and desktop widths
-4. The CI will auto-update SRI hashes on merge -- do not update them yourself
+2. Run `python3 update_sri.py`. Every page names the stylesheet's hash, and the browser refuses a file that does not match it, so without this step the local preview is unstyled
+3. Check both light and dark mode
+4. Check at mobile, tablet, and desktop widths
+5. In a pull request, commit only `style.css` (`git add style.css`). The deploy re-stamps the hashes on every page, so leave the restamped pages out
 
 ### Updating a Vendored Library (`vendor/`)
 
@@ -654,13 +665,7 @@ See [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md) for the full proc
 
    It will give your new `<dt>` an `id="term-..."` slug, hyperlink any existing terms in your new definition, and hyperlink your new term wherever it's mentioned in other definitions. The script is idempotent and safe to re-run.
 
-4. Run the **cross-page** linker to hyperlink the term wherever it's mentioned outside `glossary.html`:
-
-   ```bash
-   python3 tools/crosslink_pages.py
-   ```
-
-   Same idempotent behavior - strips and rebuilds every cross-page link. See [tools/CROSSLINK_PAGES_README.md](tools/CROSSLINK_PAGES_README.md).
+4. Link the term where other pages mention it. A bare run of `tools/crosslink_pages.py` strips and rebuilds the glossary links on every target page, so do not commit its whole output for one term: keep the pages you meant to change and revert the rest, or import the module and call `crosslink_page()` on those pages. See [tools/CROSSLINK_PAGES_README.md](tools/CROSSLINK_PAGES_README.md).
 
 5. Refresh the "Used on N pages" list under each glossary entry, which is built from the links step 4 wrote:
 
@@ -670,7 +675,7 @@ See [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md) for the full proc
 
    `validate-html.yml` runs it with `--check`, so a skipped run fails the PR. See the docstring in [tools/sync_glossary_usage.py](tools/sync_glossary_usage.py).
 
-6. If the term count crosses a round number (e.g. 200 → 250), update the search-bar placeholder and `<span id="visibleTerms">` count in `glossary.html`.
+6. Run `python3 tools/sync_counts.py`. It owns the search-bar placeholder, the `<span id="visibleTerms">` count and every other place the glossary states its size, so do not edit those numbers by hand.
 
 See [tools/CROSSLINK_GLOSSARY_README.md](tools/CROSSLINK_GLOSSARY_README.md) for more.
 
@@ -678,14 +683,14 @@ See [tools/CROSSLINK_GLOSSARY_README.md](tools/CROSSLINK_GLOSSARY_README.md) for
 
 ## SEO Conventions
 
-The site is search-optimized for cloud-security queries. The conventions below are enforced manually - none of the build scripts validate them, so please follow them when adding pages or editing existing ones. Regressing them silently hurts ranking for "cloud security" terms.
+The site is search-optimized for cloud-security queries. `tools/run_seo_audit.py` checks the mechanical ones every week (title and description length, canonical, a single `<h1>`, the social card). The rest are checked by review, so follow them when adding pages or editing existing ones. Regressing them silently hurts ranking for "cloud security" terms.
 
 ### Page metadata
 
-- **`<title>`** - pattern: `Topic - Cloud Security Office Hours` (or `Topic - CSOH` on shorter pages). Front-load the topic, keep it under ~60 chars.
-- **`<meta name="description">`** - **strict 155-char limit** (Google truncates above ~155). Front-load "cloud security" + the page's distinct angle. Don't pad.
+- **`<title>`**: the pattern is `Topic - Cloud Security Office Hours` (or `Topic - CSOH` on shorter pages). Front-load the topic, keep it between 30 and 65 characters, the range the SEO audit accepts.
+- **`<meta name="description">`**: 100 to 165 characters, the range the SEO audit accepts (Google truncates near 155, so put the point first). Front-load "cloud security" + the page's distinct angle. Don't pad.
 - **Canonical** - every page must have `<link rel="canonical" href="https://csoh.org/PAGE.html">`.
-- **Open Graph / Twitter Card** - set both `og:title`/`og:description` and `twitter:title`/`twitter:description`. The OG description doesn't have the 155-char rule, but keep it tight.
+- **Open Graph / Twitter Card**: set both `og:title`/`og:description` and `twitter:title`/`twitter:description`. The OG description has no length rule, but keep it tight.
 
 ### Headings
 
@@ -701,7 +706,7 @@ Every `<img>` needs descriptive attributes - search engines and Core Web Vitals 
 - **`alt`** - descriptive, never `alt="Preview"` or generic placeholders. For card thumbnails generated by `submit_resource.py` / `submit_ctf.py` / `update_news.py`, the alt is derived from the resource name automatically. If you hand-author a card, follow the same pattern: `alt="Resource Name preview"`.
 - **`loading="lazy"`** on every below-the-fold image. The only exceptions are hero images (`class="hero-img"`), which should use `loading="eager"` so the LCP isn't deferred.
 - **`decoding="async"`** on every image, including hero images.
-- **`width` / `height`** attributes on hero images and any image with a known intrinsic size, to prevent CLS.
+- **`width` / `height`** attributes on hero images and any image with a known intrinsic size, to prevent CLS. Card preview images carry neither: CSS `aspect-ratio` reserves their box.
 - **OG / social-card images** (`og:image`, `twitter:image`) must be the per-page `img/og/<page>.jpg` (1200×630) - never `banner.png` (1200×400, wrong aspect ratio for social cards).
 
 ### Adding a new page
@@ -709,13 +714,13 @@ Every `<img>` needs descriptive attributes - search engines and Core Web Vitals 
 When you add a new HTML page, do all of the following - none are automated:
 
 1. Copy an existing page that's structurally similar (e.g., `what-is-cloud-security.html` for an article-style pillar page; `resources-security-tools.html` for a card directory).
-2. Write a < 155-char meta description, front-loaded with cloud-security keywords.
+2. Write a meta description of 100 to 165 characters, front-loaded with cloud-security keywords.
 3. Use a `Topic - Cloud Security Office Hours` title.
 4. Set `<link rel="canonical" href="https://csoh.org/yourpage.html">`.
 5. Add a `BreadcrumbList` JSON-LD block naming the same pages, in the same order, as the visible `<nav class="breadcrumb-nav">` (`Home > Your Page`, or `Home > Parent > Your Page`). `check_jsonld.py` fails the build when the two differ; the labels may.
 6. Add a single keyword-rich `<h1>` in the hero.
 7. **Add the page to `sitemap.xml`** (a new `<url>` block). `update_sitemap.py` only refreshes `<lastmod>` for entries already in the sitemap - it does not auto-discover new pages.
-8. **Add the page to the nav** (`<ul class="dropdown-menu">` or mega-menu column) **on every existing HTML page**. The nav is duplicated per page, not shared - there is no shared template. Pick the right slot:
+8. **Add the page to the nav** (`<ul class="dropdown-menu">` or mega-menu column) through `tools/sync_chrome.py`, never by hand. Every page carries its own copy of the nav, and the script stamps them all from one definition. Pick the right slot:
 
    - **Learn** (3-column mega-menu):
      - **Foundations** - orientation pages (what-is, shared responsibility, CSPM vs CNAPP, best practices, vendor landscape, glossary, FAQ)
@@ -729,17 +734,15 @@ When you add a new HTML page, do all of the following - none are automated:
 
    Session-digest pages (`what-practitioners-think-*.html`) are one column under Community ("Session Digests"), with the hub page as `mega-featured`.
 
-   The canonical nav **and** footer are generated by `tools/sync_chrome.py`. Edit `CANON_NAV` / `CANON_FOOTER` there, then run `python3 tools/sync_chrome.py` from the repo root. It regenerates `<nav>` and `<footer>` on every published HTML page (the repo root, `breaches/`, `meetings/`, `portfolio/`, `homelab/`, and `howto/`), handles `../` prefixes for subdirectories, re-applies `aria-current="page"` + active dropdown state per file, and is idempotent (confirm exactly one nav + one footer variant afterward). Editing by hand is bug-prone (you'll drift on indent or aria attributes), so always use the script - and never run the removed `sync_navs.py` / `redesign_nav.py` / `unify_footer.py`, which encoded an older nav and would clobber the current one.
-9. **Add the page to `TARGET_PAGES` in `tools/crosslink_pages.py`** so glossary terms get auto-linked across the new page. Then run:
-   ```bash
-   python3 tools/crosslink_pages.py
-   ```
-   Only root-level pages are listed explicitly; `breaches/*.html` and `meetings/*.html` are auto-discovered via `SUBDIR_PATTERNS`. `portfolio/` and `homelab/` are deliberately **not** cross-linked; `howto/*.html` **is**, because those pages are explanatory rather than pure command-line walk-throughs. If you add another subdirectory, decide deliberately and add its glob there.
-10. **If your new page has external `card-link` URLs** (resource cards with screenshots), add it to the `pages` list near the bottom of `tools/generate_preview.py` so the deploy workflow auto-generates preview images for those URLs.
+   The canonical nav **and** footer are generated by `tools/sync_chrome.py`. Edit `CANON_NAV` / `CANON_FOOTER` there, then run `python3 tools/sync_chrome.py` from the repo root. It regenerates `<nav>` and `<footer>` on every published HTML page (the repo root, `breaches/`, `meetings/`, `portfolio/`, `homelab/`, and `howto/`), handles `../` prefixes for subdirectories, re-applies `aria-current="page"` + active dropdown state per file, and is idempotent. `python3 tools/sync_chrome.py --check` is a gate in `validate-html.yml`, so a hand edit to a nav or footer fails the pull request.
+9. **Add the page to `TARGET_PAGES` in `tools/crosslink_pages.py`** so glossary terms get linked on it, or to `DELIBERATELY_UNLINKED` in the same file if it should carry none. `tools/check_crosslink_coverage.py` fails the pull request when a root page is in neither. Then link the new page only: a bare run of the script rewrites every target page, so keep your page and revert the rest, or import the module and call `crosslink_page()` on it.
+   Only root-level pages are listed explicitly; `breaches/*.html`, `meetings/*.html` and `howto/*.html` are discovered through `SUBDIR_PATTERNS`. `portfolio/` and `homelab/` are deliberately **not** cross-linked. If you add another subdirectory, decide deliberately and add its glob there.
+10. **If your new page has external `card-link` URLs** (resource cards with screenshots), add it to `card_pages()` in `tools/generate_preview.py`, and to the `git add` line of the housekeeping workflow's preview step, so preview images are generated for those URLs after merge.
 11. **Add the page to the `PAGES` list in `tools/generate_og_images.py`** with a short title, subtitle, and badge, then run `python3 tools/generate_og_images.py --pages yourpage.html`. This produces a 1200×630 social-card JPG at `img/og/yourpage.jpg` and rewrites the page's `og:image`/`twitter:image` meta tags. Without this step the page falls back to `banner.png` (1200×400, wrong aspect ratio).
-12. **Rebuild the search index** so the page is findable at `/search.html`:
+12. **Check the page is searchable.** The deploy rebuilds `search-index.json` on every build, so a pull request must not carry a regenerated copy. To check that your page is indexed, run the builder, look, and restore the file:
     ```bash
     python3 tools/build_search_index.py
+    git checkout origin/main -- search-index.json
     ```
     Root-level pages are picked up automatically (minus `EXCLUDE_FILES`); `breaches/`, `meetings/`, `howto/`, `portfolio/`, and `homelab/` are indexed page-level via `SUBDIR_TYPES` (`howto/`, `portfolio/`, and `homelab/` use type `guide`, which the search UI labels "Guide"). `portfolio/` and `homelab/` are still deliberately **not** glossary-cross-linked.
 13. **Re-sync the site chrome and counts**:
@@ -747,13 +750,13 @@ When you add a new HTML page, do all of the following - none are automated:
     python3 tools/sync_chrome.py     # nav + header buttons + footer
     python3 tools/sync_counts.py     # numberOfItems, count markers, OG subtitles
     ```
-    `sync_counts.py --check` is what CI runs; a mismatch fails the build.
+    `sync_chrome.py --check` is a gate in `validate-html.yml`. No workflow runs `sync_counts.py --check`: `update-counts.yml` runs the fixer weekly, so run it yourself when your page adds or removes cards.
 14. Update the file structure trees in `README.md` and `DEVELOPMENT.md`, and (if it's an educational/feature page) add a per-page section to `README.md` describing it.
-15. Let CI regenerate SRI hashes (`update_sri.py` runs on deploy) or run it locally.
+15. Leave SRI stamps to the deploy, which re-stamps every page. Run `python3 update_sri.py` only when your local preview needs it, and keep the restamped pages out of the pull request.
 16. **Run the local CI gates** before you push - these all block the PR:
     ```bash
     python3 tools/check_jsonld.py            # JSON-LD parses; breadcrumbs end at their page, match the visible trail
-    python3 tools/check_no_inline_scripts.py # the CSP forbids inline <script>
+    python3 tools/check_csp.py               # nothing the production CSP drops
     python3 tools/check_svg_dimensions.py    # width/height on every <svg> with a viewBox
     python3 tools/check_all_site_urls.py     # URL safety
     ```
@@ -773,7 +776,7 @@ When you add a new HTML page, do all of the following - none are automated:
 Every script in `tools/` (and `update_sri.py`, `update_news.py` at the repo root) wraps its file writes in a `if content != original_content` check. Two reasons:
 
 1. **Clean git history.** A no-op run produces no diff and no commits.
-2. **Cheap downstream deploys.** `deploy.yml` triggers off the housekeeping commits this workflow produces. If your script `open(..., 'w')`s a file unconditionally, every run produces a no-op commit that pointlessly triggers a full three-cloud rebuild and publish. Don't.
+2. **No empty housekeeping commits.** Each housekeeping step commits whatever its script changed. A script that `open(..., 'w')`s a file unconditionally produces a commit on `main` for every push even when nothing changed. Don't.
 
 If your script needs to be sure it overwrote even an identical file (e.g., to re-run a destructive transformation), do that work explicitly - don't make it the default.
 
@@ -812,19 +815,19 @@ Four reports to check on a recurring cadence:
 | Report | Path | Cadence | What to do |
 |---|---|---|---|
 | **Performance** | Reports → Performance → Search results | Weekly | Set comparison to "Last 28 days vs previous period." Sort queries by impressions. Pages in positions 5-15 with cloud-security terms = your low-hanging-fruit list for content tweaks. High impressions + low CTR = improve title/meta description. |
-| **Pages (Indexing)** | Indexing → Pages | After every deploy | Confirm nothing landed in "Page with redirect" (the recurring `.htaccess` gotcha) or "Crawled - currently not indexed." Anything in "Excluded by 'noindex' tag" should match what we deliberately noindex (`chat-resources.html`). |
+| **Pages (Indexing)** | Indexing → Pages | After every deploy | Confirm nothing landed in "Page with redirect" (an edge redirect rule catching a live page) or "Crawled - currently not indexed." Anything in "Excluded by 'noindex' tag" should match what we deliberately noindex (`chat-resources.html`). |
 | **Sitemaps** | Indexing → Sitemaps | One-time submit | Submit `https://csoh.org/sitemap.xml` once. After that GSC shows submitted-vs-indexed gap automatically. |
 | **Core Web Vitals** | Experience → Core Web Vitals | Monthly | Real Chrome user data (CrUX). LCP < 2.5s, INP < 200ms, CLS < 0.1. This is the data the codebase audit can't see - only real users generate it. |
 
 **Set up GSC email alerts** under Settings → Email preferences. GSC will email you when coverage drops or new errors appear.
 
-After every deploy that touches HTML structure or `.htaccess`, spot-check live URLs in the **URL Inspection** tool (top search bar in GSC) - paste a URL, click "Request Indexing" if you want Google to re-crawl sooner than its default cadence (~days).
+After every deploy that touches HTML structure or the redirect rules in `infra/terraform/cloudflare/rules.tf`, spot-check live URLs in the **URL Inspection** tool (top search bar in GSC): paste a URL, click "Request Indexing" if you want Google to re-crawl sooner than its default cadence (~days).
 
 #### When the signals disagree
 
 - **Codebase scorecard says 100, PSI says a category dropped** → something at the live-site layer is being injected or rewritten that the source HTML doesn't reflect. Common culprits: Cloudflare Browser Insights injecting a beacon script (keep it disabled); Cloudflare's "Managed robots.txt" appending `Content-Signal:` directives Lighthouse's parser doesn't recognize.
 
-- **Codebase scorecard says 100, GSC says traffic dropped** → something at the server/CDN/redirect layer is undoing what the HTML claims, for example a stale `.htaccess` redirect 301'ing away from a page whose HTML carries the right canonical.
+- **Codebase scorecard says 100, GSC says traffic dropped** → something at the server/CDN/redirect layer is undoing what the HTML claims, for example a stale edge redirect sending visitors away from a page whose HTML carries the right canonical.
 
 Always trust the live-site signals (PSI + GSC) over the codebase scorecard. The codebase scorecard tells you what *should* be true; PSI and GSC tell you what *is* true.
 
@@ -864,12 +867,11 @@ Always trust the live-site signals (PSI + GSC) over the codebase scorecard. The 
 | `card-finder.js` | Card finder on `breach-kill-chain-decks.html` and `breach-timeline.html`: reveals the search field and filters the index and the cards; no per-page code | Changing search behavior; the markup it reads is generated by `tools/sync_breach_deck_index.py` |
 | `page-finder.js` | "Find on this page" on the long guides and the kill chains: highlights every match, steps between matches, and in a guide narrows the On this page list to the sections holding one; no per-page code | Changing find behavior; the field it reads is stamped by `tools/sync_page_finder.py` |
 | `meetings.js` | Filters + auto-detected speaker filter for `meetings.html` | Adding new recurring speakers (`SPEAKERS` list) |
-| `sitemap.xml` | XML sitemap for search engines | **Don't edit** -- lastmod refreshed automatically |
+| `sitemap.xml` | XML sitemap for search engines | Add a `<url>` entry by hand for a new page. Never edit `<lastmod>`: housekeeping refreshes it |
 | `update_sri.py` | SRI hash generator. The `ASSETS` list is the source of truth: `style.css`, `main.js`, `theme.js`, `chat-resources.js`, `breach-timeline.css`, `meetings.js`, `glossary.js`, `card-finder.js`, `page-finder.js`, `404.js`, `resources-hub.js`, `noscript.css`, `countdown.css`, `countdown.js`, `search.css`, `search-init.js`, `vendor/goatcounter-count.js`. Any new shared asset must be added there or it ships uncached-busted and unhashed | Adding a shared CSS/JS asset; otherwise **don't edit** -- runs in CI |
 | `tools/check_edge_headers.py` | Edge security-header drift gate. Parses the header name/value pairs out of the `set_security_headers` rule in `infra/terraform/cloudflare/rules.tf` and asserts each one against what the live site actually returns, failing on anything missing or changed. It exists because that ruleset carries `lifecycle { ignore_changes = [rules] }` (a cloudflare v4 provider workaround), which makes the resource inert: you can tighten the CSP in Git, get a clean `terraform apply`, and ship nothing. Those headers are also the only source of CSP/HSTS for the Azure origin, which cannot set response headers itself | Run it (`python3 tools/check_edge_headers.py`, or `--url <origin>` for one origin) after any edge-header change, since `terraform apply` will not tell you. It is a **CI gate in the `purge-cloudflare` job of `deploy.yml`**, so drift fails the deploy. Delete the whole script once the cloudflare v5 provider upgrade lets `ignore_changes` go |
 | `tools/add_meeting.py` | Publishes a meeting recap from a note export: writes `meetings/YYYY-MM-DD.html`, inserts the card on `meetings.html`, rewires the pager links on both chronological neighbors, and updates `sitemap.xml` + `meetings-search-index.json` | Changing recap structure. Note the `scrub_emails()` guard in `clean_text()` (the shared funnel for both the HTML and Markdown parsers): Zoom summaries name people by display name, and some people's display name is their work email address, so any address in recap prose is replaced with "one attendee" (`@csoh.org` is exempt). It **warns and continues** rather than failing, so a publish is never blocked -- read the warning and substitute a first name if one is appropriate |
 | `vendor/` | Self-hosted third-party browser libraries (MiniSearch, GoatCounter), SRI-pinned because the CSP is `script-src 'self'`. `goatcounter-count.js` is deliberately patched, not pristine | **Read [vendor/README.md](vendor/README.md) first.** A re-vendor must re-apply the local modifications and re-run `update_sri.py` |
-| `.htaccess` | Apache server config (security headers, caching, compression) | Server configuration changes |
 | `nginx.conf` | Nginx server config (Docker deployments) | Server configuration changes |
 
 ---

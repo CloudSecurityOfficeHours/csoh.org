@@ -28,7 +28,7 @@ Before you start, check these boxes:
 
 ---
 
-## Good candidate breaches (as of mid-2026)
+## Good candidate breaches
 
 These incidents have solid post-mortems and haven't been added yet. Pick one up!
 
@@ -180,7 +180,7 @@ Leave the `<nav class="incident-pager">` block that the copied page already has:
 - **Industries hit.** Write this line for your own breach; never copy a neighbouring card's. Name an industry only when your page says an organization in it was compromised, lost data, money or access, or took services offline because of the attack. Being targeted, or "potentially affected", doesn't count, and a page that names no victim industry gets no line. The industries and their exact spelling are in `tools/breach_industries.py`. List them alphabetically in this exact markup, on its own line after the summary: `<p class="industries-hit"><span class="industries-hit-label" data-finder-skip>Industries hit:</span> <span class="no-glossary">Finance, Retail</span></p>`. The sync tool rejects an unknown industry, and when the order or markup is off it prints the line to paste. Run `python3 tools/sync_breach_deck_index.py` too, so a published deck for the chain picks up the line.
 - **Registration tool.** After writing the card, run `python3 tools/register_kill_chain.py --fix`. It writes the timeline's `ItemList` entry (and its `numberOfItems`), the prev/next pagers on your page and the two it now sits between, and the `sitemap.xml` entry. Then run `python3 tools/register_kill_chain.py --check`: it lists anything your chain still lacks, such as its preview image, README row, breach-lessons entry or year-in-review link, and CI fails until the list is empty. The one exception is the slide deck: the maintainer builds and publishes it, so on your pull request the "no deck" finding is expected and is cleared before merging.
 - **Nav/footer.** Run `python3 tools/sync_chrome.py` so the shared header/footer stay identical site-wide.
-- **Find on this page.** Run `python3 tools/sync_page_finder.py`, then `python3 update_sri.py`. A page copied from an existing chain already has the search field above its chain, between the `page-finder` comments; leave it as it is. CI fails until a page written from scratch has it.
+- **Find on this page.** A page copied from an existing chain already has the search field above its chain, between the `page-finder` comments; leave it as it is. For a page written from scratch, run `python3 tools/sync_page_finder.py` to add the field, then `python3 update_sri.py` so the field's script tag carries the current hash. CI fails until the page has it. Commit only your own page: the deploy re-stamps the hashes on every other page, so leave those out of the pull request.
 
 ---
 
@@ -193,7 +193,7 @@ If you've found a good post-mortem but don't want to write the HTML, you can use
 3. **Upload the file** using the attachment button
 4. **Send a message** like:
 
-   > *"Using this breach page as the template, write a new `breaches/salesloft-drift.html` for the Salesloft/Drift 2025 OAuth token theft campaign, keeping the exact same page structure, classes, and JSON-LD. Here's the post-mortem: [paste URL]"*
+   > *"Using this breach page as the template, write a new `breaches/sisense-2024.html` for the 2024 Sisense customer credential compromise, keeping the exact same page structure, classes, and JSON-LD. Here's the post-mortem: [paste URL]"*
 
 5. Claude will research the incident, write a new breach page in the exact same style as the template, map each step to MITRE ATT&CK techniques, and return the file (remind it to also give you the `breach-card` entry for `breach-timeline.html`; `tools/register_kill_chain.py --fix` writes the `ItemList` entry)
 6. **Review the output** - check the sources, verify the MITRE mappings, and make any corrections
@@ -209,7 +209,7 @@ This approach is particularly useful if you attended a Friday Zoom session where
 
 1. **Fork** the [CSOH GitHub repository](https://github.com/CloudSecurityOfficeHours/csoh.org)
 2. **Create a branch** named `kill-chain/incident-name-year` (e.g., `kill-chain/okta-2023`)
-3. **Create `breaches/<slug>.html`** and register it (timeline card and industries line, then `tools/register_kill_chain.py --fix` and `--check`, then `sync_chrome.py`) following the two-step structure above
+3. **Create `breaches/<slug>.html`** and register it (timeline card and industries line, then `tools/sync_breach_timeline_index.py`, `tools/sync_breach_deck_index.py`, `tools/register_kill_chain.py --fix` and `--check`, `tools/sync_chrome.py`, and `tools/sync_page_finder.py` for a page written from scratch) following the two-step structure above
 4. **Open a pull request** with the title format: `Add kill chain: [Incident Name] [Year]`
 5. In the PR description, include:
    - A one-paragraph summary of the incident
