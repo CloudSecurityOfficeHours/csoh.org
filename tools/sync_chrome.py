@@ -131,10 +131,11 @@ CANON_THEME_TOGGLE = (
 # page, promoted out of a column to a full-width footer (Careers uses it for
 # cloud-security-careers.html).
 #
-# Resources has a dropdown built from the filters main.js already deep-links
-# via ?category= (see validCategories there - keep these two in step). CTF
-# Challenges points at ctfs.html rather than ?category=ctf because the
-# dedicated page is the richer of the two.
+# The Resources dropdown lists the resources-<category>.html pages, one entry
+# per category. CTF Challenges points at ctfs.html and not at
+# resources-ctf-challenges.html because the dedicated page is the richer of
+# the two. A new category page needs an entry here and a row in
+# CATEGORY_PAGES in resources-hub.js, which forwards old ?category= links.
 #
 # The "What Practitioners Think" digests are one column in Community, so they
 # can be found as a set, which is why that menu is 4col. The heading is "Session Digests" and not "From the Friday Sessions" for a
