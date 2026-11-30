@@ -367,20 +367,29 @@
         return highlight(snip, q);
     }
 
+    // Wrap each query term found in `text` in <mark>. The terms are matched
+    // against the text as written and every piece is escaped afterwards.
+    // Matching the escaped text instead would let a term such as "amp" or
+    // "39" land inside an entity and split it, and a term holding &, < or a
+    // quote would never be found.
     function highlight(text, q) {
-        var safe = escapeHtml(text);
+        var raw = text == null ? '' : String(text);
         var tokens = q.toLowerCase().split(/\s+/).filter(function (t) { return t.length > 1; });
-        if (!tokens.length) return safe;
+        if (!tokens.length) return escapeHtml(raw);
         // Escape regex metachars in user input before assembling the alternation.
         var pattern = tokens.map(function (t) {
             return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         }).join('|');
+        var re;
         try {
-            var re = new RegExp('(' + pattern + ')', 'gi');
-            return safe.replace(re, '<mark>$1</mark>');
+            re = new RegExp('(' + pattern + ')', 'gi');
         } catch (_) {
-            return safe;
+            return escapeHtml(raw);
         }
+        // split() with one capture group returns text, match, text, match...
+        return raw.split(re).map(function (part, i) {
+            return i % 2 ? '<mark>' + escapeHtml(part) + '</mark>' : escapeHtml(part);
+        }).join('');
     }
 
     // Result hrefs come from the search index. Escaping stops a quote from
