@@ -32,15 +32,14 @@ runnable both locally and as a CI step.
 from __future__ import annotations
 
 import argparse
-import http.server
-import socket
-import socketserver
 import sys
-import threading
 from pathlib import Path
 from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_server import find_free_port, serve_repo  # noqa: E402
 
 # A small but representative sample. Order them so the most surface-area
 # pages come first (more likely to expose layout problems).
@@ -105,27 +104,6 @@ STYLESHEETS_NOT_LOADED_JS = """() => new Promise(done => {
 })"""
 
 
-def find_free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *_args, **_kwargs) -> None:  # silence
-        pass
-
-
-def serve_repo(port: int) -> socketserver.ThreadingTCPServer:
-    """Start a tiny static server rooted at the repo. Returns the server
-    so the caller can shut it down."""
-    def handler(*args, **kwargs):
-        return Handler(*args, directory=str(REPO_ROOT), **kwargs)
-    server = socketserver.ThreadingTCPServer(("127.0.0.1", port), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
 
 
 def check_page(page, url: str, page_path: str, screenshots_dir: Optional[Path]) -> list[str]:

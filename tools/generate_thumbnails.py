@@ -37,15 +37,14 @@ After running, regenerate the WebP siblings and re-stamp SRI:
 from __future__ import annotations
 
 import argparse
-import http.server
-import socket
-import socketserver
 import sys
-import threading
 import urllib.parse
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_server import find_free_port, serve_repo  # noqa: E402
 TEMPLATE_PATH = REPO_ROOT / "tools" / "og" / "thumb-template.html"
 OUT_DIR = REPO_ROOT / "img" / "thumbs"
 
@@ -174,25 +173,6 @@ THUMBS = [
 ]
 
 
-def find_free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *_args, **_kwargs):
-        pass
-
-
-def serve_repo(port: int) -> socketserver.ThreadingTCPServer:
-    def handler(*args, **kwargs):
-        return Handler(*args, directory=str(REPO_ROOT), **kwargs)
-    server = socketserver.ThreadingTCPServer(("127.0.0.1", port), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
 
 
 def main() -> int:

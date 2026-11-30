@@ -76,7 +76,6 @@ import contextlib
 import hashlib
 import html as htmllib
 import importlib
-import io
 import json
 import re
 import sys
@@ -99,8 +98,15 @@ from build_howto_decks import (  # noqa: E402
     SLUG_RE,
     CardHub,
     OutlineError,
+    _capture,
+    _entry_id,
+    _err,
     _is_iso_date,
+    _plant,
+    _raises,
     _run_cases,
+    _snapshot,
+    _words,
     code_visual_rows,
 )
 
@@ -354,10 +360,6 @@ def _known_keys(kind: DeckKind) -> tuple[frozenset[str], frozenset[str]]:
     """The control keys and the typed keys an outline of this kind may use."""
     typed = frozenset(k for name in kind.layouts for k in LAYOUTS[name].typed)
     return kind.control_keys, typed
-
-
-def _err(name: str, lineno: int, msg: str) -> OutlineError:
-    return OutlineError(f"{name}:{lineno}: {msg}")
 
 
 def _split_fields(rest: str) -> list[str]:
@@ -615,10 +617,6 @@ def parse_outline(path: Path, kind: DeckKind = BREACH) -> BDeck:
 
 def outline_sha256(deck: BDeck) -> str:
     return hashlib.sha256(deck.text.encode("utf-8")).hexdigest()
-
-
-def _words(text: str) -> int:
-    return len(text.split())
 
 
 def _dash_findings(where: str, texts: list[str]) -> list[str]:
@@ -1290,12 +1288,6 @@ def stamp_page(html: str, pres_id: str | None, kind: DeckKind = BREACH) -> str:
     return bare if pres_id is None else kind.insert_deck_line(bare, pres_id)
 
 
-def _entry_id(entry) -> str | None:
-    """The entry's presentation id when it is well formed, else None."""
-    pres_id = entry.get("id") if isinstance(entry, dict) else None
-    return pres_id if isinstance(pres_id, str) and PRES_ID_RE.fullmatch(pres_id) else None
-
-
 def link_findings(slug: str, html: str, mapping: dict, kind: DeckKind = BREACH) -> list[str]:
     """Disagreements between a page's deck markup and the mapping. A page in
     the mapping must hold exactly the one deck line --stamp writes, where the
@@ -1780,16 +1772,6 @@ def _deck_with(n: int) -> BDeck:
         for i in range(n)
     ]
     return BDeck("d", "T", "breaches/t.html", "2026-11-20", "P.", slides, "")
-
-
-def _raises(fn, needle: str | None = None) -> OutlineError:
-    try:
-        fn()
-    except OutlineError as e:
-        if needle is not None:
-            assert needle in str(e), f"{needle!r} not in {str(e)!r}"
-        return e
-    raise AssertionError("OutlineError was not raised")
 
 
 def _only(findings: list[str], needle: str) -> None:
@@ -2622,13 +2604,6 @@ def _deck_lines(html: str) -> list[str]:
     return [ln for ln in html.split("\n") if DECK_ATTR in ln]
 
 
-def _plant(s: str, old: str, new: str) -> str:
-    """s with old replaced once; fails when the plant would change nothing."""
-    out = s.replace(old, new, 1)
-    assert out != s, f"plant did nothing: {old!r}"
-    return out
-
-
 def _stamp_refused(html: str, pres_id: str | None, needle: str) -> None:
     try:
         stamp_page(html, pres_id)
@@ -2784,13 +2759,6 @@ def _rooted(root: Path):
         _set_root(old)
 
 
-def _capture(fn, *args) -> tuple[int, str]:
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        rc = fn(*args)
-    return rc, buf.getvalue()
-
-
 def _tree_outline(slug: str, extra: str = "") -> str:
     return (
         f"title: T\npage: breaches/{slug}.html\nas-of: 2026-11-20\npromise: P.\n\n"
@@ -2834,13 +2802,6 @@ def _tree(root: Path, outlines: dict[str, str], pages: dict[str, str], mapping: 
             json.dumps(mapping, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
     return root
-
-
-def _snapshot(root: Path) -> dict[str, str]:
-    return {
-        p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
-        for p in sorted(root.rglob("*")) if p.is_file()
-    }
 
 
 def _hashes(slug: str, root: Path) -> tuple[str, str]:
