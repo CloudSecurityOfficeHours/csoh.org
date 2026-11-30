@@ -227,6 +227,8 @@ Automatically:
 
 The script does not open the pull request.
 
+The resource name becomes the commit subject. A name that holds a CI-skip marker (the bracketed markers GitHub reads as "run no workflows for this commit") is refused at the prompt, and again before the commit. `python3 tools/submit_resource.py --self-test` checks that rule against planted cases without prompting or running git.
+
 ## Error Handling
 
 ### Git Repository Issues

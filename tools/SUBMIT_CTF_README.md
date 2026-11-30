@@ -29,6 +29,14 @@ Interactive script for adding a new CTF challenge to [ctfs.html](../ctfs.html).
 python3 tools/submit_ctf.py
 ```
 
+Everything you type is escaped before it goes into the card, so a name or description holding `<`, `&` or a quote stays text. A name that holds a CI-skip marker (the bracketed markers GitHub reads as "run no workflows for this commit") is refused at the prompt, because the name becomes the commit subject.
+
+Check the card builder and the name rule against planted cases (prompts for nothing, runs no git):
+
+```bash
+python3 tools/submit_ctf.py --self-test
+```
+
 You'll be prompted through each step. Here's a minimal example session:
 
 ```

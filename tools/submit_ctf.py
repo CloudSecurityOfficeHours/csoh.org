@@ -9,15 +9,25 @@ Adds a new CTF challenge card to ctfs.html with:
 - Optional preview image generation
 - Git branch creation and commit
 
+Everything typed at a prompt is escaped before it goes into the card, so a
+name or description holding "<", "&" or a quote stays text. A name that holds
+a CI-skip marker is refused, because the name becomes the commit subject.
+
 Usage:
     python3 tools/submit_ctf.py
+    python3 tools/submit_ctf.py --self-test    # planted cases; prompts for nothing, runs no git
 """
 
+import contextlib
+import html
+import io
 import sys
 import re
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 from check_url_safety import URLSafetyChecker
+from commit_markers import ci_skip_problem
 from jsonld_safe import json_for_script
 
 # Section IDs in ctfs.html - each maps to a section heading on the page
@@ -108,8 +118,17 @@ def generate_image_filename(url):
     filename = ''.join(c if c.isalnum() or c in ['-', '_'] else '-' for c in filename)
     return filename[:100] + '.jpg'
 
+def esc(text):
+    """Typed text made safe as HTML text or inside a double-quoted attribute."""
+    return html.escape(text, quote=True)
+
+
 def create_ctf_card_html(name, url, description, tags, tooltip):
-    """Generate the card HTML matching ctfs.html card format."""
+    """Generate the card HTML matching ctfs.html card format.
+
+    Every value comes from a prompt and is written through esc(), the same
+    rule submit_resource.py applies, so none of them can add markup.
+    """
     # CTF tag first (with special ctf class), other tags plain
     tag_html_parts = []
     for t in tags:
@@ -118,21 +137,20 @@ def create_ctf_card_html(name, url, description, tags, tooltip):
         elif t == 'AI/ML':
             tag_html_parts.append('<span class="tag ai-security">AI/ML</span>')
         else:
-            tag_html_parts.append(f'<span class="tag">{t}</span>')
+            tag_html_parts.append(f'<span class="tag">{esc(t)}</span>')
     tags_html = '\n                            '.join(tag_html_parts)
 
-    escaped_tooltip = tooltip.replace('&', '&amp;').replace('"', '&quot;') if tooltip else ''
-    tooltip_attr = f'\n                        data-tooltip="{escaped_tooltip}"' if tooltip else ''
+    tooltip_attr = f'\n                        data-tooltip="{esc(tooltip)}"' if tooltip else ''
 
     img_filename = generate_image_filename(url)
 
     # No onerror= attribute. script-src 'self' drops inline handlers, so it
     # never ran in production. submit_resource.py documents the same choice.
-    return f'''<a href="{url}" class="card-link" target="_blank" rel="noopener noreferrer">
+    return f'''<a href="{esc(url)}" class="card-link" target="_blank" rel="noopener noreferrer">
                     <div class="resource-card"{tooltip_attr}>
-                        <img src="img/previews/{img_filename}" alt="{name} preview" class="resource-preview" loading="lazy" decoding="async">
-                        <h3>{name}</h3>
-                        <p>{description}</p>
+                        <img src="img/previews/{img_filename}" alt="{esc(name)} preview" class="resource-preview" loading="lazy" decoding="async">
+                        <h3>{esc(name)}</h3>
+                        <p>{esc(description)}</p>
                         <div class="resource-tags">
                             {tags_html}
                         </div>
@@ -216,6 +234,10 @@ def check_git_status():
     return True, ''
 
 def create_branch_and_commit(name):
+    # The name becomes the commit subject. See commit_markers.py.
+    problem = ci_skip_problem(name)
+    if problem:
+        return False, problem
     branch = 'add-ctf-' + re.sub(r'[^a-z0-9]+', '-', name.lower())[:40]
     print(f"\n📝 Creating git branch: {branch}")
     success, out = git_command(['checkout', '-b', branch])
@@ -242,7 +264,12 @@ def main():
 
     # Step 1: Name
     print_section("Step 1: CTF Name")
-    name = get_input("CTF name (e.g., 'flAWS', 'EntraGoat')")
+    while True:
+        name = get_input("CTF name (e.g., 'flAWS', 'EntraGoat')")
+        problem = ci_skip_problem(name)
+        if not problem:
+            break
+        print(f"❌ {problem}\n")
 
     # Step 2: URL + safety check
     print_section("Step 2: URL")
@@ -369,7 +396,111 @@ def main():
     return 0
 
 
+class _CardReader(HTMLParser):
+    """Reads a card back the way a browser would: its tags, attributes and text."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tags = []
+        self.attrs = {}
+        self.text = {}
+        self._open = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+        self.attrs.setdefault(tag, dict(attrs))
+        self._open.append(tag)
+
+    def handle_endtag(self, tag):
+        if self._open and self._open[-1] == tag:
+            self._open.pop()
+
+    def handle_data(self, data):
+        if self._open:
+            self.text[self._open[-1]] = self.text.get(self._open[-1], '') + data
+
+
+def self_test():
+    """Planted cases both ways. Prompts for nothing and runs no git command."""
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    # A card built from ordinary values is byte for byte the documented format.
+    plain = create_ctf_card_html('EntraGoat', 'https://example.com/entragoat', 'A vulnerable Entra ID lab.',
+                                 ['CTF', 'Azure', 'AI/ML'], 'Five scenarios, each with a flag.')
+    expected = '''<a href="https://example.com/entragoat" class="card-link" target="_blank" rel="noopener noreferrer">
+                    <div class="resource-card"
+                        data-tooltip="Five scenarios, each with a flag.">
+                        <img src="img/previews/example-com-entragoat.jpg" alt="EntraGoat preview" class="resource-preview" loading="lazy" decoding="async">
+                        <h3>EntraGoat</h3>
+                        <p>A vulnerable Entra ID lab.</p>
+                        <div class="resource-tags">
+                            <span class="tag ctf">CTF</span>
+                            <span class="tag">Azure</span>
+                            <span class="tag ai-security">AI/ML</span>
+                        </div>
+                    </div>
+                </a>'''
+    check(plain == expected, "control: ordinary values give the card format unchanged")
+    check('data-tooltip' not in create_ctf_card_html('X', 'https://example.com/x', 'd', ['CTF'], ''),
+          "control: no tooltip, no data-tooltip attribute")
+
+    # Values that would add markup if written as typed.
+    close_script = '</' + 'script>'
+    name = 'Goat <img src=x onerror=alert(1)> & "friends"'
+    url = 'https://example.com/ctf?a=1&b=2"><script src=//example.org/x.js>' + close_script
+    description = "Break out: </p></div></a><script>alert('x')" + close_script + " <b>bold</b>"
+    tooltip = 'Says "hello" & <i>leans</i> on \'quotes\' ' + close_script
+    card = create_ctf_card_html(name, url, description, ['CTF', 'AWS'], tooltip)
+    reader = _CardReader()
+    reader.feed(card)
+    check(reader.tags == ['a', 'div', 'img', 'h3', 'p', 'div', 'span', 'span'],
+          f"hostile values add no element to the card ({reader.tags})")
+    check(reader.attrs['a'].get('href') == url, "the link is the URL as typed, read back from the attribute")
+    check(reader.attrs['a'].get('class') == 'card-link' and reader.attrs['a'].get('rel') == 'noopener noreferrer',
+          "the link keeps its own class and rel (the URL did not close the attribute)")
+    check(reader.attrs['div'].get('data-tooltip') == tooltip, "the tooltip is the text as typed")
+    check(reader.attrs['img'].get('alt') == name + ' preview', "the image alt text is the name as typed")
+    check(reader.text.get('h3') == name, "the heading is the name as typed")
+    check(reader.text.get('p') == description, "the description is the text as typed")
+    check('<script' not in card and not any('onerror' in attrs for attrs in reader.attrs.values()),
+          "no script element or event-handler attribute is written")
+
+    # The commit subject. git is stubbed: nothing here touches the repository.
+    calls = []
+
+    def stub(args, capture_output=True):
+        calls.append(args)
+        return False, 'stubbed'
+
+    module = globals()
+    real = module['git_command']
+    module['git_command'] = stub
+    try:
+        for marked in ('flAWS [skip ci]', 'Goat [CI SKIP]', '[no ci] Goat', 'Goat [skip actions]', 'Goat [actions skip]'):
+            calls.clear()
+            ok, message = create_branch_and_commit(marked)
+            check(not ok and 'skip' in message.lower() and not calls,
+                  f"a name holding a CI-skip marker is refused before any git command: {marked}")
+        calls.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok, message = create_branch_and_commit('CI/CD Goat [beta]')
+        check(calls == [['checkout', '-b', 'add-ctf-ci-cd-goat-beta-']] and message == 'Failed to create branch: stubbed',
+              "control: an ordinary name goes on to create its branch")
+    finally:
+        module['git_command'] = real
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--self-test']:
+        sys.exit(self_test())
     try:
         sys.exit(main())
     except KeyboardInterrupt:

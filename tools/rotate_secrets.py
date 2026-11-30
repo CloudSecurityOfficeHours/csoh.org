@@ -69,6 +69,7 @@ USAGE
     python3 tools/rotate_secrets.py roll --due       # everything past its cadence
     python3 tools/rotate_secrets.py roll --all
     python3 tools/rotate_secrets.py roll CLOUDFLARE_API_TOKEN --dry-run
+    python3 tools/rotate_secrets.py --self-test      # how values are shown, against planted cases
 
 WHAT IT CAN AND CANNOT AUTOMATE
 -------------------------------
@@ -114,6 +115,7 @@ import argparse
 import base64
 import datetime as dt
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -194,13 +196,62 @@ def heading(t: str) -> None:
 
 
 def redact(value: str | None) -> str:
-    """Never print a credential. Show enough to tell two values apart, no more."""
+    """Never print a credential, or any character of one.
+
+    What is shown is the length and the start of a SHA-256 digest: enough to
+    tell two values apart and to see that a value changed, and nothing that
+    can be read back as part of the credential. Output from this tool ends up
+    in terminal scrollback and pasted into chats, so even a few real
+    characters are too many. A short value gets its length only: a digest of
+    something that short could be matched by guessing.
+    """
     if not value:
         return "(empty)"
     v = value.strip()
     if len(v) <= 12:
         return f"<{len(v)} chars>"
-    return f"{v[:4]}…{v[-4:]} <{len(v)} chars>"
+    digest = hashlib.sha256(v.encode("utf-8")).hexdigest()[:8]
+    return f"<{len(v)} chars, sha256 {digest}>"
+
+
+def _redact_self_test() -> int:
+    """Planted cases for redact(). Touches nothing."""
+    failed = 0
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    # Made-up values in the shapes real credentials take. None of their
+    # characters are hex digits in runs, so a digest cannot contain a piece
+    # of one by coincidence. Each is put together from pieces so that no line
+    # of this file has the shape of a credential: secret scanners and the PR
+    # triage read source line by line and would report a planted one as live.
+    samples = [
+        "ghp" + "_" + "ZyXwVuTsRqPoNmLkJiHgZyXwVuTsRqPoNmLk",
+        "sk" + "-ant-" + "QRSTUVWXYZ-qrstuvwxyz-QRSTUVWXYZ-qrstuvwxyz",
+        "GOCSPX" + "-" + "WwXxYyZz_KkLlMmNnOoPpQqRr",
+        "xox" + "b-" + "ZZZZZZZZZZZZ-YYYYYYYYYYYYY-wwwwwwwwwwwwwwwwwwwwwwww",
+    ]
+    for secret in samples:
+        shown = redact(secret)
+        leaked = [secret[i:i + 3] for i in range(len(secret) - 2) if secret[i:i + 3] in shown]
+        check(not leaked, f"no three characters in a row of a {len(secret)}-character value are shown")
+        check(str(len(secret)) in shown, "control: the length is shown")
+        check(redact(secret) == shown, "control: the same value is shown the same way twice")
+        check(redact(secret[:-1] + ("A" if secret[-1] != "A" else "B")) != shown,
+              "a value that differs in its last character is shown differently")
+        check(redact("  " + secret + "\n") == shown, "control: surrounding whitespace does not change what is shown")
+    check(len({redact(secret) for secret in samples}) == len(samples), "different values are told apart")
+    same_length = ["ghp" + "_" + ch * 36 for ch in "ZYXW"]
+    check(len({redact(secret) for secret in same_length}) == 4, "values of the same length are told apart")
+    for short in ("hunter2", "Zz9!Zz9!Zz9!"):
+        check(redact(short) == f"<{len(short)} chars>", f"a {len(short)}-character value shows its length and no digest")
+    check(redact("") == "(empty)" and redact(None) == "(empty)", "control: nothing to show is reported as empty")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
 
 
 class RollAborted(Exception):
@@ -1593,6 +1644,8 @@ def main() -> int:
         description="Audit and roll the long-lived credentials used by this repo's workflows.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument("--self-test", action="store_true",
+                   help="check how values are shown against planted cases; reads and contacts nothing")
     sub = p.add_subparsers(dest="cmd")
 
     pa = sub.add_parser("audit", help="inventory, drift and rotation ages (default)")
@@ -1614,6 +1667,8 @@ def main() -> int:
     pr.set_defaults(func=cmd_roll)
 
     args = p.parse_args()
+    if args.self_test:
+        return _redact_self_test()
     if not args.cmd:
         args = p.parse_args(["audit"])
     return args.func(args)
