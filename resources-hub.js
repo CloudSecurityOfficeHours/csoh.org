@@ -9,9 +9,9 @@
 
    Both features read resources-index.json, a compact {slug, page, name, text}
    row per card that build_search_index.py writes beside search-index.json.
-   The big index is ~3.7 MB and would be an absurd thing to fetch in order to
-   answer a redirect; this one is fetched lazily, and only when something
-   actually needs it. */
+   The full search index is several megabytes and would be an absurd thing to
+   fetch in order to answer a redirect; this one is fetched lazily, and only
+   when something actually needs it. */
 (function () {
     'use strict';
 

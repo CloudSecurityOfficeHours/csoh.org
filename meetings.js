@@ -58,6 +58,18 @@
     let activeFilter = 'all';
     let searchTerm = '';
 
+    // The filter in force is marked by class for the eye and by aria-pressed
+    // for assistive technology; the two always change together.
+    function markActiveFilter(active) {
+        if (!filters) return;
+        Array.from(filters.querySelectorAll('button[data-filter]')).forEach(b => {
+            const on = b === active;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
+        });
+    }
+    if (filters) markActiveFilter(filters.querySelector('button[data-filter="all"]'));
+
     function refresh() {
         let visible = 0;
         meta.forEach(m => {
@@ -103,9 +115,7 @@
         filters.addEventListener('click', (ev) => {
             const btn = ev.target.closest('button[data-filter]');
             if (!btn) return;
-            Array.from(filters.querySelectorAll('button[data-filter]'))
-                .forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            markActiveFilter(btn);
             activeFilter = btn.getAttribute('data-filter');
             refresh();
         });
@@ -131,12 +141,7 @@
             if (input) input.value = '';
             searchTerm = '';
             activeFilter = 'all';
-            if (filters) {
-                Array.from(filters.querySelectorAll('button[data-filter]'))
-                    .forEach(b => b.classList.remove('active'));
-                const allBtn = filters.querySelector('button[data-filter="all"]');
-                if (allBtn) allBtn.classList.add('active');
-            }
+            if (filters) markActiveFilter(filters.querySelector('button[data-filter="all"]'));
             refresh();
         });
     }

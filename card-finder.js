@@ -31,7 +31,8 @@
     // Lower-cased, accents dropped, and every run of punctuation turned into
     // one space, so "shai hulud" finds "Shai-Hulud" and "tj actions" finds
     // "tj-actions/changed-files".
-    const fold = s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    // U+0300 to U+036F are the combining marks NFKD splits off a letter.
+    const fold = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
     function setUp(finder) {

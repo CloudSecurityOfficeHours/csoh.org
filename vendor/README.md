@@ -40,7 +40,7 @@ To re-vendor in a way that can be verified against the registry, take
 `dist/umd/index.js` from the npm tarball and minify it locally, or serve it
 unminified.
 
-`goatcounter-count.js` is **not** - it carries four local patches, each marked in
+`goatcounter-count.js` is **not**: it carries four local patches, each marked in
 the source with a `CSOH LOCAL MODIFICATION` comment. If you ever re-vendor a
 newer upstream release, you must re-apply them: a straight overwrite silently
 reverts the change and resumes sending data we tell visitors we do not collect.

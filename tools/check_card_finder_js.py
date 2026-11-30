@@ -55,7 +55,7 @@ def fixture_page() -> str:
     # as the deck page's slide-count tag is.
     cards = "".join(f'<li class="card" id="{c}"><h2 class="t">{t}</h2>{render_line(i)}'
                     f'<span class="t" data-finder-skip>slides</span></li>' for c, t, i in CARDS)
-    # The charset matters: card-finder.js holds literal combining marks.
+    # utf-8, as every page on the site declares.
     return ('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css">'
             f'</head><body>{finder}<ul>{cards}</ul><script src="/card-finder.js"></script></body></html>')
 

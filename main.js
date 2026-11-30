@@ -15,6 +15,10 @@ const domCache = {
     cards: null
 };
 
+// HTML-escape a string for use as text between tags. It escapes & < > and
+// nothing else, so the result is not safe inside an attribute value. Text
+// headed for input.value or textContent is used as it is and must not pass
+// through here: those take a string literally, and the entities would show.
 function sanitize(str) {
     const div = document.createElement('div');
     div.textContent = str;
@@ -52,10 +56,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     initDropdownNav();
 
-    // Site-wide search affordance. Adding a search link directly to every
-    // page's hardcoded <nav> would require touching ~30 HTML files; instead
-    // we inject one <li> into the top-level nav ul at runtime. The actual
-    // search UI lives at /search.html (Pagefind-backed).
+    // Site-wide search affordance. The nav in each page's HTML carries no
+    // search link; one <li> is injected into the top-level nav ul at runtime.
+    // The search itself lives at /search.html.
     injectSearchLink();
 
     // Measure the sticky header and expose its real height as --header-height
@@ -274,7 +277,7 @@ function generateSourceFilters() {
 
     var label = document.createElement('h4');
     label.textContent = 'Filter by Source:';
-    label.className = 'source-filter-label';   // was style.cssText, which CSP blocks
+    label.className = 'source-filter-label';   // styled in style.css, so no inline style is set
     container.appendChild(label);
 
     sorted.forEach(function (slug) {
@@ -553,10 +556,11 @@ function initHeaderHeightVar() {
         const h = sticks ? Math.round(header.getBoundingClientRect().height) + 12 : 0;
         root.style.setProperty('--header-height', h + 'px');
     };
-    // Measure now: the nav DOM is settled by this point and the site uses the
-    // system font stack, so there's no async web-font reflow to wait on.
+    // Measure now: the nav DOM is settled by this point. The self-hosted web
+    // fonts can still swap in afterwards and change the header's height, so
+    // measure again once the page has loaded.
     measure();
-    window.addEventListener('load', measure);            // belt-and-suspenders re-measure
+    window.addEventListener('load', measure);
     // Throttle resize with rAF (the page is visible while the user drags).
     let raf = 0;
     window.addEventListener('resize', function () {
@@ -566,9 +570,9 @@ function initHeaderHeightVar() {
 
 // Dark mode
 //
-// The initial stamp lives in /theme.js, which is render-blocking in <head>.
-// This file is deferred, so stamping here would let a visitor whose stored
-// choice differs from their OS paint the wrong theme first and flip afterwards.
+// The initial stamp lives in /theme.js. It is deferred like this file and
+// comes first in the document, so it has already run by the time this does.
+// This file owns the toggle and does not repeat the stamp.
 //
 // Nothing here stamps data-theme for a visitor with no stored preference, and
 // that is deliberate. style.css carries the dark tokens under
@@ -672,7 +676,9 @@ function initSearchSuggestions() {
         matches.forEach((match, i) => {
             const div = document.createElement('div');
             div.className = 'search-suggestion';
+            div.id = 'searchSuggestion-' + i;
             div.setAttribute('role', 'option');
+            div.setAttribute('aria-selected', 'false');
             div.dataset.value = match.text;
             div.innerHTML = `<span>${sanitize(match.text)}</span><span class="suggestion-type">${sanitize(match.type)}</span>`;
             div.addEventListener('mousedown', function(e) {
@@ -685,6 +691,7 @@ function initSearchSuggestions() {
         });
 
         highlightIndex = -1;
+        input.removeAttribute('aria-activedescendant');
         dropdown.classList.add('visible');
         input.setAttribute('aria-expanded', 'true');
     }, 100);
@@ -722,13 +729,24 @@ function initSearchSuggestions() {
         dropdown.innerHTML = '';
         highlightIndex = -1;
         input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
     }
 
+    // Focus stays in the field while the arrow keys move through the list,
+    // so the highlighted option is named to assistive technology through
+    // aria-activedescendant and aria-selected, not by class alone.
     function updateHighlight(items, index) {
-        items.forEach(item => item.classList.remove('highlighted'));
+        items.forEach(item => {
+            item.classList.remove('highlighted');
+            item.setAttribute('aria-selected', 'false');
+        });
         if (index >= 0 && index < items.length) {
             items[index].classList.add('highlighted');
+            items[index].setAttribute('aria-selected', 'true');
+            input.setAttribute('aria-activedescendant', items[index].id);
             items[index].scrollIntoView({ block: 'nearest' });
+        } else {
+            input.removeAttribute('aria-activedescendant');
         }
     }
 }
@@ -866,12 +884,9 @@ function initTooltips() {
     });
 }
 
-// Add a site-wide "Search" link to the top-level header nav. Runs on every
-// page that loads main.js - saves us from editing the hardcoded <nav> in
-// ~30 HTML files. The link points at /search.html, where the Pagefind UI
-// renders. Idempotent: if a search link already exists in the markup (e.g.
-// search.html itself adds one statically in the future), the function does
-// nothing.
+// Add a site-wide "Search" link to the top-level header nav, on every page
+// that loads main.js. The link points at /search.html. Idempotent: if a
+// search link already exists in the markup, the function does nothing.
 function injectSearchLink() {
     const navUl = document.querySelector('header nav > ul');
     if (!navUl) return;
@@ -975,6 +990,9 @@ function initDropdownNav() {
 // Purely additive: without Intl - or without JS at all - the markup keeps its
 // server-rendered text, and the countdown stays hidden because only the code
 // below adds the --on class that reveals it.
+//
+// This block runs when the file executes, not on DOMContentLoaded like the
+// rest of it. The script tag is deferred, so the document is already parsed.
 (function () {
     var TZ = 'America/Los_Angeles';
     var DURATION_MS = 60 * 60 * 1000;   // csoh.ics: DTSTART 07:00, DTEND 08:00

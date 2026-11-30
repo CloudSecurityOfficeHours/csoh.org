@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Insert the render-blocking <script src="/theme.js"> into every page's <head>.
+"""Insert the <script defer src="/theme.js"> tag into every page's <head>.
 
-theme.js has to run before the first paint, so the tag goes immediately above
-the first /style.css link on the page - the preload where there is one, the
-stylesheet link otherwise. update_sri.py stamps the ?v= and integrity onto it
-afterwards, exactly as it does for every other shared asset.
+theme.js has to be the first script a page runs: it stamps a visitor's stored
+theme onto <html> and carries the analytics opt-out. The tag is deferred, as
+it is on every page, and goes immediately above the first /style.css link (the
+preload where there is one, the stylesheet link otherwise), which puts it
+ahead of every other script tag. update_sri.py stamps the ?v= and integrity
+onto it afterwards, exactly as it does for every other shared asset.
 
 Idempotent: a page that already carries the tag is left alone. Run it again
-after adding a page; a page that links style.css and has no theme.js tag is a
-page that will flash.
+after adding a page; a page that links style.css and has no theme.js tag
+ignores a visitor's stored theme.
 
 `--check` writes nothing and also holds every page to the rule theme.js exists
 to keep:
@@ -35,7 +37,7 @@ import pathlib
 import re
 import sys
 
-TAG = '    <script src="/theme.js"></script>\n'
+TAG = '    <script defer src="/theme.js"></script>\n'
 SKIP_DIRS = {'.claude', '.venv', 'node_modules', '.git', 'dist'}
 # Verification stub Google serves as-is; it has no <head> of ours to edit.
 SKIP_FILES = {'google66d489593949bd4c.html'}
@@ -188,7 +190,7 @@ def main() -> int:
     if check:
         broken = self_test()
         if broken:
-            print('SELF-TEST FAILED - this checker cannot be trusted:', file=sys.stderr)
+            print('SELF-TEST FAILED: this checker cannot be trusted.', file=sys.stderr)
             for b in broken:
                 print(f'  {b}', file=sys.stderr)
             return 1

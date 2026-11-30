@@ -98,7 +98,9 @@ document.addEventListener('DOMContentLoaded', function() {
             matches.forEach(function(match) {
                 var div = document.createElement('div');
                 div.className = 'search-suggestion';
+                div.id = 'searchSuggestion-' + dropdown.children.length;
                 div.setAttribute('role', 'option');
+                div.setAttribute('aria-selected', 'false');
                 div.dataset.value = match.text;
 
                 var text = document.createElement('span');
@@ -122,6 +124,7 @@ document.addEventListener('DOMContentLoaded', function() {
             });
 
             highlightIndex = -1;
+            searchInput.removeAttribute('aria-activedescendant');
             dropdown.classList.add('visible');
             searchInput.setAttribute('aria-expanded', 'true');
         }, 100);
@@ -161,16 +164,25 @@ document.addEventListener('DOMContentLoaded', function() {
             dropdown.innerHTML = '';
             highlightIndex = -1;
             searchInput.setAttribute('aria-expanded', 'false');
+            searchInput.removeAttribute('aria-activedescendant');
         }
 
+        // Focus stays in the field while the arrow keys move through the
+        // list, so the highlighted option is named to assistive technology
+        // through aria-activedescendant and aria-selected, not by class alone.
         function updateHighlight(items, index) {
             items.forEach(function(item) {
                 item.classList.remove('highlighted');
+                item.setAttribute('aria-selected', 'false');
             });
 
             if (index >= 0 && index < items.length) {
                 items[index].classList.add('highlighted');
+                items[index].setAttribute('aria-selected', 'true');
+                searchInput.setAttribute('aria-activedescendant', items[index].id);
                 items[index].scrollIntoView({ block: 'nearest' });
+            } else {
+                searchInput.removeAttribute('aria-activedescendant');
             }
         }
     }
@@ -222,10 +234,21 @@ document.addEventListener('DOMContentLoaded', function() {
     searchInput.addEventListener('input', filterCards);
     initSearchSuggestions();
 
+    // The filter in force is marked by class for the eye and by aria-pressed
+    // for assistive technology; the two always change together.
+    function markActiveFilter(active) {
+        filterBtns.forEach(function(b) {
+            var on = b === active;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
+        });
+    }
+    markActiveFilter(null);
+
     showAllBtn.addEventListener('click', function() {
         searchInput.value = '';
         activeFilter = null;
-        filterBtns.forEach(function(b) { b.classList.remove('active'); });
+        markActiveFilter(null);
 
         activeDateFilter = { type: 'none', startDate: null, endDate: null };
         var dateFilterType = document.getElementById('dateFilterType');
@@ -248,11 +271,10 @@ document.addEventListener('DOMContentLoaded', function() {
             var filter = this.dataset.filter;
             if (activeFilter === filter) {
                 activeFilter = null;
-                this.classList.remove('active');
+                markActiveFilter(null);
             } else {
                 activeFilter = filter;
-                filterBtns.forEach(function(b) { b.classList.remove('active'); });
-                this.classList.add('active');
+                markActiveFilter(this);
             }
             filterCards();
         });

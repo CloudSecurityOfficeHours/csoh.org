@@ -100,20 +100,19 @@
     }
 
     // ----- Index construction ------------------------------------------
-    // termProcessor: lowercases everything and, when a token has a
-    // synonym group, returns the canonical key prefixed so MiniSearch
-    // matches across synonyms at both index- and query-time.
+    // termProcessor: lowercases a term and strips punctuation from its
+    // ends. MiniSearch runs it at index time and at query time.
     //
-    // Why prefix the canonical form into the indexed string rather than
-    // adding alternate fields: MiniSearch deduplicates tokens per doc,
-    // and the simplest way to make {"nhi", "non-human", "machine identity"}
-    // all hit the same doc is to expand every alias into the same token
-    // bag. The expansion happens in expandTokens() below; this processor
-    // is just the lowercase + light cleanup pass.
+    // Synonyms are not handled here. MiniSearch deduplicates tokens per doc,
+    // so the simplest way to make {"nhi", "non-human", "machine identity"}
+    // all hit the same doc is to put every alias into the same token bag
+    // rather than into alternate fields: expandTokens() below appends a
+    // key's aliases to a doc's text before it is indexed, and runSearch()
+    // appends them to the query.
     function termProcessor(term) {
         if (!term) return term;
         // Strip surrounding punctuation but keep internal hyphens
-        // ("iam:passrole", "non-human", "in-transit").
+        // ("non-human", "in-transit").
         return term.toLowerCase().replace(/^[^\w-]+|[^\w-]+$/g, '');
     }
 
@@ -162,8 +161,9 @@
             // not at query time" bugs that are hard to debug.
             processTerm: termProcessor,
             tokenize: function (str) {
-                // Default tokenizer plus: keep tokens with internal
-                // colons (iam:passrole) and hyphens (non-human).
+                // Split on whitespace and sentence punctuation, colons
+                // included ("iam:passrole" becomes "iam" and "passrole").
+                // Hyphens stay inside a token ("non-human").
                 return str.split(/[\s.,;:!?"()[\]{}<>]+/).filter(Boolean);
             }
         });
