@@ -2,9 +2,15 @@
 """
 Build the site-wide full-text search index used by /search.html.
 
-Output: /search-index.json - a JSON document with two top-level fields:
-  - "synonyms": {term: [aliases...]} loaded from search-synonyms.json
-  - "docs": [{id, url, page, section, heading, title, text, type}, ...]
+Output, two files:
+
+  /search-index.json    read by /search.html. Two top-level fields:
+      "synonyms": {term: [aliases...]} loaded from search-synonyms.json
+      "docs": [{id, url, page, section, heading, title, text, type}, ...]
+  /resources-index.json read by /resources-hub.js. One row per resource card:
+      the hub page's search box filters these rows, and an old
+      /resources.html#card-<slug> link is forwarded to the category page
+      that now holds the card.
 
 Each section of every content page becomes one document. The frontend
 (see /search-init.js) feeds the docs into MiniSearch, expands tokens
@@ -18,10 +24,12 @@ Design notes:
     instead of just iam.html.
   - Glossary terms (<dt id="term-...">) each become their own doc so
     direct definition lookups work.
-  - Resource cards on the CARD_PAGES each become their own doc, deep
-    linked to their category anchor, so searching a resource by name
-    ("Tumeryk") finds it. A page-level doc alone cannot: it is capped
-    at 2400 chars, which is ~3% of resources.html.
+  - Resource cards on the CARD_PAGES each become their own doc, linked
+    to the card's own `#card-<slug>` id (stamped by stamp_card_ids.py and
+    read back from the HTML here), so searching a resource by name
+    ("Tumeryk") lands on that card. A page-level doc alone cannot do
+    this: it is capped at 2400 chars, a small fraction of a category
+    page. A card with no id falls back to its category anchor.
   - News, meetings, presentations, etc. that have their own search
     UX get a single page-level entry (their detail content is indexed
     elsewhere or isn't useful at the section grain).
@@ -35,6 +43,7 @@ Safe to wire into the deploy workflow before the Docker build.
 
 from __future__ import annotations
 
+import argparse
 import html
 import json
 import re
@@ -608,6 +617,11 @@ def write_resources_index(docs: list[dict]) -> None:
 
 
 def main() -> int:
+    # This tool takes no options. Parsing anyway makes --help print what it
+    # does instead of doing it, and turns a mistyped flag into an error.
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     docs: list[dict] = []
     for path in sorted(REPO.glob("*.html")):
         if path.name in EXCLUDE_FILES:

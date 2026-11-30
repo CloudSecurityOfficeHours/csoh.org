@@ -9,7 +9,8 @@ is set to:
   2. the last commit date (%cs) from `git log`, otherwise,
   3. the file mtime as a final fallback.
 
-Exit code is 0 whether or not the sitemap changed. Prints a one-line summary.
+Exit code is 0 whether or not the sitemap changed. Prints each URL whose
+date moved, or one line saying nothing did.
 
 Usage:
     python3 tools/update_sitemap.py
@@ -17,6 +18,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import os
 import re
@@ -164,6 +166,11 @@ def update_sitemap(repo_root: Path) -> int:
 
 
 def main() -> int:
+    # This tool takes no options. Parsing anyway makes --help print what it
+    # does instead of doing it, and turns a mistyped flag into an error.
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     repo_root = Path(__file__).resolve().parent.parent
     return update_sitemap(repo_root)
 

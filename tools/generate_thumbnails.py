@@ -22,12 +22,12 @@ which topic this is. So these tiles carry a glyph and one category word,
 and leave the naming to the card's own heading.
 
 Usage:
-    /usr/bin/python3 tools/generate_thumbnails.py
-    /usr/bin/python3 tools/generate_thumbnails.py --slugs iam zero-trust
-    /usr/bin/python3 tools/generate_thumbnails.py --list
+    python3 tools/generate_thumbnails.py
+    python3 tools/generate_thumbnails.py --slugs iam zero-trust
+    python3 tools/generate_thumbnails.py --list
 
-Note the interpreter: Playwright is installed under /usr/bin/python3 on
-this machine, not the pyenv default. In CI it is on the default python3.
+Needs Playwright with Chromium. Which interpreter has it differs by machine;
+`python3 -c "import playwright"` tells you whether this one does.
 
 After running, regenerate the WebP siblings and re-stamp SRI:
     python3 tools/generate_webp.py img/thumbs

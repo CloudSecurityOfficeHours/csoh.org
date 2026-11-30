@@ -12,7 +12,7 @@ Usage:
     python3 tools/generate_news_banners.py --force   # regenerate all
 """
 
-import sys
+import argparse
 import os
 import time
 from pathlib import Path
@@ -149,7 +149,12 @@ def capture_banner(slug: str, url: str, force: bool = False) -> bool:
 
 
 def main():
-    force = "--force" in sys.argv
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--force", action="store_true",
+                        help="re-capture banners that already exist")
+    force = parser.parse_args().force
     print(f"Generating news source banners ({'force' if force else 'skip existing'})…\n")
 
     ok, fail = 0, 0

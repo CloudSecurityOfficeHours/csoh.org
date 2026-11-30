@@ -5,13 +5,11 @@ search result can deep link to the card itself.
 
 Why this exists
 ---------------
-build_search_index.py emits one search doc per card, but a card had no id of
-its own, so the doc's URL fell back to the card's *category* anchor. That is
-correct and nearly useless: /resources.html#security-tools holds 83 cards, and
-the "Open Policy Agent (OPA)" result landed the reader 6,396px above the OPA
-card with nothing on screen to suggest the page held it at all. It reads as a
-broken link rather than a coarse one. 647 of the 666 card results shared an
-anchor with more than five other cards.
+build_search_index.py emits one search doc per card. A card with no id of its
+own can only be linked by its *category* anchor, which is correct and nearly
+useless: a category holds dozens of cards, so the result lands the reader at
+the top of a long list with nothing on screen to suggest the card is there.
+It reads as a broken link rather than a coarse one.
 
 The id is derived from the card's <h3> text by card_slug() in
 build_search_index.py, which is also what the indexer reads back. One
@@ -32,6 +30,7 @@ Idempotent: a second run changes nothing.
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -88,7 +87,12 @@ def stamp(raw: str) -> tuple[str, int, int]:
 
 
 def main() -> int:
-    check = "--check" in sys.argv
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--check", action="store_true",
+                        help="write nothing; exit 1 if any card lacks a current id")
+    check = parser.parse_args().check
     total_stamped = total_correct = 0
     failures: list[str] = []
 
