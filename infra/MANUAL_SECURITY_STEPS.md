@@ -1,29 +1,29 @@
-# Manual security steps - things the repo cannot do for itself
+# Manual security steps: things the repo cannot do for itself
 
-Companion to the 2026-07-25 security remediation. Everything in this file needs a
-credential, a dashboard, or a registrar login, so it cannot be committed and CI cannot
-apply it. The sections are ordered by real risk reduction, not by effort.
+Everything in this file needs a credential, a dashboard, or a registrar login, so it
+cannot be committed and CI cannot apply it. The sections are ordered by real risk
+reduction, not by effort.
 
-> ## Status as of 2026-08-09: nothing here is outstanding
+> ## What is open
 >
 > | Section | State |
 > |---|---|
-> | 1. Three Terraform applies | done 2026-07-25 |
-> | 2. DMARC enforcement | done 2026-07-25, now `p=quarantine` |
-> | 3. CAA records | done 2026-07-25, eleven live and imported into state |
-> | 4. DNSSEC | done. Zone signed AND delegated; DS 2371 live at `.org`, both Google and Cloudflare DoH report `AD=true` |
-> | 5. Cloudflare managed robots.txt | done 2026-07-26, injection disabled and CI now gates on parity |
-> | 6. MTA-STS and TLS-RPT | done 2026-07-26, live in `mode: testing` |
+> | 1. Terraform applies that carry security settings | live; the commands in the section check each one |
+> | 2. DMARC enforcement | at `p=quarantine`. **Open:** the move to `p=reject` (2b) |
+> | 3. CAA records | live, and in Terraform state |
+> | 4. DNSSEC | zone signed and delegated. Nothing to do, and nothing to submit |
+> | 5. Cloudflare managed robots.txt | injection disabled; the deploy gates on parity |
+> | 6. MTA-STS and TLS-RPT | live in `mode: testing`. **Open:** the move to `mode: enforce` |
 > | 7. Origin exposure | a standing decision, not a task |
 >
-> Two follow-ups are gated on reading reports rather than on a date: DMARC `p=reject` (2b)
-> and MTA-STS `mode: enforce` (6, after a clean seven-day TLS-RPT window). Both minimum
-> windows have passed; action them once the reports look clean.
+> The two open items wait on reading reports, not on a date. Move DMARC to `p=reject`
+> once the aggregate reports show every legitimate sender authenticating (2b), and
+> MTA-STS to `mode: enforce` after a full `max_age` window of clean TLS-RPT reports (6).
 
-The sections that are done are kept as the record of what was changed and how to check
-it, because that is the part that decays. Re-run the verification commands rather than
-trusting this file: several of these fail silently if a record is malformed, and a runbook
-is only as true as its last check.
+The sections that are live are kept for their verification commands, because that is
+the part that decays. Re-run the commands rather than trusting this file: several of
+these fail silently if a record is malformed, and a runbook is only as true as its last
+check.
 
 > ## Apply Terraform BEFORE you push
 >
@@ -38,89 +38,40 @@ is only as true as its last check.
 
 ---
 
-## 1. Apply the three Terraform changes
+## 1. Terraform applies that carry security settings
 
-**All three were applied and verified on 2026-07-25.** This section is kept as the record
-of what was done and how each was checked, not as outstanding work.
+All three are live. This section is kept for what each one sets and how to check it.
 
-| Stack | State | Verified by |
+| Stack | What it sets | Verified by |
 |---|---|---|
-| **GCP** (1a) | done | `plan` clean; live `attributeCondition` pins `environment:production`; the deploy afterward still authenticated |
-| **Cloudflare** (1b) | done | `curl -sI http://www.csoh.org/about.html` returns `Location: https://csoh.org/about.html` |
-| **AWS** (1c) | done | `check_edge_headers.py --url https://<dist>.cloudfront.net/ --samples 1` returns all 8 matching |
+| **GCP** (1a) | the Workload Identity trust | live `attributeCondition` names exactly the three environment subjects; the production, QA and preview deploys still authenticate |
+| **Cloudflare** (1b) | the `www` redirect | `curl -sI http://www.csoh.org/about.html` returns `Location: https://csoh.org/about.html` |
+| **AWS** (1c) | CloudFront's own security headers | `check_edge_headers.py --url https://<dist>.cloudfront.net/ --samples 1` returns all 8 matching |
 
-All four stacks plan clean; see 1c for the one AWS argument that must stay out to keep it
-that way.
+The AWS, Azure and GCP stacks plan clean; see 1c for the one AWS argument that must stay
+out to keep it that way. The Cloudflare stack's plan shows its DMARC, MTA-STS and TLS-RPT
+records as changing on every run (CLAUDE.md, "Two tokens"), so scope applies there with
+`-target=`.
 
-#### Before you start: two local traps that waste hours
+#### Before you start: the local toolchain
 
-Neither produces an error that points at its cause.
+Terraform must be a native arm64 build, `AWS_EC2_METADATA_DISABLED=true` must be
+exported, and a wedged run is cleared with `force-unlock`, never `-lock=false`. The
+symptoms and the reasons are in CLAUDE.md, "This machine", which is the one place they
+are kept. One rule belongs to this runbook: use the Terraform version that wrote the
+current state, because a newer one can change the state format irreversibly.
 
-**1. Terraform must be a native arm64 build.** Check first:
+### 1a. GCP: the Workload Identity trust names environments
 
-```bash
-file "$(which terraform)" && terraform version
-```
-
-Both must say `arm64` / `darwin_arm64`. If Terraform is an x86_64 binary on Apple Silicon
-(which is what Intel Homebrew at `/usr/local` installs, as opposed to native Homebrew at
-`/opt/homebrew`), it downloads x86_64 *providers* too, and every provider then runs under
-Rosetta translation. The AWS provider binary is ~725 MB, and translating it exceeds
-Terraform's plugin-start handshake timeout. The symptoms are a provider process pegged at
-100% CPU with **zero network connections**, and intermittent
-`timeout while waiting for plugin to start` - roughly half the time, so it looks flaky
-rather than broken. Only the AWS stack is really affected; the Google and Cloudflare
-providers are small enough to translate in time.
-
-The fix is a native Terraform (`terraform_<version>_darwin_arm64.zip` from
-`releases.hashicorp.com`, checksum-verified) followed by `terraform init` in **all four**
-stack directories, including `azure/`, which is otherwise easy to forget until
-`terraform output` fails with `Required plugins are not installed`. Pin the same version
-that wrote the current state; a newer Terraform can bump the state format irreversibly.
-
-**2. Set `AWS_EC2_METADATA_DISABLED=true` in your shell profile.**
-
-```bash
-export AWS_EC2_METADATA_DISABLED=true
-```
-
-Local AWS auth here is `aws login` with a `login_session` in `~/.aws/config`, and that
-session expires. When it does, the AWS provider falls through the credential chain to EC2
-instance metadata, which does not exist on a laptop, and hangs for minutes before failing
-with `No valid credential sources found` plus `no EC2 IMDS role found`. That message names
-IMDS, not the expired session, so it sends you looking in the wrong place. With this set,
-the same situation fails in about a second. Ask the CLI directly what it thinks:
-
-```bash
-aws sts get-caller-identity
-```
-
-`Your session has expired` means run `aws login`. Note also that
-`aws configure export-credentials --format env` is what bridges an `aws login` session
-into the environment variables the Terraform provider understands - the provider does not
-implement `login_session` itself.
-
-**A wedged run leaves a state lock behind.** If Terraform dies without releasing it,
-`force-unlock` with the ID from the error is safe *only* once you have confirmed no
-terraform process is alive (`ps aux | grep terraform`; a plugin whose parent is `PPID 1`
-is an orphan and can be killed). Never reach for `-lock=false`: it does not clear the lock,
-it starts a second concurrent apply against the same state, which is exactly the
-corruption the lock exists to prevent.
-
-### 1a. GCP - close the Workload Identity trust (DONE 2026-07-25)
-
-The highest-value apply: without it, any workflow in the repo, on any branch, can mint
-credentials for `csoh-deployer` (`roles/run.admin` + `roles/artifactregistry.writer`).
+Without the subject pin, any workflow in the repo, on any branch, could mint credentials
+for `csoh-deployer` (`roles/run.admin` + `roles/artifactregistry.writer`).
 
 ```bash
 terraform -chdir=infra/terraform/gcp apply
 ```
 
-The diff was exactly two attributes: `attribute_condition` on
-`google_iam_workload_identity_pool_provider.github`, and `member` on
-`google_service_account_iam_member.deployer_wif_binding`.
-
-Verify two ways. The live config carries both claims:
+Verify two ways. The live config carries the repository and the three environment
+subjects, and nothing else:
 
 ```bash
 gcloud iam workload-identity-pools providers describe github-provider \
@@ -131,11 +82,13 @@ gcloud iam workload-identity-pools providers describe github-provider \
 returns
 
 ```
-assertion.repository == 'CloudSecurityOfficeHours/csoh.org' && assertion.sub == 'repo:CloudSecurityOfficeHours/csoh.org:environment:production'
+assertion.repository == 'CloudSecurityOfficeHours/csoh.org' && (assertion.sub == 'repo:CloudSecurityOfficeHours/csoh.org:environment:production' || assertion.sub == 'repo:CloudSecurityOfficeHours/csoh.org:environment:qa' || assertion.sub == 'repo:CloudSecurityOfficeHours/csoh.org:environment:pr-preview')
 ```
 
-and the service-account binding is a single `principal://.../subject/repo:...:environment:production`
-rather than a `principalSet://.../attribute.repository/...` matching the whole repo:
+and each deployer's binding is a single `principal://.../subject/repo:...:environment:<name>`
+rather than a `principalSet://.../attribute.repository/...` matching the whole repo.
+`csoh-deployer` is bound to `production`, `csoh-deployer-qa` to `qa` and
+`csoh-deployer-preview` to `pr-preview`:
 
 ```bash
 gcloud iam service-accounts get-iam-policy \
@@ -147,23 +100,25 @@ publish path. To confirm the gate actually
 *bites*, add a throwaway workflow with `id-token: write` and no `environment:`, attempt
 the same auth, watch it be rejected, and delete it.
 
-> If a future workflow genuinely needs GCP credentials, it **must** declare
-> `environment: production` (or, for the QA deployer on GCP only, `environment: qa`). That
-> is a hard requirement on all three clouds, and it is deliberate.
+> If a future workflow genuinely needs cloud credentials, it **must** declare one of the
+> federated environments: `production` on any of the three clouds, or `qa` or
+> `pr-preview` on GCP only. `pr-preview` has no branch policy, so never bind that subject
+> to an identity that can do more than manage the preview service.
 
-### 1b. Cloudflare - fix the www redirect loop (DONE 2026-07-25)
+### 1b. Cloudflare: the www redirect cannot loop
 
-This stack needs two things that the others do not: a broader API token than the one in
-`.env`, and five `-var` values.
+This stack needs two things that the others do not: the Terraform API token, which is
+not the cache-purge token CI uses, and seven `-var` values.
 
-**The token.** `.env` holds the cache-purge CI token, which cannot read the zone, the
-rulesets, or the load balancer. Using it fails with `Authentication error (10000)` and
+**The token.** The cache-purge token cannot read the zone, the rulesets, or the load
+balancer. Using it fails with `Authentication error (10000)` and
 `Unauthorized to access requested resource (9109)`, which reads like a broken config but
-is purely a scope problem. Cloudflare gates each ruleset phase behind its own permission
+is purely a scope problem. It lives only in the Actions secret, so it is not on this
+machine at all. The Terraform token is kept in the gitignored `.env` as
+`CLOUDFLARE_TF_API_TOKEN`. Cloudflare gates each ruleset phase behind its own permission
 group, so a partially-scoped token fails a couple of resources at a time across several
 runs. The complete set is tabulated in
 [README.md](README.md#there-are-two-cloudflare-tokens-and-they-are-not-interchangeable).
-Keep it separate from the CI secret.
 
 **The variables.** They are identifiers rather than secrets, but re-deriving them means
 pulling Terraform state and querying the GitHub API, so they are recorded here:
@@ -175,13 +130,15 @@ pulling Terraform state and querying the GitHub API, so they are recorded here:
 | `aws_origin_host` | `terraform -chdir=../aws output -raw cloudfront_domain` |
 | `gcp_origin_host` | `terraform -chdir=../gcp output -raw cloud_run_service_url`, scheme stripped |
 | `azure_origin_host` | `terraform -chdir=../azure output -raw static_website_host` |
+| `gcp_qa_origin_host` | `terraform -chdir=../gcp output -raw cloud_run_qa_service_url`, scheme stripped |
+| `qa_allowed_emails` | the addresses allowed through the Access login on `qa.csoh.org`; a JSON list in its `TF_VAR_` form |
 
 Put them in the gitignored `.env` as `TF_VAR_account_id` and friends and Terraform picks
 them up with no flags. Otherwise pass each with `-var`, as in the bootstrap command in
 [README.md](README.md).
 
 ```bash
-CLOUDFLARE_API_TOKEN='<the-terraform-token>' terraform -chdir=infra/terraform/cloudflare apply
+CLOUDFLARE_API_TOKEN="$CLOUDFLARE_TF_API_TOKEN" terraform -chdir=infra/terraform/cloudflare apply
 ```
 
 **Read this plan before confirming.** It touches `cloudflare_zone_settings_override`,
@@ -198,7 +155,7 @@ Want `Location: https://csoh.org/about.html`. Anything starting `http://` is the
 loop (a 301 back to the URL just requested), and means the rule has been reverted or
 overridden at the edge.
 
-### 1c. AWS - give the CloudFront origin its own security headers (DONE 2026-07-25)
+### 1c. AWS: the CloudFront origin sets its own security headers
 
 ```bash
 terraform -chdir=infra/terraform/aws apply
@@ -219,10 +176,13 @@ being drift, which is worth knowing before reading one:
 and ignores the argument, so the plan can never converge: the distribution sits
 permanently in the diff and drags the two policy resources above with it. A stack that
 always reports changes trains whoever runs it to skim the diff, which is precisely how
-genuine drift goes unnoticed - the same failure shape as the Cloudflare `ignore_changes`
-trap, from the other direction. It is not a TLS weakness: Cloudflare terminates the TLS
-that visitors actually negotiate, and this distribution is only ever reached by
-Cloudflare. Do not "fix" it by requesting an ACM certificate for a hostname nothing uses.
+genuine drift goes unnoticed (the same failure shape as the Cloudflare `ignore_changes`
+trap, from the other direction). Visitors negotiate TLS with Cloudflare, which enforces
+the 1.2 floor. The distribution's own hostname is public, though, so a client that
+connects to it directly can negotiate TLS 1.0. The content is public and the
+response-headers policy still applies there, so this is an accepted gap (section 7),
+not a path to anything private. Do not "fix" it by requesting an ACM certificate for a
+hostname nothing uses.
 `infra/terraform/aws/cloudfront.tf` keeps the full reasoning in a comment, including the
 one condition that makes it load-bearing: if this distribution ever moves to an ACM
 certificate on a real hostname, add `minimum_protocol_version = "TLSv1.2_2021"` in the
@@ -243,10 +203,11 @@ https://<dist>.cloudfront.net/.` and, above it, `origins reached: aws=1`. Pass
 the apex, where there are three origins to land on.
 
 > **What CI does and does not check.** The `purge-cloudflare` job runs
-> `check_edge_headers.py` against `https://csoh.org/` only, so it asserts the *edge*
-> ruleset. It does not read `aws_cloudfront_response_headers_policy.security` or
-> `nginx-security-headers.conf`, so those two copies of the header values are kept in step
-> with the edge by hand. Change one, change all three.
+> `check_edge_headers.py` twice: against `https://csoh.org/`, which asserts the *edge*
+> ruleset, and against the CloudFront hostname with `--samples 1`, which asserts
+> `aws_cloudfront_response_headers_policy.security`. Both compare against the values in
+> `rules.tf`. It never reads `nginx-security-headers.conf`, so that copy is kept in step
+> by hand. Change one, change all three.
 >
 > Against the apex the checker samples 40 requests precisely because only Azure-served
 > responses actually exercise the Cloudflare ruleset (AWS and GCP set the headers
@@ -260,13 +221,13 @@ the apex, where there are three origins to land on.
 
 ---
 
-## 2. DMARC - move off `p=none` (DONE 2026-07-25)
+## 2. DMARC: enforcement, not `p=none`
 
-**Current state**, as of 2026-07-26, from `dig +short TXT _dmarc.csoh.org` and
+**Current state**, from `dig +short TXT _dmarc.csoh.org` and
 `dig +short TXT csoh.org`:
 
 ```
-_dmarc.csoh.org   "v=DMARC1; p=quarantine; sp=quarantine; pct=100; rua=mailto:325e7f2d0aeb4bf097745889b5b2dd23@dmarc-reports.cloudflare.net"
+_dmarc.csoh.org   "v=DMARC1; p=quarantine; sp=quarantine; pct=100; rua=mailto:325e7f2d0aeb4bf097745889b5b2dd23@dmarc-reports.cloudflare.net,mailto:admin@csoh.org"
 csoh.org          "v=spf1 include:_spf.google.com ~all"
 ```
 
@@ -298,15 +259,17 @@ Read the aggregate reports before going further to `reject` (Cloudflare dashboar
 **Email Security → DMARC Management**). They are the only source that shows what is
 *actually* sending and whether it authenticates; everything above is inference from DNS.
 
-### 2a. Move to quarantine (DONE 2026-07-25)
+### 2a. Quarantine
 
 The record is managed in Terraform, in
 [`terraform/cloudflare/dns_mail.tf`](terraform/cloudflare/dns_mail.tf), with the reasoning
 for each tag inline. It sets:
 
 ```
-v=DMARC1; p=quarantine; sp=quarantine; pct=100; rua=mailto:325e7f2d0aeb4bf097745889b5b2dd23@dmarc-reports.cloudflare.net
+v=DMARC1; p=quarantine; sp=quarantine; pct=100; rua=mailto:325e7f2d0aeb4bf097745889b5b2dd23@dmarc-reports.cloudflare.net,mailto:admin@csoh.org
 ```
+
+Aggregate reports go to two places: Cloudflare's DMARC service and `admin@csoh.org`.
 
 Deliberately *not* included: `adkim=s` / `aspf=s` (strict alignment is a separate tightening and should not ride along
 with an enforcement change), and `ruf=` (forensic reports are ignored by most receivers
@@ -321,8 +284,8 @@ and can carry recipient PII).
 > guess. That is strictly worse than `p=none`, with no error anywhere and a plan that looks
 > like it worked.
 >
-> The `_dmarc` record was imported first (2026-07-25). The step: resolve the existing
-> record's ID (needs the Terraform token from
+> The `_dmarc` record is already in state. The step, for any record made by hand:
+> resolve the existing record's ID (needs the Terraform token from
 > [README.md](README.md#there-are-two-cloudflare-tokens-and-they-are-not-interchangeable),
 > which has DNS Edit),
 >
@@ -352,12 +315,12 @@ Want exactly one line, containing `p=quarantine`. Two lines would mean an import
 skipped and DMARC is switched off entirely - delete the duplicate in the dashboard
 immediately.
 
-### 2b. After a clean reporting period (2 to 4 weeks), move to reject - NOT YET DONE
+### 2b. Move to reject (open)
 
-The one part of section 2 still outstanding, deliberately: it waits for a clean reporting
-period after quarantine went live on 2026-07-25. Change
+The one part of section 2 still open. It waits on the aggregate reports showing every
+legitimate sender authenticating, not on a date. Change
 `p` and `sp` to `reject` in `dns_mail.tf` and apply. The record is Terraform-managed and in
-state now, so this is a one-line diff and a normal review, with no import step.
+state, so this is a one-line diff and a normal review, with no import step.
 
 **SPF is a separate decision, not part of this step.** The apex is
 `v=spf1 include:_spf.google.com ~all`, and tightening `~all` to `-all` carries a different
@@ -368,12 +331,12 @@ right fix is to add its SPF include, not to leave `~all` in place forever.
 
 ---
 
-## 3. CAA records - constrain who may issue certificates for csoh.org (DONE 2026-07-25)
+## 3. CAA records: constrain who may issue certificates for csoh.org
 
-Created via the Cloudflare dashboard's "add recommended CAA records" helper, then imported
-into Terraform. Without CAA, every publicly trusted CA - roughly fifty - can issue for this
-domain. HSTS preload does not help: a preloaded domain still trusts any publicly trusted
-chain.
+The records were created with the Cloudflare dashboard's "add recommended CAA records"
+helper and imported into Terraform. Without CAA, every publicly trusted CA, roughly
+fifty, can issue for this domain. HSTS preload does not help: a preloaded domain still
+trusts any publicly trusted chain.
 
 Eleven records are live, Cloudflare's full supported-CA set:
 
@@ -397,7 +360,7 @@ Cloudflare chooses and rotates the issuing CA itself and on the Free plan there 
 setting to fix it, so a narrow pin fails at renewal time rather than at apply time. Five
 instead of fifty is where nearly all the benefit is.
 
-### Bringing them under Terraform (DONE 2026-07-25, before the DNSSEC apply)
+### They are under Terraform
 
 [`terraform/cloudflare/dns_caa.tf`](terraform/cloudflare/dns_caa.tf) declares all eleven,
 mirroring the live values exactly, and all eleven are in state. Records not yet in state
@@ -478,47 +441,25 @@ against the list above.
 
 ---
 
-## 4. DNSSEC - sign the zone AND delegate it (DONE, verified 2026-08-09)
+## 4. DNSSEC: sign the zone and delegate it
 
-> ## Both halves are live
+> ## Both halves are live. Do not submit a DS record.
 >
-> Signing AND delegation are complete. As of 2026-08-09:
->
-> | Check | Result |
+> | Check | Expected |
 > |---|---|
 > | `dig DNSKEY csoh.org` | 2 keys (KSK 257 + ZSK 256, alg 13) |
-> | `dig csoh.org A +dnssec` | RRSIG present - the zone is signed |
-> | `dig +short DS csoh.org` | `2371 13 2 17867E31182375DA5E7C315D67552D70600A7EFB2475404F2B7414B7B097F734` |
+> | `dig csoh.org A +dnssec` | RRSIG present: the zone is signed |
+> | `dig +short DS csoh.org` | one DS record: key tag 2371, algorithm 13, digest type 2 |
 > | `whois csoh.org` | `DNSSEC: signedDelegation` |
-> | DS digest vs live KSK | recomputed SHA-256 over the DNSKEY RDATA: **matches**, key tag 2371 |
-> | Google DoH / Cloudflare DoH | both return `AD=true` - the chain validates |
+> | Google DoH and Cloudflare DoH | both return `AD=true`: the chain validates |
 >
-> **DO NOT SUBMIT A DS RECORD.** One is published. Submitting again, or submitting a DS
-> for a key that is not the current KSK, is the single DNSSEC failure mode that takes a
-> domain offline for every validating resolver - the domain does not slow down, it
-> vanishes. If you are reading this looking for something to do, there is nothing here.
->
-> **Two facts that are easy to get wrong.**
->
-> First: `cloudflare_zone_dnssec` enables **signing** only. Delegation is a separate
-> manual step, and Cloudflare being the registrar does not make it automatic.
->
-> Second: **the `ad`-flag check is unreliable on some networks.** Running
-> `dig +dnssec csoh.org A @1.1.1.1 | grep 'flags:'` returns no `ad` flag from at least
-> one network path here, and it does the same for KNOWN-GOOD signed domains
-> (`cloudflare.com`, `internetsociety.org`) - the AD bit is being stripped in transit.
-> Read as a verdict, that false negative says "delegation never happened". Do not trust
-> it. Ask a resolver that reports validation over HTTPS instead:
->
-> ```sh
-> curl -s "https://dns.google/resolve?name=csoh.org&type=A" | grep -o '"AD":[a-z]*'
-> curl -s -H 'accept: application/dns-json' \
->   "https://cloudflare-dns.com/dns-query?name=csoh.org&type=A" | grep -o '"AD":[a-z]*'
-> ```
->
-> Both should print `"AD":true`. A control domain is the cheap way to tell a broken
-> measurement from a broken zone: if `cloudflare.com` fails your check too, the
-> check is wrong, not the zone.
+> One DS record is published. Submitting again, or submitting a DS for a key that is not
+> the current KSK, is the single DNSSEC failure mode that takes a domain offline for
+> every validating resolver: the domain does not slow down, it stops resolving. If you
+> are reading this looking for something to do, there is nothing here.
+
+This is the one place the DNSSEC explanation is kept. `SECURITY.md` and `README.md`
+link here.
 
 The web surface is largely covered by HSTS preload already, so the real value is in the
 records that have no transport-layer backstop: `MX` (redirect inbound mail to an attacker
@@ -532,76 +473,69 @@ checks CAA over plain DNS at issuance time, so a forged answer strips the restri
 With delegation live, both are protected: a forged answer fails validation rather than
 being accepted.
 
-### Signing and delegation are two separate things, and both are done
+### Signing and delegation are two separate things
 
 DNSSEC needs both halves, from two different systems:
 
 1. **Signing**, at the DNS provider. Cloudflare generates the keys, publishes `DNSKEY`, and
    signs every answer with an `RRSIG`. This is what `cloudflare_zone_dnssec` in
-   [`terraform/cloudflare/dns_dnssec.tf`](terraform/cloudflare/dns_dnssec.tf) turns on, and
-   it is on. The resource carries `prevent_destroy = true`, so a stray
-   `terraform destroy` cannot silently unsign the zone.
+   [`terraform/cloudflare/dns_dnssec.tf`](terraform/cloudflare/dns_dnssec.tf) turns on.
+   The resource carries `prevent_destroy = true`, so a stray `terraform destroy` cannot
+   silently unsign the zone.
 
-   ```bash
-   terraform -chdir=infra/terraform/cloudflare apply
-   ```
-
-2. **Delegation**, at the registry. The `DS` record - a hash of the KSK - has to be
+2. **Delegation**, at the registry. The `DS` record, a hash of the KSK, has to be
    published in the `.org` zone by the registrar, so that a validating resolver walking
-   down from the root has a reason to trust our `DNSKEY`. **This is a separate step, and
-   is live:** `dig +short DS csoh.org` returns DS 2371 and `whois` reports
-   `DNSSEC: signedDelegation`. Without it, `DNSKEY` and `RRSIG` would be records nobody
-   had been told to check.
+   down from the root has a reason to trust our `DNSKEY`. Without it, `DNSKEY` and
+   `RRSIG` would be records nobody had been told to check.
 
 **Cloudflare being both registrar and DNS provider does not merge those two steps.**
 `whois csoh.org` does report `Registrar: Cloudflare, Inc.`, and the nameservers are
-Cloudflare's, but the DS submission is still a distinct action someone has to take.
-`terraform apply` does not do it and waiting does not do it.
+Cloudflare's, but the DS submission is a distinct action someone has to take in the
+dashboard. `terraform apply` does not do it and waiting does not do it.
 
-What owning both sides *does* remove is narrower, and worth keeping straight because it is
-the reason there is no urgency to roll anything back. The classic DNSSEC outage is a
+What owning both sides *does* remove is narrower. The classic DNSSEC outage is a
 **stale DS**: the registrar publishing a DS for a key the DNS provider no longer uses, at
-which point every validating resolver treats all answers as forged. The domain does not
-slow down, it vanishes, and only for users behind validating resolvers, which makes it
-painful to diagnose. Cloudflare managing the key material and the registrar record together
-means a key rotation updates both, so that specific failure mode is off the table here. A
-missing DS is the safe direction; a wrong DS is the dangerous one, and with a DS live that
-is the failure mode to protect against.
+which point every validating resolver treats all answers as forged. Cloudflare managing
+the key material and the registrar record together means a key rotation updates both, so
+that specific failure mode is off the table here. A missing DS is the safe direction; a
+wrong DS is the dangerous one, and with a DS live that is the failure mode to protect
+against.
 
-**Verify.** The `terraform output` reflects the signing half only; the `dig` and `whois`
-checks are the ones that tell you whether delegation actually landed. Status as of
-2026-08-09 is in the right-hand column:
+### Verify
+
+The `terraform output` reflects the signing half only; the `dig`, `whois` and DoH checks
+are the ones that tell you whether delegation is in place:
 
 ```bash
-terraform -chdir=infra/terraform/cloudflare output dnssec_status   # want "active"    -> active
-dig +short DNSKEY csoh.org                                         # want 2 keys      -> KSK 257 + ZSK 256, alg 13
-dig +short DS csoh.org                                             # want a DS record -> 2371 13 2 17867E31...B097F734
-whois csoh.org | grep -i '^DNSSEC:'                                # want signed      -> DNSSEC: signedDelegation
-curl -s "https://dns.google/resolve?name=csoh.org&type=A" | grep -o '"AD":[a-z]*'          # -> "AD":true
+terraform -chdir=infra/terraform/cloudflare output dnssec_status   # want "active"
+dig +short DNSKEY csoh.org                                         # want 2 keys: KSK 257 + ZSK 256, alg 13
+dig +short DS csoh.org                                             # want one DS record, key tag 2371
+whois csoh.org | grep -i '^DNSSEC:'                                # want DNSSEC: signedDelegation
+curl -s "https://dns.google/resolve?name=csoh.org&type=A" | grep -o '"AD":[a-z]*'          # want "AD":true
 curl -s -H 'accept: application/dns-json' \
-  "https://cloudflare-dns.com/dns-query?name=csoh.org&type=A" | grep -o '"AD":[a-z]*'      # -> "AD":true
+  "https://cloudflare-dns.com/dns-query?name=csoh.org&type=A" | grep -o '"AD":[a-z]*'      # want "AD":true
 ```
 
 Validation by a resolver is the check that matters: it means the signatures were verified
 and they held. **Do not use `dig +dnssec csoh.org A @1.1.1.1 | grep 'flags:'` for this.**
-It returns no `ad` flag on at least one network path here even for known-good signed
-zones - `cloudflare.com` and `internetsociety.org` fail it identically, because the AD bit
-is stripped in transit. It measures the path, not the zone. Ask a resolver that reports its validation result
-over HTTPS, use two of them, and run a control domain in the same breath: a known-good zone
-that fails your check means the check is broken, not the zone. A DS present with no
-validation from any resolver means signing and delegation genuinely disagree - investigate
-before assuming propagation lag.
+It returns no `ad` flag on some network paths even for known-good signed zones
+(`cloudflare.com` and `internetsociety.org` fail it identically), because the AD bit is
+stripped in transit. It measures the path, not the zone. Ask a resolver that reports its
+validation result over HTTPS, use two of them, and run a control domain in the same
+breath: a known-good zone that fails your check means the check is broken, not the zone.
+A DS present with no validation from any resolver means signing and delegation genuinely
+disagree. Investigate before assuming propagation lag.
 
 > ### If you ever transfer the domain to another registrar
 >
 > Disable DNSSEC **before** the transfer and re-enable it after. Otherwise the new
 > registrar inherits a DS record for a key that no longer signs the zone, which is the
-> stale-DS outage described above. DS 2371 is published at `.org`, so a transfer done
-> without this step can take the domain offline for every validating resolver.
+> stale-DS outage described above, and the domain goes offline for every validating
+> resolver.
 
 ---
 
-## 5. Turn off Cloudflare's managed robots.txt injection (DONE 2026-07-26)
+## 5. Cloudflare's managed robots.txt injection stays off
 
 Cloudflare's managed `robots.txt` prepends its own AI-crawler block ahead of the repo's
 file: a `Cloudflare Managed` section that `Disallow`s several crawlers the repo's own
@@ -609,7 +543,7 @@ file: a `Cloudflare Managed` section that `Disallow`s several crawlers the repo'
 class as the Terraform `ignore_changes` trap: the edge silently overriding what is in Git.
 
 **The repo's position is kept** (crawlers allowed): the managed `robots.txt` is disabled at
-Cloudflare dashboard → **Security → Bots → AI Crawl Control** (2026-07-26), so
+Cloudflare dashboard → **Security → Bots → AI Crawl Control**, so
 `robots.txt` and `llms.txt` in the repo remain the authority. The alternative would be to
 keep Cloudflare's position and delete the AI-crawler `Allow` section from `robots.txt`,
 correcting the corresponding sentence in `llms.txt`.
@@ -620,20 +554,20 @@ Verify:
 python3 tools/check_robots_parity.py
 ```
 
-Want `ok  99 lines match, byte-for-byte after whitespace normalization` (the line count
-tracks the file).
+Want `ok  N lines match, byte-for-byte after whitespace normalization`, where N is the
+number of lines in `robots.txt`.
 
-That checker is a deploy gate: the `purge-cloudflare` job in `deploy.yml` runs
-`tools/check_robots_parity.py --url https://csoh.org/robots.txt` alongside
-`check_edge_headers.py`, so a re-enabled injection fails the deploy instead of going
-unnoticed. It has to be an outside-in check for the same reason the header checker does:
+That checker is a deploy gate: the `purge-cloudflare` job in `deploy.yml` runs it against
+the edge and against each origin's own hostname, alongside `check_edge_headers.py`, so a
+re-enabled injection fails the deploy instead of going unnoticed. It has to be an
+outside-in check for the same reason the header checker does:
 AI Crawl Control is a zone-level dashboard toggle that
 `infra/terraform/cloudflare/` does not declare, so `terraform apply` would neither report
 nor fix a regression.
 
 ---
 
-## 6. MTA-STS and TLS-RPT (DONE 2026-07-26, in `mode: testing`)
+## 6. MTA-STS and TLS-RPT (live in `mode: testing`)
 
 Without these records, SMTP between mail servers uses opportunistic TLS, so an on-path
 attacker can strip `STARTTLS` and inbound mail is delivered in cleartext. Since `admin@csoh.org` is the published
@@ -684,19 +618,23 @@ curl -s  https://mta-sts.csoh.org/.well-known/mta-sts.txt   # the policy above, 
 
 ---
 
-## 7. Origin exposure - a decision, not a defect
+## 7. Origin exposure: a decision, not a defect
 
-Both non-GCP origin hostnames answer directly, bypassing the Cloudflare edge:
+All three origin hostnames answer directly, bypassing the Cloudflare edge:
 
 - `https://csohorgsite.z13.web.core.windows.net/` serves the whole site with **no
   security headers at all** (Azure Blob cannot set them).
+- The CloudFront distribution's `*.cloudfront.net` hostname serves the whole site with
+  its own copy of the security headers, and accepts TLS 1.0 and 1.1, which the edge
+  refuses (see 1c).
 - The Cloud Run URL is derivable in one guess from the Terraform this site publishes as
-  teaching material, and answers directly.
+  teaching material. It serves the whole site with its own copy of the headers.
 
 Impact is genuinely low: the content is public, there are no cookies, no auth, and no user
 data, and every page carries a canonical link. The concrete residual risks are that the
-Azure copy is framable while the apex is `X-Frame-Options: DENY`, and that direct traffic
-to Cloud Run bills you without the edge absorbing it.
+Azure copy is framable while the apex is `X-Frame-Options: DENY`, that a direct request
+skips the edge's redirects and WAF, and that direct traffic to Cloud Run or CloudFront
+is billed without the edge absorbing it.
 
 Three options, in ascending order of effort:
 
@@ -733,4 +671,5 @@ curl -sI https://csoh.org/.well-known/security.txt | head -1     # HTTP/2 200
 
 The first two are also CI gates in the `purge-cloudflare` job, so drift in the edge headers
 or in `robots.txt` fails a deploy. Nothing in CI watches the DNS records: those are only
-checked when someone runs this sweep.
+checked when someone runs this sweep. If a local `dig` answer looks wrong, ask a
+DNS-over-HTTPS resolver (section 4) before believing it.
