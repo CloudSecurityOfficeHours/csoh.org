@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Check all URLs across every HTML file on the site for safety
-(root plus breaches/, meetings/, portfolio/, homelab/, and howto/ subdirectories).
+Check all URLs across every HTML page of the site for safety (the pages
+tools/site_pages.py lists: the root and every page directory).
 
 Three-phase pipeline:
   1. Extract  - collect all URLs from every HTML file (root + subdirs), deduplicate
@@ -19,8 +19,8 @@ import html as html_lib
 import re
 import subprocess
 import sys
-from pathlib import Path
 from check_url_safety import URLSafetyChecker, resolve_urls_concurrent
+from site_pages import REPO, site_pages
 
 
 # Regions whose text is sample content rather than links: code blocks and
@@ -281,7 +281,30 @@ def urls_added_since(rev, workspace_root, file_urls):
     return changed_now - before - unchanged_now
 
 
+USAGE = """Usage:
+  python3 tools/check_all_site_urls.py                              every URL, following redirects (minutes)
+  python3 tools/check_all_site_urls.py --no-resolve                 every URL as written (seconds)
+  python3 tools/check_all_site_urls.py --resolve-added-since REV    follow redirects only for URLs added since REV
+  python3 tools/check_all_site_urls.py --self-test                  planted link schemes, no network"""
+
+
 def main():
+    args = sys.argv[1:]
+    if '-h' in args or '--help' in args:
+        print(USAGE)
+        return 0
+    # A mistyped flag must not fall through to the full scan, which takes
+    # minutes and makes a request per external URL.
+    known = {'--self-test', '--no-resolve', '--resolve-added-since'}
+    for i, arg in enumerate(args):
+        if arg in known or (i and args[i - 1] == '--resolve-added-since'):
+            continue
+        print(f"Unknown argument: {arg}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    if args and args[-1] == '--resolve-added-since':
+        print("--resolve-added-since needs a revision", file=sys.stderr)
+        return 2
     if '--self-test' in sys.argv:
         return self_test()
     no_resolve = '--no-resolve' in sys.argv
@@ -293,17 +316,10 @@ def main():
     if '--resolve-added-since' in sys.argv:
         added_since = sys.argv[sys.argv.index('--resolve-added-since') + 1]
 
-    # Find all HTML files
-    workspace_root = Path(__file__).parent.parent
-    # Site-wide: root plus every published subdirectory of HTML pages.
-    html_files = sorted(
-        list(workspace_root.glob('*.html'))
-        + list(workspace_root.glob('breaches/*.html'))
-        + list(workspace_root.glob('meetings/*.html'))
-        + list(workspace_root.glob('portfolio/*.html'))
-        + list(workspace_root.glob('homelab/*.html'))
-        + list(workspace_root.glob('howto/*.html'))
-    )
+    # Every page of the site, from the shared list: a list of directories
+    # kept here would leave a new directory's links unchecked.
+    workspace_root = REPO
+    html_files = site_pages()
 
     print("=" * 80)
     print("COMPREHENSIVE SITE-WIDE URL SAFETY CHECK")

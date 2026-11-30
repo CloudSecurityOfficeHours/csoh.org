@@ -529,15 +529,22 @@ def self_test() -> int:
     return 1 if failed else 0
 
 
+USAGE = """Usage:
+  Single URL:    python3 tools/check_url_safety.py <url>
+  Batch file:    python3 tools/check_url_safety.py --batch urls.txt
+  Interactive:   python3 tools/check_url_safety.py --interactive
+  No resolution: python3 tools/check_url_safety.py --no-resolve <url>
+  Self-test:     python3 tools/check_url_safety.py --self-test"""
+
+
 def main():
     if len(sys.argv) < 2:
-        print("Usage:")
-        print("  Single URL:    python3 tools/check_url_safety.py <url>")
-        print("  Batch file:    python3 tools/check_url_safety.py --batch urls.txt")
-        print("  Interactive:   python3 tools/check_url_safety.py --interactive")
-        print("  No resolution: python3 tools/check_url_safety.py --no-resolve <url>")
-        print("  Self-test:     python3 tools/check_url_safety.py --self-test")
+        print(USAGE)
         sys.exit(1)
+
+    if sys.argv[1] in ('-h', '--help'):
+        print(USAGE)
+        sys.exit(0)
 
     if sys.argv[1] == '--self-test':
         sys.exit(self_test())

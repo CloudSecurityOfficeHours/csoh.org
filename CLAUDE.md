@@ -129,8 +129,7 @@ say so rather than implying nginx checked it.
 ### A new page subdirectory has to be registered in several places
 
 `tools/sync_chrome.py` (`active_href_for()`: which nav item its pages
-highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) ·
-`tools/check_all_site_urls.py` · `.lychee.toml` ·
+highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) · `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
 (`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md`
 (`check_readme_coverage.py` fails without it). The search, cross-link and sitemap entries
@@ -142,8 +141,9 @@ A tool that keeps its own list of page directories passes a new directory
 without reading it. Tools that mean "every page" call `site_pages()` in
 `tools/site_pages.py` instead, which asks git for every `.html` file outside
 `tools/`. `sync_chrome.py`, `check_csp.py`, `check_svg_dimensions.py`,
-`sync_counts.py`, `sync_glossary_usage.py` and `wrap_img_webp.py` do; when you
-touch a tool that still globs directories by name, move it over.
+`check_all_site_urls.py`, `sync_counts.py`, `sync_glossary_usage.py` and
+`wrap_img_webp.py` do; when you touch a tool that still globs directories by
+name, move it over.
 
 ---
 

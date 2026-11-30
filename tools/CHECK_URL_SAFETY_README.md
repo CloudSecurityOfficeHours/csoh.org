@@ -24,7 +24,7 @@ python3 tools/check_url_safety.py --interactive
 python3 tools/check_url_safety.py --no-resolve "https://example.com/article"
 ```
 
-Neither script has a `--help`. Run with no arguments, `check_url_safety.py` prints its usage, and `check_all_site_urls.py` starts the full scan.
+Both scripts print their usage with `--help`. Run with no arguments, `check_url_safety.py` prints its usage, and `check_all_site_urls.py` starts the full scan. `check_all_site_urls.py` stops on an argument it does not know, so a mistyped flag does not start that scan.
 
 ## What "safe" means here
 
