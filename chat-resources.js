@@ -348,19 +348,29 @@ document.addEventListener('DOMContentLoaded', function() {
         filterCards();
     });
 
-    // Dark mode toggle
-    const saved = localStorage.getItem('theme');
-    if (saved === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-    } else if (saved === 'light') {
-        document.documentElement.setAttribute('data-theme', 'light');
-    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.setAttribute('data-theme', 'dark');
+    // Theme toggle. This page loads its own script instead of main.js, so the
+    // header controls are wired here and follow main.js's rules.
+    //
+    // /theme.js has already stamped a stored choice onto <html>. Nothing here
+    // stamps data-theme for a visitor with no stored choice: style.css keeps
+    // the dark tokens under a prefers-color-scheme media query for
+    // :root:not([data-theme]), so leaving the attribute off is what lets the
+    // page follow the OS, including a change made while it is open.
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+    // The theme in effect: the attribute when the visitor has chosen one,
+    // otherwise whatever the media query is following.
+    function currentTheme() {
+        const attr = document.documentElement.getAttribute('data-theme');
+        if (attr === 'dark' || attr === 'light') return attr;
+        return prefersDark.matches ? 'dark' : 'light';
     }
 
     function updateToggleIcon(btn) {
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        btn.textContent = isDark ? '☀️' : '🌙';
+        const isDark = currentTheme() === 'dark';
+        // The button holds two SVG icons; data-theme-icon tells style.css
+        // which one to show. Its text is never replaced.
+        btn.setAttribute('data-theme-icon', isDark ? 'light' : 'dark');
         btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
     }
 
@@ -368,10 +378,22 @@ document.addEventListener('DOMContentLoaded', function() {
     if (themeToggle) {
         updateToggleIcon(themeToggle);
         themeToggle.addEventListener('click', function() {
-            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
-            localStorage.setItem('theme', isDark ? 'light' : 'dark');
+            const next = currentTheme() === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', next);
+            try {
+                localStorage.setItem('theme', next);
+            } catch (e) {
+                /* Storage can throw when it is blocked. The choice holds for
+                   this page and does not persist; the click still works. */
+            }
             updateToggleIcon(this);
+        });
+
+        // While no choice is stored the page tracks the OS, so the icon does too.
+        prefersDark.addEventListener('change', function() {
+            if (!document.documentElement.hasAttribute('data-theme')) {
+                updateToggleIcon(themeToggle);
+            }
         });
     }
 
@@ -384,6 +406,51 @@ document.addEventListener('DOMContentLoaded', function() {
             if (header) header.classList.toggle('nav-open', isOpen);
             this.setAttribute('aria-expanded', String(isOpen));
             this.textContent = isOpen ? '✕' : '☰';
+        });
+    }
+
+    // Nav dropdowns: a toggle opens its menu and closes the others, Escape
+    // and a click elsewhere close them, and aria-expanded always says which
+    // state the menu is in.
+    const dropdowns = document.querySelectorAll('.has-dropdown');
+    const closeDropdowns = function(except) {
+        dropdowns.forEach(function(item) {
+            if (item === except) return;
+            item.classList.remove('open');
+            const toggle = item.querySelector('.dropdown-toggle');
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        });
+    };
+    dropdowns.forEach(function(item) {
+        const toggle = item.querySelector('.dropdown-toggle');
+        if (!toggle) return;
+
+        toggle.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const willOpen = !item.classList.contains('open');
+            closeDropdowns(item);
+            item.classList.toggle('open', willOpen);
+            toggle.setAttribute('aria-expanded', String(willOpen));
+        });
+
+        const closeAndRefocus = function(e) {
+            if (e.key === 'Escape') {
+                item.classList.remove('open');
+                toggle.setAttribute('aria-expanded', 'false');
+                toggle.focus();
+            }
+        };
+        toggle.addEventListener('keydown', closeAndRefocus);
+        const menu = item.querySelector('.dropdown-menu');
+        if (menu) menu.addEventListener('keydown', closeAndRefocus);
+    });
+    if (dropdowns.length) {
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.has-dropdown')) closeDropdowns(null);
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeDropdowns(null);
         });
     }
 
