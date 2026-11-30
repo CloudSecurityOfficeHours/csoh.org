@@ -154,7 +154,7 @@ resource "cloudflare_ruleset" "security_headers" {
 }
 
 # =============================================================================
-# Legacy redirects - the edge equivalent of the .htaccess RewriteRules
+# Legacy redirects, issued at the edge so all three origins behave alike
 # -----------------------------------------------------------------------------
 # www -> apex, retired pages, the old /conc8/ CMS tree, and section
 # directories. Rules evaluate top-to-bottom; redirect is terminating. Verify with curl after apply (see the
@@ -225,8 +225,8 @@ resource "cloudflare_ruleset" "redirects" {
 
   # --- Retired career pages -> consolidated guide ---
   # Three entry-path pages were merged into breaking-into-cloud-security.html
-  # and their source files deleted. The 301s live here, not in .htaccess:
-  # nothing in this stack reads .htaccess.
+  # and their source files deleted. The 301s live here because only the
+  # edge sits in front of all three origins.
   rules {
     ref         = "retired_career_pages"
     description = "3 retired career pages -> breaking-into-cloud-security.html"

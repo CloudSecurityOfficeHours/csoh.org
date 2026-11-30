@@ -1,10 +1,14 @@
 # Dependabot configuration - keeps our pinned dependencies current.
 #
-# The site itself is static (no application dependencies to track), so the only
-# thing worth watching is the GitHub Actions we pin by full commit SHA in
-# .github/workflows/*.yml. When a newer release of an action exists, Dependabot
-# opens a pull request that updates BOTH the SHA and the trailing "# vX.Y.Z"
-# comment - exactly the bumps the GitHub Actions page says it does for us.
+# The site itself is static (no application dependencies to track). Two kinds
+# of pin still age and need watching:
+#
+#   - The GitHub Actions pinned by full commit SHA in .github/workflows/*.yml.
+#     When a newer release exists, Dependabot opens a pull request that updates
+#     both the SHA and the trailing "# vX.Y.Z" comment.
+#   - The container base image pinned by digest in the Dockerfile. nginx
+#     itself is only ever updated by moving to a newer base image, so an
+#     unwatched pin means an unpatched web server.
 #
 # Docs: https://docs.github.com/code-security/dependabot/dependabot-version-updates
 version: 2
@@ -23,7 +27,19 @@ updates:
       - "dependencies"
     groups:
       # Bundle all action bumps into ONE pull request per week instead of one
-      # PR per action - far less review noise for a repo with a dozen workflows.
+      # PR per action, which keeps review noise down.
       github-actions:
         patterns:
           - "*"
+
+  - package-ecosystem: "docker"            # scans the FROM lines in Dockerfile
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - "dependencies"

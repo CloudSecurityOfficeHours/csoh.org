@@ -4,8 +4,8 @@
 Why .webp: modern browsers send `Accept: image/webp`; serving WebP saves
 ~25-35% bandwidth at equivalent quality. Delivery is via <picture><source
 type="image/webp"> in the HTML (run tools/wrap_img_webp.py after this) - our
-object-storage origins can't do Accept-based negotiation, so there's no
-.htaccess trick to lean on.
+object-storage origins can't negotiate on the Accept header, so the page
+has to offer both formats itself.
 
 Encoding: lossy WebP at quality 82 (the sweet spot - visually indistinguishable
 from the source at display size, well under half the bytes). Site images (photos
