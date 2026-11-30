@@ -1,52 +1,70 @@
-# URL Safety Checker for Chat Resources
+# URL safety check
 
-Before adding URLs to the site, check them for malicious patterns and security issues.
+Two scripts check the URLs the site links to. `tools/check_url_safety.py` judges one URL. `tools/check_all_site_urls.py` runs the same checks over every URL on every published page.
 
-## Quick Start
+## Quick start
 
-**Check a single URL:**
 ```bash
+# One URL
 python3 tools/check_url_safety.py "https://example.com/article"
-```
 
-**Check all URLs across the entire site:**
-```bash
+# Every URL on the site, as written. Finishes in seconds
+python3 tools/check_all_site_urls.py --no-resolve
+
+# Every URL on the site, following redirects. One request per external URL, so it takes minutes
 python3 tools/check_all_site_urls.py
-```
 
-**Check multiple URLs from a file:**
-```bash
+# Several URLs from a file, one per line
 python3 tools/check_url_safety.py --batch urls.txt
-```
 
-**Interactive mode:**
-```bash
+# Type URLs one at a time
 python3 tools/check_url_safety.py --interactive
+
+# One URL, without following its redirects
+python3 tools/check_url_safety.py --no-resolve "https://example.com/article"
 ```
 
-**Skip redirect resolution** (redirect-following is ON by default; this checks the URL as-is):
-```bash
-python3 tools/check_url_safety.py --no-resolve <url>
-```
+Neither script has a `--help`. Run with no arguments, `check_url_safety.py` prints its usage, and `check_all_site_urls.py` starts the full scan.
 
-## Site-Wide URL Scanning
+## What "safe" means here
 
-The `check_all_site_urls.py` script scans **all HTML files** in your site (not just chat-resources.html) and checks every URL for safety issues.
+This is static analysis, not a threat-intelligence lookup. There is no malware database or reputation service behind it. `tools/check_url_safety.py` flags:
 
-**What it scans:**
-- All `href` attributes in `<a>` tags
-- All `src` attributes in `<img>`, `<script>`, `<iframe>`, etc.
-- Any standalone URLs in content
+- structural red flags: an `@` in the URL, a raw IP address as the host, an executable file extension, a hostname padded with dashes
+- throwaway top-level domains (`.tk`, `.ml`, `.ga`, `.cf`, `.gq`)
+- brand-impersonation and account-panic wording in the path
+- URL shorteners and redirectors (`bit.ly`, `t.co` and the rest of `SHORTENER_DOMAINS`), which hide the real destination from a reviewer
+- a short hand-maintained `BLOCKLIST` in the same file
 
-**Link schemes.** The scan above collects `http` and `https` URLs, so it also checks every `href` on its own: a link may use `http`, `https` or `mailto`, and nothing else. A link with any other scheme (`javascript:`, `data:`, an app scheme, `file:`, `tel:`) is reported as unsafe and fails the run. The one exception is the calendar's `webcal:` subscribe link, listed whole in `ALLOWED_HREFS`. Relative links and `#fragment` links have no scheme and pass. To prove the check on planted links, run `python3 tools/check_all_site_urls.py --self-test`.
+It also warns, without blocking, about an `http://` link, an unusually long domain and a deep stack of subdomains. Hosts on the `WHITELIST` (github.com, aws.amazon.com and similar) skip redirect resolution.
 
-**Report includes:**
-- Per-file URL counts and status
-- Comprehensive summary with percentages
-- Detailed suspicious and unsafe URL lists
-- File-by-file breakdown of issues
+The blocklist, the whitelist and the shortener list hold domains and are matched against the URL's hostname as whole domains: an entry matches that domain and its subdomains, and nothing else. `github.com.account-verify.tk`, `notgithub.com` and `https://github.com@203.0.113.7/` are not github.com. `python3 tools/check_url_safety.py --self-test` proves this on planted hosts without making a request.
 
-This is automatically run by the `check-url-safety.yml` workflow on every pull request that changes HTML files. It also runs as a blocking gate in `site-update-deploy.yml` (before normalization and deploy) and `normalize-urls.yml` (before URL normalization).
+**Link schemes.** The site-wide scan collects `http` and `https` URLs, so it also checks every `href` on its own: a link may use `http`, `https` or `mailto`, and nothing else. A link with any other scheme (`javascript:`, `data:`, an app scheme, `file:`, `tel:`) is reported as unsafe and fails the run. The one exception is the calendar's `webcal:` subscribe link, listed whole in `ALLOWED_HREFS`. Relative links and `#fragment` links have no scheme and pass. To prove the check on planted links, run `python3 tools/check_all_site_urls.py --self-test`.
+
+Redirects are resolved first, so the final destination is what gets judged. The check will not catch a legitimate domain that was compromised yesterday, and nothing static would. It exists for the realistic failure: a link pasted from a chat that turns out to be a shortener or a lookalike domain.
+
+## Where it runs
+
+| Where | When | What happens on an unsafe URL |
+|---|---|---|
+| `check-url-safety.yml` | Every pull request, every Monday at 06:30 UTC, and on manual dispatch | The check fails, a comment on the pull request summarizes the findings, and the full report is kept as the `site-wide-url-safety-report` artifact |
+| `site-update-deploy.yml` | Every push to `main`, before URL normalization | The housekeeping run stops before normalization |
+| `normalize-urls.yml` | Before the monthly normalization pass | The run stops |
+
+The pull request workflow has no path filter, because it is a required status check and a check that never starts never reports. Its scan step runs when the pull request changes an `.html` file. On a pull request it follows redirects only for the URLs the pull request adds. The weekly run and the run on `main` follow every URL, which is how a long-standing link that starts redirecting somewhere bad gets caught.
+
+## The site-wide scan
+
+`check_all_site_urls.py` reads every published page (the root pages and the page directories) and collects:
+
+- every `href` in an `<a>` tag
+- every `src` in an `<img>`, `<script>`, `<iframe>` and similar tags
+- URLs written out in the text, JSON-LD included
+
+URLs that appear only inside `<pre>`, `<code>` or an HTML comment are sample text, so they are not checked, and the report says how many were skipped.
+
+The report gives a count and status per file, a summary, and the suspicious and unsafe URLs with the file each is in.
 
 **Redirect resolution** is most of the run time: one HTTP request per external URL. Each URL gets at most four times the socket timeout (20 seconds by default) of wall-clock time, so a server that trickles bytes can't stall the run; one that overruns is reported as unresolved, a warning. To resolve only the URLs your branch adds (what the pull-request check does), name the base:
 
@@ -55,20 +73,6 @@ python3 tools/check_all_site_urls.py --resolve-added-since origin/main
 ```
 
 Uncommitted and untracked pages count as added. Every URL still gets the static checks; only redirect-following is narrowed.
-
-## What It Checks
-
-- ✅ **URL Format** - Valid HTTP/HTTPS URLs only
-- ⚠️ **HTTP vs HTTPS** - Warns if not using HTTPS
-- 🚫 **IP Addresses** - Flags raw IP addresses (potential malware)
-- 🚫 **Suspicious Patterns** - Phishing indicators and free TLDs (regex-based). URL shorteners are matched separately, via an exact-domain list (`SHORTENER_DOMAINS`: bit.ly, t.co, ...).
-- 🚫 **Blocklist** - Known malicious domains
-- ✅ **Whitelist** - Trusted domains (github.com, aws.amazon.com, etc.)
-- ⚠️ **Long Domains** - Unusually long domain names
-- ⚠️ **Many Subdomains** - Excessive subdomain levels
-
-The blocklist, the whitelist and the shortener list hold domains and are matched against the URL's hostname as whole domains: an entry matches that domain and its subdomains, and nothing else. `github.com.account-verify.tk`, `notgithub.com` and `https://github.com@203.0.113.7/` are not github.com. `python3 tools/check_url_safety.py --self-test` proves this on planted hosts without making a request.
-
 
 ## Examples
 
@@ -123,29 +127,24 @@ Checked 3 URLs
 ============================================================
 ```
 
-## Customization
+## Checking links from a session
 
-Edit `tools/check_url_safety.py` to:
+Links shared in a Friday session are checked before they go onto `chat-resources.html`. Put them in a file, one per line, run `--batch`, and leave out anything reported unsafe.
 
-- **Add to whitelist** - Add trusted domains to `WHITELIST` list
-- **Add to blocklist** - Add known bad domains to `BLOCKLIST` list
-- **Adjust patterns** - Modify `SUSPICIOUS_PATTERNS` regex list
-- **API integration** - Add Google Safe Browsing or VirusTotal API calls
+## Changing what is flagged
 
-## Workflow
+Edit `tools/check_url_safety.py`:
 
-1. **Collect URLs** from Zoom chat sessions
-2. **Run safety check** on all URLs (automated by the unified workflow)
-3. **Review warnings** for suspicious URLs (see PR checks)
-4. **Add safe URLs** to `chat-resources.html`
-5. **Document decisions** for future reference
+- `WHITELIST`: trusted domains
+- `BLOCKLIST`: domains to refuse
+- `SUSPICIOUS_PATTERNS` and `SHORTENER_DOMAINS`: the patterns and the shortener list
 
-## Exit Codes
+To change which files are scanned or how the report reads, edit `tools/check_all_site_urls.py`.
 
-- `0` - URL is safe
-- `1` - URL is unsafe or has critical errors
+## Exit codes
 
-This makes it easy to use in scripts or rely on the automated workflow:
+- `0`: every URL is safe, or has warnings only
+- `1`: at least one URL is unsafe
 
 ```bash
 if python3 tools/check_url_safety.py "$url"; then

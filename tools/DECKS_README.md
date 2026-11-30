@@ -177,6 +177,17 @@ new ID; the guide page is the stable address, and its links are rewritten from
 the mapping. Delete the superseded copy only on the owner's OK. PDFs already
 passed around cannot be recalled.
 
+## What Google Slides does to an uploaded deck
+
+A deck is built as a .pptx and converted by Google Slides on upload. These are the conversion behaviours the renderers and the publishing steps depend on:
+
+- **Shapes and fonts convert as drawn.** Rectangles, rounded rectangles, ovals, chevrons, block arrows and text boxes keep their geometry, and the deck fonts (Space Grotesk, Source Sans 3, Source Code Pro) are kept.
+- **Google ignores a text frame's no-wrap setting.** A label has to be wide enough on its own, which is why the renderers size labels from measured glyph widths with a margin.
+- **Every hyperlinked run is drawn in Google's link blue with an underline**, whatever colour the .pptx sets. Hyperlink only text that should look like a link.
+- **Pictures survive the import.** A picture placed with python-pptx keeps its size and aspect ratio, and its alt text becomes the image's description in Slides.
+- **Check Google's render, not the .pptx.** Read each slide's thumbnail from the Slides API and review the images side by side for overflow, mid-word breaks and blurred pictures.
+- **Public links behave differently signed out.** For a deck shared with anyone who has the link, `/export/pdf` returns a PDF with one page per slide, and `/copy` redirects to Google sign-in. The link checker reports both as working.
+
 ## Licence
 
 Decks are CC BY-NC 4.0; the guides stay CC BY-NC-ND 4.0. The first and last
