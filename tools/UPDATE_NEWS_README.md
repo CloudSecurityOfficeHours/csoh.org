@@ -219,7 +219,7 @@ Cards are merged without a person reading them, so the script does not trust a f
 The script avoids posting the same article twice by comparing normalized URLs against:
 
 - Existing entries already in `news.html` (these are also preserved, see below)
-- Any URL linked from the file given by `--resources-file`. The default is `resources.html`, the generated resources hub. The resource cards are in the `resources-<category>.html` pages, and the script does not read those, so with the default a news article is not compared against the curated resource cards.
+- Any URL linked from the resources hub or a category page. `--resources-file` names the hub (the default is `resources.html`), and the script also reads every `resources-<category>.html` page beside it, which is where the curated resource cards are.
 
 **Preservation logic.** Each run parses the cards already on `news.html` and carries them forward. New feed items are layered on top, the combined set is sorted by date (newest first), and the result is capped at `--max-articles`. This means:
 
