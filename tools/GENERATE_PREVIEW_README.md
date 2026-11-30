@@ -56,6 +56,55 @@ If every capture method fails and a real preview from an earlier run is already 
 
 A captured image is scaled to fit inside 400x300 pixels with its aspect ratio kept, then saved as a JPEG at quality 85. Every method needs Pillow, the placeholder included. Without Pillow the script generates nothing.
 
+## What a capture is allowed to touch
+
+The URL comes from a resource card, and a card can arrive in a pull request or
+in the weekly automated update, so the page behind it is not trusted. The
+generator runs in CI, so it limits what such a page can make it do:
+
+- **Public web addresses only.** The card URL, the `og:image` the page names
+  and every redirect hop must be `http` or `https` on a public host.
+  `file:`, `ftp:` and other schemes are refused, and so are loopback, private,
+  link-local and reserved addresses in any spelling (`127.1`, `2130706433`,
+  `0x7f.1`, IPv4 inside IPv6), single-label names, and private-use suffixes
+  such as `.localhost`, `.local`, `.internal` and `.test`. A refused URL is
+  never requested and never sent to the screenshot API.
+- **The same rule inside the browser.** The Playwright context routes every
+  request through that check and aborts the ones that fail it. It takes no
+  downloads and blocks service workers. Playwright does not route redirect
+  hops, so a redirect to a non-public address is sent before anything can
+  stop it; the capture is then discarded instead of saved, so nothing that
+  answered there ends up in a preview image.
+- **Bounded, known image formats.** A downloaded image is read up to 8 MB and
+  opened only as JPEG, PNG, WebP, GIF or AVIF. Anything else falls through to
+  the next capture method.
+
+Limits to know about: names are judged by spelling and are not resolved, so a
+public-looking name that answers with a private address gets through; a
+redirect inside the browser is detected, not prevented; and a page's
+WebSockets do not pass through the browser's request routing. Treat the check
+as a narrowing, not as a reason to run captures beside credentials.
+
+Because the route check runs on Playwright's event loop, code that waits
+inside a capture must use `page.wait_for_timeout()`. A `time.sleep()` holds
+every request the page makes until the sleep ends.
+
+Two self-tests cover this:
+
+```bash
+# Planted addresses, redirects, image tags and image formats. No network, no browser.
+python3 tools/generate_preview.py --self-test
+
+# Starts Chromium and a server on 127.0.0.1 and runs real captures against it:
+# a page's requests to local addresses must not arrive, a capture that a
+# redirect led to a local address must be discarded, and an ordinary page must
+# still be captured. Needs Playwright; touches loopback only.
+python3 tools/generate_preview.py --self-test-browser
+```
+
+Both exit 1 when a case fails or when what they need (Pillow, Playwright) is
+missing, so a run that tested nothing is not read as a pass.
+
 ## How the filename is derived
 
 `generate_filename_from_url()` builds the name of a new preview from the card URL:

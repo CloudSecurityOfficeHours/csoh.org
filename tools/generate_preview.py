@@ -13,18 +13,56 @@ Features:
 - Automatic preview-mapping.json updates
 - Fallback to placeholder images
 
+What a capture is allowed to touch
+---------------------------------
+The URL comes from a resource card, and a card can be added by a pull request
+or by the weekly automated update, so the page behind it is not trusted. This
+runs in CI next to credentials, so:
+
+  - only public http(s) addresses are fetched, by urllib and by the capture
+    browser alike. Loopback, private, link-local and reserved addresses, local
+    names, and every other scheme (file:, ftp:, data: as a fetch target) are
+    refused: for the card URL, for the og:image it names and for every
+    redirect hop.
+  - a downloaded image is read up to a fixed size and opened only as one of
+    the formats in ALLOWED_IMAGE_FORMATS, so bytes that happen to be another
+    format Pillow knows are never parsed.
+  - the capture browser takes no downloads, runs no service workers, and its
+    requests go through the same address check. A redirect inside the browser
+    is the exception: the browser follows it before the check can see it, so
+    a capture during which a redirect led anywhere non-public is thrown away
+    instead of saved.
+
+What the address check does not do. It reads how a host is spelled and does
+not resolve names, so a public-looking name that answers with a private
+address gets through. In the browser it cannot stop a redirect's request from
+being sent (only keep the result from being used), and a page's WebSockets do
+not pass through request routing at all. The check narrows what a hostile page
+can reach; it does not make it safe to run a capture in a job that holds
+credentials the page must never touch.
+
 Usage:
     python3 tools/generate_preview.py <url> [output_filename]  # one URL
     python3 tools/generate_preview.py --check   # report missing
     python3 tools/generate_preview.py --batch-auto             # fill all gaps
     python3 tools/generate_preview.py --fix-html               # repair <img> src paths
+    python3 tools/generate_preview.py --self-test              # planted cases, no network
+    python3 tools/generate_preview.py --self-test-browser      # the capture browser, loopback only
 """
 
 import sys
 import os
+import contextlib
+import io
+import ipaddress
 import json
+import re
+import socket
+import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import time
 
 # Configuration
@@ -34,6 +72,166 @@ TARGET_WIDTH = 400
 TARGET_HEIGHT = 300
 SCREENSHOT_TIMEOUT = 30  # seconds
 MIN_PREVIEW_SIZE_KB = 8  # Real Playwright screenshots ~10-22KB; placeholders ~3KB
+
+# A social card or a screenshot is tens to hundreds of kilobytes. Anything far
+# beyond that is not one, and the whole body is held in memory.
+MAX_IMAGE_BYTES = 8_000_000
+# The only formats a capture can legitimately be. Pillow would otherwise try
+# every format it knows on whatever bytes arrive, EPS (which it hands to
+# Ghostscript) included.
+ALLOWED_IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF")
+
+# Names that are never a public site: reserved for local or private use, or
+# commonly pointed at this machine by a local resolver.
+_LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".test", ".lan",
+                   ".home.arpa", ".home", ".corp", ".intranet")
+# Addresses a cloud VM's own platform answers on, although they sit outside
+# the private ranges.
+_PLATFORM_ADDRESSES = frozenset({ipaddress.ip_address("168.63.129.16")})
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+# A last label like this makes the whole host a number to a resolver and to a
+# browser: "2130706433", "0x7f.1" and "0177.0.0.1" are all 127.0.0.1.
+_NUMBER_LABEL = re.compile(r"0x[0-9a-f]*|[0-9]+")
+# Characters a browser or urllib drops, rewrites or splits on differently from
+# urlparse, so the host judged here might not be the host that is contacted.
+_AMBIGUOUS_URL_CHARS = re.compile(r"[\x00-\x20\x7f\\]")
+
+
+def _is_public_address(addr) -> bool:
+    """True for an address on the public internet.
+
+    An IPv6 address that carries an IPv4 one (mapped, 6to4, NAT64) is judged
+    by the address inside it.
+    """
+    if addr.version == 6:
+        inner = addr.ipv4_mapped or addr.sixtofour
+        if inner is None and addr in _NAT64:
+            inner = ipaddress.ip_address(int(addr) & 0xFFFFFFFF)
+        if inner is not None:
+            return _is_public_address(inner)
+    return (addr.is_global and addr not in _PLATFORM_ADDRESSES
+            and not (addr.is_multicast or addr.is_reserved or addr.is_loopback
+                     or addr.is_link_local or addr.is_unspecified))
+
+
+def is_public_web_url(url) -> bool:
+    """True for an http(s) URL whose host is not this machine or a private network.
+
+    The host is read the way the fetchers read it: percent-escapes, userinfo
+    and backslashes are refused outright because urllib and browsers disagree
+    with urlparse about them, a non-ASCII host is folded to its ASCII form
+    first, and a numeric host is tested in every spelling a resolver accepts.
+    A name is refused when it is a local one by spelling (one label, or a
+    reserved private-use suffix). Names are not resolved.
+    """
+    if not isinstance(url, str) or _AMBIGUOUS_URL_CHARS.search(url):
+        return False
+    try:
+        parts = urlparse(url)
+        host = (parts.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not host or "@" in parts.netloc or "%" in host:
+        return False
+    if not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return False
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        if not _NUMBER_LABEL.fullmatch(host.rsplit(".", 1)[-1]):
+            return "." in host and not host.endswith(_LOCAL_SUFFIXES)
+        try:
+            addr = ipaddress.ip_address(socket.inet_aton(host))
+        except (OSError, UnicodeError):
+            return False
+    return _is_public_address(addr)
+
+
+class _PublicOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to another public web address."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_public_web_url(newurl):
+            fp.close()
+            raise urllib.error.URLError("redirect to an address that is not a public web address")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open(request, timeout):
+    """urlopen for untrusted URLs: public web addresses only, at every hop."""
+    if not is_public_web_url(request.full_url):
+        raise urllib.error.URLError("not a public web address")
+    return urllib.request.build_opener(_PublicOnlyRedirects()).open(request, timeout=timeout)
+
+
+def _read_capped(response, limit=MAX_IMAGE_BYTES):
+    """The response body, or None when it is longer than `limit` bytes."""
+    data = response.read(limit + 1)
+    return None if len(data) > limit else data
+
+
+def request_allowed(url) -> bool:
+    """Whether the capture browser may make this request.
+
+    data:, blob: and about: never leave the page. Everything else has to be a
+    public web address, so a page cannot make the browser read local files or
+    reach services on the runner or its network.
+    """
+    if url.split(":", 1)[0].lower() in ("data", "blob", "about"):
+        return True
+    return is_public_web_url(url)
+
+
+def _guard_route(route):
+    if request_allowed(route.request.url):
+        route.continue_()
+    else:
+        route.abort()
+
+
+def _strayed_by_redirect(request) -> bool:
+    """True when a redirect has taken the browser to an address that is not public.
+
+    Playwright does not hand redirect hops to route handlers, so _guard_route
+    never sees these. A request the page makes directly is not counted: the
+    route guard aborts those before they leave.
+    """
+    return request.redirected_from is not None and not request_allowed(request.url)
+
+
+def new_capture_context(browser):
+    """(context, strayed) for loading a page nobody here vouches for.
+
+    No downloads, no service workers (they would make requests the route
+    guard never sees), and every request held to public web addresses by
+    request_allowed(). `strayed` is a list that gains the address each time a
+    redirect leads somewhere non-public; by then the request has been sent, so
+    the caller's part is to discard whatever the page went on to show.
+
+    The guard runs on Playwright's event loop, which only turns while the
+    caller is inside a Playwright call. Wait with page.wait_for_timeout(),
+    never time.sleep(): during a sleep every request the page makes is held
+    unanswered.
+    """
+    context = browser.new_context(
+        viewport={'width': 1280, 'height': 720},
+        user_agent=_BROWSER_UA,
+        accept_downloads=False,
+        service_workers="block",
+    )
+    context.route("**/*", _guard_route)
+    strayed = []
+
+    def note(request):
+        if _strayed_by_redirect(request):
+            strayed.append(request.url)
+
+    context.on("request", note)
+    return context, strayed
+
 
 def is_private_invite(url: str) -> bool:
     """True for members-only join links (Signal group, Telegram +token, ...).
@@ -150,6 +348,34 @@ _BROWSER_UA = (
 )
 
 
+_OG_IMAGE_PATTERNS = [
+    r'<meta[^>]+property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']',
+    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\']',
+    r'<meta[^>]+name=["\']twitter:image(?::src)?["\'][^>]+content=["\']([^"\']+)["\']',
+    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image(?::src)?["\']',
+]
+
+
+def og_image_candidates(html, final_url):
+    """(image URLs worth fetching, URLs refused) from a page's social-card tags.
+
+    og:image first (Open Graph), then twitter:image as backup, tolerating
+    either attribute order and either quote style, first match per tag.
+    Relative values (//cdn.example.com/foo.png, /foo.png) are resolved against
+    the page's final URL. The page chooses these values, so one that is not a
+    public web address (file:, a private or loopback host) is refused here
+    rather than opened.
+    """
+    wanted, refused = [], []
+    for pat in _OG_IMAGE_PATTERNS:
+        m = re.search(pat, html, re.IGNORECASE)
+        if not m:
+            continue
+        abs_url = urljoin(final_url, m.group(1).strip())
+        (wanted if is_public_web_url(abs_url) else refused).append(abs_url)
+    return wanted, refused
+
+
 def capture_from_og_image(url, output_path):
     """Try to use the page's own <meta property="og:image"> as the preview.
 
@@ -164,10 +390,8 @@ def capture_from_og_image(url, output_path):
     bytes of the OG image, ready for optimize_image() to resize/recompress.
     """
     try:
-        import re as _re
-        import urllib.request
-        import urllib.error
-        from urllib.parse import urljoin
+        if not is_public_web_url(url):
+            return False, "og:image skipped: not a public web address"
 
         print(f"  🔗 Trying og:image for {url}")
 
@@ -180,7 +404,7 @@ def capture_from_og_image(url, output_path):
             'Accept-Language': 'en-US,en;q=0.9',
         })
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with _open(req, timeout=15) as resp:
                 final_url = resp.geturl()
                 html = resp.read(256 * 1024).decode('utf-8', errors='replace')
         except urllib.error.HTTPError as e:
@@ -188,42 +412,33 @@ def capture_from_og_image(url, output_path):
         except Exception as e:
             return False, f"og:image fetch error: {e}"
 
-        # Look for og:image first (Open Graph), then twitter:image as
-        # backup. We tolerate either property/name attribute ordering and
-        # either single or double quotes around values. Stop at the first
-        # match per tag to keep this cheap.
-        candidates = []
-        patterns = [
-            r'<meta[^>]+property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']',
-            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\']',
-            r'<meta[^>]+name=["\']twitter:image(?::src)?["\'][^>]+content=["\']([^"\']+)["\']',
-            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image(?::src)?["\']',
-        ]
-        for pat in patterns:
-            m = _re.search(pat, html, _re.IGNORECASE)
-            if m:
-                candidates.append(m.group(1))
+        candidates, refused = og_image_candidates(html, final_url)
+        for bad in refused:
+            print(f"    ↳ candidate {bad} refused: not a public web address")
 
         if not candidates:
+            if refused:
+                return False, "og:image candidates were not public web addresses"
             return False, "no og:image / twitter:image meta tag"
 
         # Try each candidate in order - the first one that downloads as a
         # real, non-trivial image wins.
-        for img_url in candidates:
-            # Resolve relative URLs (//cdn.example.com/foo.png, /foo.png)
-            # against the page's final URL (after redirects).
-            abs_url = urljoin(final_url, img_url.strip())
+        for abs_url in candidates:
             try:
                 img_req = urllib.request.Request(abs_url, headers={
                     'User-Agent': _BROWSER_UA,
                     'Accept': 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8',
                     'Referer': final_url,
                 })
-                with urllib.request.urlopen(img_req, timeout=15) as img_resp:
+                with _open(img_req, timeout=15) as img_resp:
                     ctype = (img_resp.headers.get('Content-Type') or '').lower()
-                    data = img_resp.read()
+                    data = _read_capped(img_resp)
             except Exception as e:
                 print(f"    ↳ candidate {abs_url} failed: {e}")
+                continue
+
+            if data is None:
+                print(f"    ↳ candidate {abs_url} is larger than {MAX_IMAGE_BYTES} bytes")
                 continue
 
             if 'image/' not in ctype:
@@ -273,6 +488,8 @@ _COOKIE_BANNER_HIDE_CSS = """
 
 def capture_with_playwright(url, output_path):
     """Capture screenshot using Playwright (best quality)."""
+    if not is_public_web_url(url):
+        return False, "Playwright skipped: not a public web address"
     try:
         from playwright.sync_api import sync_playwright
 
@@ -280,10 +497,7 @@ def capture_with_playwright(url, output_path):
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(
-                viewport={'width': 1280, 'height': 720},
-                user_agent=_BROWSER_UA,
-            )
+            context, strayed = new_capture_context(browser)
             page = context.new_page()
 
             # Set timeout
@@ -303,8 +517,9 @@ def capture_with_playwright(url, output_path):
                 print(f"    ⚠️  navigation warning: {e}")
 
             # Let async JS render. Most cookie banners and hero sections
-            # finish first paint within ~3s.
-            time.sleep(3)
+            # finish first paint within ~3s. This has to be Playwright's own
+            # wait: see new_capture_context().
+            page.wait_for_timeout(3000)
 
             # Hide cookie / consent banners so they don't cover the
             # screenshot. Best-effort - if injection fails, fall through.
@@ -325,6 +540,11 @@ def capture_with_playwright(url, output_path):
 
             browser.close()
 
+        if strayed:
+            # The picture may show whatever answered at that address.
+            Path(output_path).unlink(missing_ok=True)
+            return False, "Playwright capture discarded: a redirect led to an address that is not a public web address"
+
         return True, "Screenshot captured with Playwright"
 
     except ImportError:
@@ -335,7 +555,8 @@ def capture_with_playwright(url, output_path):
 def capture_with_screenshot_api(url, output_path):
     """Capture screenshot using screenshot.guru free API (no auth needed)."""
     try:
-        import urllib.request
+        if not is_public_web_url(url):
+            return False, "Screenshot API skipped: not a public web address"
 
         print(f"  🌐 Using Screenshot API for {url}")
 
@@ -349,9 +570,11 @@ def capture_with_screenshot_api(url, output_path):
 
         request = urllib.request.Request(api_url, headers=headers)
 
-        with urllib.request.urlopen(request, timeout=SCREENSHOT_TIMEOUT) as response:
+        with _open(request, timeout=SCREENSHOT_TIMEOUT) as response:
             content_type = (response.headers.get('Content-Type') or '').lower()
-            data = response.read()
+            data = _read_capped(response)
+        if data is None:
+            return False, f"API returned more than {MAX_IMAGE_BYTES} bytes"
 
         # thum.io returns a GIF loading spinner when it can't capture the page.
         # Reject anything that isn't a JPEG so we fall through to the placeholder.
@@ -436,6 +659,17 @@ def _pillow_available():
         return False
 
 
+def _known_formats(names=ALLOWED_IMAGE_FORMATS):
+    """The formats in `names` this Pillow build can open.
+
+    Image.open() raises on a name it has no plugin for, so a format that is
+    allowed but not built in (AVIF on an older Pillow) is left out.
+    """
+    from PIL import Image
+    Image.init()
+    return [name for name in names if name in Image.OPEN]
+
+
 def optimize_image(image_path):
     """Optimize and resize image to target dimensions.
 
@@ -447,8 +681,8 @@ def optimize_image(image_path):
 
         print("  🔧 Optimizing image...")
 
-        # Open image
-        img = Image.open(image_path)
+        # Open image, as one of the expected formats only.
+        img = Image.open(image_path, formats=_known_formats())
 
         # Convert to RGB if needed
         if img.mode in ('RGBA', 'P'):
@@ -844,6 +1078,322 @@ def extract_urls_from_resources_html():
     ]
     return urls_needing_previews
 
+# Self-test inputs. Every URL in _NOT_PUBLIC reaches this machine, a private
+# network, a cloud platform service or a local file when a browser or urllib
+# is handed it; the spellings are the ones that slip past a plain string test.
+_NOT_PUBLIC = [
+    "file:///etc/passwd", "ftp://example.com/card.png", "javascript:alert(1)",
+    "data:image/png;base64,AAAA", "//example.com/card.png", "", "http://",
+    "http://localhost/", "http://localhost:8080/x", "http://LOCALHOST./", "http://app.localhost/",
+    "http://printer.local/", "http://build.test/", "http://metadata/",
+    "http://metadata.google.internal/computeMetadata/v1/",
+    "http://127.0.0.1/", "http://127.1/", "http://2130706433/", "http://0x7f000001/",
+    "http://0x7f.1/", "http://0177.0.0.1/", "http://0/", "http://0.0.0.0:8000/", "http://127.0.0.1./",
+    "http://10.0.0.5/", "http://172.16.3.4/", "http://192.168.1.1/admin",
+    "http://169.254.169.254/latest/meta-data/", "http://100.100.100.200/latest/meta-data/",
+    "http://168.63.129.16/machine", "http://224.0.0.1/", "http://240.0.0.1/",
+    "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:a9fe:a9fe]/", "http://[fe80::1]/",
+    "http://[fd00:ec2::254]/", "http://[2002:7f00:1::]/", "http://[64:ff9b::7f00:1]/", "http://[::1",
+    "http://127.0.0.%31/", "http://app.localhos%74/", "http://example.com@127.0.0.1/",
+    "http://user@example.com/", "http://127.0.0.1\\@example.com/", "http://exa mple.com/",
+    "http://loc\talhost/",
+    "http://" + chr(0xFF11) + chr(0xFF12) + chr(0xFF17) + ".0.0.1/",       # fullwidth digits
+    "http://127.0.0." + chr(0x2460) + "/",                                 # a circled digit one
+    "http://127" + chr(0x3002) + "0" + chr(0x3002) + "0" + chr(0x3002) + "1/",  # ideographic full stops
+    "http://local" + chr(0xAD) + "host/",                                  # a soft hyphen
+]
+# Controls: ordinary public addresses, including ones that resemble a refused shape.
+_PUBLIC = [
+    "https://example.com/", "http://example.com/a?b=c#d", "HTTPS://Example.COM/", "https://example.com./",
+    "https://sub.example.co.uk:8443/x", "https://8.8.8.8/", "https://[2606:4700:4700::1111]/",
+    "https://abc.de/", "https://x.ee/", "https://cdc.ca/", "https://f5.com/", "https://1e100.net/",
+    "https://0x.org/", "https://docs.example.com/@user/page", "https://example.com/a%20b",
+    "https://xn--mnchen-3ya.de/", "https://m" + chr(0xFC) + "nchen.de/",
+    "https://my-internal-tools.example.com/", "https://localhost.example.com/", "https://test.example.com/",
+    "https://example.com/?next=http://127.0.0.1/", "https://example.com/file:///etc/passwd",
+]
+
+
+class _FakeRoute:
+    """Stands in for Playwright's Route: records what the guard did."""
+
+    def __init__(self, url):
+        self.request = self
+        self.url = url
+        self.did = None
+
+    def continue_(self):
+        self.did = "continue"
+
+    def abort(self):
+        self.did = "abort"
+
+
+def self_test():
+    """Planted cases both ways. Opens no connection and starts no browser."""
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    for url in _NOT_PUBLIC:
+        check(not is_public_web_url(url), f"refused: {ascii(url)}")
+    for url in _PUBLIC:
+        check(is_public_web_url(url), f"control, allowed: {ascii(url)}")
+
+    # What the capture browser may request.
+    for url in ("data:image/png;base64,iVBOR", "blob:https://example.com/0a1b", "about:blank",
+                "https://example.com/app.js"):
+        check(request_allowed(url), f"control, browser request allowed: {url}")
+    for url in ("file:///etc/passwd", "chrome://settings/", "ftp://example.com/x", "view-source:https://example.com/",
+                "http://127.0.0.1:9222/json", "ws://127.0.0.1:9222/devtools/browser",
+                "http://169.254.169.254/latest/meta-data/", "http://metadata.google.internal/"):
+        check(not request_allowed(url), f"browser request refused: {url}")
+    for url, want in (("https://example.com/app.js", "continue"), ("http://127.0.0.1:9222/json", "abort"),
+                      ("file:///etc/passwd", "abort")):
+        route = _FakeRoute(url)
+        _guard_route(route)
+        check(route.did == want, f"route guard: {want} for {url}")
+
+    class Hop:
+        def __init__(self, url, redirected):
+            self.url = url
+            self.redirected_from = object() if redirected else None
+
+    check(_strayed_by_redirect(Hop("http://127.0.0.1:8080/admin", True)),
+          "a browser redirect to a local address marks the capture")
+    check(not _strayed_by_redirect(Hop("https://www.example.com/", True)),
+          "control: a browser redirect to a public address does not")
+    check(not _strayed_by_redirect(Hop("http://127.0.0.1:8080/admin", False)),
+          "control: a direct request to a local address does not (the route guard aborts it)")
+
+    # Redirect hops.
+    handler = _PublicOnlyRedirects()
+    start = urllib.request.Request("https://example.com/start")
+
+    def follows(newurl):
+        try:
+            return handler.redirect_request(start, io.BytesIO(), 302, "Found", {}, newurl) is not None
+        except urllib.error.URLError:
+            return False
+
+    check(follows("https://cdn.example.com/card.png"), "control: a redirect to a public address is followed")
+    for newurl in ("http://169.254.169.254/latest/meta-data/", "http://127.0.0.1:8080/", "file:///etc/passwd",
+                   "ftp://example.com/card.png"):
+        check(not follows(newurl), f"redirect refused: {newurl}")
+
+    # The image address a page names for itself.
+    def tags(html, final="https://example.com/post/"):
+        return og_image_candidates(html, final)
+
+    check(tags('<meta property="og:image" content="file:///etc/passwd">') == ([], ["file:///etc/passwd"]),
+          "og:image naming a local file is refused")
+    check(tags('<meta property="og:image" content="http://169.254.169.254/latest/meta-data/">')[0] == [],
+          "og:image naming a link-local address is refused")
+    check(tags('<meta content="http://localhost:8080/card.png" property="og:image">')[0] == [],
+          "og:image naming this machine is refused, attributes in either order")
+    check(tags('<meta property="og:image" content="/card.png">', "http://127.0.0.1/post")[0] == [],
+          "a relative og:image on a page that is itself not public is refused")
+    check(tags('<meta property="og:image" content="//cdn.example.com/card.png">')
+          == (["https://cdn.example.com/card.png"], []), "control: a scheme-relative og:image is resolved and kept")
+    check(tags('<meta property="og:image" content="/static/card.png">')[0] == ["https://example.com/static/card.png"],
+          "control: a relative og:image is resolved against the page")
+    check(tags("<meta name='twitter:image' content='https://example.com/t.png'>")[0] == ["https://example.com/t.png"],
+          "control: twitter:image is read, single quotes")
+    check(tags('<meta property="og:image" content="http://10.0.0.5/a.png">'
+               '<meta name="twitter:image" content="https://example.com/t.png">')
+          == (["https://example.com/t.png"], ["http://10.0.0.5/a.png"]),
+          "a private og:image is refused and the public twitter:image is still used")
+    check(tags("<p>no tags</p>") == ([], []), "control: a page with no image tags yields nothing")
+
+    # The size cap.
+    check(_read_capped(io.BytesIO(b"x" * 10), limit=10) == b"x" * 10, "control: a body of exactly the limit is kept")
+    check(_read_capped(io.BytesIO(b"x" * 11), limit=10) is None, "a body one byte over the limit is dropped")
+
+    # No capture method contacts anything for an address that is not public.
+    # Connections are trapped for the duration, so a guard that stopped
+    # working shows up here as a recorded attempt, not as a real request.
+    attempts = []
+
+    def trap(self, fullurl, *args, **kwargs):
+        attempts.append(getattr(fullurl, "full_url", fullurl))
+        raise urllib.error.URLError("self-test: connections are trapped")
+
+    real_open = urllib.request.OpenerDirector.open
+    urllib.request.OpenerDirector.open = trap
+    try:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            out = Path(tmp) / "capture.jpg"
+            results = [(method.__name__, url, method(url, out))
+                       for method in (capture_from_og_image, capture_with_playwright, capture_with_screenshot_api)
+                       for url in ("http://127.0.0.1:8080/admin", "file:///etc/passwd",
+                                   "http://169.254.169.254/latest/meta-data/")]
+            wrote = out.exists()
+            opened = []
+            for url in ("file:///etc/passwd", "http://127.0.0.1:8080/admin", "ftp://example.com/card.png"):
+                try:
+                    _open(urllib.request.Request(url), timeout=1)
+                    opened.append((url, "opened"))
+                except urllib.error.URLError as exc:
+                    opened.append((url, str(exc.reason)))
+            refused_attempts = list(attempts)
+            control = capture_from_og_image("https://example.com/post", out)
+    finally:
+        urllib.request.OpenerDirector.open = real_open
+    for name, url, (ok, message) in results:
+        check(not ok and "not a public web address" in message, f"{name} declines {url}")
+    for url, reason in opened:
+        check(reason == "not a public web address", f"_open declines {url}")
+    check(not refused_attempts and not wrote, "none of them opened a connection or wrote a file")
+    check(attempts == ["https://example.com/post"] and not control[0],
+          "control: a public page is attempted (and the trap sees the attempt)")
+
+    # Image formats.
+    try:
+        from PIL import Image
+    except ImportError:
+        check(False, "Pillow is not installed, so the image format cases cannot run")
+    else:
+        check(_known_formats(("JPEG", "NOSUCHFORMAT")) == ["JPEG"],
+              "a format name this Pillow has no plugin for is left out of the list")
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            verdicts = []
+            for fmt in ("JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF", "ICO", "PPM"):
+                path = Path(tmp) / f"{fmt}.capture-tmp.jpg"
+                Image.new("RGB", (64, 48), "#336699").save(path, fmt)
+                verdicts.append((fmt, optimize_image(path)))
+            eps = Path(tmp) / "EPS.capture-tmp.jpg"
+            eps.write_bytes(b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n%%EndComments\n")
+            with Image.open(eps) as unrestricted:
+                is_eps = unrestricted.format == "EPS"
+            verdicts.append(("EPS", optimize_image(eps)))
+        for fmt, (ok, message) in verdicts:
+            if fmt in ALLOWED_IMAGE_FORMATS:
+                check(ok, f"control: a {fmt} capture is opened and re-encoded")
+            else:
+                # Pillow's wording for "no permitted plugin recognised this".
+                # Any other failure would mean the format's own plugin ran.
+                check(not ok and "cannot identify image file" in message, f"bytes in {fmt} format are not opened")
+        check(is_eps, "control: the planted EPS bytes are ones Pillow identifies as EPS when left unrestricted")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
+def self_test_browser():
+    """Run real captures against a server on this machine. Touches loopback only.
+
+    Paths under /public on that server stand in for the public internet for
+    the length of the test; every other path there is what it is, a local
+    address. A plain browser context goes first, to prove the server notices
+    when it is reached.
+    """
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("FAIL Playwright is not installed, so nothing was tested")
+        return 1
+    import http.server
+    import threading
+
+    hits = []
+    arrived = {}
+
+    def local(tag):
+        return (f'<img src="{base}/local-img-{tag}">'
+                f'<script>fetch("{base}/local-fetch-{tag}").catch(() => {{}});</script>')
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            arrived[self.path] = time.monotonic()
+            body, status, headers = b"ok", 200, [("Content-Type", "text/plain"), ("Access-Control-Allow-Origin", "*")]
+            if self.path == "/public-page":
+                body = (f"<h1>A public page</h1>{local('page')}<script>setTimeout(() => "
+                        f'{{ new Image().src = "/public-late"; }}, 500);</script>').encode()
+                headers = [("Content-Type", "text/html")]
+            elif self.path == "/public-moved":
+                body, status, headers = b"", 302, [("Location", f"{base}/local-after-redirect")]
+            elif self.path == "/public-frame":
+                body = b'<h1>A public page</h1><iframe src="/public-moved"></iframe>'
+                headers = [("Content-Type", "text/html")]
+            self.send_response(status)
+            for name, value in headers:
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}", flush=True)
+
+    def seen(prefix):
+        return sorted(path for path in hits if path.startswith(prefix))
+
+    def capture(path, out):
+        hits.clear()
+        out.unlink(missing_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return capture_with_playwright(base + path, out)
+
+    module = globals()
+    judge = module["is_public_web_url"]
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_context().new_page()
+                page.set_content(local("plain"))
+                deadline = time.time() + 10
+                while len(seen("/local-")) < 2 and time.time() < deadline:
+                    page.wait_for_timeout(100)
+                check(seen("/local-") == ["/local-fetch-plain", "/local-img-plain"],
+                      f"control: a plain context reaches the local server ({seen('/local-')})")
+            finally:
+                browser.close()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "shot.capture-tmp.jpg"
+
+            ok, message = capture("/local-page", out)
+            check(not ok and "not a public web address" in message and not hits and not out.exists(),
+                  "a local address is not captured, and no browser request is made for it")
+
+            module["is_public_web_url"] = lambda url: (isinstance(url, str) and url.startswith(base + "/public")) or judge(url)
+
+            ok, message = capture("/public-page", out)
+            check(ok and out.exists() and out.stat().st_size > 1000, f"control: a public page is captured ({message})")
+            check(seen("/local-") == [], f"the page's own requests to local addresses never arrive ({seen('/local-')})")
+            # The page asks for /public-late half a second after it loads. Held
+            # until the settle wait is over, it would arrive seconds later.
+            waited = arrived.get("/public-late", float("inf")) - arrived["/public-page"]
+            check(waited < 2.5, f"a request the page makes after loading is let through while the capture waits ({waited:.1f}s)")
+
+            for path, what in (("/public-moved", "the page itself"), ("/public-frame", "a frame inside it")):
+                ok, message = capture(path, out)
+                check(not ok and "redirect" in message and not out.exists(),
+                      f"a capture is discarded when a redirect takes {what} to a local address")
+    finally:
+        module["is_public_web_url"] = judge
+        server.shutdown()
+        server.server_close()
+
+    print("self-test-browser:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
 def main():
     """Main entry point."""
     if len(sys.argv) < 2:
@@ -852,7 +1402,15 @@ def main():
         print("  python3 tools/generate_preview.py --check")
         print("  python3 tools/generate_preview.py --batch urls.txt")
         print("  python3 tools/generate_preview.py --fix-html")
+        print("  python3 tools/generate_preview.py --self-test")
+        print("  python3 tools/generate_preview.py --self-test-browser")
         return 1
+
+    if sys.argv[1] == '--self-test':
+        return self_test()
+
+    if sys.argv[1] == '--self-test-browser':
+        return self_test_browser()
 
     if sys.argv[1] == '--fix-html':
         print("🔧 Rewriting card <img src> paths to match preview-mapping.json")
