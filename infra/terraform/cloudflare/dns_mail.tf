@@ -114,17 +114,27 @@ resource "cloudflare_record" "dmarc" {
 # reject it". The hard version is `-all`.
 #
 # Tightening it is deliberately NOT bundled with the DMARC change above, because
-# the two have different risk profiles here. Two DKIM selectors are published on
-# this domain - `google` (Google Workspace) and `default` - which means a second
-# sender is set up to sign as csoh.org. DMARC passes if EITHER SPF or DKIM
-# aligns, so that sender survives the change above on its DKIM signature alone.
-# It would not necessarily survive `-all`, because some receivers weight an SPF
-# hard fail heavily on its own, independently of DMARC.
+# the two have different risk profiles here. Four DKIM selectors are published
+# on this domain, and none of them is managed in this stack:
 #
-# So: confirm from the aggregate reports which senders are actually in use and
-# that each one's DKIM aligns, and only then decide about `-all`. If the second
-# sender turns out to be the Kit newsletter, the correct fix is to add its SPF
-# include (and confirm its DKIM), not to leave `~all` forever.
+#   google        Google Workspace, the mailbox behind admin@csoh.org
+#   cka, cka2     the Kit newsletter, as CNAMEs to Kit's own keys. Kit sends
+#                 with a return path under ckespa.csoh.org, which carries its
+#                 own SPF, so the apex record needs no Kit include.
+#   default       sender not identified. A `default` selector beside a cPanel
+#                 autodiscover record (`_autodiscover._tcp`) is the usual mark
+#                 of a shared web host's mail service.
+#
+# DMARC passes if EITHER SPF or DKIM aligns. So whoever holds the private key
+# for `default` can send mail that passes DMARC as csoh.org on its DKIM
+# signature alone, whatever SPF says, and that sender would survive the DMARC
+# change above. It would not necessarily survive `-all`, because some receivers
+# weight an SPF hard fail heavily on its own, independently of DMARC.
+#
+# So: confirm from the aggregate reports whether anything still signs with
+# `default`. If nothing does, delete that selector and the autodiscover record,
+# and only then decide about `-all`. An unidentified signing key is the larger
+# risk of the two.
 
 # =============================================================================
 # MTA-STS (RFC 8461) and TLS-RPT (RFC 8460)
