@@ -1,10 +1,10 @@
 # Contributing a Cloud CTF
 
-Thanks for helping us expand [ctfs.html](ctfs.html) - the dedicated CTF page is one of the most useful learning resources on the site.
+Thanks for helping us expand [ctfs.html](ctfs.html), the site's directory of cloud CTFs.
 
 This guide covers how to add a new CTF challenge. For general contribution guidance see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## TL;DR - the fast path
+## The fast path
 
 ```bash
 python3 tools/submit_ctf.py
@@ -14,7 +14,7 @@ The script prompts for everything (name, URL, description, section, tags), valid
 
 ## What counts as a CTF?
 
-A resource belongs on **ctfs.html** if users can *play it* - interactively exploit something and capture flags, or deploy a deliberately-vulnerable environment and attack it. Examples of good fits:
+A resource belongs on **ctfs.html** if users can *play it*: interactively exploit something and capture flags, or deploy a deliberately-vulnerable environment and attack it. Examples of good fits:
 
 - Browser-based challenges (e.g. [flAWS](http://flaws.cloud/))
 - Deployable vulnerable environments (e.g. [CloudGoat](https://github.com/RhinoSecurityLabs/cloudgoat), [EntraGoat](https://github.com/Semperis/EntraGoat))
@@ -41,7 +41,7 @@ Pick the best-fitting section:
 | `kubernetes-ctfs` | Primarily Kubernetes (any cloud) |
 | `multi-cloud-ctfs` | Covers AWS + Azure + GCP in one deployment |
 | `specialty-ctfs` | AI/ML, Secrets management, CI/CD pipeline security, or other niches |
-| `wiz-championship` | Monthly Wiz Cloud Security Championship challenges - reserved; use a calendar entry |
+| `wiz-championship` | Monthly Wiz Cloud Security Championship challenges. Reserved; use a calendar entry |
 | `wiz-standalone` | Always-available Wiz CTFs outside the monthly Championship |
 
 If your CTF fits multiple clouds (e.g. Kubernetes Goat runs on any cloud), pick the *primary* focus and use tags to indicate the others.
@@ -68,22 +68,22 @@ A CTF card on ctfs.html looks like this:
 
 ### Required
 
-- `href` - the canonical URL
-- `<h3>` - the challenge name
-- `<p>` - a 1-sentence description (~15 words)
-- `<span class="tag ctf">CTF</span>` - always include this as the first tag
+- `href`: the canonical URL
+- `<h3>`: the challenge name
+- `<p>`: a 1-sentence description (~15 words)
+- `<span class="tag ctf">CTF</span>`: always include this as the first tag
 
 ### Recommended
 
-- `data-tooltip` - 2-3 sentences shown on hover. Specifies what makes the CTF unique, who it's for, and any prerequisites (AWS account, Docker, Terraform, etc.)
+- `data-tooltip`: 2-3 sentences shown on hover. Specifies what makes the CTF unique, who it's for, and any prerequisites (AWS account, Docker, Terraform, etc.)
 - `<img src="img/previews/...jpg" alt="..." class="resource-preview" loading="lazy" decoding="async">` for the preview image. Leave off `onerror`. The production content security policy is `script-src 'self'`, so an inline handler never runs. CI generates the preview after the card lands, and `generate_webp.py` plus `wrap_img_webp.py` add the WebP sibling.
-- Cloud + focus tags - e.g. `<span class="tag">AWS</span>`, `<span class="tag">IAM</span>`, `<span class="tag">Kubernetes</span>`
+- Cloud + focus tags, for example `<span class="tag">AWS</span>`, `<span class="tag">IAM</span>`, `<span class="tag">Kubernetes</span>`
 
 ### Special tag classes
 
-- `<span class="tag ctf">CTF</span>` - CTF marker
-- `<span class="tag ai-security">AI/ML</span>` - AI/ML-focused CTFs
-- `<span class="tag">...</span>` - all other tags
+- `<span class="tag ctf">CTF</span>`: CTF marker
+- `<span class="tag ai-security">AI/ML</span>`: AI/ML-focused CTFs
+- `<span class="tag">...</span>`: all other tags
 
 ## Image preview
 
@@ -96,7 +96,7 @@ You don't have to generate a preview image yourself. After a pull request with a
 5. Adds the mapping to `preview-mapping.json`
 6. Commits the image and the mapping to `main`
 
-**Filename convention** - the slug is derived by lowercasing the domain + path and replacing non-alphanumerics with dashes. Example:
+**Filename convention.** The slug is derived by lowercasing the domain + path and replacing non-alphanumerics with dashes. Example:
 
 | URL | Image filename |
 |---|---|
@@ -115,7 +115,7 @@ If you'd rather edit by hand:
 3. Add your card HTML just before the closing `</div></section>` of that section's `.resource-grid`
 4. Save, commit, and open a PR
 
-Example insertion point - look for the pattern:
+Example insertion point. Look for the pattern:
 
 ```html
         <!-- AWS CTFs -->
