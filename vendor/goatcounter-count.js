@@ -252,17 +252,14 @@
 		})
 	}
 
-	// Make it easy to skip your own views.
-	if (location.hash === '#toggle-goatcounter') {
-		if (localStorage.getItem('skipgc') === 't') {
-			localStorage.removeItem('skipgc', 't')
-			alert('GoatCounter tracking is now ENABLED in this browser.')
-		}
-		else {
-			localStorage.setItem('skipgc', 't')
-			alert('GoatCounter tracking is now DISABLED in this browser until ' + location + ' is loaded again.')
-		}
-	}
+	// CSOH LOCAL MODIFICATION (see vendor/README.md): upstream has a block
+	// here that runs when a page is opened with #toggle-goatcounter. It sets
+	// or clears a `skipgc` flag in localStorage and raises an alert() that
+	// quotes the page URL. Removed: a link must not be able to raise a dialog
+	// on this origin or change stored state, and the only thing the site
+	// writes to localStorage is the theme preference. filter() above still
+	// reads the flag, so a browser that already carries it stays uncounted.
+	// RE-CHECK THIS AFTER ANY RE-VENDOR of count.js.
 
 	if (!goatcounter.no_onload)
 		on_load(function() {

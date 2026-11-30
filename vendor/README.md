@@ -26,7 +26,7 @@ See `tools/UPDATE_SRI_README.md` for the full story.
 ## Local modifications
 
 `minisearch-7.1.2.min.js` is a pristine upstream copy.
-`goatcounter-count.js` is **not** - it carries three local patches, each marked in
+`goatcounter-count.js` is **not** - it carries four local patches, each marked in
 the source with a `CSOH LOCAL MODIFICATION` comment. If you ever re-vendor a
 newer upstream release, you must re-apply them: a straight overwrite silently
 reverts the change and resumes sending data we tell visitors we do not collect.
@@ -39,12 +39,14 @@ filename).
 
 ### `goatcounter-count.js`
 
-Three changes, all narrowing what the analytics beacon transmits. None
-affects page-view counting.
+Four changes. The first three narrow what the analytics beacon transmits, and
+the fourth removes a toggle that any link could trigger. None affects page-view
+counting.
 
 1. **`q: location.search` → `q: ''`** (in `get_data`)
 2. **`return (loc.pathname + loc.search)` → `return loc.pathname`** (in `get_path`)
 3. **`data.r = document.referrer` → `data.r = document.referrer.split(/[?#]/)[0]`** (in `get_data`)
+4. **The `#toggle-goatcounter` block is removed** (near the end of the file)
 
 **Why.** Upstream sends the full query string to the analytics host, both as a
 dedicated `q` field and appended to the `p` (path) field. On this site that
@@ -59,6 +61,14 @@ previous page's whole URL. A visitor who opens `/search.html?q=<term>` and
 follows a result would send `<term>` in `r` from the page they land on. The
 patch sends the referrer without its query string or fragment. It applies to
 every referrer, because the site has no use for another site's query string.
+
+The fourth patch removes upstream's opt-out toggle. Opening any page with
+`#toggle-goatcounter` set or cleared a `skipgc` flag in localStorage and raised
+an `alert()` that quoted the page URL, so a crafted link could put its own text
+in a browser dialog on this origin and change stored state. `privacy.html` says
+the theme preference is the only thing the site stores. The `filter()` function
+still reads `skipgc`, so a browser that already carries the flag stays
+uncounted; nothing on the site writes it any more.
 
 Our published privacy statement says the analytics record "only the page path,
 referrer, browser and OS, and screen size, in aggregate" (`privacy.html`). These
