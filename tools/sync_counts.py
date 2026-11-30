@@ -38,6 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jsonld_safe import json_for_script  # noqa: E402
+from site_pages import site_pages  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -512,13 +513,11 @@ HTML_PROSE_RULES = [
 # sit. No global pattern can tell which category it is looking at, so these
 # rules are keyed by filename.
 #
-# They were missing until 2026-09-26, and the hub is what makes the gap
-# visible: resources.html states the same eight numbers in ordinary markers and
-# was correct, while six of the pages' own descriptions had drifted - CTF
-# Challenges read 81 against an actual 85, Security Tools 92 against 112. The
-# number a searcher reads in a result snippet was the stale one. Nothing
-# reported it, because the SEO audit measures description *length* and never
-# content, and --check was right that every count it knew about was in sync.
+# Without them the descriptions drift while the hub stays right, because
+# resources.html states the same eight numbers in ordinary markers. The stale
+# number is then the one a searcher reads in a result snippet, and nothing
+# else reports it: the SEO audit measures a description's length, never its
+# content, and --check only knows the counts it has a rule for.
 #
 # Built from CATEGORY_ALIASES rather than written out, so a new category cannot
 # be added without its description coming along. Entries whose description
@@ -875,13 +874,10 @@ def canonical_counts() -> dict:
 
 
 def html_files() -> list[Path]:
-    out = list(REPO.glob("*.html"))
-    # howto/ joined the site after this list was written and was missing
-    # until 2026-09-27, so its guides' author cards went uncounted and a count
-    # marker placed on one of them would never have been synced.
-    for sub in ("breaches", "meetings", "portfolio", "homelab", "howto"):
-        out += (REPO / sub).glob("*.html")
-    return sorted(out)
+    # Every page, from the shared list. A list of directory names kept here
+    # would leave a new directory's pages uncounted, and a count marker
+    # placed on one of them would never be synced.
+    return site_pages()
 
 
 def md_files() -> list[Path]:
