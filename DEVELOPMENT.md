@@ -332,6 +332,29 @@ in the `../csoh-qa` worktree (create it once with `git worktree add ../csoh-qa q
 is why `deploy-qa.yml` has no `paths:` filter. A filtered-out commit produces no
 QA run and is therefore unpromotable.
 
+**What the deploy does, job by job.**
+
+- `validate` runs the correctness gates before anything is published, so a bad commit fails here and not on one origin out of three.
+- `build` regenerates the search index and runs `tools/stage_site.sh` to produce `dist/`, the public file set that `tools/site-publish.filter` defines. `dist/` is uploaded as an artifact with `include-hidden-files: true`.
+- `publish-aws` assumes an IAM role through OIDC, runs `aws s3 sync --delete` into the private bucket and invalidates CloudFront.
+- `publish-azure` logs in with an Entra federated credential (OIDC) and runs `az storage blob sync` into the `$web` static-website container.
+- `publish-gcp` builds the `Dockerfile` from a fresh checkout. Its first stage runs the same `tools/stage_site.sh`. The job scans the image with Trivy and fails on a fixable HIGH or CRITICAL finding, pushes the image to Artifact Registry and deploys a Cloud Run revision. The scan runs before the push and the deploy, so a failing image is never published. Authentication is Workload Identity Federation, with no stored key.
+- `purge-cloudflare` runs only after all three origins are updated. It clears the edge cache, then checks the live site against the repo: it re-derives every versioned asset's SRI hash from what the edge serves, and runs `tools/check_edge_headers.py` to compare the security headers with `infra/terraform/cloudflare/rules.tf`. Either mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` and change nothing.
+
+**What housekeeping does, in order.** `site-update-deploy.yml` starts on the same push. Each step commits to `main` when its script changed something:
+
+1. Re-stamps SRI hashes and `?v=` cache-bust keys (`update_sri.py`).
+2. Scans every URL for safety (`tools/check_all_site_urls.py`). An unsafe URL stops the run before the next step.
+3. Normalizes URLs: strips tracking parameters, upgrades `http` to `https`, resolves redirects (`tools/normalize_urls.py`).
+4. Regenerates the `VideoObject` JSON-LD on `presentations.html` (`tools/update_presentations_schema.py`) and carries each recording onto its recap (`tools/sync_recap_videos.py`).
+5. Stamps the next session date (`tools/sync_next_session.py`).
+6. Rebuilds the meetings search index (`tools/build_meetings_search_index.py`).
+7. Refreshes `<lastmod>` dates in `sitemap.xml` from git history (`tools/update_sitemap.py`).
+8. Checks that every news source has a banner image (`tools/check_news_banners.py`).
+9. Generates preview images for new cards (`tools/generate_preview.py`), optimizes them, writes their WebP siblings and records them in `preview-mapping.json`.
+
+**The deploy and housekeeping run at the same time, and the deploy does not wait.** Both start on the same push, in different concurrency groups. Housekeeping commits carry a CI-skip marker, so whatever housekeeping generates misses the publish that triggered it. The deploy therefore derives what it can for itself: its build re-stamps SRI, regenerates the meetings search index and the presentations `VideoObject` schema, and stamps the next session date before staging, so `dist/` is consistent whichever workflow finishes first. `tools/update_sitemap.py` is deliberately not run in the deploy. It reads commit dates from `git log`, and on the deploy's shallow checkout every path would resolve to the same commit, so every date would come back identical: a plausible wrong answer, not an error. It stays in housekeeping, where the clone is already deep, and its output ships with the next deploy. New preview images are the one thing the deploy cannot regenerate, so when housekeeping pushes previews its `redeploy-for-previews` job starts `deploy.yml`.
+
 **Three things about this pipeline fail silently.**
 
 1. **A `paths:` filter that does not cover a published file.** GitHub's `*` does
@@ -751,7 +774,7 @@ When you add a new HTML page, do all of the following - none are automated:
     python3 tools/sync_counts.py     # numberOfItems, count markers, OG subtitles
     ```
     `sync_chrome.py --check` is a gate in `validate-html.yml`. No workflow runs `sync_counts.py --check`: `update-counts.yml` runs the fixer weekly, so run it yourself when your page adds or removes cards.
-14. Update the file structure trees in `README.md` and `DEVELOPMENT.md`, and (if it's an educational/feature page) add a per-page section to `README.md` describing it.
+14. Add the page to the repo map in `ARCHITECTURE.md`. `tools/check_readme_coverage.py` fails the pull request until the page is named there.
 15. Leave SRI stamps to the deploy, which re-stamps every page. Run `python3 update_sri.py` only when your local preview needs it, and keep the restamped pages out of the pull request.
 16. **Run the local CI gates** before you push - these all block the PR:
     ```bash

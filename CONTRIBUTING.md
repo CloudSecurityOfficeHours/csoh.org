@@ -614,7 +614,7 @@ Before you submit, make sure:
 
 ### What happens after your PR merges
 
-Two workflows start on every merge to `main`, at the same time: `site-update-deploy.yml` does the housekeeping (SRI hashing, URL safety checks, URL normalization, preview-image generation, sitemap refresh) and commits the results back to `main`; `deploy.yml` builds the site once and publishes it active/active to three cloud origins (AWS, GCP, Azure) behind Cloudflare, authenticating to each with keyless OIDC. You don't need to run any of this locally. See [README.md#how-automation-works](README.md#-how-automation-works) for the full pipeline.
+Two workflows start on every merge to `main`, at the same time: `site-update-deploy.yml` does the housekeeping (SRI hashing, URL safety checks, URL normalization, preview-image generation, sitemap refresh) and commits the results back to `main`; `deploy.yml` builds the site once and publishes it active/active to three cloud origins (AWS, GCP, Azure) behind Cloudflare, authenticating to each with keyless OIDC. You don't need to run any of this locally. See [DEVELOPMENT.md](DEVELOPMENT.md#the-deploy-pipeline-end-to-end) for the full pipeline.
 
 **Quick tips for URLs you add:**
 - Use HTTPS when available.

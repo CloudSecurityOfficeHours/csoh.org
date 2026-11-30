@@ -28,7 +28,7 @@ python3 tools/crosslink_glossary.py
 Output:
 
 ```
-Linked 180 term mentions across 197 unique terms.   # illustrative - the live glossary has ~300 terms
+Linked N term mentions across M unique terms.
 ```
 
 The script is **rebuild-idempotent, not preservation-idempotent**: every run first STRIPS all existing `<a class="glossary-link">` wrappers (it prints `Stripped N existing link(s) for fresh relinking.`), then relinks from scratch under the current rules. So any hand-added or specially-scoped glossary link inside `glossary.html` is discarded on the next run - add glossary entries via the script's rules, not by hand-wrapping. Removed terms lose their lookup entry, and pre-existing links to a removed slug will 404 and should be cleaned up by hand.
@@ -56,29 +56,91 @@ declares pages it deliberately does not link. It runs in `validate-html.yml`.
 ## When to run
 
 - **After adding a `<dt>` / `<dd>` pair** to `glossary.html`.
-- **After renaming a term**: re-run, then update the old slug in any pages outside the glossary that linked to it (none currently link to glossary anchors from outside).
-- **As part of CI** if you want automated enforcement (not currently wired in - runs are manual).
+- **After renaming a term.** A `<dt>` keeps the `id` it already has, so a new headword does not change the anchor and links from other pages still resolve. If you change the `id` itself, also rebuild the links on the pages that point at it (step 5 below) and the usage lists (step 6).
+- **By hand.** No workflow runs this script. `check_glossary_coverage.py` in `validate-html.yml` is the gate on its output.
 
 ## Adding a new glossary term
 
-1. Edit `glossary.html`. Locate the right `<h2 id="...">` section (cloud models, IAM, network, data, detection, posture, vuln, compliance, attack, AI, ops, standards bodies). Add a new pair inside that section's `<dl class="glossary-list">`:
+This file is the one place these steps are written down. Run them in order, from the repo root.
+
+1. **Edit `glossary.html`.** Find the `<h2 id="...">` section the term belongs to and add a pair inside that section's `<dl class="glossary-list">`:
 
    ```html
-   <dt>FOO - Fancy Other Object</dt>
-   <dd>One- or two-sentence definition. Keep it short - long bodies break the dt/dd visual rhythm.</dd>
+   <dt>FOO (Fancy Other Object)</dt>
+   <dd>One- or two-sentence definition. Keep it short, because a long body breaks the rhythm of the list.</dd>
    ```
 
-2. Run the cross-linker:
+   Write an acronym as `ABBR (Long Form)` and separate alternative names with a spaced slash. Do not write an `id`, a glossary link, a "Used on" list or any JSON-LD by hand. The steps below generate all four.
+
+2. **Assign the id and link the definitions.**
 
    ```bash
    python3 tools/crosslink_glossary.py
    ```
 
-3. Run `python3 tools/sync_counts.py`. It owns every place `glossary.html` states its own size: the `<!--count:glossary_terms_floor-->` markers, and, through `HTML_PROSE_RULES`, the `<title>`, the meta and Open Graph descriptions, the search-bar placeholder, and the `<span id="visibleTerms">` initial count. Do not edit those numbers by hand; `sync_counts.py --check` is a CI gate and will flag a hand-typed one.
+   This gives the new `<dt>` its `id="term-..."`, links the new term where other definitions mention it, and links existing terms inside the new definition.
+
+3. **Add the structured-data copy.**
+
+   ```bash
+   python3 tools/check_faq_jsonld_parity.py --fix
+   python3 tools/check_faq_jsonld_parity.py --check
+   ```
+
+   `--fix` adds a `DefinedTerm` for the new entry to the glossary's JSON-LD, with the description copied from the `<dd>`. It needs the `id` from step 2. `--check` is the gate `validate-html.yml` runs, and it fails on a visible term that has no `DefinedTerm`.
+
+4. **Refresh the counts.**
+
+   ```bash
+   python3 tools/sync_counts.py
+   ```
+
+   It owns every place `glossary.html` states its own size: the `<!--count:glossary_terms_floor-->` markers, and, through `HTML_PROSE_RULES`, the `<title>`, the meta and Open Graph descriptions, the search-bar placeholder, and the `<span id="visibleTerms">` initial count. Do not edit those numbers by hand. No CI gate checks them on a pull request; `update-counts.yml` runs the same fixer on `main` whenever `glossary.html` changes there and overwrites whatever it finds.
+
+5. **Link the term from other pages.** `crosslink_pages.py` links the first mention of each term on a content page. A bare run visits every target page, strips its glossary links and rebuilds them, so its diff reaches pages that have nothing to do with your term. For one term, do one of these:
+
+   - Call `crosslink_page()` on only the pages you mean to change:
+
+     ```bash
+     python3 - <<'EOF'
+     import sys; sys.path.insert(0, "tools")
+     import crosslink_pages as cp
+     key_to_slug, original_keys = cp.load_glossary_terms()
+     patterns = cp.build_term_regexes(original_keys)
+     for name in ["kubernetes.html", "breaches/capital-one.html"]:
+         result = cp.crosslink_page(cp.REPO_ROOT / name, patterns, key_to_slug)
+         print(name, "changed" if result["changed"] else "unchanged", result["words"])
+     EOF
+     ```
+
+     Each name is a path from the repo root. `crosslink_page()` rebuilds every glossary link on that page, not only the new term's, and writes the file when the result differs.
+
+   - Or run `python3 tools/crosslink_pages.py` bare, then revert every file it changed that you did not mean to change.
+
+   Read the diff either way. The linker matches text, so check that each new link uses the term in the sense the glossary defines. [`CROSSLINK_PAGES_README.md`](CROSSLINK_PAGES_README.md) has the linking rules and the skip zones.
+
+6. **Rebuild the "Used on N pages" lists.**
+
+   ```bash
+   python3 tools/sync_glossary_usage.py
+   python3 tools/sync_glossary_usage.py --check
+   ```
+
+   The list under each entry is built from the links that step 5 wrote. `--check` is the gate `validate-html.yml` runs. Run this step after step 4, because a count rule can change a page heading that these lists quote.
+
+7. **Run the glossary gate.**
+
+   ```bash
+   python3 tools/check_glossary_coverage.py
+   ```
+
+   It is described under "Verifying" above and runs in `validate-html.yml`.
+
+Leave `search-index.json` out of the pull request. The deploy build regenerates it from the pages on every run, so the committed copy is not the one that gets published.
 
 ## Adjusting the denylist
 
-If a generic word ends up auto-linking from an unrelated dt (for example, the dt `Public / Private / Hybrid / Multi-Cloud` would otherwise link every "public" or "private" in unrelated definitions), add the lowercased word to the `DENYLIST` set near the top of `crosslink_glossary.py` and re-run.
+If a generic word ends up auto-linking from an unrelated dt (for example, the dt `Public / Private / Hybrid / Multi-Cloud` would otherwise link every "public" or "private" in unrelated definitions), add the lowercased word to a denylist in [`glossary_terms.py`](glossary_terms.py) and re-run. `BASE_DENYLIST` applies to both linkers. `PAGE_EXTRA_DENYLIST` applies to page prose only, so a word added there still links inside the glossary.
 
 Conversely, if you want a previously-denylisted word to link, remove it from the set. Be careful - common adjectives like "public" generate many false positives.
 
@@ -93,4 +155,5 @@ Conversely, if you want a previously-denylisted word to link, remove it from the
 
 - [glossary.html](../glossary.html) - the cross-linked output.
 - [glossary.js](../glossary.js) - the live-search behavior on the rendered page.
-- [README.md](../README.md#adding-a-glossary-term) - the higher-level "Adding a Glossary Term" recipe.
+- [`CROSSLINK_PAGES_README.md`](CROSSLINK_PAGES_README.md): the linker for every other page.
+- [`SYNC_COUNTS_README.md`](SYNC_COUNTS_README.md): the counts the glossary quotes about itself.
