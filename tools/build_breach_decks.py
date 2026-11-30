@@ -935,7 +935,7 @@ HREF_RE = re.compile(r'<a\b[^>]*\bhref="([^"]*)"', re.IGNORECASE)
 PHASE_LBL_RE = re.compile(r'<div\b[^>]*\bclass="phase-lbl\b[^"]*"[^>]*>(.*?)</div>', re.DOTALL)
 # Emoji and the joiners and variation selectors that build them.
 EMOJI_CATEGORIES = frozenset({"So", "Sk", "Cf"})
-VARIATION_SELECTORS = frozenset({"︎", "️"})
+VARIATION_SELECTORS = frozenset({"\ufe0e", "\ufe0f"})
 # Where a phase label's name ends and its subtitle starts: a colon, or a
 # hyphen with whitespace on both sides. A hyphen inside a word does not end it.
 PHASE_END_RE = re.compile(r":|\s-\s")

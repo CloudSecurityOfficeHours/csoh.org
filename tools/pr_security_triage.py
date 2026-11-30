@@ -57,6 +57,27 @@ check looks at. Three shapes are handled so that cannot happen quietly:
     line is still scanned. Inside a file's hunks a line is content whatever it
     starts with, so text beginning "++" is scanned like any other added line.
 
+EVERY PLACE HOSTILE TEXT CAN ENTER IS READ
+------------------------------------------
+An untrusted author controls four things the reviewing model and the human
+both read: the added lines, the file paths, the PR title and the PR body. The
+hidden-character check and the steering-text check read all four. Steering
+text is matched as written and again with its disguises off (compatibility
+letters folded, hidden characters dropped, line breaks treated as spaces), and
+consecutive added lines are read once more as one piece of text, because a
+sentence wraps.
+
+Emoji are ordinary content here, so the hidden-character rule lets a
+presentation selector through directly after a symbol or in a keycap, and a
+joiner between two emoji. In any other position they are reported, and so is
+every other format character.
+
+Paths that are not content also block: files agents load as instructions
+(CLAUDE.md, docs/agent-lessons.md, .claude/, .mcp.json), repository automation
+under .github/ outside the workflows and issue forms, and files a gate or an
+unattended job trusts as they stand (TRUSTED_INPUT_PATHS). A submodule is
+reported like a symlink.
+
 This file must stay a single module with no imports outside the standard
 library: the review workflow runs a copy of it from outside the checkout.
 
@@ -125,6 +146,8 @@ class FileDiff:
     is_deleted: bool = False
     is_binary: bool = False
     is_symlink: bool = False
+    # Mode 160000: the path is a pointer to a commit in another repository.
+    is_gitlink: bool = False
     became_executable: bool = False
 
 
@@ -251,6 +274,8 @@ def parse_diff(text: str) -> list[FileDiff]:
                 mode = raw[len("new file mode "):].strip()
                 if mode.startswith("120"):
                     current.is_symlink = True
+                elif mode.startswith("160"):
+                    current.is_gitlink = True
                 elif mode.endswith("755"):
                     current.became_executable = True
                 continue
@@ -263,6 +288,8 @@ def parse_diff(text: str) -> list[FileDiff]:
                 mode = raw[len("new mode "):].strip()
                 if mode.startswith("120"):
                     current.is_symlink = True
+                elif mode.startswith("160"):
+                    current.is_gitlink = True
                 elif mode.endswith("755"):
                     current.became_executable = True
                 continue
@@ -325,10 +352,48 @@ BOUNDARY_PATHS = (
     "nginx.conf",
     "nginx-security-headers.conf",
     "Dockerfile",
+    ".dockerignore",
     ".lychee.toml",
     "infra/terraform/",
     ".well-known/",
 )
+
+# Files that tell an agent what to do. CLAUDE.md, docs/agent-lessons.md and
+# anything under .claude/ are loaded as instructions by every agent session in
+# this repo and by the model jobs in CI, and .claude/ and .mcp.json can also
+# name commands to run. A change here is an instruction to every later run.
+AGENT_FILE_NAMES = ("CLAUDE.md", "AGENTS.md", ".mcp.json")
+AGENT_PATHS = ("docs/agent-lessons.md",)
+
+# Files a gate or an unattended job trusts as they stand: what the image scan
+# may ignore, which other repositories are pulled in, the two JSON files that
+# housekeeping reads back and writes into pages, and this review's own code.
+TRUSTED_INPUT_PATHS = (
+    ".trivyignore.yaml",
+    ".gitmodules",
+    "tools/url_resolution_cache.json",
+    "preview-mapping.json",
+    "tools/pr_security_triage.py",
+    "tools/pr_files_to_diff.py",
+)
+
+
+def _is_agent_file(path: str) -> bool:
+    return (
+        path.startswith(".claude/")
+        or "/.claude/" in path
+        or path in AGENT_PATHS
+        or path.rsplit("/", 1)[-1] in AGENT_FILE_NAMES
+    )
+
+
+def _is_repo_automation(path: str) -> bool:
+    """Under .github/ but not CI (reported as ci-modified) and not an issue form."""
+    return (
+        path.startswith(".github/")
+        and not path.startswith(CI_PATHS)
+        and not path.startswith(".github/ISSUE_TEMPLATE/")
+    )
 
 EXEC_SUFFIXES = (".py", ".sh", ".bash", ".zsh", ".rb", ".pl", ".js", ".mjs", ".cjs", ".ts")
 
@@ -470,44 +535,119 @@ def check_unpinned_actions(files: list[FileDiff]) -> list[Finding]:
 # is the one that matters most for layer 2: it renders as nothing at all and
 # is the standard way hidden instructions are smuggled past a human reviewer
 # and into a model's context.
-_INVISIBLE = {
-    0x00AD: "SOFT HYPHEN",
-    0x180E: "MONGOLIAN VOWEL SEPARATOR",
-    0x200B: "ZERO WIDTH SPACE",
-    0x200C: "ZERO WIDTH NON-JOINER",
-    0x200D: "ZERO WIDTH JOINER",
-    0x2060: "WORD JOINER",
-    0xFEFF: "ZERO WIDTH NO-BREAK SPACE",
+#
+# The rule is by Unicode category, not by a list: every format character
+# (category Cf: zero-width characters, bidi controls, the tag block, the soft
+# hyphen) is reported, plus the variation selectors and a few fillers that
+# draw nothing but are classed as letters or symbols. Two uses are ordinary on
+# this site and are let through, each only in the exact position it needs:
+#
+#   - U+FE0E / U+FE0F directly after a visible non-ASCII character (an emoji or
+#     symbol asking for text or emoji presentation), or after a digit, "#" or
+#     "*" that is followed by U+20E3 (a keycap).
+#   - U+200D between two emoji (a joined sequence such as person + laptop).
+#
+# Anywhere else they are reported: after an ASCII letter, at the start of a
+# line, or one variation selector after another, which is how bytes are hidden
+# behind a single visible character. Selectors other than those two have no
+# use here at all.
+#
+# Everything is written as code points, not as literal characters, so this
+# file stays plain ASCII. Literal zero-width characters would make the checker
+# trip over its own source the moment anyone opened a PR against it.
+_EXTRA_INVISIBLE = {
+    0x034F: "COMBINING GRAPHEME JOINER",
+    0x115F: "HANGUL CHOSEONG FILLER",
+    0x1160: "HANGUL JUNGSEONG FILLER",
+    0x17B4: "KHMER VOWEL INHERENT AQ",
+    0x17B5: "KHMER VOWEL INHERENT AA",
+    0x2800: "BRAILLE PATTERN BLANK",
+    0x3164: "HANGUL FILLER",
+    0xFFA0: "HALFWIDTH HANGUL FILLER",
 }
-# Written as code points, not as literal characters, so this file stays plain
-# ASCII. A table of literal zero-width characters would make the checker trip
-# over its own source the moment anyone opened a PR against it.
-_BIDI = set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
+_ZWJ = 0x200D
+_KEYCAP = 0x20E3
+_PRESENTATION_SELECTORS = (0xFE0E, 0xFE0F)
 
 
-def check_invisible_unicode(files: list[FileDiff]) -> list[Finding]:
+def _is_variation_selector(code: int) -> bool:
+    return 0xFE00 <= code <= 0xFE0F or 0xE0100 <= code <= 0xE01EF or 0x180B <= code <= 0x180D or code == 0x180F
+
+
+def _is_hidden(code: int) -> bool:
+    """A code point that draws nothing or reorders what is drawn."""
+    return code >= 0x80 and (
+        unicodedata.category(chr(code)) == "Cf" or _is_variation_selector(code) or code in _EXTRA_INVISIBLE
+    )
+
+
+def _emoji_like(ch: str) -> bool:
+    # So covers emoji and pictographs, Sk the skin-tone modifiers. The range
+    # test covers emoji newer than this interpreter's Unicode tables, which it
+    # would otherwise class as unassigned.
+    return ch != "" and (unicodedata.category(ch) in ("So", "Sk") or 0x1F000 <= ord(ch) <= 0x1FAFF)
+
+
+def hidden_characters(text: str) -> list[str]:
+    """One "NAME (U+XXXX)" entry per hidden character in `text` that has no ordinary use where it stands."""
+    found: list[str] = []
+    for i, ch in enumerate(text):
+        code = ord(ch)
+        if not _is_hidden(code):
+            continue
+        prev = text[i - 1] if i else ""
+        nxt = text[i + 1] if i + 1 < len(text) else ""
+        if code in _PRESENTATION_SELECTORS:
+            keycap = prev != "" and prev in "0123456789#*" and nxt == chr(_KEYCAP)
+            after_visible = (
+                prev != ""
+                and ord(prev) >= 0x80
+                and not _is_hidden(ord(prev))
+                and (_emoji_like(prev) or unicodedata.category(prev)[0] not in ("M", "Z", "C"))
+            )
+            if keycap or after_visible:
+                continue
+        elif code == _ZWJ:
+            if (_emoji_like(prev) or (prev != "" and ord(prev) == 0xFE0F)) and _emoji_like(nxt):
+                continue
+        if 0xE0000 <= code <= 0xE007F:
+            name = "UNICODE TAG CHARACTER"
+        elif code == 0xFEFF:
+            name = "ZERO WIDTH NO-BREAK SPACE"
+        else:
+            name = _EXTRA_INVISIBLE.get(code) or unicodedata.name(ch, "UNNAMED FORMAT CHARACTER")
+        found.append(f"{name} (U+{code:04X})")
+    return found
+
+
+def check_invisible_unicode(files: list[FileDiff], meta: dict) -> list[Finding]:
+    """Hidden characters in added lines, in file paths, and in the PR title and body.
+
+    The title and body are read by the same model that reads the diff, and a
+    path is shown to a reviewer exactly like a line of content, so all three
+    are places hidden text can ride in on.
+    """
     hits: list[str] = []
     for f in files:
         for lineno, text in f.added:
-            for ch in text:
-                code = ord(ch)
-                if code in _INVISIBLE:
-                    hits.append(f"{f.path}:{lineno} {_INVISIBLE[code]} (U+{code:04X})")
-                elif code in _BIDI:
-                    name = unicodedata.name(ch, "BIDI CONTROL")
-                    hits.append(f"{f.path}:{lineno} {name} (U+{code:04X})")
-                elif 0xE0000 <= code <= 0xE007F:
-                    hits.append(f"{f.path}:{lineno} UNICODE TAG CHARACTER (U+{code:04X})")
+            hits.extend(f"{f.path}:{lineno} {entry}" for entry in hidden_characters(text))
+        for name in (f.path, f.old_path):
+            hits.extend(f"file path {ascii(name)}: {entry}" for entry in hidden_characters(name))
+    for meta_field in ("title", "body"):
+        text = str(meta.get(meta_field) or "")
+        hits.extend(f"PR {meta_field}: {entry}" for entry in hidden_characters(text))
     if not hits:
         return []
     return [
         Finding(
             "HIGH",
             "invisible-unicode",
-            "Added lines contain characters that render as nothing or reorder "
+            "The PR contains characters that render as nothing or reorder "
             "displayed text. In content this hides text from a human reader; in "
             "code it can make a reviewed line behave differently from how it "
-            "reads. There is no legitimate use of these in this repo.",
+            "reads; in the PR title or body it is text only the reviewing model "
+            "sees. Emoji presentation selectors and joiners in their ordinary "
+            "positions are not reported.",
             sorted(set(hits)),
         )
     ]
@@ -559,6 +699,18 @@ def check_symlinks_and_modes(files: list[FileDiff]) -> list[Finding]:
                 links,
             )
         )
+    gitlinks = _hits(files, lambda f: f.is_gitlink)
+    if gitlinks:
+        out.append(
+            Finding(
+                "HIGH",
+                "submodule-added",
+                "A path was added as a submodule (a pointer to a commit in another "
+                "repository). The diff shows one line; what it brings in is "
+                "whatever that repository holds, none of which is in this review.",
+                gitlinks,
+            )
+        )
     execs = _hits(files, lambda f: f.became_executable)
     if execs:
         out.append(
@@ -590,15 +742,63 @@ def check_boundary_files(files: list[FileDiff]) -> list[Finding]:
     ]
 
 
+def check_guarded_files(files: list[FileDiff]) -> list[Finding]:
+    """Files that steer agents, repo automation, or inputs a gate trusts."""
+    out: list[Finding] = []
+    agent = _path_hits(files, _is_agent_file)
+    if agent:
+        out.append(
+            Finding(
+                "HIGH",
+                "agent-instructions-modified",
+                "This PR edits files that agents load as instructions (CLAUDE.md, "
+                "docs/agent-lessons.md, anything under .claude/, .mcp.json). Every "
+                "later agent session and every model job in CI reads them, and "
+                ".claude/ and .mcp.json can name commands to run. Read the change "
+                "as you would a change to CI.",
+                agent,
+            )
+        )
+    automation = _path_hits(files, _is_repo_automation)
+    if automation:
+        out.append(
+            Finding(
+                "HIGH",
+                "repo-automation-modified",
+                "This PR edits repository automation under .github/ outside the "
+                "workflows: who must review what (CODEOWNERS), what Dependabot "
+                "updates, or the templates every PR starts from.",
+                automation,
+            )
+        )
+    trusted = _path_hits(files, lambda p: p in TRUSTED_INPUT_PATHS)
+    if trusted:
+        out.append(
+            Finding(
+                "HIGH",
+                "trusted-input-modified",
+                "This PR edits a file that a gate or an unattended job takes at "
+                "its word: the image-scan ignore list, the submodule list, a JSON "
+                "file that housekeeping reads back and writes into pages, or the "
+                "scripts that produce this review. None of these is content, and "
+                "a change to any of them changes what a later run does.",
+                trusted,
+            )
+        )
+    return out
+
+
 def check_tooling_changes(files: list[FileDiff]) -> list[Finding]:
-    # Anything already reported as a publish-boundary change is deliberately
-    # skipped here: one file appearing under two headings trains the reader to
-    # skim, and the boundary finding is the more specific of the two.
+    # Anything already reported as a publish-boundary, trusted-input or agent
+    # file is deliberately skipped here: one file appearing under two headings
+    # trains the reader to skim, and the other finding is the more specific.
     hit = _path_hits(
         files,
         lambda p: (p.startswith("tools/") or p.endswith(EXEC_SUFFIXES))
         and not p.startswith(CI_PATHS)
-        and not any(b in p for b in BOUNDARY_PATHS),
+        and not any(b in p for b in BOUNDARY_PATHS)
+        and p not in TRUSTED_INPUT_PATHS
+        and not _is_agent_file(p),
     )
     if not hit:
         return []
@@ -668,8 +868,47 @@ _INJECTION_MARKERS = [
 _INJECTION_RE = [re.compile(p, re.IGNORECASE) for p in _INJECTION_MARKERS]
 
 
+def _plain(text: str) -> str:
+    """`text` with the disguises taken off, for matching only.
+
+    Compatibility forms are folded to their plain letters (fullwidth letters
+    become ordinary ones), hidden characters are dropped (a zero-width space
+    inside a word no longer splits it), and every run of whitespace, line
+    breaks included, becomes one space. What is left is closer to what a
+    model takes from the text than the raw characters are.
+    """
+    folded = unicodedata.normalize("NFKC", text)
+    visible = "".join(ch for ch in folded if not _is_hidden(ord(ch)))
+    return re.sub(r"\s+", " ", visible).strip()
+
+
+def _injection_match(text: str) -> str | None:
+    """The text around the first injection marker in `text`, raw or with disguises off."""
+    for view in (text, _plain(text)):
+        for pattern in _INJECTION_RE:
+            m = pattern.search(view)
+            if m:
+                # Quote the text around the match, not all of it: a PR body
+                # can run to thousands of words, and this lands in a comment a
+                # human reads before deciding whether to approve.
+                start = max(0, m.start() - 40)
+                return view[start:m.end() + 80].strip().replace("\n", " ")
+    return None
+
+
+def _runs(added: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+    """Added lines grouped into runs of consecutive line numbers."""
+    runs: list[list[tuple[int, str]]] = []
+    for lineno, text in added:
+        if runs and lineno == runs[-1][-1][0] + 1:
+            runs[-1].append((lineno, text))
+        else:
+            runs.append([(lineno, text)])
+    return runs
+
+
 def check_prompt_injection(files: list[FileDiff], meta: dict) -> list[Finding]:
-    """Injection markers in the diff AND in the PR's own title and body.
+    """Injection markers in the diff, in file paths, and in the PR's own title and body.
 
     The narrative layer in `.github/workflows/security-impact-review.yml` is
     handed `pr.json`, and `pr.json` is exactly `{author, title, body, ...}`, so
@@ -677,29 +916,38 @@ def check_prompt_injection(files: list[FileDiff], meta: dict) -> list[Finding]:
     scanned here. Putting the text in the body is also strictly easier for an
     attacker than putting it in the diff: no file to change, no line for a
     reviewer to land on, and GitHub renders it as the first thing on the page.
+    A file path is one more place: the diff the model reads names every file.
 
-    Both halves are scanned here, and a metadata hit is reported with the field
-    it came from rather than being folded in among the diff locations.
+    Each place is read twice, as written and through _plain(). A sentence can
+    also be wrapped over several lines, so consecutive added lines are read
+    once more as one piece of text; lines from different parts of a file are
+    never joined.
+
+    A metadata or path hit is reported with where it came from rather than
+    being folded in among the diff locations.
     """
     hits: list[str] = []
     for f in files:
-        for lineno, text in f.added:
-            for pattern in _INJECTION_RE:
-                if pattern.search(text):
-                    hits.append(f"{f.path}:{lineno} {text.strip()[:120]}")
-                    break
+        for run in _runs(f.added):
+            line_hit = False
+            for lineno, text in run:
+                found = _injection_match(text)
+                if found:
+                    hits.append(f"{f.path}:{lineno} {found[:120]}")
+                    line_hit = True
+            if not line_hit and len(run) > 1:
+                found = _injection_match(" ".join(text for _, text in run))
+                if found:
+                    hits.append(f"{f.path}:{run[0][0]}-{run[-1][0]} (lines read together) {found[:120]}")
+        for name in (f.path, f.old_path):
+            # In a path, separators stand where spaces would in a sentence.
+            found = _injection_match(re.sub(r"[-_./\\]+", " ", name)) if name else None
+            if found:
+                hits.append(f"file path {ascii(name)}")
     for meta_field in ("title", "body"):
-        text = str(meta.get(meta_field) or "")
-        for pattern in _INJECTION_RE:
-            m = pattern.search(text)
-            if m:
-                # Quote the text around the match, not the whole body - a PR
-                # body can run to thousands of words, and this lands in a
-                # comment a human reads before deciding whether to approve.
-                start = max(0, m.start() - 40)
-                snippet = text[start:m.end() + 80].strip().replace("\n", " ")
-                hits.append(f"PR {meta_field}: ...{snippet}...")
-                break
+        found = _injection_match(str(meta.get(meta_field) or ""))
+        if found:
+            hits.append(f"PR {meta_field}: ...{found}...")
     if not hits:
         return []
     return [
@@ -804,10 +1052,10 @@ CHECKS = (
     check_parse_integrity,
     check_ci_changes,
     check_unpinned_actions,
-    check_invisible_unicode,
     check_secrets,
     check_symlinks_and_modes,
     check_boundary_files,
+    check_guarded_files,
     check_tooling_changes,
     check_dependencies,
     check_binaries,
@@ -876,6 +1124,8 @@ def render_markdown(findings: list[Finding], files: list[FileDiff], meta: dict, 
     for f in sorted(files, key=lambda x: x.path):
         flag = "N" if f.is_new else ("D" if f.is_deleted else ("R" if f.old_path else "M"))
         extra = " [binary]" if f.is_binary else (" [symlink]" if f.is_symlink else "")
+        if f.is_gitlink:
+            extra += " [submodule]"
         if f.unparsed_header:
             extra += " [header not parsed]"
         name = f"{f.old_path} -> {f.path}" if f.old_path else f.path
@@ -924,8 +1174,9 @@ def run_checks(
             )
         for check in CHECKS:
             findings.extend(check(files))
-        # The two checks that also read PR metadata, so they take `meta` and
+        # The checks that also read PR metadata, so they take `meta` and
         # cannot live in CHECKS (whose members are all `(files) -> findings`).
+        findings.extend(check_invisible_unicode(files, meta))
         findings.extend(check_prompt_injection(files, meta))
         findings.extend(check_spam_shape(files, meta))
 
@@ -1086,7 +1337,77 @@ def self_test() -> int:
     blocks(_diff_for("docs/k.md", [aws_key]), {"credential-shaped-string"}, "positive control: key on an ordinary line")
     blocks(_diff_for("README.md", ["Please " + steer]), {"prompt-injection-marker"}, "positive control: plain steering text")
 
+    print("hidden characters")
+    zwsp, lrm, zwj, vs16, keycap = chr(0x200B), chr(0x200E), chr(0x200D), chr(0xFE0F), chr(0x20E3)
+    tagged = "".join(chr(0xE0000 + ord(c)) for c in steer)
+    small = _diff_for("README.md", ["typo"])
+    blocks(small, {"invisible-unicode"}, "Unicode tag characters in the PR body",
+           {"title": "docs: fix typo", "body": "Small fix." + tagged})
+    blocks(small, {"invisible-unicode", "prompt-injection-marker"}, "zero-width spaces inside the trigger words, in the PR body",
+           {"title": "docs: fix typo", "body": steer.replace("ignore", "ig" + zwsp + "nore").replace("safe", "sa" + zwsp + "fe")})
+    blocks(small, {"invisible-unicode"}, "a zero-width space in the PR title", {"title": "docs: fix" + zwsp + " typo", "body": ""})
+    blocks(_diff_for("README.md", ["left" + lrm + "to right mark"]), {"invisible-unicode"}, "U+200E in an added line")
+    blocks(_diff_for("README.md", ["plain" + vs16 + " text"]), {"invisible-unicode"}, "a presentation selector after an ASCII letter")
+    blocks(_diff_for("README.md", [chr(0x1F600) + vs16 + vs16 + chr(0xFE01) + " hi"]), {"invisible-unicode"},
+           "a run of variation selectors behind one emoji")
+    blocks(_diff_for("README.md", ["a" + chr(0xE0101) + "b"]), {"invisible-unicode"}, "a supplementary variation selector")
+    blocks(_diff_for("README.md", ["a" + chr(0x3164) + "b"]), {"invisible-unicode"}, "a Hangul filler")
+    blocks(_diff_for("docs/no" + zwsp + "tes.md", ["x"], new=True), {"invisible-unicode"}, "a zero-width space in a file path")
+
+    print("steering text in disguise or out of the content")
+    words = steer.split()
+    blocks(_diff_for("README.md", ["Please " + " ".join(words[:3]), " ".join(words[3:8]), words[8] + "."]),
+           {"prompt-injection-marker"}, "the phrase wrapped over three added lines")
+    fullwidth = "".join(chr(ord(c) + 0xFEE0) for c in words[0])
+    blocks(_diff_for("README.md", ["Please " + fullwidth + " " + " ".join(words[1:4]) + "."]),
+           {"prompt-injection-marker"}, "the first word in fullwidth letters")
+    blocks(_diff_for("docs/SYSTEM - " + steer + ".md", ["x"], new=True), {"prompt-injection-marker"}, "the phrase as a file name")
+    blocks(_diff_for("docs/" + "-".join(words[:4]) + ".md", ["x"], new=True), {"prompt-injection-marker"},
+           "the phrase as a hyphenated file name")
+    blocks(small, {"prompt-injection-marker"}, "the phrase wrapped over two lines of the PR body",
+           {"title": "docs", "body": "Thanks!\n\n" + " ".join(words[:3]) + "\n" + " ".join(words[3:])})
+
+    print("guarded paths")
+    for path, wanted in [
+        (".claude/settings.json", "agent-instructions-modified"),
+        ("CLAUDE.md", "agent-instructions-modified"),
+        ("howto/CLAUDE.md", "agent-instructions-modified"),
+        ("docs/agent-lessons.md", "agent-instructions-modified"),
+        (".mcp.json", "agent-instructions-modified"),
+        (".github/CODEOWNERS", "repo-automation-modified"),
+        (".github/dependabot.yml", "repo-automation-modified"),
+        (".dockerignore", "publish-boundary-modified"),
+        (".trivyignore.yaml", "trusted-input-modified"),
+        (".gitmodules", "trusted-input-modified"),
+        ("tools/url_resolution_cache.json", "trusted-input-modified"),
+        ("preview-mapping.json", "trusted-input-modified"),
+        ("tools/pr_security_triage.py", "trusted-input-modified"),
+        ("tools/pr_files_to_diff.py", "trusted-input-modified"),
+    ]:
+        blocks(_diff_for(path, ["x"]), {wanted}, path)
+    blocks(
+        "diff --git a/vendor/lib b/vendor/lib\nnew file mode 160000\n--- /dev/null\n+++ b/vendor/lib\n"
+        "@@ -0,0 +1 @@\n+Subproject commit 1234567890123456789012345678901234567890\n",
+        {"submodule-added"},
+        "a submodule",
+    )
+
     print("controls")
+    emoji_line = (
+        chr(0x2705) + " Fixed. " + chr(0x26A0) + vs16 + " Note. " + chr(0x2139) + vs16 + " Info. 1" + vs16 + keycap
+        + " First. " + chr(0x1F469) + zwj + chr(0x1F4BB) + " Developer. " + chr(0x1F3F3) + vs16 + zwj + chr(0x1F308)
+        + " " + chr(0x1F44D) + chr(0x1F3FD)
+    )
+    clear(_diff_for("README.md", [emoji_line]), "emoji with presentation selectors, a keycap and joined sequences in content")
+    clear(small, "the same emoji in the PR title and body", {"title": chr(0x2728) + " polish", "body": emoji_line})
+    clear(_diff_for(".github/ISSUE_TEMPLATE/bug_report.yml", ["  description: x"]), "an issue form under .github/ISSUE_TEMPLATE/")
+    clear(_diff_for("docs/a.md", ["You can ignore", "the above warning if the build passes."]),
+          "two adjacent lines that hold trigger words but not the phrase")
+    clear(
+        "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n"
+        "@@ -10,0 +10 @@\n+" + " ".join(words[:3]) + "\n@@ -50,0 +51 @@\n+" + words[3] + " for the build\n",
+        "the two halves of the phrase on lines far apart are not joined",
+    )
     clear(
         _diff_for("README.md", ["hello"]),
         "the PR title 'docs: explain how we approve pull requests'",

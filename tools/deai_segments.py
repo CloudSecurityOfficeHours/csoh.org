@@ -484,7 +484,7 @@ def labels(pages_path: str, report_path: str, dry: bool) -> int:
 
 _BOLD = (r'<(?:strong|b)>(?:(?!</?(?:strong|b)>).){1,600}?</(?:strong|b)>'
          r'(?:\s*\((?:[^()<]|<(?!/?(?:li|p|div|ul|ol|strong|b)\b)[^>]*>){1,400}\))?')
-RUNIN = re.compile(r'(?P<lead><(?:li|p|dd|td|div)\b[^>]*>\s*(?:[\U0001F300-\U0001FAFF☀-➿]️?\s+)?'
+RUNIN = re.compile(r'(?P<lead><(?:li|p|dd|td|div)\b[^>]*>\s*(?:[\U0001F300-\U0001FAFF☀-➿]\ufe0f?\s+)?'
                    r'|<br\s*/?>\s*|[.!?:]\s+)'
                    rf'(?P<label>{_BOLD}(?:\s*(?:and|or|\+|/|,)\s*{_BOLD})*)'
                    r'\s+-\s+(?P<rest>.)', re.S)
