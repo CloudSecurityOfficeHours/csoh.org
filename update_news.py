@@ -4,7 +4,9 @@
 - Pulls from multiple non-paywalled RSS/Atom feeds.
 - Filters for cloud security topics.
 - Ensures at least MIN_SOURCES distinct sources per update.
-- Avoids duplicates across news.html and resources.html.
+- Skips an article already on news.html or already listed as a curated
+  resource (the links on resources.html and the resources-<category>.html
+  pages beside it).
 """
 
 import argparse
@@ -12,6 +14,7 @@ import datetime as dt
 import html
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -459,12 +462,20 @@ def parse_rss(xml_text: str, source_name: str) -> List[Dict[str, str]]:
     return items
 
 
-def load_existing_urls(news_path: str, resources_path: str) -> set:
-    urls = set()
-    for path in (news_path, resources_path):
+def resource_urls(resources_path: str) -> set:
+    """Every link on the resources hub and on the category pages beside it.
+
+    The curated resource cards live on the resources-<category>.html pages;
+    the hub named by `resources_path` only links to those pages. Reading the
+    hub alone would compare news against a handful of links and let an
+    article that duplicates a curated resource through.
+    """
+    hub = Path(resources_path)
+    pages = [hub] + sorted(hub.parent.glob("resources-*.html"))
+    urls: set = set()
+    for page in pages:
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                urls.update(normalize_url(u) for u in extract_links(f.read()))
+            urls.update(normalize_url(u) for u in extract_links(page.read_text(encoding="utf-8")))
         except FileNotFoundError:
             continue
     return urls
@@ -489,6 +500,11 @@ def parse_existing_cards(html_text: str) -> List[Dict[str, str]]:
     Returns a list suitable for feeding back into render_card / schema builders.
     """
     entries: List[Dict[str, str]] = []
+    # A card this function cannot read is not carried forward, so the next
+    # write removes it from the page. Count those and say so: a change to the
+    # card markup that the patterns no longer match would otherwise empty the
+    # page one run at a time without a word.
+    unreadable = 0
     for match in EXISTING_CARD_RE.finditer(html_text):
         url = html.unescape(match.group(1))
         if not is_web_url(url):
@@ -497,15 +513,18 @@ def parse_existing_cards(html_text: str) -> List[Dict[str, str]]:
 
         h3m = CARD_H3_RE.search(body)
         if not h3m:
+            unreadable += 1
             continue
         title = strip_html(html.unescape(h3m.group(1)))
 
         datem = ARTICLE_DATE_RE.search(body)
         if not datem:
+            unreadable += 1
             continue
         try:
             pub_dt = dt.datetime.strptime(datem.group(1).strip(), "%B %d, %Y")
         except ValueError:
+            unreadable += 1
             continue
         pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
 
@@ -527,6 +546,9 @@ def parse_existing_cards(html_text: str) -> List[Dict[str, str]]:
             "published": format_datetime(pub_dt),
             "source": source,
         })
+    if unreadable:
+        print(f"Warning: {unreadable} card(s) already on the page could not be read "
+              "(no title or no readable date) and will not be carried forward.", file=sys.stderr)
     return entries
 
 
@@ -1114,11 +1136,7 @@ def build_entries(
         preserved = []
 
     existing_urls: set = {normalize_url(e["link"]) for e in preserved}
-    try:
-        with open(resources_path, "r", encoding="utf-8") as f:
-            existing_urls.update(normalize_url(u) for u in extract_links(f.read()))
-    except FileNotFoundError:
-        pass
+    existing_urls.update(resource_urls(resources_path))
 
     today_date = dt.datetime.now(dt.timezone.utc).date()
     collected: List[Dict[str, str]] = []
