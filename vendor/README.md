@@ -74,6 +74,8 @@ Our published privacy statement says the analytics record "only the page path,
 referrer, browser and OS, and screen size, in aggregate" (`privacy.html`). These
 patches keep the beacon to that promise.
 
-The related Do Not Track / Global Privacy Control opt-out is **not** here - it
-lives in `main.js`, which sets `window.goatcounter.no_onload = true` before this
-deferred script runs, so the vendored file stays closer to upstream.
+The related Do Not Track / Global Privacy Control opt-out is **not** here. It
+lives in `theme.js`, which sets `window.goatcounter.no_onload = true` before this
+deferred script runs, so the vendored file stays closer to upstream. `theme.js`
+is the one script every counted page loads, and `tools/add_theme_script.py
+--check` fails if a page carries the counter without `theme.js` ahead of it.

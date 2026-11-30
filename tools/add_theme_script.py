@@ -10,6 +10,19 @@ Idempotent: a page that already carries the tag is left alone. Run it again
 after adding a page; a page that links style.css and has no theme.js tag is a
 page that will flash.
 
+`--check` writes nothing and also holds every page to the rule theme.js exists
+to keep:
+
+- A page that loads the analytics counter (the `data-goatcounter` script) must
+  load theme.js ahead of it, in an order the browser guarantees. theme.js
+  carries the Do Not Track / Global Privacy Control opt-out, which only works
+  if it runs before the counter does. A page that loads the counter without
+  it counts visitors the site says it does not count.
+
+`--check` runs `self_test()` first and refuses to report a clean result unless
+each detector fires on planted bad input and stays quiet on planted good
+input. Adding a detector means adding its planted case.
+
 Usage:  python3 tools/add_theme_script.py [--check]
 """
 import pathlib
@@ -24,17 +37,108 @@ SKIP_FILES = {'google66d489593949bd4c.html'}
 PRELOAD = re.compile(r'^[ \t]*<link rel="preload" href="/style\.css', re.M)
 SHEET = re.compile(r'^[ \t]*<link rel="stylesheet" href="/style\.css', re.M)
 
+COMMENT = re.compile(r'<!--.*?-->', re.S)
+SCRIPT_TAG = re.compile(r'<script\b[^>]*>', re.I)
+QUOTED = re.compile(r'"[^"]*"|\'[^\']*\'')
+THEME_SRC = re.compile(r'\bsrc\s*=\s*["\']/theme\.js(?:\?[^"\']*)?["\']', re.I)
+COUNTER_ATTR = re.compile(r'\bdata-goatcounter\s*=', re.I)
+ASYNC = re.compile(r'\basync\b', re.I)
+DEFER = re.compile(r'\bdefer\b', re.I)
+
+
+def script_tags(text: str) -> list[tuple[str, str]]:
+    """Every <script> start tag outside a comment, in document order.
+
+    Each is returned whole and again with its quoted values emptied, so a word
+    inside a value (an integrity hash can spell anything) is never read as an
+    attribute name.
+    """
+    tags = SCRIPT_TAG.findall(COMMENT.sub('', text))
+    return [(tag, QUOTED.sub('""', tag)) for tag in tags]
+
+
+def counter_problems(text: str) -> list[str]:
+    """Ways this page's analytics counter could run before theme.js.
+
+    Empty when the page has no counter, or when the browser is bound to run
+    theme.js first: theme.js earlier in the document, neither tag `async`
+    (async scripts run in whatever order they arrive), and the counter
+    deferred whenever theme.js is (a deferred script waits for the parser, so
+    a plain one after it runs first).
+    """
+    tags = script_tags(text)
+    counter = next((i for i, (_, bare) in enumerate(tags) if COUNTER_ATTR.search(bare)), None)
+    if counter is None:
+        return []
+    theme = next((i for i, (tag, _) in enumerate(tags) if THEME_SRC.search(tag)), None)
+    if theme is None:
+        return ['loads the analytics counter without theme.js']
+    problems = []
+    if theme > counter:
+        problems.append('loads theme.js after the analytics counter')
+    theme_bare, counter_bare = tags[theme][1], tags[counter][1]
+    if ASYNC.search(theme_bare) or ASYNC.search(counter_bare):
+        problems.append('loads theme.js or the analytics counter with async')
+    elif DEFER.search(theme_bare) and not DEFER.search(counter_bare):
+        problems.append('defers theme.js but not the analytics counter')
+    return problems
+
+
+def self_test() -> list[str]:
+    """Prove each detector fires on planted input and passes planted good input.
+
+    A detector that has stopped firing would report every page as clean, so a
+    silent one is reported as an error in its own right.
+    """
+    theme = '<script defer src="/theme.js?v=0" integrity="sha384-x"></script>'
+    counter = '<script data-goatcounter="https://example.test/count" src="/vendor/goatcounter-count.js" defer></script>'
+    cases = [
+        ('counter with theme.js ahead of it, both deferred', theme + counter, None),
+        ('page with no counter', '<script src="/main.js" defer></script>', None),
+        ('plain theme.js ahead of a deferred counter',
+         '<script src="/theme.js"></script>' + counter, None),
+        ('an integrity value that spells async',
+         '<script defer src="/theme.js" integrity="sha384-a+async/b"></script>' + counter, None),
+        ('counter with no theme.js', counter, 'without theme.js'),
+        ('theme.js only inside a comment', '<!-- ' + theme + ' -->' + counter, 'without theme.js'),
+        ('theme.js after the counter', counter + theme, 'after the analytics counter'),
+        ('async counter', theme + counter.replace(' defer>', ' async>'), 'with async'),
+        ('async theme.js', theme.replace('<script defer', '<script async') + counter, 'with async'),
+        ('deferred theme.js, plain counter', theme + counter.replace(' defer>', '>'), 'defers theme.js but not'),
+    ]
+    bad = []
+    for name, html, expected in cases:
+        found = counter_problems(html)
+        if expected is None and found:
+            bad.append(f'counter check flagged good input ({name}): {found}')
+        if expected is not None and not any(expected in f for f in found):
+            bad.append(f'counter check missed planted input ({name})')
+    return bad
+
 
 def main() -> int:
     check = '--check' in sys.argv
     root = pathlib.Path(__file__).resolve().parent.parent
     changed, already, skipped = [], 0, []
+    counted, counter_bad = 0, []
+
+    if check:
+        broken = self_test()
+        if broken:
+            print('SELF-TEST FAILED - this checker cannot be trusted:', file=sys.stderr)
+            for b in broken:
+                print(f'  {b}', file=sys.stderr)
+            return 1
 
     for f in sorted(root.rglob('*.html')):
         rel = f.relative_to(root)
         if SKIP_DIRS.intersection(rel.parts[:-1]) or f.name in SKIP_FILES:
             continue
         text = f.read_text(encoding='utf-8')
+        if check:
+            if any(COUNTER_ATTR.search(bare) for _, bare in script_tags(text)):
+                counted += 1
+            counter_bad += [f'{rel}: {problem}' for problem in counter_problems(text)]
         if '/theme.js' not in text and 'style.css' not in text:
             continue  # not one of ours
         if '/theme.js' in text:
@@ -55,8 +159,15 @@ def main() -> int:
             print(f'{len(changed)} page(s) missing the theme.js tag: '
                   + ', '.join(changed[:5]) + ('...' if len(changed) > 5 else ''),
                   file=sys.stderr)
+        if counter_bad:
+            print(f'{len(counter_bad)} analytics counter problem(s); the opt-out in '
+                  'theme.js has to run before the counter:', file=sys.stderr)
+            for line in counter_bad:
+                print(f'  {line}', file=sys.stderr)
+        if changed or counter_bad:
             return 1
         print(f'✓ theme.js tag present on all {already} pages')
+        print(f'✓ theme.js runs ahead of the analytics counter on all {counted} pages that load it')
         return 0
 
     print(f'inserted={len(changed)} already-present={already} skipped={len(skipped)}')
