@@ -46,9 +46,11 @@ can't regenerate in its build: when housekeeping pushes previews, its
 
 ### Path filters must cover everything `stage_site.sh` publishes
 
-`deploy.yml` and `site-update-deploy.yml` deploy only when a push touches a
-file matched by their `paths:` filters. A published file no pattern matches
-cannot deploy on its own, and the push looks fine.
+`deploy.yml` deploys only when a push touches a file matched by its `paths:`
+filter. A published file no pattern matches cannot deploy on its own, and the
+push looks fine. `site-update-deploy.yml` (housekeeping) has a filter too, and
+it is narrower on purpose: it lists what its own steps act on (pages, images,
+and every asset `update_sri.py` stamps), not everything that is published.
 
 - GitHub's `*` does not match `/`. Use `'**.html'`, never `'*.html'`.
 - Root-level assets need their own entries: `favicon.png`, `banner.png`,
@@ -122,17 +124,20 @@ say so rather than implying nginx checked it.
 
 ### A new page subdirectory has to be registered in several places
 
-`tools/sync_chrome.py` (glob + parent page) · `tools/run_seo_audit.py`
-(`AUDITED_SUBDIRS`) · `tools/check_all_site_urls.py` · `.lychee.toml` ·
+`tools/sync_chrome.py` (`active_href_for()`: which nav item its pages
+highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) ·
+`tools/check_all_site_urls.py` · `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
-(`SUBDIR_PATTERNS`) · `sitemap.xml` · the per-directory globs in the CI gates
-`tools/check_no_inline_scripts.py` and `tools/check_svg_dimensions.py`. The
-search, cross-link and sitemap entries are judgement calls: `homelab/` and
-`portfolio/` are search-indexed as `guide` but deliberately excluded from
-glossary cross-linking. The SEO audit averages over what it audits, so an
-unregistered directory never lowers the score, and a gate that does not glob a
-directory passes it without reading it: `howto/` sat outside both gates for a
-month.
+(`SUBDIR_PATTERNS`) · `sitemap.xml`. The search, cross-link and sitemap entries
+are judgement calls: `homelab/` and `portfolio/` are search-indexed as `guide`
+but deliberately excluded from glossary cross-linking. The SEO audit averages
+over what it audits, so an unregistered directory never lowers the score.
+
+A tool that keeps its own list of page directories passes a new directory
+without reading it. Tools that mean "every page" call `site_pages()` in
+`tools/site_pages.py` instead, which asks git for every `.html` file outside
+`tools/`. `sync_chrome.py`, `check_csp.py` and `check_svg_dimensions.py` do;
+when you touch a tool that still globs directories by name, move it over.
 
 ---
 
@@ -150,21 +155,39 @@ done; echo   # want twelve 200s, not eight
 
 ### How each origin gets its files
 
-- **S3 and Azure** serve exactly what `stage_site.sh` stages, governed by
-  `tools/site-publish.filter`. `build` uploads `dist/` as an artifact and
-  `publish-aws` / `publish-azure` download it.
-- **GCP** builds its container from a fresh checkout: `COPY .` minus
-  `.dockerignore`, minus the Dockerfile's strip list, minus nginx's
-  request-time denies.
+One file decides what is public on all three: `tools/site-publish.filter`,
+applied by `tools/stage_site.sh`.
 
-Those four definitions must agree; nothing in CI compares them. Both sides
-should resolve to the same file count. Remember that nginx's denies are part of
-the GCP definition: some files are in the image and 403 at request time.
+- **S3 and Azure** serve exactly what `stage_site.sh` stages. `build` uploads
+  `dist/` as an artifact and `publish-aws` / `publish-azure` download it.
+- **GCP** builds its container from a fresh checkout. The Dockerfile's first
+  stage runs the same `stage_site.sh` over the build context, and the shipped
+  stage copies only that output, so the image holds the staged set and nothing
+  else.
 
-`.dockerignore` is a security boundary, not just a build-speed one. It excludes
-Terraform state and provider binaries, which `.gitignore` also covers, so a
-local `docker compose up` after `terraform init` would otherwise bake them into
-image layers while the repo looks clean.
+The filter is a deny-list: anything no rule names is published. nginx also
+refuses the same kinds of file at request time. On a correct build those rules
+match nothing in the image; they are the second lock if the filter is ever
+loosened by mistake, so keep them in step with it.
+
+Check that the image and the staged set are the same files (needs Docker):
+
+```sh
+./tools/stage_site.sh /tmp/dist && (cd /tmp/dist && find . -type f | sort) > /tmp/staged.txt
+docker build -q -t csoh-check . \
+  && docker run --rm csoh-check sh -c 'cd /usr/share/nginx/html && find . -type f | sort' \
+  | diff - /tmp/staged.txt && echo "image == staged set"
+```
+
+`.dockerignore` is a guard on the build context, not a definition of what is
+published. It keeps secrets and Terraform working files out of the builder
+entirely, so a local `docker compose up` after `terraform init` cannot carry
+state or provider binaries into any layer. Its patterns are anchored at the
+context root: write `**/*.tfstate`, not `*.tfstate`, for a rule that has to
+match in a subdirectory.
+
+A local build reuses cached layers, including the `apk upgrade` layer. Use
+`docker build --no-cache` when the point is to see today's packages.
 
 ### `upload-artifact` drops dotfiles unless told otherwise
 
@@ -274,29 +297,33 @@ goes in a file served from the origin and registered like any asset (see
 [Registering a new asset](#registering-a-new-asset)). Inside SVG, use
 presentation attributes.
 
-`<body>` carries `js-enabled` statically, and `style.css` hides `header nav`
-below 1023px behind that class. So the `<noscript>` rule that reveals the nav
-must live in the stylesheet too, or the nav is unreachable with JS off.
+Most pages carry `js-enabled` on `<body>` statically, and `style.css` hides
+`header nav` below 1023px behind that class. So the rule that reveals the nav
+with scripts off has to be in a stylesheet too: `noscript.css`, linked inside
+`<noscript>`. A page with a static `js-enabled` and no `noscript.css` link has
+no reachable nav on a phone with scripts off.
 
-Check (must print `clean`) and see what production sends:
+`tools/check_csp.py` is the gate. It reads the policy from
+`nginx-security-headers.conf` and fails on anything in a page that the policy
+would drop: inline `<script>` and `<style>`, `style=` and `on*=` attributes,
+`javascript:` URLs, and scripts, stylesheets, images, frames or form actions
+from a source the policy does not list. It runs in `validate-html.yml` and in
+the preflight of both deploy workflows, and it self-tests against planted
+cases on every run.
 
 ```sh
-python3 - <<'PY'
-import re, subprocess, pathlib
-files = subprocess.run(['git','ls-files','*.html'], capture_output=True, text=True).stdout.split()
-hits = [f for f in files if not f.startswith('tools/')
-        and '<style>' in re.sub(r'<!--.*?-->', '', pathlib.Path(f).read_text(errors='ignore'), flags=re.S)]
-print('\n'.join(hits) if hits else 'clean')
-PY
-curl -sI https://csoh.org/ | grep -i '^content-security-policy'
+python3 tools/check_csp.py                                        # want: OK
+curl -sI https://csoh.org/ | grep -i '^content-security-policy'   # what production sends
 ```
 
 `tools/og/*template.html` legitimately contain `<style>`; they are rendered
-locally by Playwright and never served. Use `git ls-files` rather than `grep -r`
-or `rglob`, which descend into the git worktrees under `.claude/`.
+locally by Playwright and never served, and the gate does not read them. When
+you search by hand, use `git ls-files` rather than `grep -r` or `rglob`, which
+descend into the git worktrees under `.claude/`.
 
-Control: plant `<style>` in a page, confirm it is named, then `git checkout --`
-the file.
+The gate reads HTML. It cannot see what JavaScript does at run time
+(`setAttribute('style', ...)`, an injected `<style>`), or `url()` references
+inside a stylesheet.
 
 To verify a layout honestly, render it with production's CSP applied
 (Playwright `route.fulfill` adding a `content-security-policy` header), **with
@@ -317,12 +344,14 @@ done   # want six zeros
 ### No `style="..."` attributes either
 
 Inline attributes fall under `style-src-attr`, governed by the same
-`style-src 'self'`, and are dropped the same way. So is
-`element.style.cssText = '...'`. Use classes.
-
-```sh
-grep -rlE '\sstyle="[^"]*:' --include='*.html' .   # want: no output
-```
+`style-src 'self'`, and are dropped the same way. So is a style attribute
+written by script: `setAttribute('style', ...)` and `innerHTML` carrying
+`style="..."` are both refused. Writing through the style object
+(`el.style.color = ...`, `el.style.cssText = ...`) is allowed, because the
+policy governs markup and not the CSSOM. Prefer a class anyway: it keeps the
+styling in the stylesheet, where dark mode and the cascade can see it.
+`tools/check_csp.py` fails on a `style=` attribute in a page; nothing checks
+what scripts do at run time.
 
 When moving a style out of an attribute:
 
@@ -424,8 +453,8 @@ never hand-edit the output.
 
 | What | Tool | Gate |
 |---|---|---|
-| Nav, footer, logo, hamburger/theme buttons | `tools/sync_chrome.py` (edit its `CANON_*` constants) | |
-| Every count (`<!--count:...-->` markers) | `tools/sync_counts.py` | `--check` in CI |
+| Nav, footer, logo, hamburger/theme buttons | `tools/sync_chrome.py` (edit its `CANON_*` constants); `add_meeting.py` runs it on each new recap | `--check` in `validate-html.yml` |
+| Every count (`<!--count:...-->` markers) | `tools/sync_counts.py` | none: `update-counts.yml` runs the fixer weekly. Run `--check` by hand. |
 | FAQ and glossary JSON-LD | `tools/check_faq_jsonld_parity.py --fix` | `--check` in `validate-html.yml` |
 | Resource card ids | `tools/stamp_card_ids.py` | `--check` in `validate-html.yml` |
 | Next-session date and `Event` markup | `tools/sync_next_session.py` | none, runs as a fixer |
@@ -752,9 +781,21 @@ Without an `environment:`, `google-github-actions/auth` and
 why; `id-token: write` alone is not enough.
 
 `weekly-docs-review.yml`, `security-impact-review.yml` and
-`update-resources.yml` hold `id-token: write` for `claude-code-action` and read
-untrusted input. They are safe **only** because they declare no
-`environment:`. Do not add any value there.
+`update-resources.yml` run `claude-code-action` over untrusted input. Three
+rules keep that from becoming a credential:
+
+- **Always pass `github_token: ${{ github.token }}`.** Without it the action
+  trades the job's OIDC token for a Claude GitHub App installation token that
+  can write contents, pull requests and issues, and exports it into the model's
+  environment. With it the session holds the job's own read-only token.
+- **No `id-token: write`.** Once the token is named, the action needs no OIDC
+  token, and a job that cannot mint one has nothing to trade.
+- **No `environment:`**, with any value. That is what every cloud's trust
+  condition matches on.
+
+To confirm a run did not mint an App token, read the step log: it should say
+`Using provided GITHUB_TOKEN for authentication` and must not say `Exchanging
+OIDC token for app token`.
 
 ### Never allowlist a bare interpreter in a job that reads the web
 
