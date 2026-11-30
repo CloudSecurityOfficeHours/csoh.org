@@ -39,6 +39,7 @@ Exit code: 0 when no FIXABLE finding remains; 1 from --check when any does.
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import re
 import sys
 from dataclasses import dataclass, field
@@ -555,6 +556,65 @@ def check_glossary_orphans(pages: list[Path]) -> list[Finding]:
     )]
 
 
+# ----------------------------------------------------------------------- check 9
+
+SECURITY_TXT = (REPO / "security.txt", REPO / ".well-known" / "security.txt")
+EXPIRES_RE = re.compile(r"(?mi)^Expires:\s*(\d{4}-\d{2}-\d{2})T")
+# How far ahead of the Expires date the report starts asking for a review.
+# The report is read weekly, so this leaves several chances to act.
+SECURITY_TXT_WARN_DAYS = 60
+
+
+def check_security_txt(today: _dt.date | None = None,
+                       paths: tuple[Path, Path] = SECURITY_TXT) -> list[Finding]:
+    """security.txt must be current, and its two copies must match.
+
+    RFC 9116 makes `Expires` mandatory and tells a researcher to distrust the
+    file once that date has passed, so an expired file is as good as no
+    contact at all. The date is not extended automatically: moving it is a
+    statement that someone checked the contact and policy lines still work.
+    So every finding here is REPORT, never FIXABLE.
+
+    The file is served at two URLs (/security.txt, and the canonical
+    /.well-known/security.txt). They are two tracked files, and a reader may
+    fetch either, so they have to be the same bytes.
+    """
+    today = today or _dt.date.today()
+    root, well_known = paths
+    name = rel(root) if root.is_relative_to(REPO) else root.name
+    if not root.exists() or not well_known.exists():
+        return [Finding("security-txt", name,
+                        "security.txt or .well-known/security.txt is missing", fixable=False)]
+    text = root.read_text(encoding="utf-8")
+    out = []
+    if text != well_known.read_text(encoding="utf-8"):
+        out.append(Finding(
+            "security-txt", name,
+            "security.txt and .well-known/security.txt differ; they must be identical",
+            fixable=False))
+    m = EXPIRES_RE.search(text)
+    if not m:
+        out.append(Finding("security-txt", name,
+                           "no readable `Expires:` line (RFC 9116 requires one)", fixable=False))
+        return out
+    expires = _dt.date.fromisoformat(m.group(1))
+    days = (expires - today).days
+    how = ("confirm the Contact and Policy lines still work, then set Expires "
+           "to a date less than a year ahead in both copies")
+    if days < 0:
+        out.append(Finding("security-txt", name,
+                           f"expired {-days} day(s) ago ({expires}); {how}", fixable=False))
+    elif days <= SECURITY_TXT_WARN_DAYS:
+        out.append(Finding("security-txt", name,
+                           f"expires in {days} day(s) ({expires}); {how}", fixable=False))
+    elif days > 366:
+        out.append(Finding("security-txt", name,
+                           f"Expires is {days} days ahead ({expires}); RFC 9116 recommends "
+                           "less than a year, so the file is reviewed at least yearly",
+                           fixable=False))
+    return out
+
+
 # --------------------------------------------------------------------------- main
 
 def collect(apply: bool) -> tuple[list[Finding], list[FileEdit]]:
@@ -586,6 +646,7 @@ def collect(apply: bool) -> tuple[list[Finding], list[FileEdit]]:
             edits.append(FileEdit(p, text))
 
     findings += check_glossary_orphans(pages)
+    findings += check_security_txt()
 
     if apply:
         for e in edits:
