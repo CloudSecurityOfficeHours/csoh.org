@@ -251,9 +251,12 @@ python3 tools/sync_dark_branch.py --check
 
 # Every secret a workflow names is in the rotation registry
 python3 tools/rotate_secrets.py audit --check
+
+# A tool's planted cases, after you change that tool (the job runs all of them)
+python3 tools/normalize_urls.py --self-test
 ```
 
-Configs: `pyproject.toml` (ruff) and `.yamllint.yml` (yamllint). All five commands should exit 0 before opening a PR.
+Configs: `pyproject.toml` (ruff) and `.yamllint.yml` (yamllint). Every command should exit 0 before opening a PR. The sixth job, `self-tests`, runs `--self-test` for each tool that handles text from outside the repository; the list is in `lint.yml`.
 
 ---
 
@@ -294,7 +297,7 @@ below for the full walk-through.
 | Workflow | When | What it does | Blocks PR? |
 | --- | --- | --- | --- |
 | [`security-impact-review.yml`](.github/workflows/security-impact-review.yml) | PR opened/updated by anyone other than the owner or `csoh-ci` | Two layers over the PR diff: `tools/pr_security_triage.py` applies fixed rules and sets the verdict, then a Claude Code pass writes an advisory narrative that *cannot* change it. Posts one sticky comment. Uses `pull_request_target` so it runs before the fork-approval gate. Read that file's header before touching it | Run goes red; not a required check |
-| [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | Five jobs in parallel: `actionlint`, `ruff`, `yamllint`, the workflow-secret audit (`tools/rotate_secrets.py audit --check`) and the dark-mode mirror check (`tools/sync_dark_branch.py --check`) | Yes |
+| [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | Six jobs in parallel: `actionlint`, `ruff`, `yamllint`, the workflow-secret audit (`tools/rotate_secrets.py audit --check`), the dark-mode mirror check (`tools/sync_dark_branch.py --check`) and the `--self-test` of each tool that handles text from outside the repository | Yes |
 | [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Far more than its name suggests. W3C HTML5 validation, plus the repo gates: the CSP check, SVG dimensions, JSON-LD, crosslink and glossary coverage, docs consistency, FAQ parity, README coverage, code-block languages, card ids, recap videos, the latest-recap link, glossary usage lists, the three deck builders, the breach indexes and kill chain registration, the page finder, private invites, theme.js, the nav and footer, and news dates. The workflow file is the list of record | Yes, with PR comment |
 | [`check-url-safety.yml`](.github/workflows/check-url-safety.yml) | every PR + Mon 06:30 | Flags phishing patterns, suspicious TLDs, shortener domains | Yes |
 | [`check-mobile-layout.yml`](.github/workflows/check-mobile-layout.yml) | every PR, push to `main` on html/css/js + Mon 07:20 | Drives Playwright/Chromium at mobile widths and fails on overflow, tap-target, and layout regressions | Yes |

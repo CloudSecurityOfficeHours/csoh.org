@@ -99,7 +99,7 @@ Six workflows run on a pull request, plus a security review of the diff:
 
 | Workflow | What it checks | Blocks the merge? |
 |---|---|---|
-| `lint.yml` | `actionlint`, `ruff`, `yamllint`, the workflow-secret audit and the dark-mode mirror check | Yes |
+| `lint.yml` | `actionlint`, `ruff`, `yamllint`, the workflow-secret audit, the dark-mode mirror check and the tools' self-tests | Yes |
 | `validate-html.yml` | W3C HTML5 validator, plus the repo gates: nothing the Content-Security-Policy would drop, `width`/`height` on every `<svg viewBox>`, valid JSON-LD, and that generated content (nav, footer, card ids, deck links) matches its tool | Yes, with a PR comment |
 | `check-url-safety.yml` | Shortener domains, lookalike hostnames, throwaway TLDs, raw-IP hosts (redirects resolved first) | Yes |
 | `check-mobile-layout.yml` | Overflow, tap targets and layout at mobile widths | Yes |
