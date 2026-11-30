@@ -45,13 +45,26 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const hamburger = document.querySelector('.hamburger');
     if (hamburger) {
-        hamburger.addEventListener('click', function () {
-            const header = this.closest('.header-content');
-            const isOpen = document.body.classList.toggle('nav-open');
+        const setNavOpen = function (isOpen) {
+            const header = hamburger.closest('.header-content');
+            document.body.classList.toggle('nav-open', isOpen);
             if (header) header.classList.toggle('nav-open', isOpen);
-            this.setAttribute('aria-expanded', String(isOpen));
-            this.textContent = isOpen ? '✕' : '☰';
+            hamburger.setAttribute('aria-expanded', String(isOpen));
+            hamburger.textContent = isOpen ? '✕' : '☰';
+        };
+        hamburger.addEventListener('click', function () {
+            setNavOpen(!document.body.classList.contains('nav-open'));
         });
+        // Escape closes the drawer and puts focus back on the button that
+        // opened it. An open dropdown or suggestion list takes the key first:
+        // this listener runs in the capture phase, so it still sees them open
+        // and leaves the drawer alone until the next press.
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape' || !document.body.classList.contains('nav-open')) return;
+            if (document.querySelector('.has-dropdown.open, [role="combobox"][aria-expanded="true"]')) return;
+            setNavOpen(false);
+            hamburger.focus();
+        }, true);
     }
 
     initDropdownNav();
