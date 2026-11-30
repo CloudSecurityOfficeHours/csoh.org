@@ -65,6 +65,9 @@ on:
 # check-pagespeed.yml.
 permissions:
   contents: read
+  # May open and comment on issues. Used by one step, the regression issue,
+  # because the App token has no issues permission.
+  issues: write
 
 # -----------------------------------------------------------------------------
 # §3 - Concurrency (matches "Anatomy / §3" on github-actions.html)
@@ -385,13 +388,16 @@ jobs:
       # Idempotent: if today already has an open "SEO audit regression"
       # issue, append a comment instead of opening a duplicate. Body via
       # stdin so markdown `|` chars in table rows can't get shell-expanded.
-      # Runs only on a regression. `env:` pulls in the App token (for `gh`) and
-      # the issue text built earlier (steps.regression.outputs.body) into the
+      # Runs only on a regression. `env:` pulls in a token for `gh` and the
+      # issue text built earlier (steps.regression.outputs.body) into the
       # ISSUE_BODY variable.
       - name: Open or update regression issue
         if: steps.audit.outputs.regressed == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          # The job's own token, with `issues: write` from the permissions
+          # block. The csoh-ci App token used elsewhere in this job cannot
+          # open issues: the App holds no issues permission.
+          GH_TOKEN: ${{ github.token }}
           ISSUE_BODY: ${{ steps.regression.outputs.body }}
         run: |
           set -euo pipefail
