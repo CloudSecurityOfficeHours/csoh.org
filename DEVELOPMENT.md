@@ -379,8 +379,9 @@ QA run and is therefore unpromotable.
 - CSS: A matching `@media (prefers-color-scheme: dark)` block handles a dark operating system before any script runs. That block is generated from the `[data-theme="dark"]` rules by `tools/sync_dark_branch.py`, so write dark rules in the toggle branch only
 - JS: Toggle button in `main.js` sets `data-theme` attribute on the `<html>` element
 - Preference is saved to `localStorage`
-- JS: `theme.js` is a separate, **render-blocking** script in `<head>`, above the stylesheet. It reads that `localStorage` value and stamps `data-theme` before first paint. Without it a visitor whose stored choice differs from their OS sees a flash of the wrong theme, because `main.js` loads at the end of `<body>` and the `prefers-color-scheme` branch has already painted by the time it runs
-- It cannot live inside `main.js` (too late) or in an inline `<script>` (the CSP drops it, see below), which is why it is a third file rather than a few lines somewhere else. `tools/add_theme_script.py` stamps the tag into every page and `validate-html.yml` gates on `--check`, so a new page cannot ship without it
+- JS: `theme.js` is a separate script, the first one in `<head>`, above the stylesheet. It reads that `localStorage` value and stamps `data-theme` for a visitor whose stored choice differs from their operating system. It also carries the Do Not Track and Global Privacy Control opt-out for analytics, which is why it comes ahead of every other script
+- The tag is deferred, so it does not block rendering. The cost is that such a visitor can see the operating system's theme for a moment before the stamp lands. A visitor who never used the toggle is not affected: the `prefers-color-scheme` block needs no script
+- It is a file and not a few lines in the page because the CSP drops an inline `<script>` (see below), and it is not part of `main.js` because `chat-resources.html` loads the analytics counter without `main.js`. `tools/add_theme_script.py` stamps the tag into every page and `validate-html.yml` gates on `--check`, so a new page cannot ship without it
 
 **Hover Tooltips** (the `resources-*.html` category pages)
 - Each `.resource-card` has a `data-tooltip` attribute with an extended 2-3 sentence description
