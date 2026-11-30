@@ -500,9 +500,15 @@ jobs:
       - name: Check for missing previews
         id: check_previews
         run: |
-          # `|| true` - don't fail this step if the script exits nonzero;
-          # we just want the report to grep.
+          # The script exits nonzero when previews are missing, which is the
+          # normal case here, so its status is not the signal: the report
+          # text is. An empty report means the script died before printing
+          # anything, and that must not be read as "nothing is missing".
           python3 tools/generate_preview.py --check > preview-check.txt || true
+          if [ ! -s preview-check.txt ]; then
+            echo "::error::generate_preview.py --check printed nothing; it did not run to completion."
+            exit 1
+          fi
           if grep -q "Found.*resources without previews" preview-check.txt; then
             echo "missing=true" >> "$GITHUB_OUTPUT"
             echo "Found resources without previews"

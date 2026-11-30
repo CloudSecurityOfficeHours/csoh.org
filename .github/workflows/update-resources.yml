@@ -51,21 +51,17 @@ on:
 # injects that token into every run; here we keep it deliberately minimal.
 # Default token is read-only. Write access comes from the App installation
 # token minted below, matching the pattern in update-news.yml.
-# `id-token: write` is required by anthropics/claude-code-action@v1 - it
-# exchanges a GitHub OIDC token for short-lived Claude credentials.
 permissions:
   # `contents: read` = the token may clone/read this repo's files, nothing
   # more. It cannot push commits; the GitHub App token provides write access
   # where it's actually needed. That token is minted AFTER the Claude Code
   # step, not at the top of the job - see the note beside the checkout step.
+  #
+  # There is deliberately no `id-token: write`. An OIDC token is something a
+  # job can trade for other credentials, and this job reads the open web. The
+  # Claude Code step passes `github_token` so the action never needs one (see
+  # the note there).
   contents: read
-  # OIDC (OpenID Connect) is a standard way for one system to prove its
-  # identity to another using a short-lived, signed token instead of a stored
-  # password. `id-token: write` lets this run request such a token from
-  # GitHub. The same keyless idea powers this site's cloud deploys (AWS/GCP/
-  # Azure trust GitHub's OIDC token instead of long-lived secrets); here the
-  # Claude Code action trades it for temporary Claude credentials.
-  id-token: write
 
 # -----------------------------------------------------------------------------
 # §3 - Concurrency (matches "Anatomy / §3" on github-actions.html)
@@ -99,8 +95,10 @@ jobs:
     # `ubuntu-latest` = a clean, throwaway Linux VM, discarded after the run.
     runs-on: ubuntu-latest
     # Safety cap: if the job hangs (e.g. Claude or the network stalls), GitHub
-    # kills it after 20 minutes so it doesn't run - and bill - indefinitely.
-    timeout-minutes: 20
+    # kills it so it doesn't run, and bill, indefinitely. The cap has to clear
+    # a normal run with room to spare: a run that hits it is cancelled, shows
+    # grey rather than red, and adds nothing that week.
+    timeout-minutes: 45
 
     # `steps:` are the ordered actions inside a job. They run top-to-bottom on
     # the same VM, sharing its filesystem, so a later step sees files an
@@ -156,6 +154,15 @@ jobs:
           # token from `claude setup-token`, stored as an encrypted repo
           # secret, so model usage bills against the subscription quota.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The GitHub token the session runs with. It has to be named here.
+          # Left out, the action asks GitHub for an OIDC token, trades it with
+          # Anthropic for a Claude GitHub App installation token that can
+          # write contents, pull requests and issues, and puts that token in
+          # the model's environment. Naming the job's own token, which the
+          # `permissions:` block above keeps read-only, means the session
+          # holds nothing that can change the repo, and the job needs no
+          # `id-token: write` at all.
+          github_token: ${{ github.token }}
           # Command-line flags forwarded to the Claude Code CLI. `--model`
           # picks which model to use. `--allowedTools` is an allowlist of the
           # ONLY tools Claude may use this run. Every entry on it is an
@@ -167,8 +174,7 @@ jobs:
           # rest of the allowlist meaningless: this step reads
           # attacker-controllable web pages via WebFetch/WebSearch, and a prompt
           # injection that reached an interpreter could read secrets out of the
-          # process environment or trade this job's OIDC token for cloud
-          # credentials. If a future prompt genuinely needs Python, add a
+          # process environment. If a future prompt genuinely needs Python, add a
           # checked-in script and allowlist that exact path - never the bare
           # interpreter.
           #
@@ -321,8 +327,8 @@ jobs:
             echo "::warning::Files other than the category pages changed (listed above). Not running the stamper."
             exit 0
           fi
-          python3 -B tools/stamp_card_ids.py
-          python3 -B tools/stamp_card_ids.py --check
+          python3 -s -E -B tools/stamp_card_ids.py
+          python3 -s -E -B tools/stamp_card_ids.py --check
 
       # Mint a short-lived installation token from the csoh-ci GitHub App so
       # the create-PR step has push access AND the PR can trigger downstream

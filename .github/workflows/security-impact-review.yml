@@ -126,17 +126,15 @@ jobs:
       contents: read
       # Needed to fetch the PR's diff and metadata through the API. Read-only.
       pull-requests: read
-      # Required by anthropics/claude-code-action to exchange a GitHub OIDC
-      # token for short-lived Claude credentials.
+      # There is deliberately no `id-token: write`. An OIDC token is something
+      # a job can trade for other credentials, and this job reads the most
+      # hostile input in the repo. The narrative step passes `github_token` so
+      # the action never needs one (see the note there).
       #
-      # This is the permission that turns a job into a cloud credential, and
-      # this job reads the most hostile input in the repo. It is safe only
-      # because the job declares no `environment:`: every cloud pins its trust
-      # to an exact `sub` claim naming one, so a token minted here satisfies
-      # none of them. Do NOT add an `environment:` line - ANY value, not just
-      # `production`. GCP accepts `environment:qa` too (see CLAUDE.md), which
-      # maps to the csoh-deployer-qa service account.
-      id-token: write
+      # Do NOT add an `environment:` line, with ANY value. Every cloud trusts
+      # a job by the environment it declares (see CLAUDE.md), so an
+      # environment here is the first half of handing this job a cloud
+      # identity.
 
     steps:
       # The BASE ref, which is what pull_request_target checks out by default.
@@ -280,12 +278,28 @@ jobs:
           sha256sum < tools/pr_security_triage.py | cut -d' ' -f1 \
             > "${RUNNER_TEMP}/triage.sha256"
 
-      # Layer 2. Narrative review. Advisory only - it never sets the verdict.
+      # Layer 2. Narrative review. Advisory only: it never sets the verdict.
+      #
+      # It may not run at all. With the job's own token the action declines
+      # to start a session for an event raised by someone without write
+      # access, which is most of the pull requests this workflow reviews, and
+      # `continue-on-error` keeps that from failing the job. The deterministic
+      # layer above is the gate either way, and the report says when no
+      # narrative was produced so that silence is not read as a clean review.
       - name: Narrative security impact review
         continue-on-error: true
         uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f  # v1.0.284
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The GitHub token the session runs with. It has to be named here.
+          # Left out, the action asks GitHub for an OIDC token, trades it with
+          # Anthropic for a Claude GitHub App installation token that can
+          # write contents, pull requests and issues, and puts that token in
+          # the model's environment. Naming the job's own token, which the
+          # `permissions:` block above keeps read-only, means the session
+          # holds nothing that can change the repo, and the job needs no
+          # `id-token: write` at all.
+          github_token: ${{ github.token }}
           # No Bash of any kind, so this step cannot start a shell; no WebFetch
           # or WebSearch, because judging a diff needs no network and adding one
           # would give an injection somewhere to send what it reads. See rule 3.
@@ -437,6 +451,10 @@ jobs:
               echo "does not gate. The deterministic findings above are the gate._"
               echo
               cat narrative.md
+            else
+              echo
+              echo "_No narrative review was produced for this run. The findings"
+              echo "above are the complete result._"
             fi
             echo
             echo "---"
