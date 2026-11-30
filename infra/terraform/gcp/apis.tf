@@ -1,8 +1,11 @@
 # In Google Cloud, every service (Cloud Run, logging, etc.) is fronted by an
 # "API" that must be explicitly turned ON for a project before you can use it.
 # A brand-new project has almost everything disabled, so this file's job is to
-# enable exactly the APIs csoh.org depends on - and nothing more (least
-# privilege: a smaller enabled surface is a smaller attack surface).
+# enable the APIs csoh.org depends on (least privilege: a smaller enabled
+# surface is a smaller attack surface). Three entries below are enabled and
+# used by nothing in this configuration: Cloud Build, Container Analysis and
+# Secret Manager. Each one's comment says so. Dropping one is a change to the
+# list, not to a comment.
 # A `locals` block defines named values local to this Terraform configuration.
 # Think of them as constants you can reference elsewhere as `local.<name>`.
 # They reduce repetition and give a meaningful name to a value (here, the list
@@ -37,11 +40,12 @@ locals {
     "logging.googleapis.com",
     # Cloud Monitoring: metrics, dashboards, and alerting (see monitoring.tf).
     "monitoring.googleapis.com",
-    # Cloud Build: Google's managed build service; enabled because the container
-    # build/analysis pipeline relies on it.
+    # Cloud Build: Google's managed build service. Enabled, and used by
+    # nothing here: the container is built on the GitHub Actions runner.
     "cloudbuild.googleapis.com",
     # Container Analysis: stores and serves metadata (e.g. vulnerability scan
-    # results) about container images.
+    # results) about container images. Enabled, and used by nothing here:
+    # images are scanned by Trivy in CI (see the note below).
     "containeranalysis.googleapis.com",
     # Binary Authorization: a deploy-time gate that can require images to meet
     # policy (e.g. be signed / scanned) before Cloud Run will run them.
@@ -50,8 +54,8 @@ locals {
     # NOT enabled. Image vulnerability scanning is done by Trivy in CI
     # (deploy.yml, publish-gcp job), which gates the push. We do not want GCP's
     # automatic Artifact Registry scanning turned on - leave it disabled.
-    # Secret Manager: secure storage for secrets. Enabled for availability even
-    # though the static site itself stores no secrets here.
+    # Secret Manager: secure storage for secrets. Enabled, and used by nothing
+    # here: no resource in this configuration stores a secret in it.
     "secretmanager.googleapis.com",
     # Cloud Billing Budget API: creates and reads the monthly cost budget in
     # budget.tf. Budgets live on the billing account, but the calls are counted

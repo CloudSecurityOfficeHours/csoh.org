@@ -70,9 +70,10 @@ terraform {
 # Having DECLARED the provider above, we now CONFIGURE it. This block sets
 # the defaults that the google provider applies to every resource it
 # manages, so we do not repeat them on each resource. (How Terraform actually
-# logs in to Google is NOT set here: in CI it comes from the short-lived
-# OIDC credentials that GitHub Actions obtains via Workload Identity
-# Federation - see wif.tf - so no long-lived key sits in this file.)
+# logs in to Google is NOT set here: it uses the application-default
+# credentials of whoever runs it, so no key sits in this file. Terraform is
+# run by hand. The Workload Identity Federation in wif.tf is for the deploy
+# workflows, which publish the site and never apply this stack.)
 provider "google" {
   # The Google Cloud project these resources live in. "var.project_id" reads
   # the value of the "project_id" variable (defined in variables.tf,

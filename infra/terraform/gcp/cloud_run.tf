@@ -32,18 +32,20 @@ resource "google_cloud_run_v2_service" "site" {
   # service. INGRESS_TRAFFIC_ALL means the public internet can reach it (as
   # opposed to internal-only). We need this because Cloudflare reaches this
   # service directly at its *.run.app URL from the outside (there is no GCP
-  # load balancer anymore), so ingress must allow public traffic. Public
-  # exposure is now gated at the Cloudflare edge (TLS, WAF, rate limiting,
-  # Load Balancing) rather than by Cloud Armor on a GCLB.
+  # load balancer in front of it), so ingress must allow public traffic. A
+  # request that comes through Cloudflare gets its TLS, managed WAF rules and
+  # load balancing. Nothing restricts the *.run.app URL itself: it answers
+  # anyone who has it, and no rate-limit rule exists at the edge.
   ingress = "INGRESS_TRAFFIC_ALL"
 
   # Opt this service in to the project's Binary Authorization policy
   # (binary_authorization.tf). `use_default = true` means "evaluate revisions
   # against whatever the project policy says", rather than naming a per-service
-  # policy here - one policy, both services, no chance of the two drifting.
+  # policy here: one policy for every service in the project, so they cannot
+  # drift apart.
   #
   # The effect is that Cloud Run refuses to create a revision unless the image
-  # comes from our own Artifact Registry repository. It is checked when a
+  # comes from one of our own Artifact Registry repositories. It is checked when a
   # revision is CREATED, not per request, so a rejection fails the deploy and
   # leaves the currently-serving revision untouched.
   #
@@ -205,8 +207,9 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
   # Cloud Run service."
   role = "roles/run.invoker"
   # Who gets it: "allUsers" is GCP's special identity meaning everyone on the
-  # internet, even unauthenticated. That's intentional here - the real
-  # gatekeeping (TLS, WAF, rate limiting) happens at Cloudflare's edge.
+  # internet, even unauthenticated. That's intentional here: Cloudflare has to
+  # reach this URL from the outside. The edge adds TLS and managed WAF rules to
+  # requests that come through it. It does not stop a direct request.
   member = "allUsers"
 }
 
@@ -214,7 +217,7 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 # A second, identical Cloud Run service that the `qa` branch deploys to, so a
 # change can be viewed on a real origin before it is promoted to `main` and
 # fanned out to all three clouds. Reached at qa.csoh.org, behind Cloudflare
-# Access (see infra/terraform/cloudflare/access.tf).
+# Access (see infra/terraform/cloudflare/qa.tf).
 #
 # WHY CLOUD RUN, RATHER THAN A FOURTH STATIC BUCKET. This is the only one of the
 # three production origins that actually runs nginx.conf and
@@ -232,13 +235,13 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 # which is enough to keep a scale-to-zero service from ever reaching zero. A QA origin behind a monitor
 # would never be idle, so it gets a plain proxied DNS record instead.
 #
-# THE IMAGE IS THE SAME IMAGE. Both services pull from the one Artifact Registry
+# THE IMAGE IS THE SAME IMAGE. Production and QA pull from the one Artifact Registry
 # repo at the tag csoh-site:<short-sha>. deploy.yml's push step skips a tag that
 # is already present and then deploys the digest that tag resolves to, so
 # promoting a commit to `main` redeploys the EXACT bytes QA tested rather than
 # rebuilding them from source. That property only holds while QA's image is
 # still in the registry, which keeps its newest 10 (a later promotion rebuilds
-# the commit instead), and while the two services stay configuration-identical,
+# the commit instead), and while production and QA stay configuration-identical,
 # so resist adding QA-only container settings here: anything QA-specific belongs
 # at the Cloudflare edge, not in the image.
 resource "google_cloud_run_v2_service" "site_qa" {

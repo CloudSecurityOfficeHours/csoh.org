@@ -5,7 +5,7 @@
 #
 # Three things have to be true for that hostname to work. Here: the DNS record,
 # the Cloudflare Access login in front of it, and the Worker that rewrites the
-# Host header (without it Cloud Run cannot tell which of its two services the
+# Host header (without it Cloud Run cannot tell which of its services the
 # request is for and answers 404). In rules.tf: a cache rule that stops the edge
 # serving stale QA pages.
 #
@@ -55,8 +55,10 @@ resource "cloudflare_record" "qa" {
 # absolute <link rel="canonical"> and absolute og:url/JSON-LD pointing at
 # csoh.org, so an indexable qa.csoh.org is a near-perfect duplicate of a site
 # that is actively SEO-audited every week. A noindex header would be a request;
-# a login page is a wall. It also means unreleased writing is not readable by
-# anyone who guesses the hostname.
+# a login page is a wall. The wall covers qa.csoh.org only: the QA service's
+# own *.run.app URL is public, so unreleased writing is kept out of search
+# results and away from casual visitors, not away from someone who has that
+# URL.
 # (Resource naming note: the older `cloudflare_access_application` /
 # `cloudflare_access_policy` names still work in provider v4 but are deprecated
 # aliases, and the v4 provider warns on every plan. The

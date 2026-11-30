@@ -17,9 +17,8 @@ resource "azurerm_consumption_budget_subscription" "monthly" {
   # ("/subscriptions/<id>") and built from the same variable versions.tf uses
   # to pin the provider, so the budget cannot land on a different subscription.
   subscription_id = "/subscriptions/${var.subscription_id}"
-  # Monthly limit, in the billing currency (USD). A few times the ~$3 a month
-  # this subscription should bill now that the health probes come from one
-  # region, so a normal month stays quiet.
+  # Monthly limit, in the billing currency (USD). A few times what this
+  # subscription should bill in a normal month, so a normal month stays quiet.
   amount = 10
   # Start counting again every calendar month.
   time_grain = "Monthly"
@@ -49,7 +48,8 @@ resource "azurerm_consumption_budget_subscription" "monthly" {
   }
 
   # Alert 3: Azure FORECASTS that the month will pass the limit. This is the
-  # early warning, and the one that would have caught July's bandwidth bill.
+  # early warning: it can fire in the first days of a bad month instead of
+  # after it.
   notification {
     enabled        = true
     operator       = "GreaterThan"

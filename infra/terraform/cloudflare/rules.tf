@@ -252,30 +252,30 @@ resource "cloudflare_ruleset" "redirects" {
   # The pre-static site ran Concrete CMS under /conc8/, whose front controller
   # put the page path after index.php (e.g. /conc8/index.php/blog/calendar).
   #
-  # Google still has the whole tree. The Search Console "Not found (404)" export
-  # (as of 2026-08-09) held 224 URLs, and 220 of them were /conc8/*. The
-  # buckets, and what each rule below covers:
+  # Google still has the whole tree, and its Search Console "Not found (404)"
+  # report is where these URL shapes come from. The shapes, and what each rule
+  # below covers:
   #
-  #   100  /conc8/index.php/cloud-security-resources/<slug>   -> conc8_resources
-  #     8  /conc8/index.php/resources/<slug>                  -> conc8_resources
-  #     4  /conc8/index.php/blog/<slug>                        -> conc8_blog
-  #     1  /conc8/index.php/kevin-mitnick                      -> conc8_mitnick
-  #    55  /conc8, /conc8/, /conc8/index[.php] (+ query junk)  -> conc8_root
-  #    52  /conc8/concrete/*                                   -> DELIBERATELY 404
+  #   /conc8/index.php/cloud-security-resources/<slug>   -> conc8_resources
+  #   /conc8/index.php/resources/<slug>                  -> conc8_resources
+  #   /conc8/index.php/blog/<slug>                        -> conc8_blog
+  #   /conc8/index.php/kevin-mitnick                      -> conc8_mitnick
+  #   /conc8, /conc8/, /conc8/index[.php] (+ query junk)  -> conc8_root
+  #   /conc8/concrete/*                                   -> DELIBERATELY 404
   #
   # Two notes on what is NOT redirected:
   #
   #   - /conc8/concrete/* is Concrete's own installed source tree: vendor/,
-  #     src/, themes/, and browsable directory listings. Google indexed 52 of
-  #     them, including a stray error_log. None of it was ever content, none of
+  #     src/, themes/, and browsable directory listings. Google indexed some
+  #     of them, including a stray error_log. None of it was ever content, none of
   #     it has a successor, and a 404 is the correct, honest answer.
   #   - /cdn-cgi/l/email-protection is a Cloudflare Email Obfuscation artifact,
   #     not our URL. Nothing to do.
   #
-  # Every rule sets preserve_query_string = false on purpose. 88 of the 224 URLs
-  # carry CMS pagination junk - ?ccm_paging_p_b2968=3&ccm_order_by_b2968=RAND(
-  # 1633498375)&... - because the CMS re-seeded RAND() on every render and so
-  # minted a new URL each time Googlebot looked (one page became 55). Carrying
+  # Every rule sets preserve_query_string = false on purpose. Many of those URLs
+  # carry CMS pagination junk (?ccm_paging_p_b2968=3&ccm_order_by_b2968=RAND(
+  # 1633498375)&...) because the CMS re-seeded RAND() on every render and so
+  # minted a new URL each time Googlebot looked. Carrying
   # those params through the redirect would rebuild the same infinite crawl
   # space on the new URLs.
   # ---------------------------------------------------------------------------
@@ -357,16 +357,17 @@ resource "cloudflare_ruleset" "redirects" {
   # ---------------------------------------------------------------------------
   # Section directories -> their index page
   # ---------------------------------------------------------------------------
-  # The site is flat files, so /meetings/ has no index document and the four
-  # content subdirectories would be dead URLs - the kind people type, link, and
-  # guess. Worse, they would answer inconsistently: S3 replies 403
-  # (AccessDenied) for a missing key while nginx and Azure reply 404, and
-  # Cloudflare load-balances across all three, so the status depends on which
-  # origin caught the request. Search Console files the 403s under "Blocked
-  # due to access forbidden (403)", and a check that fetches a URL once cannot
-  # see the split.
+  # The site is flat files, so /meetings/ has no index document, and a section
+  # directory would be a dead URL: the kind people type, link, and guess.
+  # Without a rule here every origin answers 404 for a directory path. The
+  # object stores hold no such key, and nginx.conf is written to answer the
+  # same way ("Directories are not pages"), so the status does not depend on
+  # which origin caught the request.
   #
-  # These four are separate rules rather than one wildcard_replace, because
+  # The rules below cover meetings/, breaches/, portfolio/ and homelab/.
+  # howto/ has none, because this phase is full (see the note above).
+  #
+  # They are separate rules rather than one wildcard_replace, because
   # only meetings/ follows the <dir>.html pattern. The targets come from
   # active_href_for() in tools/sync_chrome.py, which is the existing source of
   # truth for "which top-level page owns this subdirectory" - keep them in step.

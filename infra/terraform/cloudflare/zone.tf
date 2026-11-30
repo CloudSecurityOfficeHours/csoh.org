@@ -15,8 +15,8 @@
 # Zone-level TLS posture. "strict" = Full (strict): Cloudflare validates the
 # origin certificate on the Cloudflare→origin leg. All three origins present
 # valid certs for their own hostnames (CloudFront default cert, run.app,
-# Azure web endpoint), so strict works end-to-end - no unencrypted or
-# unauthenticated hop anywhere. This replaces the GCP modern-TLS SSL policy.
+# Azure web endpoint), so strict works end-to-end: no unencrypted or
+# unauthenticated hop anywhere.
 # This resource type, cloudflare_zone_settings_override, doesn't create a new
 # object - it overrides a bundle of dials on the EXISTING csoh.org zone. The two
 # words after the type ("site") are this resource's local Terraform name; other

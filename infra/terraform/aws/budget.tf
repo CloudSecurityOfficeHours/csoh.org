@@ -27,8 +27,7 @@ resource "aws_budgets_budget" "monthly" {
   budget_type = "COST"
   # The monthly limit the percentages below are measured against. $10 is a
   # few times what this account should bill once the credits are gone, so a
-  # normal month stays quiet and a real regression does not: for scale, the
-  # health-probe traffic alone cost CloudFront $18.26 in August 2026.
+  # normal month stays quiet and a real regression does not.
   limit_amount = "10"
   limit_unit   = "USD"
   # Start counting again at the beginning of every calendar month.

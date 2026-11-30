@@ -1,10 +1,15 @@
 # --- What this file does ---
 # It creates the GCP "identities" (service accounts) and grants them the
-# permissions this project needs - nothing more. There are two identities:
-#   1. cloud_run_runtime - WHO the website container runs AS while it serves
-#      pages (see template.service_account in cloud_run.tf).
-#   2. deployer - WHO GitHub Actions becomes during a deploy to push the new
-#      container image and roll out a new Cloud Run revision.
+# permissions this project needs. The identities in this file:
+#   - cloud_run_runtime: WHO the website container runs AS while it serves
+#     pages (see template.service_account in cloud_run.tf). It has no roles.
+#   - deployer: WHO GitHub Actions becomes during a production deploy to push
+#     the new container image and roll out a new Cloud Run revision. Its roles
+#     are granted on the whole project.
+#   - deployer_qa: the same job for the QA service, with run.admin on that
+#     one service only.
+# The pull request preview deployer, deployer_preview, is in preview.tf beside
+# the service it manages.
 #
 # Key cloud idea: a SERVICE ACCOUNT is a non-human identity (a "robot user")
 # that programs/services log in as, instead of a person. Like a human user it
@@ -129,14 +134,8 @@ resource "google_service_account_iam_member" "deployer_act_as_runtime" {
   member = "serviceAccount:${google_service_account.deployer.email}"
 }
 
-# (Removed: the csohCdnCacheInvalidator custom role. It existed only to let
-# the deployer invalidate the Cloud CDN cache after a deploy. With the GCLB
-# and Cloud CDN retired, there is nothing to invalidate - Cloudflare caches
-# at the edge and is purged separately. The deployer now needs only
-# run.admin + artifactregistry.writer + act-as on the runtime SA.)
-
 # --- The QA deployer ----------------------------------------------------------
-# A THIRD identity, impersonated by the deploy-qa.yml workflow when it ships the
+# The identity the deploy-qa.yml workflow impersonates when it ships the
 # `qa` branch to the csoh-site-qa Cloud Run service.
 #
 # WHY NOT JUST REUSE THE DEPLOYER ABOVE. Because that one holds `roles/run.admin`

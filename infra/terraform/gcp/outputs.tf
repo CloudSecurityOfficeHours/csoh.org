@@ -4,7 +4,8 @@
 # cloud resources - every value below just reads an attribute off a resource
 # defined in a sibling .tf file in this same folder, or stitches together a
 # string from those attributes and the input variables in variables.tf.
-# These four outputs exist mainly to feed the GitHub Actions deploy workflow.
+# These outputs exist mainly to feed the GitHub Actions deploy workflows and
+# the variables of the Cloudflare stack.
 
 # The public HTTPS address Google assigned to the Cloud Run service (looks
 # like https://csoh-site-xxxx.run.app). Cloudflare uses this hostname as the
@@ -77,8 +78,8 @@ output "deployer_sa_email" {
 # The QA service's *.run.app URL. Unlike the production one above, this is NOT
 # fed to a Cloudflare load balancer pool - QA is deliberately kept out of the
 # pool so it is never health-checked (see the cost note in cloud_run.tf). It is
-# consumed instead by the origin rule in
-# infra/terraform/cloudflare/rules.tf, which rewrites the Host header on
+# consumed instead by the Worker in
+# infra/terraform/cloudflare/qa.tf, which rewrites the Host header on
 # requests to qa.csoh.org so Cloud Run can tell which service they are for.
 # Strip the "https://" scheme when pasting it into that variable, same as the
 # production origin hosts.

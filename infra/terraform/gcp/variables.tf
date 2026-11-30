@@ -31,10 +31,11 @@ variable "project_id" {
 # The project NUMBER is a second, numeric ID for the same project (the
 # `project_id` above is the human-readable text name; this is its numeric
 # twin). Some Google APIs insist on the number rather than the text ID. Here
-# it is needed to build the long "principalSet://..." identifier in wif.tf
-# that names exactly which GitHub repo is allowed to log in - Workload
-# Identity Federation (WIF) is GCP's way of letting an outside system like
-# GitHub Actions authenticate WITHOUT a stored password or key file.
+# it is needed to build the long "principal://..." identifiers in wif.tf and
+# preview.tf, each of which names the one GitHub job subject allowed to act
+# as a deployer. Workload Identity Federation (WIF) is GCP's way of letting an
+# outside system like GitHub Actions authenticate WITHOUT a stored password or
+# key file.
 variable "project_number" {
   description = "GCP project number (used for WIF principal)"
   type        = string
@@ -53,29 +54,24 @@ variable "region" {
   default     = "us-central1"
 }
 
-# The public website address visitors type into their browser. On GCP this is
-# mostly informational (Cloudflare owns the real domain at the edge and
-# forwards traffic to Cloud Run's built-in *.run.app URL), but it is handy to
-# have on hand - for example the uptime/monitoring checks in monitoring.tf
-# reference the site by this name.
+# The public website address visitors type into their browser. Nothing in
+# this stack references this variable: Cloudflare owns the real domain at the
+# edge and forwards traffic to Cloud Run's built-in *.run.app URL. It records
+# the name and configures nothing.
 variable "domain" {
   description = "Production domain"
   type        = string
   default     = "csoh.org"
 }
 
-# (Removed: staging_domain. It only fed the GCP managed SSL cert on the
-# now-retired load balancer. Cloudflare terminates TLS at the edge and
-# reaches Cloud Run at its *.run.app hostname, which already has a valid
-# Google cert - no GCP-managed cert, and no staging hostname, required.)
-
-# The next three variables together pin down EXACTLY which GitHub repository
-# and branch are trusted to deploy this site, with no stored credentials. They
-# are stitched into the WIF rules in wif.tf: when a GitHub Actions run asks GCP
-# for access, GCP checks the run's identity token (its "claims") against these
-# values and only hands back a short-lived token if they match. This is the
-# heart of "least privilege" + "keyless" auth - only the right repo/branch,
-# nothing else, can ever act as the deployer identity.
+# The next two variables name the one GitHub repository trusted to deploy
+# this site, with no stored credentials. They are stitched into the WIF rules
+# in wif.tf and preview.tf: when a GitHub Actions run asks GCP for access, GCP
+# checks the run's identity token (its "claims") against these values and
+# only hands back a short-lived token if they match. This is the heart of
+# "least privilege" + "keyless" auth: only a job from this repository, running
+# in one of the environments wif.tf names, can act as a deployer identity. The
+# third variable, github_branch, is declared and referenced by nothing.
 
 # Which GitHub account (organization or user) owns the repo. Combined with
 # `github_repo` below, it forms the full "owner/repo" string that wif.tf
@@ -95,22 +91,24 @@ variable "github_repo" {
   default     = "csoh.org"
 }
 
-# The single git branch (here `main`) that is meant to perform real deploys,
-# so a push to a random feature branch can't ship to production.
+# The single git branch (here `main`) that is meant to perform production
+# deploys.
 #
-# NOT REFERENCED BY THE WIF TRUST - and deliberately so. Do not read its
-# presence as branch enforcement: the enforcement is in wif.tf, which pins
-# `assertion.sub` to `repo:<owner>/<repo>:environment:production` (matching
-# aws/oidc.tf and azure/identity.tf). Gating on `assertion.repository` alone
-# would let any workflow on any branch mint deployer credentials.
+# NOTHING IN THIS STACK REFERENCES THIS VARIABLE, and the same-named variable
+# in aws/ and azure/ is unreferenced too. Do not read its presence as branch
+# enforcement. The enforcement is in wif.tf, which requires `assertion.sub`
+# to name a GitHub Environment, and production deploys use
+# `repo:<owner>/<repo>:environment:production` (matching aws/oidc.tf and
+# azure/identity.tf). Gating on `assertion.repository` alone would let any
+# workflow on any branch mint deployer credentials.
 #
 # Enforcing the ENVIRONMENT rather than the ref is the stronger choice: the
 # `production` GitHub Environment is itself restricted to `main` by a
 # deployment branch policy, so the environment pin transitively enforces this
 # branch AND adds a gate that a ref check alone would not (a workflow can lie
 # about nothing here, but it can trivially run on `main` without entering the
-# environment). The variable is kept because it documents the intended branch
-# and is consumed by the equivalent variables files in aws/ and azure/.
+# environment). The variable documents the intended branch and configures
+# nothing.
 variable "github_branch" {
   description = "Branch authorized to deploy (enforced via the production environment's branch policy, not directly in wif.tf)"
   type        = string

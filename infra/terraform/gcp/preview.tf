@@ -72,19 +72,32 @@ resource "google_cloud_run_v2_service" "site_preview" {
   name     = "csoh-site-preview"
   location = var.region
 
+  # The public internet can reach the service, the same setting as csoh-site
+  # and csoh-site-qa. Nothing sits in front of a preview: there is no
+  # Cloudflare record for it, so a tag URL is requested directly at run.app.
   ingress = "INGRESS_TRAFFIC_ALL"
 
+  # Opt this service in to the project's Binary Authorization policy
+  # (binary_authorization.tf), which allowlists the csoh-previews repository
+  # for exactly this purpose. Without the opt-in this service would run any
+  # image its deployer could name.
   binary_authorization {
     use_default = true
   }
 
+  # Service-level floor of zero: a preview nobody is looking at runs no
+  # container and bills nothing.
   scaling {
     min_instance_count = 0
   }
 
   template {
+    # The same role-less runtime identity the other two services run as
+    # (service_accounts.tf), so a preview container can call no GCP API.
     service_account = google_service_account.cloud_run_runtime.email
 
+    # Per-revision bounds. Two copies is plenty for someone reading a preview,
+    # and it caps what a flood of requests to a tag URL can start.
     scaling {
       min_instance_count = 0
       max_instance_count = 2
@@ -95,10 +108,14 @@ resource "google_cloud_run_v2_service" "site_preview" {
       # reached only through their pr-<n> tag URLs.
       image = "us-docker.pkg.dev/cloudrun/container/hello"
 
+      # nginx listens on port 80 inside the container, as in the Dockerfile.
       ports {
         container_port = 80
       }
 
+      # The same limits as csoh-site and csoh-site-qa: one vCPU and 256 MiB per
+      # copy, CPU billed only while a request is being handled, and extra CPU
+      # during startup so a cold preview answers sooner.
       resources {
         limits = {
           cpu    = "1"
@@ -108,6 +125,9 @@ resource "google_cloud_run_v2_service" "site_preview" {
         startup_cpu_boost = true
       }
 
+      # A revision counts as started once GET / answers on port 80. Three
+      # failed checks, five seconds apart, mark it failed, and the workflow's
+      # deploy step fails with it.
       startup_probe {
         http_get {
           path = "/"
@@ -120,6 +140,8 @@ resource "google_cloud_run_v2_service" "site_preview" {
     }
   }
 
+  # The traffic block the service is created with. The workflow rewrites it on
+  # every preview deploy, which is why `traffic` is in ignore_changes below.
   traffic {
     type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
     percent = 100
@@ -193,6 +215,9 @@ resource "google_project_iam_member" "deployer_preview_run_viewer" {
   member  = "serviceAccount:${google_service_account.deployer_preview.email}"
 }
 
+# Push access to the preview image repository only. The grant is on the
+# csoh-previews repository, not on the project, so this identity cannot write
+# to csoh-containers, whose tags production and QA deploy from.
 resource "google_artifact_registry_repository_iam_member" "deployer_preview_ar_writer" {
   project    = google_artifact_registry_repository.previews.project
   location   = google_artifact_registry_repository.previews.location
@@ -211,6 +236,12 @@ resource "google_service_account_iam_member" "deployer_preview_act_as_runtime" {
 # Trust for jobs that declare `environment: pr-preview`, bound to this SA only.
 # The pool-wide gate is the attribute_condition in wif.tf, which must list the
 # same subject.
+#
+# The `pr-preview` GitHub Environment has no deployment branch policy, because
+# pull request heads are arbitrary branches. So any branch in this repository
+# can obtain this identity, and the grants above are the whole control: one
+# service, one image repository, read-only everywhere else. Never bind this
+# subject to an identity that can do more.
 resource "google_service_account_iam_member" "deployer_preview_wif_binding" {
   service_account_id = google_service_account.deployer_preview.name
   role               = "roles/iam.workloadIdentityUser"

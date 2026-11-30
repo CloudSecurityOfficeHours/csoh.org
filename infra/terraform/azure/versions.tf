@@ -63,9 +63,10 @@ terraform {
 
 # Having LISTED the providers above, this block CONFIGURES the azurerm one:
 # how it connects to Azure. It does NOT create anything. Credentials are NOT
-# set here - in CI the github actions azure/login step supplies short-lived
-# OIDC tokens (no stored secret), and locally Terraform uses your `az login`
-# session. We only pin WHICH subscription and tenant to act in.
+# set here: Terraform uses the `az login` session of whoever runs it. It is
+# run by hand, and no workflow in this repo runs it. (The deploy workflow's
+# azure/login step is separate: it publishes the site with OIDC and never
+# applies this stack.) We only pin WHICH subscription and tenant to act in.
 provider "azurerm" {
   # azurerm requires this block even when empty; it can toggle provider-wide
   # behaviors (e.g. whether deleting a resource group force-deletes contents).

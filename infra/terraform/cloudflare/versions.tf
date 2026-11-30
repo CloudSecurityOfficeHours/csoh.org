@@ -1,12 +1,17 @@
-# Cloudflare edge for csoh.org - the control plane that ties the three cloud
+# Cloudflare edge for csoh.org: the control plane that ties the three cloud
 # origins together. This is where TLS termination, the active/active Load
-# Balancer + health checks, security headers, legacy redirects, caching, and
-# the (free) managed WAF all live, once, in front of all three origins.
+# Balancer + health checks, security headers, legacy redirects and caching
+# live, once, in front of all three origins. Cloudflare's free managed WAF
+# rules also run there, but nothing in this stack declares them, and no
+# rate-limit rule exists.
 #
 # State shares the GCP GCS bucket under a separate prefix.
 #
-# Auth: export CLOUDFLARE_API_TOKEN (scoped to this zone: DNS edit, Load
-# Balancing edit, Zone settings edit, Ruleset edit). No token in the repo.
+# Auth: export CLOUDFLARE_API_TOKEN with the Terraform token, not the
+# cache-purge token the deploy workflow uses. Zone scope is not enough: the
+# load balancer pool and monitor, the Worker script and the Access
+# application are account resources. The full permission list is in
+# infra/README.md, "There are TWO Cloudflare tokens". No token in the repo.
 # The "terraform" block holds settings for Terraform itself (not for any cloud).
 # It is where you pin tool/provider versions and say where state is stored. This
 # is global configuration, evaluated before any resource is created.
