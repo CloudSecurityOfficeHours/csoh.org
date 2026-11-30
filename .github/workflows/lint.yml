@@ -17,8 +17,12 @@
 #   5. dark-branch - style.css carries two dark-mode branches (attribute and
 #                    prefers-color-scheme). They must stay in step, or dark-OS
 #                    visitors get light-mode colours for the whole first paint.
+#   6. self-tests  - the tools that handle text from outside the repo (feeds,
+#                    calendar entries, pull request diffs, URLs, typed
+#                    submissions) each carry planted cases. Running them here
+#                    is what keeps a guard from being removed unnoticed.
 #
-# All five are fast (<30s combined). They run as parallel jobs so failures
+# All six are fast (about a minute combined). They run as parallel jobs so failures
 # in one check don't hide failures in the others - you see everything at once.
 # Read-only on the repo; never modifies code, never posts comments.
 # =============================================================================
@@ -246,10 +250,10 @@ jobs:
   # ---------------------------------------------------------------------------
   # dark-branch - the two dark-mode branches in style.css must stay in step.
   #
-  # `[data-theme="dark"] X` governs after main.js stamps the attribute;
-  # `:root:not([data-theme]) X` inside @media (prefers-color-scheme: dark)
-  # governs before it, which - since main.js loads at the bottom of <body> -
-  # is the whole first paint for anyone on a dark OS, and forever with JS off.
+  # `[data-theme="dark"] X` governs once the attribute is stamped: by theme.js
+  # for a visitor with a stored choice, or by the toggle. `:root:not([data-theme]) X`
+  # inside @media (prefers-color-scheme: dark) governs for everyone else on a
+  # dark OS, which is the whole first paint, and every paint with JS off.
   #
   # Only the first branch is hand-written; tools/sync_dark_branch.py generates
   # the second. When they drift, the gap renders as light-mode text on dark
@@ -272,3 +276,68 @@ jobs:
       # stdlib-only, same as the other checks here - no pip install needed.
       - name: Check the system-dark branch mirrors the toggle branch
         run: python3 tools/sync_dark_branch.py --check
+
+  # ---------------------------------------------------------------------------
+  # self-tests - each tool's planted cases, run where a failure is seen.
+  #
+  # These tools read text nobody here wrote: news feeds, calendar entries,
+  # pull request titles and diffs, URLs, redirect answers, names typed at a
+  # prompt. Each has guards against what such text can do, and a `--self-test`
+  # that feeds the guards planted hostile input and benign controls. A guard
+  # that is deleted or loosened keeps working on ordinary input, so the
+  # self-test is the only thing that notices. A self-test nobody runs notices
+  # nothing.
+  #
+  # Every script here is stdlib-only and opens no connection: the self-tests
+  # that exercise a fetcher trap connections first, so a broken guard shows up
+  # as a failed case and not as a request. The self-tests that need Pillow or
+  # a browser (tools/generate_preview.py) are not here; run them in a job
+  # that installs both. The gates in validate-html.yml run their own
+  # self-tests beside the check they belong to.
+  # ---------------------------------------------------------------------------
+  self-tests:
+    runs-on: ubuntu-latest
+    # Cap the run. The GitHub default is 360 minutes, so a job that
+    # hangs on a network call burns six hours and, where it holds a
+    # concurrency lock, blocks everything queued behind it for the same
+    # six. Sized to the work, not to the worst case imaginable.
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # One loop, and every script runs even after one fails, so a single run
+      # names every broken self-test. `-s -B` keeps the user site directory
+      # and stale bytecode out of it.
+      - name: Run each tool's planted cases
+        run: |
+          status=0
+          for tool in \
+            tools/jsonld_safe.py \
+            tools/commit_markers.py \
+            tools/pr_security_triage.py \
+            tools/pr_files_to_diff.py \
+            tools/add_meeting.py \
+            tools/sync_calendar.py \
+            update_news.py \
+            tools/normalize_urls.py \
+            tools/check_url_safety.py \
+            tools/check_all_site_urls.py \
+            tools/check_csp.py \
+            tools/fetch_zoom_transcript.py \
+            tools/backfill_zoom_summaries.py \
+            tools/check_reading_list_staleness.py \
+            tools/submit_ctf.py \
+            tools/submit_resource.py \
+            tools/submit_news_source.py \
+            tools/rotate_secrets.py \
+            tools/sync_next_session.py
+          do
+            echo "::group::$tool --self-test"
+            if ! python3 -s -B "$tool" --self-test; then
+              echo "::error file=$tool::$tool --self-test failed"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"

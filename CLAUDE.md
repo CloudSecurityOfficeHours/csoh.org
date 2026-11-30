@@ -643,11 +643,15 @@ participant names. The guard sits in `add_meeting.py` beside `scrub_emails`,
 where every input path passes through; don't add a second copy elsewhere. It
 warns rather than failing.
 
-It matches `Attendees:` / `Participants:` **with the colon**, because
 "Attendees" appears in a real session title (`meetings/2024-11-22.html`) and in
-prose. `Present:` is deliberately excluded. A false positive here deletes the
-tail of a paragraph, so the bias is toward missing a roster, which is visible
-and fixable.
+prose, so a label counts only in one of three shapes: after a horizontal rule
+(where it may carry a count, or a dash in place of the colon); in bold with a
+colon; or bare and capitalised at the start of a sentence, with a colon, and
+only when what follows reads as a list of names. `Present:` is deliberately
+excluded. A false positive here deletes the tail of a paragraph, so the bias
+is toward missing a roster, which is visible and fixable. The comment above
+`ROSTER_RE` is the full rule, and `add_meeting.py --self-test` holds the
+cases that must drop and the ones that must stay.
 
 Test by where text enters and what must survive: roster spellings must drop,
 benign controls must stay. When applying it to existing HTML, run it per `<p>`
