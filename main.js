@@ -207,28 +207,28 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Card clicks are handled by the HTML <a> wrapper.
 
-    // Smooth scrolling for anchor links
-    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-        anchor.addEventListener('click', function(e) {
-            e.preventDefault();
-            const target = document.querySelector(this.getAttribute('href'));
-            if (target) {
-                target.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'start'
-                });
-            }
+    // In-page links (#section, the skip link, the finder indexes) are the
+    // browser's to follow. Its own navigation moves keyboard focus to the
+    // target, puts the fragment in the address bar so :target styles and
+    // Back work, and accepts any id. html { scroll-padding-top } clears the
+    // sticky header. A click handler here would have to redo all of that.
+    //
+    // style.css makes those jumps glide, for readers who allow motion, once
+    // <html> carries .smooth-scroll. The class goes on a frame after load, so
+    // the jump the browser makes on arrival at a #fragment has already
+    // happened and stays instant.
+    window.addEventListener('load', function () {
+        requestAnimationFrame(function () {
+            document.documentElement.classList.add('smooth-scroll');
         });
     });
+
     // Initialize dynamic tag filters and visible count on load
     if (typeof generateSourceFilters === 'function') generateSourceFilters();
     if (typeof generateTagFilters === 'function') generateTagFilters();
     if (typeof updateVisibleCount === 'function') updateVisibleCount();
 
-    // Reading aids. Deliberately last: initHeadingAnchors() creates
-    // `a[href^="#"]` elements, and the smooth-scroll loop above binds itself
-    // to the anchors that exist when it runs. Creating them afterwards is
-    // what keeps their click handler ours.
+    // Reading aids.
     initCodeBlocks();
     initHeadingAnchors();
     initTocScrollSpy();
@@ -1569,7 +1569,9 @@ function initHeadingAnchors() {
             a.addEventListener('click', function (e) {
                 e.preventDefault();
                 history.replaceState(null, '', '#' + id);
-                document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'start' });
+                // No `behavior`: style.css decides, smooth for readers who
+                // allow motion and instant under prefers-reduced-motion.
+                document.getElementById(id).scrollIntoView({ block: 'start' });
                 copyTextToClipboard(location.href).catch(function () {});
             });
             h.appendChild(a);
@@ -1618,7 +1620,8 @@ function initBackToTop() {
     btn.innerHTML = '<span aria-hidden="true">&uarr;</span>';
     btn.setAttribute('aria-label', 'Back to top');
     btn.addEventListener('click', function () {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // No `behavior`, so style.css decides (see initHeadingAnchors).
+        window.scrollTo({ top: 0 });
         const skip = document.querySelector('.skip-link');
         if (skip) skip.focus();
     });
