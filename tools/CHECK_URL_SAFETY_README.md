@@ -67,6 +67,9 @@ Uncommitted and untracked pages count as added. Every URL still gets the static 
 - ⚠️ **Long Domains** - Unusually long domain names
 - ⚠️ **Many Subdomains** - Excessive subdomain levels
 
+The blocklist, the whitelist and the shortener list hold domains and are matched against the URL's hostname as whole domains: an entry matches that domain and its subdomains, and nothing else. `github.com.account-verify.tk`, `notgithub.com` and `https://github.com@203.0.113.7/` are not github.com. `python3 tools/check_url_safety.py --self-test` proves this on planted hosts without making a request.
+
+
 ## Examples
 
 **Safe URL:**

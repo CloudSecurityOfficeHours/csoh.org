@@ -13,6 +13,7 @@ Usage:
     python3 tools/check_url_safety.py --batch urls.txt
     python3 tools/check_url_safety.py --interactive
     python3 tools/check_url_safety.py --no-resolve <url>
+    python3 tools/check_url_safety.py --self-test
 """
 
 import queue
@@ -64,18 +65,38 @@ WHITELIST = [
     'csoh.org',
     'microsoft.com',
     'google.com',
+    'withgoogle.com',
     'cloudflare.com',
     'wikipedia.org',
 ]
 
 
+def host_of(url: str) -> str:
+    """The hostname of a URL in lower case, without userinfo or port; '' if none.
+
+    Every list below is matched against this, never against the raw netloc:
+    in `https://github.com@203.0.113.7/` the host is the IP address, and
+    `github.com` is only a user name.
+    """
+    try:
+        return (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def host_in(host: str, names) -> bool:
+    """True if `host` is one of `names` or a subdomain of one.
+
+    A list entry is a domain, so it matches itself and anything ending in
+    "." plus itself. It does not match a host that merely contains the name:
+    `github.com.account-verify.tk` and `notgithub.com` are not github.com.
+    """
+    return bool(host) and any(host == n or host.endswith("." + n) for n in names)
+
+
 def is_shortener_domain(url: str) -> bool:
     """Check if the URL's domain is a known URL shortener."""
-    try:
-        domain = urlparse(url).netloc.lower()
-        return any(domain == sd or domain.endswith('.' + sd) for sd in SHORTENER_DOMAINS)
-    except Exception:
-        return False
+    return host_in(host_of(url), SHORTENER_DOMAINS)
 
 
 class _ChainRecorder(urllib.request.HTTPRedirectHandler):
@@ -192,13 +213,7 @@ def resolve_urls_concurrent(
     to_resolve: List[str] = []
 
     for url in urls:
-        try:
-            domain = urlparse(url).netloc.lower()
-        except Exception:
-            results[url] = (url, None, [])
-            continue
-
-        if any(wd in domain for wd in skip_domains):
+        if host_in(host_of(url), skip_domains):
             results[url] = (url, None, [])
         else:
             to_resolve.append(url)
@@ -329,14 +344,16 @@ class URLSafetyChecker:
             self.errors.append("No domain found in URL")
             return self._result(False, url, resolved_url)
 
+        # Lists are matched on the hostname, as whole domains (see host_in).
+        host = host_of(check_target)
+
         # Check against blocklist
-        for blocked in BLOCKLIST:
-            if blocked in domain:
-                self.errors.append(f"Domain '{domain}' is on blocklist")
-                return self._result(False, url, resolved_url)
+        if host_in(host, BLOCKLIST):
+            self.errors.append(f"Domain '{domain}' is on blocklist")
+            return self._result(False, url, resolved_url)
 
         # Check if whitelisted (skip pattern checks)
-        is_whitelisted = any(whitelist in domain for whitelist in WHITELIST)
+        is_whitelisted = host_in(host, WHITELIST)
 
         if not is_whitelisted:
             # Check if it's a URL shortener (exact domain match)
@@ -449,6 +466,69 @@ def interactive_mode():
         print("\n\nExiting...")
 
 
+def self_test() -> int:
+    """Planted hosts for the trusted, blocked and skip lists. Makes no request.
+
+    The lookalikes carry a trusted name somewhere a substring test would find
+    it: as a left-hand label, as a suffix of another domain, or as the user
+    name in front of the real host. None may be treated as the trusted site.
+    """
+    global resolve_url_chain
+    failed = 0
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    checker = URLSafetyChecker()
+    lookalikes = [
+        "https://github.com.account-verify.tk/login.exe",
+        "https://github.com@203.0.113.7/secure-account/verify",
+        "https://notgithub.com/paypal-login",
+        "https://wiz.io.evil.example/secure-account",
+        "https://csoh.org.evil.example/verify-account",
+    ]
+    trusted = [
+        "https://github.com/CloudSecurityOfficeHours/csoh.org",
+        "https://gist.github.com/someone/abc",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html",
+        "https://GitHub.com:443/login",
+        "https://cloud.withgoogle.com/cloudsecurity/podcast/",
+    ]
+    for url in lookalikes:
+        check(bool(checker.check_url(url)["warnings"]), f"{url}: not treated as a trusted site, warnings raised")
+    for url in trusted:
+        result = checker.check_url(url)
+        check(result["safe"] and not result["warnings"], f"control: {url} is trusted")
+
+    asked: List[str] = []
+    real = resolve_url_chain
+    try:
+        def recording(url: str, timeout: int = 5):
+            asked.append(url)
+            return url, None, []
+
+        resolve_url_chain = recording
+        results = resolve_urls_concurrent(lookalikes + trusted)
+    finally:
+        resolve_url_chain = real
+    check(sorted(asked) == sorted(lookalikes), "redirects are followed for every lookalike and for no trusted site")
+    check(len(results) == len(lookalikes) + len(trusted) and all(len(v) == 2 for v in results.values()),
+          "control: every URL gets a two-value result")
+
+    for url in ("https://survey-smiles.com/x", "https://www.survey-smiles.com/x"):
+        check(not checker.check_url(url)["safe"], f"{url}: on the blocklist")
+    for url in ("https://notsurvey-smiles.com/x", "https://survey-smiles.com.example.org/x"):
+        check(checker.check_url(url)["safe"], f"control: {url} is a different domain and is not blocked")
+    check(is_shortener_domain("https://bit.ly:443/abc") and not is_shortener_domain("https://rabbit.ly/abc"),
+          "a shortener is recognised with a port, and a host that only ends in its letters is not")
+    check(host_of("https://[bad") == "" and not host_in("", WHITELIST), "a URL with no readable host matches no list")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage:")
@@ -456,7 +536,11 @@ def main():
         print("  Batch file:    python3 tools/check_url_safety.py --batch urls.txt")
         print("  Interactive:   python3 tools/check_url_safety.py --interactive")
         print("  No resolution: python3 tools/check_url_safety.py --no-resolve <url>")
+        print("  Self-test:     python3 tools/check_url_safety.py --self-test")
         sys.exit(1)
+
+    if sys.argv[1] == '--self-test':
+        sys.exit(self_test())
 
     resolve = '--no-resolve' not in sys.argv
     args = [a for a in sys.argv[1:] if a != '--no-resolve']

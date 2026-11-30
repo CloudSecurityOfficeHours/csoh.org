@@ -46,7 +46,7 @@ from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 sys.path.insert(0, str(Path(__file__).parent))
 from check_url_safety import (resolve_urls_concurrent, SHORTENER_DOMAINS,
-                              URLSafetyChecker)
+                              URLSafetyChecker, host_in)
 from check_all_site_urls import extract_urls_from_html
 
 # --- Constants -----------------------------------------------------------
@@ -167,12 +167,7 @@ def _is_private_ip(host):
 
 def is_shortener(url):
     """Check if URL is from a known shortener domain."""
-    try:
-        domain = urlparse(url).netloc.lower()
-        return any(domain == sd or domain.endswith('.' + sd)
-                   for sd in SHORTENER_DOMAINS_EXT)
-    except Exception:
-        return False
+    return host_in(_host(url), SHORTENER_DOMAINS_EXT)
 
 
 # A redirect that lands on a sign-in form says something about *our crawler's*
@@ -187,9 +182,14 @@ def is_shortener(url):
 #
 # Hosts whose only job is authentication. Landing here is always a wall.
 AUTH_WALL_HOSTS = {
-    'accounts.google.com', 'id.atlassian.com', 'auth.atlassian.com',
+    'accounts.google.com', 'accounts.youtube.com',
+    'id.atlassian.com', 'auth.atlassian.com',
     'login.microsoftonline.com', 'login.live.com', 'account.live.com',
     'signin.aws.amazon.com', 'login.salesforce.com', 'login.okta.com',
+    'appleid.apple.com', 'idmsa.apple.com', 'login.yahoo.com',
+    'auth.openai.com', 'secure.login.gov',
+    # Cloudflare Access puts its sign-in on <team>.cloudflareaccess.com.
+    'cloudflareaccess.com',
 }
 
 # Sign-in paths on hosts that also serve real content, so the host alone
@@ -197,6 +197,10 @@ AUTH_WALL_HOSTS = {
 AUTH_WALL_PATH_MARKERS = (
     '/login', '/signin', '/sign_in', '/sso/', '/oauth/authorize',
     '/authenticate', '/session/new', '/users/sign_in', '/accounts/login',
+    # Hyphenated spellings, LinkedIn's wall, a bare OAuth endpoint, and the
+    # paths Keycloak and SAML identity providers serve their forms from.
+    '/log-in', '/sign-in', '/authwall', '/authorize',
+    '/openid-connect/auth', '/saml/', '/saml2/', '/idp/profile/',
     # GoatCounter sends an unauthenticated GET of the instance root to its
     # signup form with a 303; following it would rewrite our own analytics
     # endpoint into `.../user/new/count`, which records nothing.
@@ -211,6 +215,12 @@ AUTH_RETURN_PARAMS = {
     'continue', 'followup', 'return_to', 'returnurl', 'returnto',
     'redirect_uri', 'redirect_to', 'redirecturl', 'next', 'goto',
     'destination', 'relaystate', 'samlrequest',
+    # Other names for the same thing, and the per-attempt tokens that only a
+    # sign-in flow carries (Auth0 `state`, Shibboleth `execution`, CAS
+    # `service`, oauth2-proxy `rd`, Okta `fromURI`).
+    'redirect', 'redirect_url', 'return_url', 'callbackurl', 'fromuri',
+    'redirect_after_login', 'session_redirect', 'sessionredirect',
+    'openid.return_to', 'state', 'execution', 'service', 'rd',
 }
 
 
@@ -262,9 +272,14 @@ SIGNED_URL_PARAMS = {
     'x-goog-signature', 'x-goog-credential',  # GCS V4 signed
     'key-pair-id',                            # CloudFront signed URL
 }
-# Azure SAS needs both its signature and its expiry, since `sig` alone is a
-# common parameter name.
-AZURE_SAS_PARAMS = {'sig', 'se'}
+# Parameters that mark a signed URL only together: each name alone is common.
+# Azure SAS carries `sig` and `se`; GCS V2 and CloudFront carry `Signature`
+# and `Expires`; many CDNs carry `token` and `expires`.
+SIGNED_URL_PARAM_PAIRS = (
+    {'sig', 'se'},
+    {'signature', 'expires'},
+    {'token', 'expires'},
+)
 
 
 def is_signed_download(url):
@@ -288,7 +303,7 @@ def is_signed_download(url):
                                               keep_blank_values=True)}
     except Exception:
         return False
-    return bool(params & SIGNED_URL_PARAMS) or AZURE_SAS_PARAMS <= params
+    return bool(params & SIGNED_URL_PARAMS) or any(pair <= params for pair in SIGNED_URL_PARAM_PAIRS)
 
 
 def is_meaningful_redirect(original, resolved):
@@ -593,15 +608,11 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
                 continue
 
             # Check if the domain was bot-blocked (resolved == cleaned means skipped)
-            try:
-                domain = urlparse(cleaned_url).netloc.lower()
-                if any(bd in domain for bd in BOT_BLOCKED_DOMAINS):
-                    categories['skipped_bot_blocked'].append(original_url)
-                    if cleaned_url != original_url:
-                        replacements[original_url] = cleaned_url
-                    continue
-            except Exception:
-                pass
+            if host_in(_host(cleaned_url), BOT_BLOCKED_DOMAINS):
+                categories['skipped_bot_blocked'].append(original_url)
+                if cleaned_url != original_url:
+                    replacements[original_url] = cleaned_url
+                continue
 
             if is_meaningful_redirect(cleaned_url, resolved):
                 # Strip tracking params from the resolved URL too
@@ -926,6 +937,59 @@ def self_test():
     repl, cats = build_replacement_map([old], cache=cache, resolver=stand_in({}, asked))
     check(asked == [] and old not in repl and len(cats['skipped_auth_wall']) == 1,
           "control: a cached sign-in wall is skipped as before, with no request")
+
+    print("sign-in walls and signed downloads")
+    walls = [
+        "https://tenant.auth0.com/u/login?state=hKFo2SBxb1ZLSmh5",
+        "https://company.okta.com/login/login.htm?fromURI=%2Fapp%2Fx%2Fsso%2Fsaml",
+        "https://sso.example.com/realms/acme/protocol/openid-connect/auth?client_id=x&redirect_uri=https%3A%2F%2Fapp&state=abc",
+        "https://x.com/i/flow/login?redirect_after_login=%2Fsomeuser%2Fstatus%2F1",
+        "https://www.linkedin.com/uas/login?session_redirect=https%3A%2F%2Fwww.linkedin.com%2Fpulse%2Fx",
+        "https://www.linkedin.com/authwall?trk=bf&sessionRedirect=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fx",
+        "https://medium.com/m/signin?operation=login&redirect=https%3A%2F%2Fmedium.com%2Fp%2Fabc",
+        "https://app.example.com/auth/login?redirect=%2Fdocs%2Fguide",
+        "https://app.example.com/users/login?return_url=%2Fdocs",
+        "https://example.com/account/log-in?returnTo=/x",
+        "https://example.com/sign-in?redirect_url=%2Fx",
+        "https://idp.example.edu/idp/profile/SAML2/Redirect/SSO?execution=e1s1",
+        "https://accounts.youtube.com/accounts/SetSID?ssdc=1&sidt=ALWU2c",
+        "https://www.amazon.com/ap/signin?openid.return_to=https%3A%2F%2Fwww.amazon.com%2Fdp%2FB0",
+        "https://secure.login.gov/",
+        "https://auth.openai.com/authorize?client_id=x&redirect_uri=y",
+        "https://team.cloudflareaccess.com/cdn-cgi/access/login/app.example.com?kid=abc&redirect_url=%2F",
+        "https://cas.example.edu/cas/login?service=https%3A%2F%2Fapp.example.edu%2F",
+        "https://github.com/login",
+        "https://accounts.google.com/v3/signin/identifier?continue=https://docs.google.com/x",
+    ]
+    for url in walls:
+        check(is_auth_wall(url), f"sign-in wall: {url[:78]}")
+    content = [
+        "https://github.com/Azure/login",
+        "https://github.com/Azure/login/blob/master/README.md",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html",
+        "https://example.com/blog/state-of-cloud-security?state=open",
+        "https://example.com/pricing?redirect=1",
+        "https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-methods",
+        "https://example.com/docs/saml-explained",
+        "https://auth0.com/blog/what-is-oauth/",
+        "https://www.okta.com/identity-101/",
+        "https://example.com/services?service=audit",
+    ]
+    for url in content:
+        check(not is_auth_wall(url), f"control, content: {url[:78]}")
+    signed = [
+        "https://bucket.s3.amazonaws.com/f.pdf?X-Amz-Signature=abc&X-Amz-Credential=x",
+        "https://acct.blob.core.windows.net/c/f.pdf?sv=2022&sig=abc&se=2026-12-01",
+        "https://storage.googleapis.com/b/f.pdf?GoogleAccessId=x&Expires=1790000000&Signature=abc",
+        "https://d111111abcdef8.cloudfront.net/f.pdf?Expires=1790000000&Signature=abc&Key-Pair-Id=K1",
+        "https://cdn.example.com/f.pdf?token=eyJhbGciOi&expires=1790000000",
+        "https://doc-0k-58-slides.googleusercontent.com/export/abc/123",
+    ]
+    for url in signed:
+        check(is_signed_download(url), f"signed download: {url[:78]}")
+    for url in ("https://example.com/f.pdf", "https://example.com/report?token=abc",
+                "https://example.com/events?expires=never", "https://example.com/x?sig=1"):
+        check(not is_signed_download(url), f"control, not signed: {url}")
 
     print("guards that were already here")
     asked = []
