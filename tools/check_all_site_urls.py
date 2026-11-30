@@ -23,7 +23,7 @@ from check_url_safety import URLSafetyChecker, resolve_urls_concurrent
 #
 # <script> and <style> are deliberately NOT stripped, though an earlier
 # version of this did strip them. Inline scripts are banned site-wide by
-# check_no_inline_scripts.py, so the only <script> bodies here are JSON-LD -
+# check_csp.py, so the only <script> bodies here are JSON-LD -
 # and JSON-LD `sameAs` carries ~66 real external URLs (Wikipedia entity
 # pages, cloud-vendor pages, the analytics endpoint) that exist nowhere else
 # in the document. Stripping <script> silently dropped every one of them from

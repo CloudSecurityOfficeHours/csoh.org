@@ -21,6 +21,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_pages import REPO, site_pages  # noqa: E402
+
 # Match an opening <svg ...> tag and capture its attributes. The closing `>`
 # is required so we don't match e.g. "<svgsymbol".
 SVG_TAG = re.compile(r"<svg\b([^>]*)>", re.DOTALL | re.IGNORECASE)
@@ -52,20 +55,12 @@ def scan(path: Path) -> list[tuple[int, str]]:
 
 
 def main() -> int:
-    repo = Path(__file__).resolve().parent.parent
-    targets = sorted(
-        list(repo.glob("*.html"))
-        + list(repo.glob("portfolio/*.html"))
-        + list(repo.glob("homelab/*.html"))
-        + list(repo.glob("howto/*.html"))
-        + list(repo.glob("meetings/*.html"))
-        + list(repo.glob("breaches/*.html"))
-    )
+    targets = site_pages()
 
     failures = []
     for path in targets:
         for line, snippet in scan(path):
-            failures.append((path.relative_to(repo), line, snippet))
+            failures.append((path.relative_to(REPO), line, snippet))
 
     if failures:
         print(

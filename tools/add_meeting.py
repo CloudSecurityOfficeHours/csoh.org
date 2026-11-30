@@ -797,6 +797,26 @@ def regenerate_recaps_feed() -> None:
               file=sys.stderr)
 
 
+def stamp_chrome(page: Path) -> None:
+    """Give a recap page the canonical nav, header buttons and footer.
+
+    render_full_page() builds each recap from the newest existing one, so the
+    new page starts with that page's chrome as it was when it was written. If
+    that copy is behind tools/sync_chrome.py, every later recap inherits the
+    same stale nav. Stamping here stops the hand-me-down at its source;
+    `sync_chrome.py --check` in validate-html.yml is the backstop.
+    """
+    sys.path.insert(0, str(Path(__file__).parent))
+    import sync_chrome
+
+    result = sync_chrome.process(page)
+    if result == "skipped":
+        print(f"  warning: could not stamp nav/footer on {page.name}: a landmark "
+              "sync_chrome.py anchors on is missing", file=sys.stderr)
+    elif result == "updated":
+        print(f"  stamped current nav and footer onto {page.name}")
+
+
 def sync_latest_recap_link() -> None:
     """Point the "Latest recap" link on sessions.html at the newest recap.
 
@@ -874,6 +894,7 @@ def main(argv: list[str] | None = None) -> int:
     action = "Replaced" if out_path.exists() else "Wrote"
     out_path.write_text(page, encoding="utf-8")
     print(f"{action} {out_path.relative_to(REPO_ROOT)}")
+    stamp_chrome(out_path)
 
     if older_iso:
         patch_prev_pager(older_iso, iso)

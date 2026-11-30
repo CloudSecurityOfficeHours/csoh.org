@@ -13,7 +13,7 @@ How GoatCounter fits the site's strict CSP
 ------------------------------------------
 The loader is vendored at /vendor/goatcounter-count.js and served first-party,
 so `script-src 'self'` needs no remote script origin and the tag carries no
-inline JavaScript (so tools/check_no_inline_scripts.py stays green). The hit is
+inline JavaScript (so tools/check_csp.py stays green). The hit is
 sent to https://csoh.goatcounter.com/count (allow-listed in img-src + connect-src
 in the CSP). The `integrity=` and `?v=` attributes are added afterwards by
 update_sri.py - do NOT hand-add them here.

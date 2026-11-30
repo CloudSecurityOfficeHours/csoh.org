@@ -1,38 +1,40 @@
 # =============================================================================
 # Validate HTML
 # -----------------------------------------------------------------------------
-# The PR gate for markup correctness. Seven checks, all blocking:
+# The pull request gate for the site's pages. Every step whose name starts
+# with Reject, Require, Validate, Check or Assert is blocking. The steps named
+# "Report ..." only warn.
 #
-#   1. No inline <script> blocks    - the production CSP is `script-src 'self'`,
-#                                     so an inline script is silently dropped in
-#                                     the browser while still passing validation.
-#   2. width/height on every <svg viewBox> - otherwise the browser has no aspect
-#                                     ratio at parse time and the element jumps
-#                                     once CSS lands (Cumulative Layout Shift).
-#   3. Valid JSON in every JSON-LD block   - one trailing comma and a strict
-#                                     schema.org parser drops the whole block,
-#                                     silently shipping no structured data.
-#   4. The W3C HTML5 validator (Nu HTML Checker) over every .html file - catches
-#                                     unclosed tags, anchors nested inside
-#                                     anchors or buttons, invalid attributes.
-#   5. Crosslink coverage           - every root page is either cross-linked or
-#                                     explicitly opted out; an unlisted page is
-#                                     silently never visited by the linker.
-#   6. Glossary integrity           - unique <dt> ids, no alias claimed by two
-#                                     entries, anchors resolve, no entry made
-#                                     unreachable by accident.
-#   7. Documentation consistency    - visible "Last updated" lines agree with
-#                                     the page's JSON-LD, datetime attributes
-#                                     agree with the date printed beside them,
-#                                     editorial rules hold. Fails only on
-#                                     findings the script could fix itself.
+# The gates fall into four groups:
 #
-# 5-7 assert whole-repo invariants rather than inspecting the diff, so they
-# run on every invocation. 1-4 are gated on the diff actually containing HTML.
+#   What a browser would drop or mis-render
+#     - Anything the production Content-Security-Policy blocks: inline scripts
+#       and styles, on* handlers, sources the policy does not list. These work
+#       on localhost, which sends no policy, and fail only in production.
+#     - <svg viewBox> without width/height (layout shift), invalid JSON-LD
+#       (the whole block is ignored), and HTML5 errors from the W3C checker.
 #
-# Failing a PR run posts a comment that names the check that failed and quotes
-# that check's own output - each gate tees its output to a file for exactly
-# this purpose. The Nu checker's full log is kept as a run artifact besides.
+#   Generated content is current
+#     - Nav and footer, counts, card ids, FAQ and glossary JSON-LD, deck
+#       links, indexes, recap links. Each has a tool that owns it; the gate
+#       runs that tool with --check and fails if it would change anything.
+#
+#   Whole-site invariants
+#     - Glossary cross-linking covers every page, glossary anchors resolve,
+#       dates on a page agree with its JSON-LD, the README names every page
+#       and every Markdown link resolves.
+#
+#   Content safety
+#     - No private chat invite links, no publish dates in the future.
+#
+# Most gates assert a whole-repo invariant and run on every invocation. The
+# three that only make sense when HTML changed are skipped when the pull
+# request touches none (see "Detect HTML changes").
+#
+# Failing a PR run posts a comment that names the gate that failed and quotes
+# that gate's own output. Each gate tees its output to a check-*.log file for
+# this purpose. To be named in that comment a gate needs only an `id:`; the
+# comment step reads the gate's name and log file from this file.
 # =============================================================================
 
 name: Validate HTML
@@ -149,8 +151,14 @@ on:
       - 'tools/crosslink_glossary.py'
       - 'tools/glossary_terms.py'
       - 'tools/check_jsonld.py'
-      - 'tools/check_no_inline_scripts.py'
+      # The CSP gate reads the policy from the nginx header file, so a change
+      # to the policy changes which pages pass.
+      - 'tools/check_csp.py'
+      - 'nginx-security-headers.conf'
       - 'tools/check_svg_dimensions.py'
+      # The nav and footer gate, and the page list several gates share.
+      - 'tools/sync_chrome.py'
+      - 'tools/site_pages.py'
       - 'tools/check_private_invites.py'
       - '.github/workflows/validate-html.yml'
   # `schedule` runs the workflow on a timer using cron syntax (five fields:
@@ -269,13 +277,17 @@ jobs:
       # This step uses `run:` instead of `uses:` - it executes a shell command
       # on the runner. Here it launches a small Python script that lives in the
       # repo (checked out in Step 1) under tools/.
-      # Step 2 - Refuse inline <script> blocks. Production CSP is
-      # `script-src 'self'`, so inline scripts are silently blocked in the
-      # browser - they "pass" HTML validation but break behavior. JSON-LD
-      # and other data-typed <script> blocks are allowed (CSP exempts them).
-      - name: Reject inline scripts (CSP gate)
-        id: inline-scripts
-        if: steps.html.outputs.changed == 'true'
+      # Step 2 - Refuse anything the production Content-Security-Policy would
+      # drop: inline <script> and <style>, style="..." and on*="..."
+      # attributes, javascript: URLs, and scripts, stylesheets, images, frames
+      # or form actions from a source the policy does not list. The browser
+      # discards these without an error on the page, and localhost sends no
+      # policy, so they pass HTML validation and every local preview. The tool
+      # reads the policy from nginx-security-headers.conf, so this runs on
+      # every invocation: tightening the policy can break a page that did not
+      # change.
+      - name: Reject anything the CSP would block (CSP gate)
+        id: csp
         # This gate and every gate below tee their output to a check-*.log
         # file as well as the run log, so the PR-comment step at the bottom
         # can quote the output of whichever gate failed. `set -o pipefail` is
@@ -284,7 +296,7 @@ jobs:
         # read as green.
         run: |
           set -o pipefail
-          python3 tools/check_no_inline_scripts.py 2>&1 | tee check-inline-scripts.log
+          python3 tools/check_csp.py 2>&1 | tee check-csp.log
 
       # Step 3 - Require width/height on every <svg viewBox>. Without the
       # attributes the browser can't derive an aspect ratio at parse time,
@@ -702,6 +714,7 @@ jobs:
       # The self-test runs first, as the control: "no matches" from a detector
       # that stopped matching is indistinguishable from a clean site.
       - name: Refuse private invite links (privacy gate)
+        id: private-invites
         run: |
           set -o pipefail
           python3 tools/check_private_invites.py --self-test 2>&1 | tee check-private-invites.log
@@ -712,9 +725,22 @@ jobs:
       # tag is easy to omit on a new page and impossible to notice locally,
       # because localhost paints fast enough to hide it.
       - name: Assert every page loads theme.js
+        id: theme-script
         run: |
           set -o pipefail
           python3 tools/add_theme_script.py --check 2>&1 | tee check-theme-script.log
+
+      # The nav, header buttons and footer are copied into every page, and
+      # tools/sync_chrome.py is what keeps the copies identical. A page made
+      # by copying another page starts with its source's chrome as of that
+      # day, so one stale page becomes the template for the next. --check
+      # fails if any page differs from the canonical blocks, or if a page has
+      # lost a landmark the tool needs to find them.
+      - name: Assert the nav and footer are current on every page
+        id: chrome
+        run: |
+          set -o pipefail
+          python3 tools/sync_chrome.py --check 2>&1 | tee check-chrome.log
 
       # A publisher that leaks a scheduled-publish date into its RSS would
       # otherwise land it on the page for weeks: entries sort newest-first
@@ -787,64 +813,51 @@ jobs:
         if: failure() && github.event_name == 'pull_request'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         # House pattern (see "Detect HTML changes"): context values enter the
-        # script through `env:`, not `${{ }}` interpolation. `outcome` is the
-        # step's own result - 'success', 'failure', 'cancelled', or 'skipped'
-        # (a step never reached comes through empty). A skipped gate can never
-        # be the failure being reported, so the script only looks for
-        # 'failure'. No gate sets continue-on-error, so `outcome` and
-        # `conclusion` are interchangeable here.
+        # script through `env:`, not `${{ }}` interpolation. `toJSON(steps)`
+        # is every step that has an `id:`, with its `outcome`: 'success',
+        # 'failure', 'cancelled' or 'skipped'. A skipped gate can never be the
+        # failure being reported, so the script only looks for 'failure'. No
+        # gate sets continue-on-error, so `outcome` and `conclusion` are
+        # interchangeable here.
         env:
-          OUTCOME_INLINE_SCRIPTS: ${{ steps.inline-scripts.outcome }}
-          OUTCOME_SVG_DIMENSIONS: ${{ steps.svg-dimensions.outcome }}
-          OUTCOME_JSONLD: ${{ steps.jsonld.outcome }}
-          OUTCOME_CROSSLINK: ${{ steps.crosslink.outcome }}
-          OUTCOME_GLOSSARY: ${{ steps.glossary.outcome }}
-          OUTCOME_DOCS_CONSISTENCY: ${{ steps.docs-consistency.outcome }}
-          OUTCOME_FAQ_PARITY: ${{ steps.faq-parity.outcome }}
-          OUTCOME_README_COVERAGE: ${{ steps.readme-coverage.outcome }}
-          OUTCOME_CARD_IDS: ${{ steps.card-ids.outcome }}
-          OUTCOME_HOWTO_DECKS: ${{ steps.howto-decks.outcome }}
-          OUTCOME_BREACH_DECKS: ${{ steps.breach-decks.outcome }}
-          OUTCOME_BREACH_DECK_INDEX: ${{ steps.breach-deck-index.outcome }}
-          OUTCOME_BREACH_TIMELINE_INDEX: ${{ steps.breach-timeline-index.outcome }}
-          OUTCOME_PAGE_FINDER: ${{ steps.page-finder.outcome }}
-          OUTCOME_KILL_CHAIN_REGISTRATION: ${{ steps.kill-chain-registration.outcome }}
-          OUTCOME_NEWS_DATES: ${{ steps.news-dates.outcome }}
-          OUTCOME_HTML5: ${{ steps.html5.outcome }}
+          STEPS: ${{ toJSON(steps) }}
         with:
           # Inline JS that runs against GitHub's API. `github`, `context`, etc.
           # are pre-injected helpers from the github-script action.
           script: |
             const fs = require('fs');
 
-            // Every step that can fail this job, in run order. `file` is
-            // where that step left its output: the Python gates tee to
-            // check-*.log, the Nu checker action writes log.log itself.
-            const checks = [
-              { name: 'Reject inline scripts (CSP gate)', outcome: process.env.OUTCOME_INLINE_SCRIPTS, file: 'check-inline-scripts.log' },
-              { name: 'Require SVG dimensions (CLS gate)', outcome: process.env.OUTCOME_SVG_DIMENSIONS, file: 'check-svg-dimensions.log' },
-              { name: 'Validate JSON-LD (structured-data gate)', outcome: process.env.OUTCOME_JSONLD, file: 'check-jsonld.log' },
-              { name: 'Require crosslink coverage for every root page', outcome: process.env.OUTCOME_CROSSLINK, file: 'check-crosslink-coverage.log' },
-              { name: 'Check glossary integrity and reachability', outcome: process.env.OUTCOME_GLOSSARY, file: 'check-glossary-coverage.log' },
-              { name: 'Check documentation consistency', outcome: process.env.OUTCOME_DOCS_CONSISTENCY, file: 'check-docs-consistency.log' },
-              { name: 'Check FAQ and glossary JSON-LD match the page', outcome: process.env.OUTCOME_FAQ_PARITY, file: 'check-faq-parity.log' },
-              { name: 'Check README coverage and Markdown links', outcome: process.env.OUTCOME_README_COVERAGE, file: 'check-readme-coverage.log' },
-              { name: 'Assert every resource card carries a deep-link id', outcome: process.env.OUTCOME_CARD_IDS, file: 'check-card-ids.log' },
-              { name: 'Assert how-to deck outlines and links', outcome: process.env.OUTCOME_HOWTO_DECKS, file: 'check-howto-decks.log' },
-              { name: 'Assert breach deck outlines and links', outcome: process.env.OUTCOME_BREACH_DECKS, file: 'check-breach-decks.log' },
-              { name: 'Assert the breach deck list is current', outcome: process.env.OUTCOME_BREACH_DECK_INDEX, file: 'check-breach-deck-index.log' },
-              { name: 'Assert the kill chain index is current', outcome: process.env.OUTCOME_BREACH_TIMELINE_INDEX, file: 'check-breach-timeline-index.log' },
-              { name: 'Assert the page finder is current', outcome: process.env.OUTCOME_PAGE_FINDER, file: 'check-page-finder.log' },
-              { name: 'Assert every kill chain is registered', outcome: process.env.OUTCOME_KILL_CHAIN_REGISTRATION, file: 'check-kill-chain-registration.log' },
-              { name: 'Reject future publish dates (news freshness gate)', outcome: process.env.OUTCOME_NEWS_DATES, file: 'check-news-dates.log' },
-              { name: 'Validate HTML5', outcome: process.env.OUTCOME_HTML5, file: 'log.log' },
-            ];
+            // Which gates failed comes from the steps context. Each gate's
+            // display name and log file are read from this workflow file,
+            // the one place both are written, so a new gate is reported
+            // correctly as soon as it has an `id:`. A hand-kept list here
+            // would name the wrong culprit for every gate left off it.
+            const outcomes = JSON.parse(process.env.STEPS);
+            const workflow = fs.readFileSync('.github/workflows/validate-html.yml', 'utf8');
+            const gates = {};
+            // Steps start at six spaces of indent. Lines inside this script
+            // are indented further, so they never match as a step.
+            for (const block of workflow.split(/\n {6}- name: /).slice(1)) {
+              const id = (block.match(/^ {8}id: ([a-z0-9-]+)\s*$/m) || [])[1];
+              if (!id) continue;
+              const tee = (block.match(/\| tee (?:-a )?(check-[a-z0-9-]+\.log)/) || [])[1];
+              // The Nu checker action writes log.log itself.
+              gates[id] = { name: block.split('\n')[0].trim(), file: tee || (id === 'html5' ? 'log.log' : null) };
+            }
+            const checks = Object.keys(outcomes).map((id) => ({
+              name: (gates[id] || {}).name || id,
+              file: (gates[id] || {}).file,
+              outcome: outcomes[id].outcome,
+            }));
 
             // Trim a gate's output to the last 50 lines (capped at 6000
             // characters) so one noisy gate can't turn the comment into an
             // unreadable wall of text. Full output stays in the run log.
             const excerpt = (file) => {
               let text = '';
+              if (!file) {
+                return '(this step keeps no log file - see the workflow run log)';
+              }
               try {
                 text = fs.readFileSync(file, 'utf8').replace(/\s+$/, '');
               } catch (e) {
@@ -875,8 +888,8 @@ jobs:
               // is in the scaffolding around them (checkout, change
               // detection, the artifact upload) - say so rather than blaming
               // validation for a failure it did not produce.
-              comment += 'None of the seven validation gates failed; a scaffolding step ';
-              comment += '(checkout, change detection, or the log upload) broke instead. ';
+              comment += 'No validation gate failed; a scaffolding step ';
+              comment += '(checkout or the log upload) broke instead. ';
               comment += `See the [workflow run](${runUrl}) for which one.`;
             } else if (failed.length === 1) {
               // The normal case: steps run in order and the job stops at the
