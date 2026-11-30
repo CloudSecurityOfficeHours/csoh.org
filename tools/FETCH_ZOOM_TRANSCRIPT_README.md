@@ -65,6 +65,10 @@ python3 tools/fetch_zoom_transcript.py --date 2026-04-24
 ### Other flags
 
 - `--days-back N` - widen the search window (default 14).
+- `--months-back N`: search N months back instead. When it is given, `--days-back` is ignored.
+- `--csoh-only`: keep only recordings that started on a Friday near the session's start time in US/Pacific. It applies to `--list`, `--last` and `--date`.
+- `--target-hour H`: the Pacific hour that `--csoh-only` looks for (default 7).
+- `--hour-slack M`: how many minutes either side of `--target-hour` still count (default 45).
 - `--output /path/to/file.vtt` - override the output path.
 - `--user-id SOMEONE` - fetch a different user's recordings. Default `me` uses the S2S app's owner, i.e. **the Zoom account that created the app**.
 - `--env-file /path/to/.env` - use a non-default `.env` location.
@@ -98,5 +102,6 @@ If you prefer to run it by hand, stop after step 1 and paste the VTT into a chat
 
 ## Requirements
 
-- Python 3.9+ (standard library only - no `pip install` needed)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only, so there is nothing to `pip install`
 - A Zoom plan that supports cloud recording and audio transcription (Pro or higher)

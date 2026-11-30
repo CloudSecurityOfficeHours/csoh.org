@@ -66,6 +66,6 @@ Exit codes:
 
 ## Requirements
 
-- Python 3.11+ (uses `datetime.fromisoformat` accepting trailing `Z`)
+- [Python version and how tools are run](README.md#running-the-tools)
 - Standard library only
 - Run from the repo root.

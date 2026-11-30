@@ -40,6 +40,13 @@ python3 tools/check_pagespeed.py --quiet
 
 Output is the four 0-100 category scores per strategy plus a one-line Core Web Vitals summary for the Notes column.
 
+### Flags
+
+- `--url URL`: the page to test (default `https://csoh.org/`).
+- `--api-key KEY`: the PSI API key. The default is the `PSI_API_KEY` environment variable. With neither set, the script exits 2 before it makes a request.
+- `--dry-run`: print the results and leave `seo-audits/SCORECARD.md` unchanged.
+- `--quiet`: print only the Markdown row. It still appends the row to the scorecard, so add `--dry-run` when you only want the row.
+
 ## When to run
 
 - After any change that could affect rendering (CSS, JS, images, layout-shift sources, render-blocking resources).
@@ -48,5 +55,6 @@ Output is the four 0-100 category scores per strategy plus a one-line Core Web V
 
 ## Requirements
 
-- Python 3.9+ (standard library only)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only
 - A free PSI API key in `$PSI_API_KEY`

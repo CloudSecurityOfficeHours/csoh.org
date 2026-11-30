@@ -23,7 +23,10 @@ python3 tools/sync_calendar.py                 # fetch the live feed, rewrite ca
 python3 tools/sync_calendar.py --check         # exit 1 if calendar.html is stale, write nothing
 python3 tools/sync_calendar.py --ics feed.ics  # render from a saved feed instead of the network
 python3 tools/sync_calendar.py --now 2026-12-01T09:00:00-08:00   # reproduce a run from another instant
+python3 tools/sync_calendar.py --limit 6       # render this many occurrences instead of LIMIT
 ```
+
+`--limit` changes one run only. The scheduled workflow passes no flags, so its next run renders `LIMIT` occurrences again. To change the number for good, edit `LIMIT` in the script.
 
 `--check` is deliberately not a CI gate. The page goes stale every Friday on its own, with no commit to blame, so a gate on it would fail weekly for a reason nobody caused. Freshness comes from the scheduled workflow instead, the same arrangement as `sync_next_session.py`.
 

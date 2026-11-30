@@ -14,8 +14,9 @@ Interactive script for adding a new CTF challenge to [ctfs.html](../ctfs.html).
 
 ## Requirements
 
-- Python 3.6+
+- [Python version and how tools are run](README.md#running-the-tools)
 - Clean git working directory
+- A remote named `origin` that you can push to. Without write access to `CloudSecurityOfficeHours/csoh.org`, fork it and clone your fork, so that `origin` is the fork
 - Optional: `playwright` + `Pillow` for local preview generation
   ```bash
   pip install playwright Pillow

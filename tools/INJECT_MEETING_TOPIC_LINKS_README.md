@@ -2,35 +2,37 @@
 
 Wraps the first occurrence of cloud-security topic keywords in each meeting recap with a link to the matching topic page (e.g. `disaster recovery` → `../backup-dr.html`).
 
-Used to give each meeting recap 2-3 contextual internal links to topic pages - improves both reader navigation and internal-link equity flowing into the pillar/topic pages.
+It gives each recap a few links into the topic pages, so a reader can go from what a session discussed to the guide on that subject.
 
 ## How it works
 
 For each `meetings/YYYY-MM-DD.html`:
 
-1. Find the `<article class="section meeting-page">` … `</article>` body (skips nav, footer, etc.).
-2. Iterate the `TOPIC_KEYWORDS` mapping (≈80 phrases → 30 topic pages, ordered by specificity).
-3. For each topic, find the first occurrence of any of its keywords that is **not** already inside an `<a>` tag and **not** inside any HTML tag.
-4. Wrap that span in `<a href="../<topic>.html">…</a>`.
-5. Stop at 3 inserts per meeting (avoids over-linking).
-6. One link per topic page per meeting (no duplicates).
+1. Find the recap body, the `<article class="section meeting-page">` element. Nothing outside it (nav, footer and so on) is touched, and a page without that element is skipped.
+2. Walk the `TOPIC_KEYWORDS` table in order. Each row names one topic page and the keywords that point to it, most specific first. An earlier row wins when two topics could claim the same text.
+3. For each row, take the first keyword that has a usable match. A match is usable when it is a whole word (upper or lower case), it is not already inside an `<a>` element, and it is not inside an HTML tag.
+4. Wrap that match in `<a href="../<topic>.html">…</a>`. The linked text keeps the capitalization the recap used.
+5. Link each topic page once per meeting at most.
+6. Give a meeting no more than `MAX_LINKS_PER_MEETING` topic links.
 
-Generic single-token terms (`AWS`, `IAM`, `S3`, etc.) are denylisted to avoid weak / spammy matches.
+A keyword in `DENYLIST` is never linked. The list holds short generic tokens (`AWS`, `IAM`, `S3` and the like) that would match too much.
 
 ## Usage
 
 ```bash
-# Dry-run across all 94 meetings - prints what would change, writes nothing
+# Dry run across every meeting: prints what would change, writes nothing
 python3 tools/inject_meeting_topic_links.py --dry-run
 
-# Apply across all 94 meetings
+# Apply across every meeting
 python3 tools/inject_meeting_topic_links.py
 
 # Apply to specific meetings
 python3 tools/inject_meeting_topic_links.py --pages meetings/2026-05-08.html
 ```
 
-Idempotent in practice - re-running finds the same first-occurrences already inside `<a>` tags and skips them.
+The tool is idempotent: a second run over the same pages changes nothing. To confirm, run `--dry-run` after an apply. It should list no meeting.
+
+`publish-recaps.yml` runs the tool on each new recap page, with `--pages`. For a recap you publish by hand with `add_meeting.py`, run it yourself.
 
 ## Tuning
 

@@ -12,13 +12,14 @@ The script:
 
 1. Parses the note (HTML export from Apple Notes, or markdown/plain text).
 2. Finds the meeting date in the `CSOH YYYY-MM-DD` title.
-3. Writes a standalone `meetings/YYYY-MM-DD.html` page using the previously-newest meeting page as the template (so CSS/JS hash bumps and other cross-cutting tweaks carry through automatically).
-4. Inserts a card at the top of `meetings.html`, renumbers the ItemList JSON-LD, and refreshes count copy.
-5. Patches the previously-newest meeting page's pager to add a "Newer meeting →" link to the new page.
-6. Adds a `<url>` entry to `sitemap.xml` and a record to `meetings-search-index.json`.
-7. Fixes broken entities common in Apple Notes exports (`&quot` → `"`, `&amp` → `&`).
-8. Regenerates `recaps.xml` (the recap RSS feed) by shelling out to [`generate_recaps_rss.py`](generate_recaps_rss.py), so the feed never lags the recap index. Best-effort: a feed that fails to rebuild prints a warning but does not fail the publish, since the recap page itself is already written by that point.
-9. Points the "Latest recap" link on `sessions.html` at the newest recap on disk by shelling out to [`sync_latest_recap.py`](sync_latest_recap.py). It reads the newest date from `meetings/`, not the date being published, so replacing an older recap leaves the link alone. Best-effort like the feed; `validate-html.yml` runs the same tool with `--check`, so a link that failed to update fails the PR.
+3. Writes a standalone per-meeting page, `meetings/YYYY-MM-DD.html`, using the newest existing meeting page as the template (so CSS/JS hash bumps and other cross-cutting tweaks carry through automatically).
+4. Stamps the current nav, header buttons and footer onto the new page by calling `process()` in [`sync_chrome.py`](sync_chrome.py). The template page's nav may be out of date, and without this step every later recap would copy it. `sync_chrome.py --check` in `validate-html.yml` is the gate behind this step.
+5. Adds the meeting's card to `meetings.html` in date order, newest first, or replaces the card if that date already has one. It then rebuilds the ItemList JSON-LD and refreshes the count copy on that page.
+6. Patches the pager on both neighbouring recaps: the older one gets a "Newer meeting →" link to the new page, and the newer one, if there is one, gets an "← Older meeting" link back. A recap can therefore be added anywhere in the timeline, not only as the newest.
+7. Adds a `<url>` entry to `sitemap.xml` if the page is not listed yet, and adds or replaces the page's record in `meetings-search-index.json`.
+8. Fixes broken entities common in Apple Notes exports (`&quot` → `"`, `&amp` → `&`).
+9. Regenerates `recaps.xml` (the recap RSS feed) by shelling out to [`generate_recaps_rss.py`](generate_recaps_rss.py), so the feed never lags the recap index. Best-effort: a feed that fails to rebuild prints a warning but does not fail the publish, since the recap page itself is already written by that point.
+10. Points the "Latest recap" link on `sessions.html` at the newest recap on disk by shelling out to [`sync_latest_recap.py`](sync_latest_recap.py). It reads the newest date from `meetings/`, not the date being published, so replacing an older recap leaves the link alone. Best-effort like the feed; `validate-html.yml` runs the same tool with `--check`, so a link that failed to update fails the PR.
 
 Re-running with the same date is idempotent - the existing page is replaced in place.
 
@@ -33,7 +34,7 @@ Re-running with the same date is idempotent - the existing page is replaced in p
    ```bash
    python3 tools/add_meeting.py /tmp/csoh-2026-04-24.html
    ```
-3. **Review the diff**, commit, push. The deploy workflow will refresh `sitemap.xml` for `meetings.html` automatically.
+3. **Review the diff**, commit, push. Once the push is on `main`, housekeeping (`site-update-deploy.yml`) refreshes the `<lastmod>` dates in `sitemap.xml`.
 
 If you don't have the MCP set up locally, you can also copy/paste the note contents into a plain text file and feed that to the script - see "Input formats" below.
 
@@ -75,9 +76,10 @@ Body paragraph.
 
 ## Flags
 
-- `--headline "Short headline"` - override the TOC entry's short headline. Default is the first topic heading.
+- `--headline "Short headline"`: the short headline shown on the card and in the page's `<h2>`. The default is the first topic heading.
 - `--tag "Foo"` - topical tag for the filter bar (repeatable). Example: `--tag AI --tag Conferences --tag "Supply Chain"`. A month tag (`YYYY-MM`) is always added automatically from the meeting date.
-- `--meetings-file path/to/meetings.html` - operate on a different file (useful for testing).
+- `--meetings-file path/to/meetings.html`: accepted, but it has no effect. The script always reads and writes the `meetings.html` at the repo root, so do not rely on this flag to test against a copy.
+- `--self-test`: runs the planted cases for the attendee-roster guard and exits. It needs no note path and publishes nothing.
 
 ### Tag conventions
 
@@ -119,11 +121,12 @@ Recap text comes from a transcript summary, so the script does not trust it:
   ```
 
   **Why rebuild the index first.** `add_meeting.py` does insert a record for the new recap into `meetings-search-index.json`, so the injector will see it either way. The catch is that the record is built from the *parsed note*, while `build_meetings_search_index.py` rebuilds from the *rendered pages*. Any hand-edit you make to a recap page after publishing (and the review checklist in [BACKFILL_ZOOM_SUMMARIES_README.md](BACKFILL_ZOOM_SUMMARIES_README.md) tells you to make several: headline, mis-transcribed names, sensitive framing) leaves the index holding the pre-edit text. Since scoring runs against that text, a recap can be selected or skipped on wording you already removed. Rebuilding is fast and always safe, so just do it first. See [INJECT_SESSION_BLOCKS_README.md](INJECT_SESSION_BLOCKS_README.md).
-- **Commits and pushes.** Stage and commit the changes yourself - the script never touches git. Affected files: `meetings/YYYY-MM-DD.html` (new), `meetings.html`, `meetings-search-index.json`, `recaps.xml`, `sitemap.xml`, `sessions.html`, and the previously-newest meeting page (its pager is patched). If you also ran the two optional passes above, add the topic pages they touched.
+- **Commits and pushes.** Stage and commit the changes yourself. The script never touches git. Affected files: `meetings/YYYY-MM-DD.html` (new), `meetings.html`, `meetings-search-index.json`, `recaps.xml`, `sitemap.xml`, `sessions.html`, and the neighbouring meeting pages whose pagers were patched. If you also ran the two optional passes above, add the topic pages they touched.
 - **Removing meetings.** To remove a stale meeting, delete `meetings/YYYY-MM-DD.html`, the matching card in `meetings.html`, the search-index record, and the sitemap entry. Fix the pager on neighboring meeting pages by hand. If it was the newest recap, run `python3 tools/sync_latest_recap.py` so `sessions.html` stops linking it.
 - **Renaming/redating.** If you got the date wrong, delete the old page and re-run the tool with the corrected note.
 
 ## Requirements
 
-- Python 3.9+ (standard library only)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only
 - Run from the repo root or anywhere - the script resolves `meetings.html` relative to its own location.

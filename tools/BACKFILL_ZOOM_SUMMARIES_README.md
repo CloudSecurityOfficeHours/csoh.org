@@ -163,5 +163,6 @@ The strippers handle structure. These need a human:
 
 ## Requirements
 
-- Python 3.9+ (standard library only - `zoneinfo` used for US/Pacific conversion)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only (`zoneinfo` does the US/Pacific conversion)
 - An active Zoom Server-to-Server OAuth app with the three summary scopes listed above

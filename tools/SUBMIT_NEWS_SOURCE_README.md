@@ -15,8 +15,9 @@ This tool guides you through:
 
 ## Requirements
 
-- Python 3.6+
+- [Python version and how tools are run](README.md#running-the-tools)
 - Git repository (clean working directory)
+- A remote named `origin` that you can push to. Without write access to `CloudSecurityOfficeHours/csoh.org`, fork it and clone your fork, so that `origin` is the fork
 - Internet access (to validate the feed)
 
 ## Usage
@@ -42,8 +43,9 @@ Next steps:
 1. Push your branch: git push origin add-news-source-example-security-blog
 2. Create a PR: https://github.com/CloudSecurityOfficeHours/csoh.org/pulls
 3. Include source name and feed URL in the PR description
-4. After your PR is merged, the unified workflow will automatically deploy the updated site.
 ```
+
+After the pull request is merged, the push to `main` starts two workflows. `update-news.yml` runs with the new feed, and `update-counts.yml` updates the feed count wherever the site and the docs state it. You do not edit a count by hand.
 
 Before adding the feed, the script refuses duplicates (a source name or feed URL already in `FEEDS`) and runs a URL-safety check, prompting you to proceed if it only raises warnings.
 

@@ -27,63 +27,46 @@ Browsers **cache** (save a local copy of) CSS and JS files to make pages load fa
 ---
 
 
-## How It Works Automatically
+## Who writes the stamps
 
-Whenever someone changes `style.css` or `main.js` and pushes to the `main` branch (or opens a pull request), the **unified site-update-deploy.yml workflow** automatically:
+The fingerprint and the `?v=` tag in a page are called its stamps. Two things write them, and neither is a pull request:
 
-1. Calculates a new SHA-384 fingerprint for each file
-2. Generates a new cache-busting version tag from the file content
-3. Updates every HTML file with the new fingerprint and version tag
-4. Commits and pushes the updated HTML files (if needed)
+1. **The deploy build.** `deploy.yml` runs `update_sri.py` in its `build` job before it stages the site, and again in the job that builds the GCP image, which starts from a fresh checkout. So the pages that are published always name the assets published with them. `deploy-qa.yml` and `pr-preview.yml` stamp their own builds the same way.
+2. **Housekeeping on `main`.** `site-update-deploy.yml` runs `update_sri.py` after a push to `main` and commits the restamped pages back to `main`. That commit carries a CI-skip marker and starts no deploy. It keeps the committed HTML in step with the assets, and the deploy build does not depend on it.
 
-`deploy.yml` then re-runs the same script on the build output before staging, so
-the published artifact always names hashes that match the assets shipped with it.
+No workflow commits stamps to a pull request branch.
 
-```
-You push a change to style.css or main.js
-        |
-        v
-  Unified workflow runs update_sri.py
-        |
-        v
-  Script calculates new fingerprint + version tag
-        |
-        v
-  All HTML files are updated automatically
-        |
-        v
-  Changes committed and pushed to main (if needed)
-        |
-        v
-  deploy.yml re-stamps the build, then publishes to AWS + GCP + Azure
-```
+## What a contributor does
 
-You never have to manually update fingerprints or worry about visitors seeing stale CSS/JS.
+1. Edit the asset (`style.css`, `main.js` and so on).
+2. Run `python3 update_sri.py` so your local preview loads. A browser refuses a stylesheet or script whose fingerprint does not match the page, so without this step your local page loads without the file you edited.
+3. Commit only the asset. Stage it by name (`git add style.css`) and leave the restamped pages out of the pull request.
+
+The restamp rewrites one line in every page that loads the asset. Those lines are written again on `main` by the two steps above, so in a pull request they only bury the real change.
+
+After an asset-only change is merged, the deploy log carries a warning that the build corrected stale hashes. That is the deploy build doing its job, and the published site is correct.
 
 ---
 
 ## The Script: `update_sri.py`
 
-This Python script does all the work. Note that `style.css` includes a large dark mode section (~500 lines of overrides), so any changes to dark mode styling will trigger SRI hash recalculation. When run, the script:
+The `ASSETS` list at the top of [`update_sri.py`](../update_sri.py) is the source of truth for which files are stamped. Read it there; this page does not repeat it.
 
-1. Reads each asset in the `ASSETS` list at the top of the script:
-   - `style.css`, `main.js`, `theme.js`
-   - `chat-resources.js`, `breach-timeline.css`
-   - `meetings.js`, `glossary.js`, `card-finder.js`, `404.js`, `resources-hub.js`
-   - `noscript.css` (rules that apply only when JavaScript is off)
-   - `countdown.css`, `countdown.js` (the stand-alone `/countdown.html`)
-   - `search.css`, `search-init.js` (the `/search.html` UI + MiniSearch initializer)
-   - `vendor/goatcounter-count.js` (the vendored analytics counter)
-2. Calculates a **SHA-384 hash** (the fingerprint) for each file
-3. Calculates a **short SHA-256 hash** (the cache-bust `?v=` tag) for each file
-4. Scans every `.html` file in the repo
-5. Updates the `integrity` attribute with the new fingerprint
-6. Updates the `href`/`src` URL with the new `?v=` tag
-7. Removes any `crossorigin` attribute (not needed for same-origin files - having it caused mobile browsers to block the CSS)
+When run, the script:
 
-To add a new tracked asset, append one `(path, tag, attr)` tuple to `ASSETS` -
-that is the whole change. There is no per-asset regex to write; the stamping is
-generic over the tuple. For example:
+1. Reads each asset in `ASSETS`. It exits 1 if one is missing.
+2. Calculates a **SHA-384 hash** (the fingerprint) for each file.
+3. Takes the first 8 hex characters of each file's **SHA-256 hash** as its `?v=` tag.
+4. Scans every `.html` file under the repo root, in every subdirectory. It skips `.claude`, `.venv`, `node_modules`, `.git` and `dist`.
+5. Finds each tag that loads an asset, however the path is written (bare, `./`-relative or absolute, with or without an existing `?v=`).
+6. Rewrites the URL to `/<path>?v=<tag>` and sets the `integrity` attribute to the new fingerprint.
+7. Removes any `crossorigin` attribute from that tag. A same-origin file does not need one.
+
+A second run with no asset change modifies no file.
+
+To add a new tracked asset, append one `(path, tag, attr)` tuple to `ASSETS`.
+There is no per-asset regex to write; the stamping is generic over the tuple.
+For example:
 
 ```python
 ASSETS: List[Tuple[str, str, str]] = [
@@ -91,6 +74,8 @@ ASSETS: List[Tuple[str, str, str]] = [
     ('my-new-widget.js', 'script', 'src'),
 ]
 ```
+
+Then add the file to the `paths:` filters of `deploy.yml` and `site-update-deploy.yml`. Both filters are lists of filenames, and a push that touches only an unlisted file starts neither workflow.
 
 **Any shared asset a page links to belongs in `ASSETS`.** `nginx.conf` serves
 every `*.css` / `*.js` with `expires 1y; Cache-Control: public, immutable`, so an
@@ -103,56 +88,63 @@ your edits never reach returning visitors.
 python3 update_sri.py
 ```
 
-Example output:
+The output has this shape:
 
 ```
 Calculating SRI hashes...
-  style.css: sha384-UmMu+V7pI... (v=892ae8aa)
-  main.js: sha384-VaUAqRVQ5... (v=f5430db3)
+  style.css: sha384-<hash> (v=<tag>)
+  main.js: sha384-<hash> (v=<tag>)
+  ...
 
-Updating 233 HTML files...
+Updating N HTML files...
   - Unchanged: 403.html
   - Unchanged: 404.html
   ...
-Done! Modified 0 of 233 files.
+
+✓ Done! Modified 0 of N files.
 ```
 
 ### Requirements
 
-- Python 3.x (standard library only - no `pip install` needed)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only, so there is nothing to `pip install`
 
 ---
 
-
 ## The Workflow: `.github/workflows/site-update-deploy.yml`
 
-SRI and cache-busting are handled as part of the unified workflow, not a separate workflow.
+Housekeeping is one workflow with many steps. Stamping is its first step, not a workflow of its own.
 
 ### Triggers
 
-- **On push to main:** Runs automatically when any `*.html` file, `style.css`, `main.js`, `chat-resources.js`, `breach-timeline.css`, `update_sri.py`, `img/**`, `vendor/**`, or `chat-screenshots/**` change (the authoritative list is the `paths:` block in the workflow)
-- **Also stamped at build time:** `deploy.yml` re-runs `update_sri.py` before staging `dist/`. That is the load-bearing one - housekeeping commits carry a CI-skip marker, so a fix committed there does not itself reach production. Re-stamping in the build makes the published artifact self-consistent by construction.
-- **Manual:** Can be triggered from the GitHub Actions tab
+- **On push to `main`**, when the push touches a path in the workflow's `paths:` block. That block names every HTML page, every asset in `ASSETS`, the image directories and a few other files.
+- **Manual dispatch** from the GitHub Actions tab.
+
+It does not run on a pull request.
 
 ### What it does
 
 1. Mints a short-lived `csoh-ci` GitHub App installation token and checks out the repo with it
 2. Runs `python3 update_sri.py` to recalculate SRI hashes and `?v=` cache-busting params
 3. Commits and pushes updated HTML files if hashes changed
-4. Checks URL safety - **blocks the rest of the run** if unsafe URLs are detected (`check_all_site_urls.py`)
-5. Normalizes URLs - strips tracking parameters, upgrades HTTP to HTTPS, resolves redirects (`normalize_urls.py`)
+4. Checks URL safety and **blocks the rest of the run** if unsafe URLs are detected (`check_all_site_urls.py`)
+5. Normalizes URLs: strips tracking parameters, upgrades HTTP to HTTPS, resolves redirects (`normalize_urls.py`)
 6. Refreshes the `VideoObject` JSON-LD on `presentations.html` (`update_presentations_schema.py`)
-7. Rebuilds the meetings search index (`build_meetings_search_index.py`)
-8. Refreshes `<lastmod>` dates in `sitemap.xml` (`update_sitemap.py`)
-9. Verifies every news source has a banner image (`check_news_banners.py`)
-10. Generates preview images for any new resource cards, optimizes them, writes WebP siblings, and syncs the mapping
+7. Syncs each recap's recording link and `VideoObject` (`sync_recap_videos.py`)
+8. Stamps the next session date (`sync_next_session.py`)
+9. Rebuilds the meetings search index (`build_meetings_search_index.py`)
+10. Refreshes `<lastmod>` dates in `sitemap.xml` (`update_sitemap.py`)
+11. Verifies every news source has a banner image (`check_news_banners.py`)
+12. Generates preview images for any new resource cards, optimizes them, writes WebP siblings, and syncs the mapping (see [`GENERATE_PREVIEW_README.md`](GENERATE_PREVIEW_README.md))
 
 Each step that changes a file commits and pushes it back to `main` on its own,
 with a CI-skip marker so the commit doesn't re-trigger the workflow.
 
-**This workflow does not deploy.** Publishing is `deploy.yml`'s job - it builds
+**This workflow publishes nothing itself.** Publishing is `deploy.yml`'s job. It builds
 once and fans out to AWS, GCP, and Azure; see
-[SECURITY.md → Architecture](../SECURITY.md#architecture).
+[SECURITY.md → Architecture](../SECURITY.md#architecture). The one deploy
+housekeeping starts is a `deploy.yml` run after it has pushed new preview
+images, because the deploy build cannot generate those.
 
 ---
 
@@ -170,11 +162,11 @@ openssl dgst -sha384 -binary style.css | openssl base64 -A
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| CSS not loading on mobile | SRI fingerprint doesn't match the file content | Run `python3 update_sri.py` and deploy |
+| Local preview is unstyled, or its scripts do not run, after an asset edit | The fingerprint in the page no longer matches the file | Run `python3 update_sri.py` |
+| Production renders unstyled | The asset that was served does not match the `integrity` value in the page that was served | Follow "The site looks unstyled: check SRI first" in [CLAUDE.md](../CLAUDE.md) |
 | CSS not loading despite correct hash | `crossorigin="anonymous"` attribute present | Remove `crossorigin` from the HTML tags - the script does this automatically |
-| Visitors seeing old styles after a CSS update | Browser cache serving the old file | The `?v=` cache-busting parameter should prevent this - run `update_sri.py` to regenerate |
+| Visitors seeing old styles after a CSS update | The asset is not in `ASSETS`, so its URL has no `?v=` tag and browsers keep the old copy | Add the asset to `ASSETS` |
 | Workflow fails at "Mint installation token" | App private key missing/expired/revoked | Generate a new key in the `csoh-ci` GitHub App settings and update the `CSOH_CI_PRIVATE_KEY` org-level secret |
-| Workflow fails at "Auto approve" with HTTP 401 | `CSOH_PAT` expired or revoked | Regenerate the fine-grained PAT (see `UPDATE_NEWS_README.md` → Setup Requirements) and replace the `CSOH_PAT` org secret |
 
 ---
 
@@ -182,15 +174,14 @@ openssl dgst -sha384 -binary style.css | openssl base64 -A
 
 ### Authentication and secrets
 
-The workflow uses a **GitHub App** (`csoh-ci`) rather than a long-lived PAT for committing back to `main` and managing PRs. The full model is documented in [SECURITY.md → CI/CD Authentication](../SECURITY.md#cicd-authentication). What matters here:
+The workflow commits back to `main` with a short-lived token from a **GitHub App** (`csoh-ci`), not a long-lived personal access token. It opens no pull requests. The full model is documented in [SECURITY.md → CI/CD Authentication](../SECURITY.md#cicd-authentication). What matters here:
 
 | Secret | Where it lives | Purpose |
 |--------|---------------|---------|
 | `CSOH_CI_CLIENT_ID` | Org-level | GitHub App's Client ID (`Iv23.*`); used to mint short-lived installation tokens |
 | `CSOH_CI_PRIVATE_KEY` | Org-level | GitHub App's RSA private key (PEM); used to sign the JWT for token minting |
-| `CSOH_PAT` | Org-level | Fine-grained PAT scoped to `csoh.org` with `Pull requests: Read & Write` only - used solely to auto-approve App-opened PRs (GitHub blocks self-approval) |
 
-This workflow deploys nothing, so it needs no hosting credential at all.
+This workflow publishes nothing, so it holds no hosting credential.
 Publishing is `deploy.yml`, which authenticates to AWS, GCP, and Azure with keyless OIDC.
 
 ### Pinned GitHub Actions
