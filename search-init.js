@@ -15,15 +15,21 @@
 (function () {
     'use strict';
 
-    if (typeof MiniSearch === 'undefined') {
-        // Defensive: vendor script failed to load (network, ad-blocker,
-        // mis-deploy). Leave the page alone - the noscript fallback
-        // explains how to navigate without search.
-        return;
-    }
-
     var container = document.getElementById('csoh-search');
     if (!container) return;
+
+    if (typeof MiniSearch === 'undefined') {
+        // The vendor script did not load (network, a content blocker, or an
+        // integrity value that no longer matches the file). Say so: the
+        // page's <noscript> text is not shown while scripts are on, so
+        // without this the reader would get a heading and nothing under it.
+        var unavailable = document.createElement('p');
+        unavailable.className = 'csoh-search-status';
+        unavailable.setAttribute('role', 'status');
+        unavailable.textContent = 'Search could not load. Refresh the page to try again, or use the navigation at the top of the page.';
+        container.appendChild(unavailable);
+        return;
+    }
 
     // How much of a query is searched. Every term costs a prefix lookup and
     // a fuzzy lookup across the whole index on each keystroke, and ?q= is
