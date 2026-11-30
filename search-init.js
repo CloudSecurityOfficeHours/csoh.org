@@ -25,6 +25,13 @@
     var container = document.getElementById('csoh-search');
     if (!container) return;
 
+    // How much of a query is searched. Every term costs a prefix lookup and
+    // a fuzzy lookup across the whole index on each keystroke, and ?q= is
+    // run as it arrives, so an unbounded query can hold the page for
+    // seconds. No real search needs more than this.
+    var MAX_QUERY_CHARS = 200;
+    var MAX_QUERY_TERMS = 12;
+
     // ----- DOM scaffolding ---------------------------------------------
     // Building these in JS rather than HTML keeps the markup in
     // search.html minimal and lets us re-skin the UI without touching
@@ -32,7 +39,7 @@
     container.innerHTML = [
         '<div class="csoh-search-controls">',
         '  <label class="csoh-search-label" for="csoh-search-input">Search across every page on csoh.org</label>',
-        '  <input id="csoh-search-input" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. NHI, IRSA, OAuth, blast radius…" aria-describedby="csoh-search-status">',
+        '  <input id="csoh-search-input" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. NHI, IRSA, OAuth, blast radius…" maxlength="' + MAX_QUERY_CHARS + '" aria-describedby="csoh-search-status">',
         '  <div class="csoh-search-filters" role="group" aria-label="Filter results by type">',
         '    <button type="button" data-filter="all" class="csoh-filter-chip is-active" aria-pressed="true">All</button>',
         '    <button type="button" data-filter="guide" class="csoh-filter-chip" aria-pressed="false">Guides</button>',
@@ -177,7 +184,10 @@
 
     // ----- Search execution --------------------------------------------
     function runSearch(rawQuery) {
-        var q = (rawQuery || '').trim();
+        // The field's maxlength stops typing and pasting, but not ?q= or a
+        // value set by script, so the caps are applied here as well.
+        var q = (rawQuery || '').slice(0, MAX_QUERY_CHARS).trim()
+            .split(/\s+/).slice(0, MAX_QUERY_TERMS).join(' ');
         if (!q) {
             resultsList.innerHTML = '';
             status.textContent = 'Start typing to search.';
@@ -426,7 +436,7 @@
     var params = new URLSearchParams(window.location.search);
     var preset = params.get('q');
     if (preset) {
-        input.value = preset;
+        input.value = preset.slice(0, MAX_QUERY_CHARS);
         loadIndex();
         // runSearch will fire as soon as the index loads.
     }
