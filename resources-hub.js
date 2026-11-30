@@ -23,7 +23,10 @@
     // Index fields are concatenated into a navigation URL. A page path of
     // "//host/..." becomes "///host/...", which browsers treat as a
     // protocol-relative URL and leave the origin. Resolve against this
-    // origin and refuse anything that does not stay here.
+    // origin and refuse anything that does not stay here. The whole URL is
+    // returned rather than its path: a path can itself begin with "//"
+    // ("/.//host/x" parses to one on this origin), and navigating to
+    // "//host/x" leaves the site.
     function sameOriginRef(ref) {
         var url;
         try {
@@ -32,7 +35,7 @@
             return '';
         }
         if (url.origin !== window.location.origin) return '';
-        return url.pathname + url.search + url.hash;
+        return url.href;
     }
 
     function load() {
@@ -92,8 +95,12 @@
 
     function forwardCategory() {
         var params = new URLSearchParams(window.location.search);
-        var page = CATEGORY_PAGES[params.get('category')];
-        if (page) window.location.replace('/' + page);
+        var key = params.get('category');
+        // Own keys only. CATEGORY_PAGES is a plain object, so a bare lookup
+        // also finds the names every object inherits ("constructor",
+        // "toString") and would redirect to their string form.
+        if (!Object.prototype.hasOwnProperty.call(CATEGORY_PAGES, key)) return;
+        window.location.replace('/' + CATEGORY_PAGES[key]);
     }
 
     /* ---- cross-category search ------------------------------------------ */

@@ -46,7 +46,9 @@
         const nouns = finder.dataset.finderNouns || noun + 's';
         if (!bar || !input || !status || !clearBtn || !index || !textSelector) return;
 
-        const synonyms = {};
+        // No prototype, so a typed word is a synonym only when the page
+        // lists it: on a plain object "constructor" would be found too.
+        const synonyms = Object.create(null);
         (finder.dataset.finderSynonyms || '').split(/\s+/).forEach(pair => {
             const eq = pair.indexOf('=');
             if (eq > 0) synonyms[pair.slice(0, eq)] = pair.slice(eq + 1);

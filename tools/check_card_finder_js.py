@@ -31,12 +31,15 @@ except ImportError:
 
 # (id, title, industries). c4, c7 and c8 carry words that a loose match would
 # confuse with an industry: "cryptographically", "legal staff", "flaw",
-# "bank" in prose. c6 is tagged Hospitality, which contains "hospital".
+# "bank" in prose. c6 is tagged Hospitality, which contains "hospital". c9
+# holds "constructor" inside a longer word: a name every JavaScript object
+# inherits, so a synonym table kept in a plain object would claim it.
 CARDS = [("c1", "Alpha Bank Heist", ["Finance"]), ("c2", "Beta Clinic", ["Finance", "Healthcare"]),
          ("c3", "Gamma Tools", ["Technology"]), ("c4", "Delta cryptographically signed", ["Technology"]),
          ("c5", "Epsilon Wallet", ["Crypto"]), ("c6", "Zeta Hospitality Group", ["Hospitality"]),
          ("c7", "Eta flaw seen by legal staff", ["Technology"]),
-         ("c8", "Theta bank statement export", ["Technology"])]
+         ("c8", "Theta bank statement export", ["Technology"]),
+         ("c9", "Iota deconstructor notes", ["Technology"])]
 ALL = [c for c, _, _ in CARDS]
 BASE = "http://t.test"
 
@@ -142,6 +145,9 @@ def main() -> int:
         expect(shown() == ["c8"], "beside other words, a synonym also matches itself as a whole word in the text")
         type_("finance")
         expect(pressed() == ["Finance"], "typing an industry presses its button")
+        type_("constructor")
+        expect(shown() == ["c9"] and pressed() == [],
+               "a word every object inherits is plain typed text, not a synonym")
         type_("industries")
         expect(shown() == [], "the skipped label inside a searched node is not searched")
         type_("slides")

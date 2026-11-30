@@ -375,7 +375,10 @@
 
     // Result hrefs come from the search index. Escaping stops a quote from
     // breaking out of the attribute, but a protocol-relative or scheme URL
-    // would still navigate away. Keep only references that resolve here.
+    // would still navigate away. Keep only references that resolve here, and
+    // return the whole URL rather than its path: a path can begin with "//"
+    // ("/.//host/x" parses to one on this origin), and a link written as
+    // "//host/x" is read as another site.
     function sameOriginRef(ref) {
         var url;
         try {
@@ -384,7 +387,7 @@
             return '';
         }
         if (url.origin !== window.location.origin) return '';
-        return url.pathname + url.search + url.hash;
+        return url.href;
     }
 
     function escapeHtml(s) {
