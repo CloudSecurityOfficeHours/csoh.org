@@ -32,11 +32,22 @@ What it refuses to publish
 --------------------------
 The Zoom link is deliberately behind the mailing list (sessions.html says so,
 and check_private_invites.py gates the same promise for chat invites). A
-calendar description is where a Zoom join URL, meeting ID or passcode is most
-likely to be pasted, so every description and location is scrubbed: join URLs
-on the meeting hosts in `PRIVATE_HOSTS` become "(Zoom link via the CSOH mailing
-list)", lines that read like dial-in details are dropped, and email addresses
-outside csoh.org are removed. Other URLs are kept and made clickable.
+calendar entry is where a Zoom join URL, meeting ID or passcode is most likely
+to be pasted, and it can be pasted into the title, the description or the
+location, so all three are scrubbed by the same rules: a link to a meeting
+host in `PRIVATE_HOSTS` becomes "(Zoom link via the CSOH mailing list)"
+whether it is written with "https://", without it, or as the app's own scheme
+(`zoommtg:`); description lines that read like dial-in details or carry a
+number shaped like a meeting ID are dropped; a location holding any of those
+is replaced whole; and email addresses outside csoh.org are removed. Other
+URLs are kept and made clickable. An event's own `URL` property is linked only
+when it is an http(s) address.
+
+The page is merged without a human reading it, so the scrubber is not the last
+word. Before anything is written, every rendered card is checked for text that
+still looks like join details (`LEAK_SHAPES`). If one is found the run stops
+with a non-zero exit and writes nothing. The message names the event's date and
+the kind of text, never the text itself, because the job log is public.
 
 Usage
 -----
@@ -98,10 +109,36 @@ PRIVATE_HOSTS = (
     "webex.com", "whereby.com", "meet.jit.si", "gotomeeting.com",
 )
 PRIVATE_LINE_RE = re.compile(
-    r"(meeting id|passcode|password|dial by|dial-in|one tap mobile|find your local number|join by phone)",
+    r"(meeting id|passcode|password|dial by|dial-in|one tap mobile|find your local number|join by phone"
+    # "ID: 812 3456 7890", "PW: 424242", "Code: 424242", "PIN: 9911"
+    r"|\b(?:id|pw|pwd|pin|code)\b\s*[:#=]\s*\d[\d -]{2,})",
     re.I,
 )
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
+_PRIVATE_HOST_ALT = "|".join(re.escape(h) for h in PRIVATE_HOSTS)
+# A join link is the same link without its scheme ("us02web.zoom.us/j/...")
+# or with the meeting app's own ("zoommtg://zoom.us/join?confno=..."). Dial-in
+# numbers written as tel: links count too.
+BARE_JOIN_RE = re.compile(rf"(?<![\w.@/-])(?:[a-z0-9-]+\.)*(?:{_PRIVATE_HOST_ALT})(?![\w-])[^\s<>\"']*", re.I)
+APP_LINK_RE = re.compile(r"\b(?:zoommtg|zoomus|zoomphonecall|msteams|webexteams|gotomeeting|tel|callto|sips?):[^\s<>\"']+",
+                         re.I)
+# Everything scrub_line treats as one link-like token. Order matters: a whole
+# URL is taken first, so a meeting host inside it is judged with its URL.
+TOKEN_RE = re.compile(f"{URL_RE.pattern}|{APP_LINK_RE.pattern}|{BARE_JOIN_RE.pattern}", re.I)
+# A meeting ID (9 to 11 digits, often grouped 3-4-4) or a phone number.
+ID_NUMBER_RE = re.compile(r"\b\d{3}[ -]\d{3,4}[ -]\d{4}\b|\b\d{9,11}\b")
+# What the rendered cards must not contain. Each entry is (what to call it in
+# the log, pattern). The label is all the log shows.
+LEAK_SHAPES = (
+    ("a meeting host name", re.compile(rf"(?<![\w-])(?:{_PRIVATE_HOST_ALT})(?![\w-])", re.I)),
+    ("a meeting app link", re.compile(r"\b(?:zoommtg|zoomus|msteams):", re.I)),
+    ("a passcode in a link", re.compile(r"[?&;]pwd=", re.I)),
+    ("a passcode or meeting ID label followed by digits",
+     re.compile(r"\b(?:passcode|password|pwd|pw|pin|meeting\s*id|webinar\s*id)\b\W{0,3}\d{3,}", re.I)),
+    ("a number shaped like a meeting ID or a phone number", ID_NUMBER_RE),
+)
+# The feed is a few kilobytes. A response far beyond that is not the calendar.
+MAX_FEED_BYTES = 5_000_000
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PRIVATE_LINK_TEXT = "(Zoom link via the CSOH mailing list)"
 # Links back to this site are dropped from event text: the reader is already
@@ -423,6 +460,15 @@ def text(props: Props, name: str) -> str:
     return ics_unescape(item[1]).strip() if item else ""
 
 
+def event_title(ev: Props) -> str:
+    """An event's title as it may be published: plain text, join links withheld.
+
+    Scrubbed here, where occurrences are built, because the title feeds the
+    card id and the series-name comparison as well as the visible text.
+    """
+    return scrub_summary(text(ev, "SUMMARY")) or "Cloud Security Office Hours"
+
+
 def occurrences(events: list[Props], top: dict[str, str], now: datetime,
                 limit: int = LIMIT, horizon_days: int = HORIZON_DAYS) -> list[Occurrence]:
     """The upcoming instances, in order: under way or still to start, soonest first."""
@@ -451,7 +497,7 @@ def occurrences(events: list[Props], top: dict[str, str], now: datetime,
             return
         found.append(Occurrence(
             uid=text(ev, "UID"), start=start, end=end, all_day=all_day, kind=kind,
-            summary=text(ev, "SUMMARY") or "Cloud Security Office Hours",
+            summary=event_title(ev),
             description=text(ev, "DESCRIPTION"), location=text(ev, "LOCATION"),
             url=text(ev, "URL"),
         ))
@@ -491,7 +537,7 @@ def occurrences(events: list[Props], top: dict[str, str], now: datetime,
     # following events" in Google splits it into two masters with new UIDs.
     # Two weekly series with different names can't be told apart, so then every
     # card keeps its name and none gets the Zoom link.
-    weekly = {text(ev, "UID"): text(ev, "SUMMARY") or "Cloud Security Office Hours"
+    weekly = {text(ev, "UID"): event_title(ev)
               for ev in masters if master_kind.get(text(ev, "UID")) == "weekly"}
     names = set(weekly.values())
     if len(names) == 1:
@@ -516,19 +562,49 @@ def is_private_url(url: str) -> bool:
     return host_matches(url, PRIVATE_HOSTS)
 
 
+def is_web_url(url: str) -> bool:
+    """True for an http(s) address with a host: the only kind written into href."""
+    parts = urlparse(url)
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
+
+
+def _is_http(token: str) -> bool:
+    return token.lower().startswith(("http://", "https://"))
+
+
+def scrub_summary(raw: str) -> str:
+    """A title as plain text, with any join link in it replaced.
+
+    Dial-in wording is not removed from a title: "password" and "passcode" are
+    ordinary words in a talk title. A title that still reads like join details
+    after this is caught by the check on the rendered cards, which stops the
+    run.
+    """
+    def withhold(m: re.Match[str]) -> str:
+        token = m.group(0).rstrip(".,;:)!?")
+        if _is_http(token) and not is_private_url(token):
+            return m.group(0)
+        return PRIVATE_LINK_TEXT + m.group(0)[len(token):]
+
+    return re.sub(r"\s{2,}", " ", TOKEN_RE.sub(withhold, raw)).strip()
+
+
 def scrub_line(line: str) -> str:
     """One line of description as safe HTML: escaped, URLs linked, join links withheld."""
     line = EMAIL_RE.sub(lambda m: "" if not m.group(0).lower().endswith("@csoh.org") else m.group(0), line)
     out: list[str] = []
     pos = 0
-    for m in URL_RE.finditer(line):
+    for m in TOKEN_RE.finditer(line):
         url = m.group(0)
         trail = ""
         while url and url[-1] in ".,;:)!?":
             trail = url[-1] + trail
             url = url[:-1]
         out.append(html.escape(line[pos:m.start()]))
-        if host_matches(url, OWN_HOSTS):
+        if not _is_http(url):
+            # A meeting host with no scheme, or an app link: a join link.
+            out.append(PRIVATE_LINK_TEXT)
+        elif host_matches(url, OWN_HOSTS):
             trail = ""
         elif is_private_url(url):
             out.append(PRIVATE_LINK_TEXT)
@@ -550,7 +626,8 @@ def scrub_description(raw: str, max_chars: int = 1200) -> str:
     total = 0
     for line in textual.splitlines():
         line = line.strip()
-        if not line or PRIVATE_LINE_RE.search(line):
+        # A number is read outside URLs: event pages carry long numeric ids.
+        if not line or PRIVATE_LINE_RE.search(line) or ID_NUMBER_RE.search(URL_RE.sub(" ", line)):
             continue
         rendered = scrub_line(line)
         if not rendered:
@@ -569,9 +646,25 @@ def scrub_location(raw: str) -> str:
         return ""
     if URL_RE.search(raw) and all(is_private_url(u) for u in URL_RE.findall(raw)):
         return PRIVATE_LOCATION_TEXT
-    if re.search(r"(?i)\bzoom\b", raw) and not URL_RE.search(raw):
-        return html.escape(raw)
+    # A location that carries a join link in any spelling, dial-in wording or
+    # a meeting-ID-shaped number is where to join, so none of it is published.
+    rest = URL_RE.sub(" ", raw)
+    if (BARE_JOIN_RE.search(rest) or APP_LINK_RE.search(rest)
+            or PRIVATE_LINE_RE.search(rest) or ID_NUMBER_RE.search(rest)):
+        return PRIVATE_LOCATION_TEXT
     return scrub_line(raw)
+
+
+def leak_shapes(card_html: str) -> list[str]:
+    """Labels of the LEAK_SHAPES still present in rendered card HTML.
+
+    Numbers are read outside <a> elements: a link the scrubber kept is public
+    by its own rules, and event pages carry long numeric ids in their URLs.
+    Every other shape is read in the whole card, links and attributes included.
+    """
+    outside_links = re.sub(r"<a\b[^>]*>.*?</a>", " ", card_html, flags=re.S)
+    return [label for label, rx in LEAK_SHAPES
+            if rx.search(outside_links if rx is ID_NUMBER_RE else card_html)]
 
 
 def clock(dt: datetime) -> str:
@@ -640,7 +733,7 @@ def render_card(occ: Occurrence, used_ids: set[str]) -> str:
     location = scrub_location(occ.location)
     if location:
         parts.append(f"                        <p>Where: {location}</p>")
-    if occ.url and not is_private_url(occ.url):
+    if occ.url and is_web_url(occ.url) and not is_private_url(occ.url):
         parts.append(f'                        <p><a href="{html.escape(occ.url, quote=True)}" target="_blank" rel="noopener noreferrer">Event details</a></p>')
     if occ.series:
         parts.append(f'                        <a href="{ZOOM_SIGNUP_URL}" class="card-action" target="_blank" rel="noopener noreferrer">Get the Zoom link &rarr;</a>')
@@ -690,14 +783,39 @@ def fetch(source: str) -> str:
     req = urllib.request.Request(source, headers={"User-Agent": "csoh.org sync_calendar (+https://csoh.org/calendar.html)"})
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            return resp.read().decode("utf-8", errors="replace")
+            body = resp.read(MAX_FEED_BYTES + 1)
     except (urllib.error.URLError, TimeoutError) as exc:
         raise SystemExit(f"could not fetch {source}: {exc}") from None
+    if len(body) > MAX_FEED_BYTES:
+        raise SystemExit(f"could not use {source}: the response is larger than {MAX_FEED_BYTES} bytes")
+    return body.decode("utf-8", errors="replace")
+
+
+def refuse_join_details(occs: list[Occurrence]) -> None:
+    """Stop the run if any card would still publish text shaped like join details.
+
+    The scrubber handles the shapes it knows. This is the check for the ones
+    it does not: it reads what would actually be written. Stopping is the safe
+    outcome, because nothing reviews the page between here and production.
+    """
+    flagged = []
+    for occ in occs:
+        shapes = leak_shapes(render_card(occ, set()))
+        if shapes:
+            flagged.append(f"  {occ.start.astimezone(SITE_TZ):%Y-%m-%d}: {'; '.join(shapes)}")
+    if flagged:
+        raise SystemExit(
+            "calendar: nothing written. These events still carry text that looks like join details "
+            "after scrubbing:\n" + "\n".join(flagged) + "\n"
+            "Edit the calendar entry so its title, description and location hold no join link, "
+            "meeting ID, passcode or dial-in number. The text is not shown here because this log is public."
+        )
 
 
 def run(source: str, now: datetime, check: bool, page_path: Path = PAGE, limit: int = LIMIT) -> int:
     events, top = parse_calendar(fetch(source))
     occs = occurrences(events, top, now, limit=limit)
+    refuse_join_details(occs)
     block = render(occs)
     original = page_path.read_text(encoding="utf-8")
     updated = stamp(original, block)
@@ -892,6 +1010,56 @@ def self_test() -> int:
     kept = scrub_description("Reading: https://github.com/CloudSecurityOfficeHours/csoh.org")
     check("github.com/CloudSecurityOfficeHours" in kept, "control: a non-meeting link is kept")
 
+    # Join details in the spellings a pasted invitation takes, in each of the
+    # three fields. None of the meeting number, the passcode or the dial-in
+    # PIN may reach the block.
+    def one_event(**props: str) -> str:
+        return ("BEGIN:VCALENDAR\nVERSION:2.0\nX-WR-TIMEZONE:America/New_York\nBEGIN:VEVENT\nUID:x@test\n"
+                "DTSTART:20261204T150000Z\nDTEND:20261204T160000Z\n"
+                + "".join(f"{key}:{value}\n" for key, value in props.items())
+                + "END:VEVENT\nEND:VCALENDAR\n")
+
+    def cards(**props: str) -> str:
+        return render(occurrences(*parse_calendar(one_event(**props)), PROBE))
+
+    secrets = ("81234567890", "812 3456 7890", "812-3456-7890", "AbCdEf123", "424242", "9911")
+    bare = "us02web.zoom.us/j/81234567890?pwd=AbCdEf123"
+    join_cases = [
+        ("description: join link with no scheme", {"SUMMARY": "Guest talk", "DESCRIPTION": f"Join {bare}"}),
+        ("description: zoommtg: app link",
+         {"SUMMARY": "Guest talk", "DESCRIPTION": "zoommtg://zoom.us/join?confno=81234567890&pwd=AbCdEf123"}),
+        ("description: 'ID:' and 'PW:' lines", {"SUMMARY": "Guest talk", "DESCRIPTION": "Zoom ID: 812 3456 7890\\nPW: 424242"}),
+        ("description: bare number, 'Code:' and 'PIN:' lines",
+         {"SUMMARY": "Guest talk", "DESCRIPTION": "Room 812 3456 7890\\nCode: 424242\\nPIN: 9911"}),
+        ("location: meeting ID and passcode", {"SUMMARY": "Guest talk", "LOCATION": "Zoom Meeting ID 812 3456 7890\\, Passcode 424242"}),
+        ("location: join link with no scheme", {"SUMMARY": "Guest talk", "LOCATION": f"Zoom {bare}"}),
+        ("title: join link", {"SUMMARY": f"Guest talk https://{bare}"}),
+        ("title: join link with no scheme", {"SUMMARY": f"Guest talk {bare}"}),
+    ]
+    for label, props in join_cases:
+        out = cards(**props)
+        check(not any(x in out for x in secrets) and "zoom.us" not in out and leak_shapes(out) == [],
+              f"join details withheld from {label}")
+    check("<strong>Guest talk (Zoom link via the CSOH mailing list)</strong>" in cards(SUMMARY=f"Guest talk https://{bare}"),
+          "a title keeps its words and names where the link is")
+
+    # Controls: ordinary text that sits close to those shapes is published as written.
+    meetup = cards(SUMMARY="Meetup night", DESCRIPTION="Agenda at https://www.meetup.com/csoh/events/301234567/ and bring questions")
+    check('href="https://www.meetup.com/csoh/events/301234567/"' in meetup and leak_shapes(meetup) == [],
+          "control: a public event link with a long numeric id is kept and passes the last check")
+    words = cards(SUMMARY="Why passcodes and passwords fail", LOCATION="Room 4, 123 Main Street")
+    check("<strong>Why passcodes and passwords fail</strong>" in words and "Where: Room 4, 123 Main Street" in words
+          and leak_shapes(words) == [], "control: a talk title about passcodes and a street address are kept")
+    check("<p>Where: Zoom</p>" in cards(SUMMARY="Guest talk", LOCATION="Zoom"), "control: a location that only says Zoom is kept")
+    check(leak_shapes(block) == [], "control: the fixture's cards pass the last check")
+
+    # The event's own URL property is linked only when it is a web address.
+    check('>Event details</a>' in cards(SUMMARY="Guest talk", URL="https://example.com/talk"),
+          "control: an https URL property is linked")
+    for scheme_url in ("javascript:alert(document.domain)", "ms-word:ofe|u|https://example.com/x.docm", "//example.com/x"):
+        check("Event details" not in cards(SUMMARY="Guest talk", URL=scheme_url),
+              f"URL property {scheme_url.split(':')[0] or 'with no scheme'}: not linked")
+
     # Stamping: writes once, is a no-op the second time, and --check sees a plant.
     with tempfile.TemporaryDirectory(prefix="sync_calendar-") as tmp:
         fixture_path = Path(tmp) / "feed.ics"
@@ -910,6 +1078,20 @@ def self_test() -> int:
             check(False, "missing markers refused")
         except SystemExit:
             check(True, "missing markers refused")
+
+        # A shape the scrubber does not know still stops the run: the page is
+        # left as it was, and the message does not repeat the text.
+        unknown = Path(tmp) / "unknown.ics"
+        unknown.write_text(one_event(SUMMARY="Friday session 812 3456 7890"), encoding="utf-8")
+        before = page.read_text(encoding="utf-8")
+        try:
+            run(str(unknown), PROBE, check=False, page_path=page)
+            check(False, "a title that still looks like join details stops the run")
+        except SystemExit as stop:
+            message = str(stop)
+            check("2026-12-04" in message and "meeting ID" in message and "812" not in message,
+                  "a title that still looks like join details stops the run, named by date and kind only")
+        check(page.read_text(encoding="utf-8") == before, "the stopped run wrote nothing")
 
     print("self-test:", "FAILED" if failed else "all detectors fired")
     return 1 if failed else 0
