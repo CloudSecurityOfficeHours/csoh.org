@@ -1,43 +1,41 @@
-# Files excluded from the Docker build context.
+# Files kept out of the Docker build context.
 #
-# The build context is what `docker build` sends to the daemon - anything
-# listed here is never seen by COPY in the Dockerfile, so it cannot end up
-# in any image layer (even one that's later deleted, since deleted files
-# still live in lower layers and can be extracted).
+# The build context is what `docker build` sends to the builder. A file listed
+# here is never seen by `COPY . /src` in the Dockerfile, so it cannot reach
+# any layer of any stage.
 #
-# Security-critical exclusions go first: secrets, private keys, anything
-# that could leak credentials or internal data if the image were exfiltrated.
+# This file is a guard, not the definition of what is published. The
+# Dockerfile's first stage runs tools/stage_site.sh, and
+# tools/site-publish.filter decides which files reach the shipped image. What
+# belongs here is anything that must not even enter the builder (secrets,
+# Terraform state) and anything large that the site never serves.
+#
+# PATTERNS ARE ANCHORED AT THE CONTEXT ROOT. `*.pem` matches a .pem file at the
+# top level only. To match at any depth, write `**/*.pem`. Every rule below
+# that is meant to apply everywhere carries the `**/` prefix for that reason.
 
-# --- Secrets and keys (must never enter the image) ---
-.env
-.env.*
-*.pem
-*.key
-*.crt
-.aws/
-.ssh/
+# --- Secrets and keys (must never enter the builder) ---
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/.aws/
+**/.ssh/
 
-# --- Terraform working state (must never enter the image) ---
+# --- Terraform working files (must never enter the builder) ---
 #
-# `infra/` IS published - the .tf sources are teaching material for
-# terraform.html - so this is a carve-out for the working directories, not for
-# infra/ as a whole.
-#
-# CI checks out a clean tree, so the exposure is a LOCAL build: `docker compose
-# up`, which README documents as the way to run the site locally, does
-# `build: .` from the repo root. After a `terraform init` in infra/, the build
-# context holds provider binaries and terraform.tfstate files, and `COPY . `
-# would put them in an image layer. State files hold resource attributes in
-# plaintext.
-#
-# nginx 403s these paths at request time (they sit under a dot directory), but
-# that is not the control that matters: anything in an image layer can be
-# extracted.
+# `infra/` is published: the .tf sources are teaching material. These rules
+# carve out the working files beside them. CI checks out a clean tree, so the
+# case this guards is a local `docker compose up` after `terraform init` or a
+# local-state experiment: state files hold resource attributes in plaintext,
+# and a .tfvars file is where input values such as email addresses go.
 **/.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-.terraform.lock.hcl
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+**/.terraform.lock.hcl
 
 # --- Repo metadata and CI ---
 .git
@@ -51,16 +49,22 @@
 .trivyignore.yaml
 
 # --- Python build / cache / dev artefacts ---
-__pycache__
-*.pyc
-*.pyo
+**/__pycache__
+**/*.pyc
+**/*.pyo
 .venv
 .ruff_cache
 pyproject.toml
 
 # --- Internal tooling and audit reports (not for serving) ---
+#
+# tools/ is excluded except for the two files the Dockerfile's first stage
+# runs. A later `!` rule wins over an earlier exclusion.
 tools/
+!tools/stage_site.sh
+!tools/site-publish.filter
 seo-audits/
+dist/
 *-report.txt
 preview-check.txt
 normalize-output.txt
@@ -73,13 +77,14 @@ DEVELOPMENT.md
 SECURITY.md
 RSS_FEED_README.md
 AGENTS.md
+CLAUDE.md
+docs/
 
-# --- Docker-specific files ---
-# Dockerfile and docker-compose.yml are not needed inside the image, but
-# the .dockerignore-it-out approach is incompatible with how Docker builds
-# Dockerfile-relative - we rely on the Dockerfile's post-COPY `rm` step to
-# strip them from the final image instead.
+# --- Docker's own files ---
+# The builder is still handed the Dockerfile when it is listed here; ignoring
+# it only keeps it out of `COPY .`.
+Dockerfile
 docker-compose.yml
 
 # --- macOS metadata ---
-.DS_Store
+**/.DS_Store

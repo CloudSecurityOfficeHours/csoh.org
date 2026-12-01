@@ -1,39 +1,53 @@
 # 🚀 Interactive Resource Submission Tool
 
-An interactive Python script that makes it easy to submit new resources to CSOH.org with automatic URL validation and PR creation.
+An interactive Python script that adds a new resource card to CSOH.org. It validates the URL, writes the card into the right page, and commits it to a new branch. You push the branch and open the pull request.
 
 ## What It Does
 
 This tool guides you through the entire process of adding a resource:
 
-1. ✅ **Collects all required information** - Interactive prompts for name, URL, description, tooltip, category, tags
-2. 🔒 **Validates URL safety** - Automatic security checks using our URL safety validator
-3. 🖼️ **Generates preview image (optional)** - Captures a screenshot if you choose (needs `generate_preview.py` plus Pillow/Playwright locally; if those aren't installed, the preview is deferred to GitHub Actions)
-4. 📝 **Generates proper HTML** - Creates correctly formatted resource card
-5. 🔧 **Inserts into correct section** - Automatically finds and updates the right category
-6. 🌿 **Creates git branch** - Sets up a new branch for your changes
-7. 💾 **Commits changes** - Commits with a descriptive message
-8. 🚀 **Push and PR instructions** - Provides next steps for GitHub PR creation
+1. ✅ **Collects all required information**: interactive prompts for name, URL, description, tooltip, category, tags
+2. 🔒 **Validates URL safety**: automatic checks using our URL safety validator
+3. 🔁 **Refuses a duplicate**: a URL that already has a card on any `resources-<category>.html` page is rejected
+4. 🖼️ **Generates a preview image (optional)**: captures one on your machine if you say yes and have Pillow installed. If you skip it, housekeeping generates the preview after your pull request is merged
+5. 📝 **Generates the HTML**: a resource card in the format the category pages use
+6. 🔧 **Adds the card to the category page**: the card is appended to the resource grid of `resources-<category>.html`, the page for the category you chose. `resources.html` is a generated hub and holds no cards
+7. 🔢 **Stamps the card id and refreshes the counts** by running `stamp_card_ids.py` and `sync_counts.py`
+8. 🌿 **Creates a git branch** for your changes
+9. 💾 **Commits the changes** with a descriptive message
+10. 🚀 **Prints push and pull request instructions**, and offers to push for you
 
 ## Requirements
 
-- Python 3.6+
-- Git repository (clean working directory)
-- Write access to the repository
+- [Python version and how tools are run](README.md#running-the-tools)
+- A git clone with a clean working directory. Untracked files count as changes
+- A remote named `origin` that you can push to (see the next section)
+- Optional: Pillow, plus Playwright and its Chromium build, for a local preview image. Capturing one needs internet access; the rest of the script works offline until the push
+
+## If you do not have write access: fork first
+
+Most contributors cannot push to `CloudSecurityOfficeHours/csoh.org`. The script pushes with `git push origin <branch>`, so `origin` has to be a repository you own:
+
+1. Fork `CloudSecurityOfficeHours/csoh.org` on GitHub.
+2. Clone **your fork**, so that `origin` is the fork:
+
+   ```bash
+   git clone https://github.com/<your-username>/csoh.org.git
+   cd csoh.org
+   ```
+
+3. Run the script there, and let it push or push the branch yourself.
+4. Open the pull request from your fork's branch to `CloudSecurityOfficeHours/csoh.org`, branch `main`.
+
+If you cloned the main repository and have no write access, the push in the last step fails. Add your fork as a remote and push the branch to it instead.
 
 ## Usage
-
-### Basic Usage
 
 ```bash
 python3 tools/submit_resource.py
 ```
 
-Or if executable:
-
-```bash
-./tools/submit_resource.py
-```
+Run it from inside the clone. The script takes no arguments.
 
 ### Interactive Workflow
 
@@ -41,48 +55,50 @@ The script will guide you through these steps:
 
 #### Step 1: Resource Information
 ```
-Resource name: CloudGoat
+Resource name (e.g., 'CloudGoat', 'OWASP EKS Goat'): Example Cloud Lab
 ```
 
 #### Step 2: Resource URL
 ```
-URL: https://github.com/RhinoSecurityLabs/cloudgoat
+URL (must start with http:// or https://): https://example.com/cloud-lab
 
 🔒 Validating URL security...
 ✅ URL is safe!
 ```
 
+The check reads the URL's text (scheme, blocklist, shortener domains, suspicious patterns) and does not request the page. A URL with errors is refused. A URL with warnings asks whether to proceed. A URL that already has a card is refused, and the script names the page it is on.
+
 #### Step 3: Description
 ```
-Description: Open-source AWS vulnerable-by-design environment for practicing
-cloud security penetration testing and incident response.
+Description: Free hands-on lab for practicing cloud incident response
+in a sandbox account.
 ```
 
 #### Step 4: Extended Tooltip Description
 ```
-Tooltip description (press Enter to skip):
-CloudGoat deploys real AWS resources with intentional misconfigurations you
-exploit using the AWS CLI and console. Scenarios cover IAM privilege
-escalation, Lambda abuse, and S3 data exfiltration. Requires an AWS account
-with admin access - all resources are cleaned up with a single destroy command.
+Tooltip description: Each scenario deploys real resources with planted
+misconfigurations. Suits people who already know the console. Needs a
+cloud account that you are allowed to break.
 ```
+
+Press Enter to skip the tooltip.
 
 #### Step 5: Category
 ```
-Select the main category:
+Select the main category for this resource:
   1. CTF Challenges & Vulnerable Environments
   2. Hands-On Labs & Training Platforms
   3. Security Tools & Platforms
-  4. Certifications & Professional Development
-  5. AI Security Resources
-  6. Job Search Resources
+  ...
 
-Your selection: 1
+  Your selection: 2
 ```
+
+The menu is read from `CATEGORY_META` in `tools/sync_counts.py`, so it always lists the category pages the site has.
 
 #### Step 6: Tags
 ```
-Available Tags (select relevant ones):
+📋 Available Tags (select relevant ones):
 
   Platform Tags:
     1. AWS
@@ -99,68 +115,65 @@ Available Tags (select relevant ones):
 
   Enter tag numbers separated by commas (e.g., 1,6,10)
   Recommended: 2-5 tags
-  
-  Your selection: 1,6,7
+  Your selection: 1,7
 ```
 
 #### Step 7: Review
 ```
-📋 Review Your Submission
-
-Name:        CloudGoat
-URL:         https://github.com/RhinoSecurityLabs/cloudgoat
-Category:    CTF Challenges & Vulnerable Environments
-Tags:        AWS, CTF, Labs & Training
-Description: Open-source AWS vulnerable-by-design environment...
+Name:        Example Cloud Lab
+URL:         https://example.com/cloud-lab
+Category:    Hands-On Labs & Training Platforms
+Tags:        AWS, Labs & Training
+Description: Free hands-on lab for practicing cloud incident response...
+Tooltip:     Each scenario deploys real resources...
 
 ✅ Does this look correct? (y/n): y
 ```
 
 #### Step 7.5: Preview Image (Optional)
 ```
-🖼️  Generate preview image automatically? (y/n, default=y): y
+🖼️  Generate preview image automatically? (y/n, default=y): n
 
-🖼️  Generating Preview Image
-This may take 10-30 seconds...
-✅ Preview generated successfully
-  Preview: img/previews/github.com-rhinosecuritylabs-cloudgoat.jpg
+⏭️  Skipping preview generation
+   Preview will be auto-generated later by GitHub Actions
 ```
 
-Note: For forked PRs, preview images are generated but may not be pushed back automatically.
+"Later" means after merge. The housekeeping workflow generates missing previews on `main`. It does not run on a pull request, so a pull request without a preview image is complete. If you answer yes, the image and its `preview-mapping.json` entry are added to your commit. See [GENERATE_PREVIEW_README.md](GENERATE_PREVIEW_README.md).
 
 #### Step 8: Generation and Insertion
 ```
-📝 Reading resources-ctf-challenges.html...
-💾 Writing updated resources-ctf-challenges.html...
+📝 Reading resources-labs-training.html...
+💾 Writing updated resources-labs-training.html...
 🔧 Stamping the card id and refreshing counts...
-✅ Successfully updated resources-ctf-challenges.html!
+✅ Successfully updated resources-labs-training.html!
 ```
 
 #### Step 9: Git Operations
 ```
-📝 Creating git branch: add-cloudgoat
-✅ Created branch: add-cloudgoat
+📝 Creating git branch: add-example-cloud-lab
+✅ Created branch: add-example-cloud-lab
 ✅ Committed changes
 ```
 
+The commit holds every file the run changed: the category page, the pages and docs whose counts `sync_counts.py` refreshed, and the preview image and mapping entry if you generated one.
+
 #### Step 10: Push and PR
 ```
-Your changes are ready! Here's what to do next:
-
 1. Push your branch to GitHub:
-   git push origin add-cloudgoat
+   git push origin add-example-cloud-lab
 
-2. Go to GitHub and create a Pull Request
-3. Wait for automated URL safety check ✅
-4. Maintainer will review and merge!
-
+2. Go to GitHub and create a Pull Request:
+   https://github.com/CloudSecurityOfficeHours/csoh.org/pulls
+...
 Would you like to push now? (y/n):
 ```
+
+Answer `y` and the script runs `git push -u origin <branch>`. Then open the pull request on GitHub.
 
 
 ## Features
 
-### 🔒 Automatic URL Safety Validation & Unified Workflow
+### 🔒 Automatic URL Safety Validation
 
 Every URL is checked against:
 - **Suspicious patterns** - Phishing indicators, URL shorteners, malware signatures
@@ -172,39 +185,36 @@ If a URL fails validation:
 - ❌ **Errors** - Blocks submission (unsafe URL detected)
 - ⚠️ **Warnings** - Prompts for confirmation (suspicious but not blocked)
 
-After you open a pull request, the **unified workflow** will automatically:
-- Validate all URLs for safety
-- Generate preview images for new/changed resources
-- Update SRI hashes and cache-busting tags if CSS/JS changed
-- Deploy the site after merge
+### What CI does with your pull request
 
-You do not need to run any SRI or preview scripts manually - just submit your resource and the workflow will handle the rest.
+On the pull request, `check-url-safety.yml` scans the URLs again and `validate-html.yml` runs the HTML gates. One of those gates is `stamp_card_ids.py --check`, which fails on a card with no `id`. The script has already stamped yours.
 
-### 📋 Smart Category Selection
+After merge, on `main`:
+
+- the housekeeping workflow generates the preview image for the new card and commits it;
+- the deploy build stamps the SRI hashes and publishes the site.
+
+You do not need to run any SRI or preview script yourself.
+
+### 📋 Category Selection
 
 Each category is its own page, `resources-<category>.html`, and the menu is
 read from `CATEGORY_META` in `tools/sync_counts.py`, so it always matches the
-site:
-1. CTF Challenges & Vulnerable Environments
-2. Hands-On Labs & Training Platforms
-3. Security Tools & Platforms
-4. Certifications & Professional Development
-5. AI Security & LLM Protection
-6. Job Search & Career Development
-7. Cloud Security Newsletters
+site.
 
 The script appends your card to that page's resource grid, leading with the
 category's own tag, then runs `stamp_card_ids.py` and `sync_counts.py` so the
-card gets its `id` and every count on the site stays current. Both have
-`--check` gates in CI. It refuses a URL that is already on any category page.
+card gets its `id` and the counts in your branch are current. Only the card id
+is gated in CI. Counts have no gate: `update-counts.yml` corrects them on
+`main` if they are off.
 
-### 🏷️ Comprehensive Tag System
+### 🏷️ Tag System
 
-Select from 20+ tags organized by:
-- **Platform Tags** - AWS, Azure, GCP, Kubernetes, Multi-Cloud
-- **Resource Type** - the script's exact tags are `CTF`, `Labs & Training`, `Tool`, `Certification`, `Job Search`
-- **Security Focus** - Penetration Testing, DevSecOps, IAM, Compliance, AI Security
-- **Other** - NEW 2026, Free, Paid, Open Source
+Tags are offered in four groups:
+- **Platform**: `AWS`, `Azure`, `GCP`, `Kubernetes`, `Multi-Cloud`
+- **Resource Type**: `CTF`, `Labs & Training`, `Tool`, `Certification`, `Job Search`, `Newsletter`
+- **Security Focus**: `Vulnerability Testing`, `Penetration Testing`, `Cloud Scanning`, `Secrets Management`, `Compliance`, `AI Security`, `IAM`, `DevSecOps`
+- **Other**: `Free`, `Paid`, `Open Source`
 
 ### 🌿 Git Integration
 
@@ -215,14 +225,18 @@ Automatically:
 - Optionally pushes to remote
 - Provides PR creation link
 
+The script does not open the pull request.
+
+The resource name becomes the commit subject. A name that holds a CI-skip marker (the bracketed markers GitHub reads as "run no workflows for this commit") is refused at the prompt, and again before the commit. `python3 tools/submit_resource.py --self-test` checks that rule against planted cases without prompting or running git.
+
 ## Error Handling
 
 ### Git Repository Issues
 ```
 ❌ Not in a git repository
-❌ Working directory has uncommitted changes
+❌ Working directory has uncommitted changes. Please commit or stash them first.
 ```
-**Solution:** Navigate to the repo root and commit/stash changes first.
+**Solution:** Run the script from inside the clone, and commit or stash changes first.
 
 ### URL Validation Failures
 ```
@@ -231,53 +245,17 @@ Automatically:
 ```
 **Solution:** Use a different, legitimate URL.
 
+### URL Already Listed
+```
+⚠️  This URL is already listed on: resources-ctf-challenges.html
+```
+**Solution:** The resource is already on the site. If its card needs a correction, edit that page by hand.
+
 ### Category Section Not Found
 ```
 ❌ Could not find the resource grid in resources-ctf-challenges.html
 ```
 **Solution:** The page's markup may have changed. Add the resource manually (the tool prints the card HTML first) or report the issue.
-
-## Examples
-
-### Example 1: Adding a CTF Challenge
-```bash
-$ python3 tools/submit_resource.py
-
-Resource name: OWASP EKS Goat
-URL: https://github.com/OWASP/www-project-eks-goat
-Description: Intentionally vulnerable AWS EKS environment with 20+ 
-             attack-defense labs for Kubernetes security training.
-Category: 1 (CTF Challenges)
-Tags: 1,4,6,7 (AWS, Kubernetes, CTF, Labs & Training)
-
-✅ Created branch: add-owasp-eks-goat
-✅ Committed changes
-🚀 Pushed to GitHub
-```
-
-### Example 2: Adding a Security Tool
-```bash
-$ python3 tools/submit_resource.py
-
-Resource name: Prowler
-URL: https://github.com/prowler-cloud/prowler
-Description: Multi-cloud security assessment tool for AWS, Azure, and GCP 
-             with CIS benchmarks and compliance frameworks.
-Category: 3 (Security Tools)
-Tags: 1,2,3,8,15 (AWS, Azure, GCP, Tool, Compliance)
-
-✅ Created branch: add-prowler
-✅ Committed changes
-```
-
-## Contributing Features
-
-Want to improve this tool? Consider adding:
-- **GitHub API integration** - Automatically create PRs via API
-- **Preview image handling** - Upload or generate preview images
-- **Batch submission** - Add multiple resources at once
-- **Template validation** - Check HTML structure before insertion
-- **Duplicate detection** - Warn if similar resource exists
 
 
 ## Troubleshooting
@@ -289,7 +267,7 @@ Want to improve this tool? Consider adding:
 **Solution:** Make script executable: `chmod +x tools/submit_resource.py`
 
 ### Git Push Fails
-**Solution:** Ensure you have push access to the repository. You may need to fork first.
+**Solution:** `origin` is a repository you cannot push to. Fork the repository, add your fork as a remote, and push the branch there. See "If you do not have write access" above.
 
 ### URL Keeps Getting Flagged
 **Solution:** 
@@ -298,15 +276,16 @@ Want to improve this tool? Consider adding:
 - Avoid URL shorteners
 - Contact maintainers if you believe it's a false positive
 
-### Preview or SRI not updated after PR
+### The card has no preview image
 **Solution:**
-- Check the Actions tab for the `site-update-deploy.yml` workflow run and resolve any errors.
-- The workflow will handle preview and SRI updates automatically after your PR is opened or merged.
+- Before merge this is expected. Previews are generated on `main`, after the pull request is merged.
+- After merge, check the `site-update-deploy.yml` run in the Actions tab. It commits the image, and the deploy it starts publishes it.
 
 ## See Also
 
 - [How to Add a Resource (Manual)](../CONTRIBUTING_RESOURCES.md) - Web-based method
 - [URL Safety Checker](CHECK_URL_SAFETY_README.md) - Details on URL validation
+- [Preview Image Generator](GENERATE_PREVIEW_README.md)
 - [General Contributions](../CONTRIBUTING.md) - Other ways to contribute
 
 ---

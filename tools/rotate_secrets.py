@@ -69,6 +69,7 @@ USAGE
     python3 tools/rotate_secrets.py roll --due       # everything past its cadence
     python3 tools/rotate_secrets.py roll --all
     python3 tools/rotate_secrets.py roll CLOUDFLARE_API_TOKEN --dry-run
+    python3 tools/rotate_secrets.py --self-test      # how values are shown, against planted cases
 
 WHAT IT CAN AND CANNOT AUTOMATE
 -------------------------------
@@ -85,12 +86,13 @@ its own honest level:
 
 `roll` never opens a browser for you and never submits a form on your behalf.
 
-ORG-LEVEL SECRETS NEED A SCOPE YOU PROBABLY DO NOT HAVE
--------------------------------------------------------
-`CSOH_CI_*`, `CSOH_PAT` and `ZOOM_*` live at the org, not on the repo. The
-default `gh` token here carries `gist, read:org, repo, workflow`, so it can
-neither read nor write them - org reads 403 and the audit reports their age as
-unknown rather than guessing. To let this script write them:
+WRITING ORG-LEVEL SECRETS NEEDS A SCOPE YOU PROBABLY DO NOT HAVE
+---------------------------------------------------------------
+`CSOH_CI_*` and `CSOH_PAT` live at the org, not on the repo. The default `gh`
+token here carries `gist, read:org, repo, workflow`. That is enough to READ
+their names and ages, through the repo-scoped endpoint that lists the org
+secrets shared with this repository, so the audit checks their rotation
+cadence. It is not enough to WRITE them. To let this script write them:
 
     gh auth refresh -h github.com -s admin:org
 
@@ -113,6 +115,7 @@ import argparse
 import base64
 import datetime as dt
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -193,13 +196,62 @@ def heading(t: str) -> None:
 
 
 def redact(value: str | None) -> str:
-    """Never print a credential. Show enough to tell two values apart, no more."""
+    """Never print a credential, or any character of one.
+
+    What is shown is the length and the start of a SHA-256 digest: enough to
+    tell two values apart and to see that a value changed, and nothing that
+    can be read back as part of the credential. Output from this tool ends up
+    in terminal scrollback and pasted into chats, so even a few real
+    characters are too many. A short value gets its length only: a digest of
+    something that short could be matched by guessing.
+    """
     if not value:
         return "(empty)"
     v = value.strip()
     if len(v) <= 12:
         return f"<{len(v)} chars>"
-    return f"{v[:4]}…{v[-4:]} <{len(v)} chars>"
+    digest = hashlib.sha256(v.encode("utf-8")).hexdigest()[:8]
+    return f"<{len(v)} chars, sha256 {digest}>"
+
+
+def _redact_self_test() -> int:
+    """Planted cases for redact(). Touches nothing."""
+    failed = 0
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    # Made-up values in the shapes real credentials take. None of their
+    # characters are hex digits in runs, so a digest cannot contain a piece
+    # of one by coincidence. Each is put together from pieces so that no line
+    # of this file has the shape of a credential: secret scanners and the PR
+    # triage read source line by line and would report a planted one as live.
+    samples = [
+        "ghp" + "_" + "ZyXwVuTsRqPoNmLkJiHgZyXwVuTsRqPoNmLk",
+        "sk" + "-ant-" + "QRSTUVWXYZ-qrstuvwxyz-QRSTUVWXYZ-qrstuvwxyz",
+        "GOCSPX" + "-" + "WwXxYyZz_KkLlMmNnOoPpQqRr",
+        "xox" + "b-" + "ZZZZZZZZZZZZ-YYYYYYYYYYYYY-wwwwwwwwwwwwwwwwwwwwwwww",
+    ]
+    for secret in samples:
+        shown = redact(secret)
+        leaked = [secret[i:i + 3] for i in range(len(secret) - 2) if secret[i:i + 3] in shown]
+        check(not leaked, f"no three characters in a row of a {len(secret)}-character value are shown")
+        check(str(len(secret)) in shown, "control: the length is shown")
+        check(redact(secret) == shown, "control: the same value is shown the same way twice")
+        check(redact(secret[:-1] + ("A" if secret[-1] != "A" else "B")) != shown,
+              "a value that differs in its last character is shown differently")
+        check(redact("  " + secret + "\n") == shown, "control: surrounding whitespace does not change what is shown")
+    check(len({redact(secret) for secret in samples}) == len(samples), "different values are told apart")
+    same_length = ["ghp" + "_" + ch * 36 for ch in "ZYXW"]
+    check(len({redact(secret) for secret in same_length}) == 4, "values of the same length are told apart")
+    for short in ("hunter2", "Zz9!Zz9!Zz9!"):
+        check(redact(short) == f"<{len(short)} chars>", f"a {len(short)}-character value shows its length and no digest")
+    check(redact("") == "(empty)" and redact(None) == "(empty)", "control: nothing to show is reported as empty")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
 
 
 class RollAborted(Exception):
@@ -395,22 +447,33 @@ def list_repo_secrets() -> dict[str, dt.datetime] | None:
 
 
 def list_org_secrets() -> dict[str, dt.datetime] | None:
-    """Returns None when the local gh token lacks admin:org - which is normal.
+    """The org-level secrets this repo can use, and when each last changed.
 
-    Reporting "no org secrets" would be a lie, so the caller renders this as
-    *unknown* instead.
+    Asked through the repo-scoped endpoint first. It lists the organization
+    secrets shared with this repository and needs only the `repo` scope, which
+    an ordinary `gh` login has. The org-wide endpoint is the fallback: it needs
+    `admin:org`, and it also lists secrets this repo cannot see.
+
+    Returns None when neither answers, which is the case on a runner, where
+    GITHUB_TOKEN cannot be granted any secrets permission. Reporting "no org
+    secrets" then would be a lie, so the caller renders it as *unknown*.
+
+    Reading is all this needs. WRITING an org secret still needs `admin:org`.
     """
-    p = run(["gh", "api", f"orgs/{OWNER}/actions/secrets", "--paginate"])
-    if p.returncode != 0:
-        return None
-    try:
-        data = json.loads(p.stdout)
-    except json.JSONDecodeError:
-        return None
-    return {
-        s["name"]: dt.datetime.fromisoformat(s["updated_at"].replace("Z", "+00:00"))
-        for s in data.get("secrets", [])
-    }
+    for endpoint in (f"repos/{NWO}/actions/organization-secrets",
+                     f"orgs/{OWNER}/actions/secrets"):
+        p = run(["gh", "api", endpoint, "--paginate"])
+        if p.returncode != 0:
+            continue
+        try:
+            data = json.loads(p.stdout)
+        except json.JSONDecodeError:
+            continue
+        return {
+            s["name"]: dt.datetime.fromisoformat(s["updated_at"].replace("Z", "+00:00"))
+            for s in data.get("secrets", [])
+        }
+    return None
 
 
 def actual_scope(cred: "Credential", repo_secrets: dict | None = None) -> str:
@@ -1345,10 +1408,11 @@ def cmd_audit(args) -> int:
     # ----------------------------------------------------------------------
     # Coverage
     #
-    # Three of the five checks below need the Actions secrets API, and the
-    # caller often cannot reach it: `GITHUB_TOKEN` has no `secrets` permission
-    # at all (it is not one of the keys `permissions:` accepts), and the local
-    # gh token has no `admin:org`. Those checks then do not run.
+    # Three of the five checks below need the Actions secrets API, and on a
+    # runner the caller cannot reach it: `GITHUB_TOKEN` has no `secrets`
+    # permission at all (it is not one of the keys `permissions:` accepts).
+    # Those checks then do not run there. A human's `gh` login can read both
+    # lists, so they run locally.
     #
     # A gate that skips checks silently is worse than one that does not exist,
     # because the green tick is read as "all of this was verified." So the run
@@ -1358,7 +1422,7 @@ def cmd_audit(args) -> int:
     # ----------------------------------------------------------------------
     heading("Coverage")
     no_repo = "needs the Actions secrets API (GITHUB_TOKEN cannot read it)"
-    no_org = "needs admin:org"
+    no_org = "needs the Actions secrets API (GITHUB_TOKEN cannot read it)"
     coverage = [
         ("referenced secret has a registry entry", True, ""),
         ("registry entry is consumed by a workflow", True, ""),
@@ -1521,7 +1585,7 @@ def cmd_roll(args) -> int:
             age = age_days(listing.get(c.name))
             if age is None:
                 if scope == ORG_SCOPE and org_secrets is None:
-                    print(dim(f"  {c.name}: age unknown (needs admin:org); not auto-selected"))
+                    print(dim(f"  {c.name}: age unknown (the secrets API did not answer); not auto-selected"))
                 continue
             if age >= c.cadence_days:
                 targets.append(c)
@@ -1580,6 +1644,8 @@ def main() -> int:
         description="Audit and roll the long-lived credentials used by this repo's workflows.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument("--self-test", action="store_true",
+                   help="check how values are shown against planted cases; reads and contacts nothing")
     sub = p.add_subparsers(dest="cmd")
 
     pa = sub.add_parser("audit", help="inventory, drift and rotation ages (default)")
@@ -1601,6 +1667,8 @@ def main() -> int:
     pr.set_defaults(func=cmd_roll)
 
     args = p.parse_args()
+    if args.self_test:
+        return _redact_self_test()
     if not args.cmd:
         args = p.parse_args(["audit"])
     return args.func(args)

@@ -220,6 +220,7 @@ def _self_test() -> int:
     assert parsed["tools/run.sh"].added == [(2, "echo hi")]
     assert parsed["old.txt"].is_deleted and not parsed["old.txt"].added
     assert not parsed["moved/b.txt"].is_binary, "a pure rename must not be reported as binary"
+    assert parsed["moved/b.txt"].old_path == "a.txt", "a rename must carry its old name to the path checks"
     assert parsed["img/pic.png"].is_binary and parsed["img/pic.png"].is_new
     assert parsed["link"].is_symlink and parsed["link"].is_new
     assert parsed["big.txt"].is_binary, "a withheld patch must surface as unreadable content"

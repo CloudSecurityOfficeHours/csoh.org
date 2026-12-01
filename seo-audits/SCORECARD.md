@@ -109,6 +109,8 @@ Track audit scores over time. Add a new row each time `/seo-audit` is run. Lower
 | 2026-11-24 | **100** | 100 | 99 | 100 | 100 | 100 | 0 | 1 | [report](2026-11-24.md) |
 | 2026-11-29 | **99** | 100 | 93 | 100 | 100 | 100 | 0 | 7 | [report](2026-11-29.md) |
 | 2026-11-30 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-11-30.md) |
+| 2026-11-30 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-11-30-auto-1.md) |
+| 2026-12-01 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-12-01.md) |
 
 ## PageSpeed Insights - homepage (https://csoh.org/)
 
@@ -167,6 +169,8 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 | 2026-11-18 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.79s · CLS 0.009 · TBT 0ms · FCP 0.79s |
 | 2026-11-24 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.79s · CLS 0.009 · TBT 0ms · FCP 0.79s |
 | 2026-11-29 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.81s · CLS 0.009 · TBT 0ms · FCP 0.81s |
+| 2026-11-30 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.81s · CLS 0.009 · TBT 3ms · FCP 0.81s |
+| 2026-12-01 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.77s · CLS 0.010 · TBT 0ms · FCP 0.77s |
 
 ## How to use
 

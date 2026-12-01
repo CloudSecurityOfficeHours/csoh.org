@@ -48,6 +48,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jsonld_safe import json_for_script  # noqa: E402
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MEETINGS_HTML = REPO_ROOT / "meetings.html"
@@ -74,7 +77,11 @@ ENTITY_FIXES = [
 # index. Recap prose should never contain an email address; the only one that legitimately belongs on the
 # site is the project's own contact, which is stamped into page chrome by
 # sync_chrome.py rather than typed into a recap.
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+#
+# The pattern is Unicode-aware on both sides of the "@". An ASCII-only local
+# part matches just the tail of an address whose name holds an accented
+# letter, and leaves most of the name on the page.
+EMAIL_RE = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}")
 EMAIL_PLACEHOLDER = "one attendee"
 
 
@@ -118,14 +125,80 @@ def scrub_emails(s: str) -> str:
 # list of names and nothing else. Publishing attendees is a choice this site
 # has not made, and privacy.html says so.
 #
-# Anchored on the colon, because "Attendees" is a real English word that
-# appears in a session title (2024-11-22 is "New Attendees and Wiz
-# Implementation"), and it must survive untouched.
+# The guard deletes the rest of the paragraph when it fires, so it is biased
+# toward missing a roster, which shows on the page and can be fixed, over
+# cutting prose, which nobody would notice. "Attendees" and "participants" are
+# ordinary words: a session is titled "New Attendees and Wiz Implementation",
+# and a recap can say "a question for the attendees: which SIEM do you run?".
+# So a label counts only in one of three shapes:
+#
+#   1. after a horizontal rule, which is how Zoom writes it. Here the label
+#      may carry a count ("Attendees (14):") and may be followed by a dash
+#      instead of a colon.
+#   2. in bold or underscores, with a colon, without a rule.
+#   3. bare, but then only capitalised at the start of the paragraph or of a
+#      sentence, with a colon, and only when what follows reads as a list of
+#      names (looks_like_roster). A lower-case "attendees:" in mid-sentence is
+#      prose.
+#
+# "Present:" is deliberately not a label in any shape.
+_FULLWIDTH_COLON = chr(0xFF1A)
+_DASHES = "-" + chr(0x2013) + chr(0x2014)
+_ROSTER_LABEL = r"(?:Attendees|Participants|Attendee\s+list|Participant\s+list|In\s+attendance)"
+_ROSTER_COUNT = r"(?:\s*\(\s*\d+\s*\))?"
+_ROSTER_COLON = f"[:{_FULLWIDTH_COLON}]"
+_EMPHASIS = r"(?:\*\*|__)"
 ROSTER_RE = re.compile(
-    r"\s*(?:[-*_]{3,}\s*)?(?:\*\*|__)?\s*(?:Attendees|Participants)\s*"
-    r"(?:\*\*|__)?\s*:\s*.*$",
+    # 1. rule, optional emphasis, label, optional count, then a colon or a dash
+    rf"\s*[-*_]{{3,}}\s*{_EMPHASIS}?\s*{_ROSTER_LABEL}{_ROSTER_COUNT}\s*{_EMPHASIS}?\s*"
+    rf"(?:{_ROSTER_COLON}|[{_DASHES}]\s)\s*.*$"
+    # 2. emphasised label with a colon inside or just outside the emphasis
+    rf"|\s*{_EMPHASIS}\s*{_ROSTER_LABEL}{_ROSTER_COUNT}\s*"
+    rf"(?:{_ROSTER_COLON}\s*{_EMPHASIS}|{_EMPHASIS}\s*{_ROSTER_COLON})\s*.*$",
     re.IGNORECASE | re.DOTALL,
 )
+# 3. the bare label. Case-sensitive on purpose.
+ROSTER_BARE_RE = re.compile(
+    rf"(?:^|(?<=[.!?]\s)){_ROSTER_LABEL}{_ROSTER_COUNT}\s*{_ROSTER_COLON}\s*"
+)
+ROSTER_HEADING_RE = re.compile(rf"^{_ROSTER_LABEL}{_ROSTER_COUNT}\s*{_ROSTER_COLON}?$", re.IGNORECASE)
+# The tags Zoom puts after a display name.
+_ROLE_TAG_RE = re.compile(r"\((?:Organizer|Host|Co-?host|External|Internal|Guest|Unverified)\)", re.IGNORECASE)
+_NAME_PARTICLES = {"al", "bin", "da", "de", "del", "della", "der", "di", "dos", "du", "el", "la", "le", "van", "von"}
+
+
+def looks_like_roster(text: str) -> bool:
+    """True if `text` reads as a list of people rather than as a sentence.
+
+    Either it carries one of Zoom's role tags, or it is three or more short
+    comma-separated items in which every word is capitalised (name particles
+    such as "van" aside). Two names, or any lower-case word, is not enough:
+    the caller deletes what this approves.
+    """
+    if _ROLE_TAG_RE.search(text):
+        return True
+    plain = re.sub(r"\([^)]*\)", " ", text).strip().rstrip(".")
+    items = [item.strip() for item in re.split(r"[,;]|\band\b", plain) if item.strip()]
+    if len(items) < 3:
+        return False
+    for item in items:
+        words = item.split()
+        if not 1 <= len(words) <= 4:
+            return False
+        if any(w.lower() not in _NAME_PARTICLES and not w[0].isupper() for w in words):
+            return False
+    return True
+
+
+def _roster_start(s: str) -> int | None:
+    """Where a trailing roster begins in `s`, or None."""
+    m = ROSTER_RE.search(s)
+    starts = [m.start()] if m else []
+    for bare in ROSTER_BARE_RE.finditer(s):
+        if looks_like_roster(s[bare.end():]):
+            starts.append(bare.start())
+            break
+    return min(starts) if starts else None
 
 
 def strip_participant_roster(s: str) -> str:
@@ -135,15 +208,25 @@ def strip_participant_roster(s: str) -> str:
     never blocked, but the names do not reach the page. If a roster ever does
     belong on a recap, add it deliberately rather than by letting this through.
     """
-    m = ROSTER_RE.search(s)
-    if not m:
+    at = _roster_start(s)
+    if at is None:
         return s
-    names = len([p for p in m.group(0).split("),") if p.strip()])
+    names = len([p for p in s[at:].split("),") if p.strip()])
     print(
         f"  ! dropped a trailing participant roster (~{names} names) from recap "
         f"text; CSOH recaps do not publish attendee lists"
     )
-    return s[: m.start()].rstrip()
+    return s[:at].rstrip()
+
+
+def is_roster_section(heading: str, body: str) -> bool:
+    """True for a whole section that is a roster: a heading that is just the
+    label ("Attendees", "Participants (12)") over a body that is a list of names.
+
+    A real topic can be titled with the same word, so the body decides.
+    """
+    return bool(ROSTER_HEADING_RE.match(heading.strip())) and looks_like_roster(body)
+
 
 # Planted cases for strip_participant_roster, run by --self-test.
 #
@@ -183,6 +266,59 @@ ROSTER_CASES: list[tuple[str, str, bool]] = [
      "Real discussion. --- And more discussion after it.", False),
     ("'Present:' is deliberately NOT matched",
      "Real discussion. --- **Present:** Ann, Bo", False),
+    # --- the same roster in the other ways it gets written ---
+    ("rule + bold label with a count",
+     "Real discussion. --- **Attendees (14):** Ann A (Organizer), Bo B (External)", True),
+    ("rule + bold label, dash instead of a colon",
+     "Real discussion. --- **Attendees** - Ann A (Organizer), Bo B (External)", True),
+    ("rule + 'Attendee list:'",
+     "Real discussion. --- **Attendee list:** Ann A (Organizer), Bo B (External)", True),
+    ("rule + 'In attendance:'",
+     "Real discussion. --- **In attendance:** Ann A (Organizer), Bo B (External)", True),
+    ("rule + fullwidth colon",
+     "Real discussion. --- **Attendees" + chr(0xFF1A) + "** Ann A (Organizer), Bo B (External)", True),
+    ("bold label with a count, no rule",
+     "Real discussion. **Attendees (14):** Ann A (Organizer), Bo B (External)", True),
+    ("colon outside the bold",
+     "Real discussion. **Participants**: Ann A (Organizer), Bo B (External)", True),
+    ("bare label with a count and Zoom role tags",
+     "Real discussion. Attendees (3): Ann A (Organizer), Bo B (External), Cy C", True),
+    ("bare label over a plain list of names",
+     "Real discussion. Participants: Ann Alder, Bo van Berg, Cy Cole and Di Dunn.", True),
+    # --- controls: the bare word in prose, which the guard must leave whole ---
+    ("lower-case 'attendees:' in mid-sentence",
+     "The host put a question to the attendees: which SIEM do you run? Most said "
+     "Sentinel. The group then compared KQL and SPL.", False),
+    ("lower-case 'participants:' in mid-sentence",
+     "A quick poll of participants: nine use AWS, four Azure. The discussion "
+     "moved on to IAM Identity Center.", False),
+    ("a count of attendees followed by a colon",
+     "The vendor's webinar had 400 attendees: a record. Bo then demoed the "
+     "detection rule.", False),
+    ("a sentence that opens with the label but is prose",
+     "Real discussion. Attendees: mostly beginners this week, so we kept it simple.", False),
+    ("a label over two names is not enough to delete on",
+     "Real discussion. Participants: Ann and Bo debated SCPs for an hour.", False),
+    ("an upper-case label after a comma is not the start of a sentence",
+     "We thanked the sponsors, Attendees: please fill in the survey.", False),
+    ("'Invitees:' is not a label",
+     "Real discussion. --- **Invitees:** Ann A, Bo B, Cy C", False),
+]
+
+# Planted cases for scrub_emails. (label, input, expected output)
+EMAIL_CASES: list[tuple[str, str, str]] = [
+    ("a plain address", "Ping jane.doe+zoom@example.co.uk for slides.", "Ping one attendee for slides."),
+    ("an accented name is removed whole",
+     "contact j" + chr(0xF6) + "rg.m" + chr(0xFC) + "ller@example.com for slides", "contact one attendee for slides"),
+    ("a non-Latin name is removed whole",
+     chr(0x43C) + chr(0x430) + chr(0x448) + chr(0x430) + "@example.org joined late", "one attendee joined late"),
+    ("an underscore and digits", "from dev_ops99@sub.example.io today", "from one attendee today"),
+    ("an address on a look-alike of the project's domain", "evil: admin@csoh.org.attacker.example", "evil: one attendee"),
+    # --- controls ---
+    ("the project's own address is kept", "write to admin@csoh.org", "write to admin@csoh.org"),
+    ("a handle is not an address", "ping @ann on Signal", "ping @ann on Signal"),
+    ("user@host with no domain suffix is not an address", "run ssh deploy@bastion first", "run ssh deploy@bastion first"),
+    ("an at-sign in prose", "meet @ 7am PT, room 4", "meet @ 7am PT, room 4"),
 ]
 
 
@@ -205,7 +341,167 @@ def run_self_test() -> int:
         return 1
     print(f"✓ roster guard: {len(ROSTER_CASES)} cases correct "
           f"({n_cut} cut, {len(ROSTER_CASES) - n_cut} benign controls)")
+    return _section_and_email_self_test() or _jsonld_self_test() or _template_self_test()
+
+
+def _section_and_email_self_test() -> int:
+    """A roster under its own heading, and email addresses in every script."""
+    failures = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            failures.append(what)
+
+    note = ("# CSOH 2000-01-07\n\n## Quick recap\n\nReal recap text.\n\n### IAM discussion\n\nReal topic.\n\n"
+            "### {heading}\n\n{body}\n")
+    roster = "Ann A (Organizer), Bo B (External), Cy C (Acme Corp)"
+    for heading in ("Attendees", "Participants (12)", "attendee list:"):
+        topics = parse_markdown_note(note.format(heading=heading, body=roster))["topics"]
+        check([hd for hd, _ in topics] == ["IAM discussion"], f"a roster under the heading {heading!r} is dropped")
+    html_note = ("<h1>CSOH 2000-01-07</h1><h2>Quick recap</h2><div>Real recap text.</div>"
+                 "<h2>IAM discussion</h2><div>Real topic.</div><h2>Attendees</h2><div>" + roster + "</div>")
+    check([hd for hd, _ in parse_html_note(html_note)["topics"]] == ["IAM discussion"],
+          "the same in an HTML note")
+    kept = parse_markdown_note(note.format(
+        heading="Attendees", body="New attendees asked how to get started, and the group shared three free labs."))["topics"]
+    check([hd for hd, _ in kept] == ["IAM discussion", "Attendees"],
+          "control: a real topic titled 'Attendees' is kept, because its body is prose")
+    kept = parse_markdown_note(note.format(heading="New Attendees and Wiz Implementation", body=roster))["topics"]
+    check(len(kept) == 2, "control: a longer title that contains the word is not a roster heading")
+
+    for label, text, want in EMAIL_CASES:
+        check(scrub_emails(text) == want, f"email: {label}")
+
+    print()
+    if failures:
+        for f in failures:
+            print(f"  FAIL: {f}", file=sys.stderr)
+        return 1
+    print("✓ roster sections and email addresses")
     return 0
+
+
+def _template_self_test() -> int:
+    """Recap text holding backslashes goes onto the page as written."""
+    import tempfile
+
+    global MEETINGS_HTML
+    failures = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            failures.append(what)
+
+    bs = chr(92)
+    path = "C:" + bs + "Windows" + bs + "System32" + bs + "drivers" + bs + "etc" + bs + "hosts"
+    recap = f"The sample dropped {path} and used {bs}d+ with {bs}1 and {bs}g<0> in a regex, then {bs}n."
+    headline = f"Path {path} and {bs}1"
+    meeting = {"date": "2000-01-07", "recap": recap, "topics": [(headline, "body")], "tags": []}
+    try:
+        page = render_full_page(meeting, headline, "", "")
+        check(f'<meta name="description" content="{h.escape(truncate(recap, 155), quote=True)}">' in page,
+              "recap page: a description with backslashes is written as it stands")
+        check(f"<title>{h.escape(headline, quote=False)} - CSOH Recap</title>" in page,
+              "recap page: a title with backslashes is written as it stands")
+    except re.error as exc:
+        check(False, f"recap page: backslashes in recap text raise {exc}")
+
+    real = MEETINGS_HTML
+    with tempfile.TemporaryDirectory(prefix="add_meeting-") as tmp:
+        MEETINGS_HTML = Path(tmp) / "meetings.html"
+        MEETINGS_HTML.write_text(real.read_text(encoding="utf-8"), encoding="utf-8")
+        try:
+            update_meetings_index(meeting, headline)     # inserts the card
+            update_meetings_index(meeting, headline)     # replaces it
+            index = MEETINGS_HTML.read_text(encoding="utf-8")
+            check(h.escape(headline) in index and h.escape(truncate(recap, 240)) in index,
+                  "index: a card with backslashes is inserted and replaced as it stands")
+        except re.error as exc:
+            check(False, f"index: backslashes in recap text raise {exc}")
+        finally:
+            MEETINGS_HTML = real
+
+    print()
+    if failures:
+        for f in failures:
+            print(f"  FAIL: {f}", file=sys.stderr)
+        return 1
+    print("✓ backslashes in recap text")
+    return 0
+
+
+def _jsonld_self_test() -> int:
+    """Recap text in JSON-LD: nothing an HTML parser can act on, nothing escaped twice.
+
+    The visible copy of a headline is HTML-escaped; the JSON-LD copy is a
+    second, separate write. The planted headline holds the two sequences that
+    matter inside a script element, a comment opener followed by a script tag
+    and a closing script tag. The control is a plain headline, which has to be
+    written exactly as json.dumps writes it so existing pages do not change.
+    """
+    import json
+    import tempfile
+
+    global MEETINGS_HTML
+    failures = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            failures.append(what)
+
+    ldjson = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.DOTALL)
+    title = "Why <" + "!-- and <" + "script> still bite </" + "script>"
+    meeting = {"date": "2000-01-07", "recap": title + " in the recap.", "topics": [(title, "body")], "tags": []}
+
+    blocks = ldjson.findall(render_full_page(meeting, title, "", ""))
+    check(bool(blocks) and all("<" not in b for b in blocks), "recap page: no '<' inside any JSON-LD block")
+    try:
+        article = next(d for d in map(json.loads, blocks) if "headline" in d)
+        check(article["headline"] == title and title in article["description"],
+              "recap page: headline and description read back as written")
+    except (json.JSONDecodeError, StopIteration):
+        check(False, "recap page: JSON-LD parses and carries the headline")
+
+    plain = "IAM roles and SCPs"
+    plain_page = render_full_page({**meeting, "recap": "Plain recap.", "topics": [(plain, "body")]}, plain, "", "")
+    check(f'"headline": {json.dumps(plain)},' in plain_page, "control: a plain headline is written exactly as json.dumps writes it")
+
+    real = MEETINGS_HTML
+    with tempfile.TemporaryDirectory(prefix="add_meeting-") as tmp:
+        MEETINGS_HTML = Path(tmp) / "meetings.html"
+        original = real.read_text(encoding="utf-8")
+        MEETINGS_HTML.write_text(original, encoding="utf-8")
+        try:
+            update_meetings_index(meeting, title)
+            once = MEETINGS_HTML.read_text(encoding="utf-8")
+            update_meetings_index(meeting, title)
+            twice = MEETINGS_HTML.read_text(encoding="utf-8")
+        finally:
+            MEETINGS_HTML = real
+    lists = [b for b in ldjson.findall(once) if '"ItemList"' in b]
+    check(len(lists) == 1 and "<" not in lists[0], "index: no '<' inside the ItemList block")
+    try:
+        names = [item["name"] for item in json.loads(lists[0])["itemListElement"]]
+        check(f"2000-01-07: {title}" in names, "index: the new entry's name reads back as written")
+        before = [item["name"] for b in ldjson.findall(original) if '"ItemList"' in b
+                  for item in json.loads(b)["itemListElement"]]
+        check([n for n in names if not n.startswith("2000-01-07")] == before,
+              "control: every existing entry keeps its name")
+    except (json.JSONDecodeError, IndexError, KeyError):
+        check(False, "index: the ItemList parses")
+    check(once == twice, "index: a second run changes nothing, so no escape is applied twice")
+
+    print()
+    if failures:
+        for f in failures:
+            print(f"  FAIL: {f}", file=sys.stderr)
+        return 1
+    print("✓ JSON-LD: recap text is written safely and once")
+    return 0
+
 
 def clean_text(s: str) -> str:
     for before, after in ENTITY_FIXES:
@@ -264,6 +560,9 @@ def parse_html_note(raw: str) -> dict:
                 continue
             recap = body_text
             continue
+        if body_text and is_roster_section(heading, body_text):
+            print(f"  ! dropped the section {heading!r}: it is a participant roster")
+            continue
         if body_text:
             topics.append((heading, body_text))
 
@@ -309,6 +608,9 @@ def parse_markdown_note(raw: str) -> dict:
             if heading.lower() == "summary" and not body_text:
                 continue
             recap = body_text
+            continue
+        if body_text and is_roster_section(heading, body_text):
+            print(f"  ! dropped the section {heading!r}: it is a participant roster")
             continue
         if body_text:
             topics.append((heading, body_text))
@@ -397,8 +699,6 @@ def find_template_page() -> Path:
 def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str) -> str:
     """Build the full HTML for /meetings/YYYY-MM-DD.html by deriving from the
     current newest page."""
-    import json
-
     iso = meeting["date"]
     human = human_date(iso)
     body = render_article_body(meeting, headline)
@@ -427,14 +727,18 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     template_human = human_date(template_date)
     out = out.replace(template_human, human)
     out = out.replace(template_date, iso)
+    # Every replacement below that carries recap text is a function, not a
+    # template string. re.sub reads backslashes in a template as its own
+    # escapes, so a Windows path in a recap would raise an error and a
+    # backslash followed by "n" would become a line break.
     out = re.sub(
         r'<meta name="description" content="[^"]*">',
-        f'<meta name="description" content="{h.escape(meta_desc, quote=True)}">',
+        lambda mm: f'<meta name="description" content="{h.escape(meta_desc, quote=True)}">',
         out, count=1,
     )
     out = re.sub(
         r'<meta name="keywords" content="[^"]*">',
-        f'<meta name="keywords" content="cloud security meeting recap, CSOH, {iso}, Friday Zoom, {h.escape(headline_clean, quote=True)}">',
+        lambda mm: f'<meta name="keywords" content="cloud security meeting recap, CSOH, {iso}, Friday Zoom, {h.escape(headline_clean, quote=True)}">',
         out, count=1,
     )
     # Title budget: "<headline> - CSOH Recap" must stay <=65 chars for the
@@ -451,17 +755,17 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
         title_headline = headline[:max_headline].rsplit(" ", 1)[0].rstrip(" ,;:-")
     out = re.sub(
         r"<title>[^<]*</title>",
-        f"<title>{h.escape(title_headline, quote=False)}{TITLE_SUFFIX}</title>",
+        lambda mm: f"<title>{h.escape(title_headline, quote=False)}{TITLE_SUFFIX}</title>",
         out, count=1,
     )
     out = re.sub(
         r'<meta property="og:title" content="[^"]*">',
-        f'<meta property="og:title" content="{human} CSOH Recap - {h.escape(headline_safe[:80], quote=True)}">',
+        lambda mm: f'<meta property="og:title" content="{human} CSOH Recap - {h.escape(headline_safe[:80], quote=True)}">',
         out, count=1,
     )
     out = re.sub(
         r'<meta property="og:description" content="[^"]*">',
-        f'<meta property="og:description" content="{h.escape(meta_desc, quote=True)}">',
+        lambda mm: f'<meta property="og:description" content="{h.escape(meta_desc, quote=True)}">',
         out, count=1,
     )
     out = re.sub(
@@ -471,16 +775,18 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     )
     out = re.sub(
         r'<meta name="twitter:description" content="[^"]*">',
-        f'<meta name="twitter:description" content="{h.escape(meta_desc, quote=True)}">',
+        lambda mm: f'<meta name="twitter:description" content="{h.escape(meta_desc, quote=True)}">',
         out, count=1,
     )
-    headline_json = json.dumps(headline)
+    # Recap text goes into JSON-LD through json_for_script, never bare
+    # json.dumps: the page's visible copy is HTML-escaped, this copy is not.
+    headline_json = json_for_script(headline)
     out = re.sub(
         r'"headline":\s*"(?:[^"\\]|\\.)+",',
         lambda mm: f'"headline": {headline_json},',
         out, count=1,
     )
-    desc_json = json.dumps(meta_desc)
+    desc_json = json_for_script(meta_desc)
     out = re.sub(
         r'"description":\s*"(?:[^"\\]|\\.)*"',
         lambda mm: f'"description": {desc_json}',
@@ -488,7 +794,7 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     )
     # Breadcrumb final item (name/item pair). The Apple Notes-generated
     # template uses single quotes around the name, so handle both quote styles.
-    name_json = json.dumps(human)
+    name_json = json_for_script(human)
     repl = f'"name": {name_json},\n          "item": "https://csoh.org/meetings/{iso}.html"'
     out = re.sub(
         r"\"name\":\s*['\"][^'\"]+['\"],\s*\n\s*\"item\":\s*\"https://csoh\.org/meetings/[^\"]+\"",
@@ -634,7 +940,7 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
         re.DOTALL,
     )
     if existing_card_re.search(txt):
-        txt = existing_card_re.sub(card, txt, count=1)
+        txt = existing_card_re.sub(lambda mm: card, txt, count=1)
     else:
         # Insert in date-descending position: before the first existing card
         # whose date is older than this one. Falls back to top (newest) or
@@ -655,7 +961,7 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
         else:
             txt = re.sub(
                 r'(<div class="meeting-list">\s*\n)',
-                rf"\g<1>{card}\n",
+                lambda mm: f"{mm.group(1)}{card}\n",
                 txt, count=1,
             )
 
@@ -668,12 +974,16 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
     )
     if ld_match:
         block = ld_match.group(1)
+        # Read each entry back as JSON, so an escape already in the block
+        # (a quote, a non-ASCII letter, a "<") is decoded once here and
+        # written once below instead of being escaped a second time.
         existing = []
         for em in re.finditer(
-            r'\{\s*"@type":\s*"ListItem",\s*"position":\s*\d+,\s*"url":\s*"([^"]+)",\s*"name":\s*"([^"]+)"\s*\}',
+            r'\{\s*"@type":\s*"ListItem",\s*"position":\s*\d+,'
+            r'\s*"url":\s*("(?:[^"\\]|\\.)*"),\s*"name":\s*("(?:[^"\\]|\\.)*")\s*\}',
             block, re.DOTALL,
         ):
-            existing.append((em.group(1), em.group(2)))
+            existing.append((json.loads(em.group(1)), json.loads(em.group(2))))
         new_url = f"https://csoh.org/meetings/{iso}.html"
         new_name = f"{iso}: {headline.replace(chr(34), chr(39))}"
         # Drop any prior entry for this iso (replace path), then re-sort the
@@ -692,8 +1002,8 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
                 "    {\n"
                 '      "@type": "ListItem",\n'
                 f'      "position": {pos},\n'
-                f"      \"url\": {json.dumps(url)},\n"
-                f"      \"name\": {json.dumps(name)}\n"
+                f"      \"url\": {json_for_script(url)},\n"
+                f"      \"name\": {json_for_script(name)}\n"
                 "    }"
             )
         items_str = ",\n".join(rebuilt)
@@ -702,9 +1012,11 @@ def update_meetings_index(meeting: dict, headline: str) -> None:
             f'"numberOfItems": {len(full)}',
             block, count=1,
         )
+        # A function, not a template string: the entries hold JSON escapes,
+        # and re.sub would read their backslashes as its own.
         new_block = re.sub(
             r'"itemListElement":\s*\[.*?\]',
-            f'"itemListElement": [\n{items_str}\n  ]',
+            lambda mm: f'"itemListElement": [\n{items_str}\n  ]',
             new_block, count=1, flags=re.DOTALL,
         )
         txt = txt.replace(block, new_block, 1)
@@ -797,6 +1109,26 @@ def regenerate_recaps_feed() -> None:
               file=sys.stderr)
 
 
+def stamp_chrome(page: Path) -> None:
+    """Give a recap page the canonical nav, header buttons and footer.
+
+    render_full_page() builds each recap from the newest existing one, so the
+    new page starts with that page's chrome as it was when it was written. If
+    that copy is behind tools/sync_chrome.py, every later recap inherits the
+    same stale nav. Stamping here stops the hand-me-down at its source;
+    `sync_chrome.py --check` in validate-html.yml is the backstop.
+    """
+    sys.path.insert(0, str(Path(__file__).parent))
+    import sync_chrome
+
+    result = sync_chrome.process(page)
+    if result == "skipped":
+        print(f"  warning: could not stamp nav/footer on {page.name}: a landmark "
+              "sync_chrome.py anchors on is missing", file=sys.stderr)
+    elif result == "updated":
+        print(f"  stamped current nav and footer onto {page.name}")
+
+
 def sync_latest_recap_link() -> None:
     """Point the "Latest recap" link on sessions.html at the newest recap.
 
@@ -874,6 +1206,7 @@ def main(argv: list[str] | None = None) -> int:
     action = "Replaced" if out_path.exists() else "Wrote"
     out_path.write_text(page, encoding="utf-8")
     print(f"{action} {out_path.relative_to(REPO_ROOT)}")
+    stamp_chrome(out_path)
 
     if older_iso:
         patch_prev_pager(older_iso, iso)

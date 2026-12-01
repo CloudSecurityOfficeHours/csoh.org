@@ -192,7 +192,7 @@ jobs:
         # The text after `@` pins the action to one exact Git commit (a SHA),
         # not a movable tag like `v3`. Pinning by SHA means a compromised
         # upstream tag can't silently swap in malicious code on our next run;
-        # the `# v3.1.1` comment just records which release that SHA is.
+        # the `# vX.Y.Z` comment just records which release that SHA is.
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         # `with:` passes inputs to the action above (like function arguments).
         with:
@@ -272,10 +272,12 @@ jobs:
             echo "SRI changes committed"
           fi
 
-      # Validate every URL in our HTML against safety lists. We block the
-      # whole deploy if anything unsafe slipped through - this is the
-      # deploy-time equivalent of the per-PR check.
-      # How "blocking" works: by default, if any command in a step exits with
+      # Scan every URL in our HTML with the same static checks the per-PR
+      # workflow runs. A failure here stops the rest of THIS job, so no URL is
+      # normalized and no preview is captured from a page that failed the
+      # scan. It does not stop the site from publishing: deploy.yml starts
+      # from the same push and does not wait for this workflow.
+      # How the stop works: by default, if any command in a step exits with
       # a nonzero code the whole step fails and the rest of the job is
       # abandoned. So the `exit 1` further down is what actually halts the run.
       - name: Check URL safety (must pass before normalization)
@@ -291,12 +293,12 @@ jobs:
           cat url-safety-report.txt
           # Gate on the scanner's OWN exit code: it returns 1 when unsafe URLs
           # are found (0 for safe / suspicious-only runs). Gating on the exit
-          # code - not on report text - also blocks the deploy if the scanner
+          # code, not on report text, also stops the job if the scanner
           # itself crashes.
           if [ "$rc" -ne 0 ]; then
             # `::error::` makes GitHub Actions render this as a red error
             # annotation in the run summary.
-            echo "::error::Unsafe URLs detected - blocking normalization and deploy"
+            echo "::error::Unsafe URLs detected - stopping normalization and previews"
             echo "safe=false" >> "$GITHUB_OUTPUT"
             exit 1
           else
@@ -500,9 +502,16 @@ jobs:
       - name: Check for missing previews
         id: check_previews
         run: |
-          # `|| true` - don't fail this step if the script exits nonzero;
-          # we just want the report to grep.
-          python3 tools/generate_preview.py --check > preview-check.txt || true
+          # --check exits 0 whether or not previews are missing, so the report
+          # text is the signal for that. A non-zero exit means the script
+          # crashed, and it fails this step: a report cut short by a crash has
+          # no "Found" line and would otherwise read as "nothing is missing".
+          # The empty-report test below covers a run that printed nothing.
+          python3 tools/generate_preview.py --check > preview-check.txt
+          if [ ! -s preview-check.txt ]; then
+            echo "::error::generate_preview.py --check printed nothing; it did not run to completion."
+            exit 1
+          fi
           if grep -q "Found.*resources without previews" preview-check.txt; then
             echo "missing=true" >> "$GITHUB_OUTPUT"
             echo "Found resources without previews"
@@ -519,9 +528,15 @@ jobs:
       # this step (and the next one) are skipped, saving time.
       # Headless-Chromium screenshot every URL that's missing a preview.
       # Conditional - only runs if the previous step found something missing.
+      #
+      # The pages behind those URLs are chosen by whoever added the card, so
+      # the script limits what a capture may touch (public web addresses only,
+      # bounded known image formats). `--self-test` feeds those limits planted
+      # cases first; if one fails, no page is loaded.
       - name: Generate missing previews
         if: steps.check_previews.outputs.missing == 'true'
         run: |
+          python3 tools/generate_preview.py --self-test
           python3 tools/generate_preview.py --batch-auto
 
       # Squeeze ONLY the JPGs the generate step just produced (strip metadata,
@@ -575,6 +590,16 @@ jobs:
       - name: Sync HTML preview paths to mapping
         run: |
           python3 tools/generate_preview.py --fix-html
+
+      # --fix-html can only re-point or unwrap a <picture>; it never adds
+      # one. A card whose preview had no WebP when it was written keeps a
+      # bare <img>, and so keeps serving the larger JPEG, until something
+      # wraps it. This does, for every card image whose .webp now exists.
+      # It is a no-op once they are all wrapped. Limited to the card pages
+      # the commit step below stages.
+      - name: Wrap previews that now have a WebP sibling
+        run: |
+          python3 tools/wrap_img_webp.py resources-*.html ctfs.html threat-research.html conferences.html cloud-security-reading-list.html
 
       # Commit and push the new preview JPGs + the mapping file. We rely on
       # the credentials persisted by actions/checkout (which used the App

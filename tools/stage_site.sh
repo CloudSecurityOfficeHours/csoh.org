@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Stage the public site into a dist/ directory for upload to the static
-# object-storage origins (AWS S3, Azure Blob static website).
+# Stage the public site into a directory: the exact file set every origin
+# serves.
 #
-# The output is the same file set the GCP nginx container serves: the rsync
-# filter in tools/site-publish.filter mirrors nginx.conf's block rules and the
-# Dockerfile strip list. Run AFTER tools/build_search_index.py so the freshly
-# built search-index.json is included.
+# tools/site-publish.filter decides what is public. This script applies it and
+# then checks the result. deploy.yml uploads the output to the object-storage
+# origins (AWS S3, Azure Blob static website), and the Dockerfile's first
+# stage runs this same script to fill the nginx image for GCP, so all three
+# origins get their files from one definition.
+#
+# Run AFTER tools/build_search_index.py so the freshly built search-index.json
+# is included.
 #
 # Usage:  tools/stage_site.sh [DIST_DIR]   (default: ./dist)
 # =============================================================================
@@ -25,11 +29,16 @@ rsync -a \
 count=$(find "$DIST" -type f | wc -l | tr -d ' ')
 echo "Staged $count files into $DIST"
 
-# Fail loudly if a sensitive pattern slipped through - the publish step uploads
-# this directory verbatim, so a leak here is a public leak.
-if find "$DIST" \( -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name '*.crt' -o -name '*.py' \) -print -quit | grep -q .; then
-  echo "ERROR: sensitive file(s) present in staged dist/ - refusing to publish." >&2
-  find "$DIST" \( -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name '*.crt' -o -name '*.py' \) >&2
+# Fail loudly if a sensitive pattern slipped through. The publish step uploads
+# this directory verbatim, so a leak here is a public leak. The list repeats
+# rules the filter already has on purpose: it is the check that the filter
+# still works after someone edits it.
+sensitive=( -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name '*.crt'
+            -o -name '*.py' -o -name '*.tfvars' -o -name '*.tfvars.json'
+            -o -name '*.tfstate' -o -name '*.tfstate.*' -o -name '.git' )
+if find "$DIST" \( "${sensitive[@]}" \) -print -quit | grep -q .; then
+  echo "ERROR: sensitive file(s) present in staged output - refusing to publish." >&2
+  find "$DIST" \( "${sensitive[@]}" \) >&2
   exit 1
 fi
 

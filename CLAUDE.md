@@ -3,6 +3,10 @@
 Notes for anyone (human or agent) working in this repo: the rules that are not
 obvious from the code, why they hold, and how to check them.
 
+New here? [ARCHITECTURE.md](ARCHITECTURE.md) is the map of the repository and
+how a change reaches production, and [tools/README.md](tools/README.md) says
+what each script does. This file assumes both.
+
 **Read [docs/agent-lessons.md](docs/agent-lessons.md) and follow it.** It holds
 the working rules from past sessions: what needs Shawn's approval, how to
 write, and the site conventions that are easy to get wrong. It adds to this
@@ -46,9 +50,11 @@ can't regenerate in its build: when housekeeping pushes previews, its
 
 ### Path filters must cover everything `stage_site.sh` publishes
 
-`deploy.yml` and `site-update-deploy.yml` deploy only when a push touches a
-file matched by their `paths:` filters. A published file no pattern matches
-cannot deploy on its own, and the push looks fine.
+`deploy.yml` deploys only when a push touches a file matched by its `paths:`
+filter. A published file no pattern matches cannot deploy on its own, and the
+push looks fine. `site-update-deploy.yml` (housekeeping) has a filter too, and
+it is narrower on purpose: it lists what its own steps act on (pages, images,
+and every asset `update_sri.py` stamps), not everything that is published.
 
 - GitHub's `*` does not match `/`. Use `'**.html'`, never `'*.html'`.
 - Root-level assets need their own entries: `favicon.png`, `banner.png`,
@@ -122,17 +128,22 @@ say so rather than implying nginx checked it.
 
 ### A new page subdirectory has to be registered in several places
 
-`tools/sync_chrome.py` (glob + parent page) · `tools/run_seo_audit.py`
-(`AUDITED_SUBDIRS`) · `tools/check_all_site_urls.py` · `.lychee.toml` ·
+`tools/sync_chrome.py` (`active_href_for()`: which nav item its pages
+highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) · `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
-(`SUBDIR_PATTERNS`) · `sitemap.xml` · the per-directory globs in the CI gates
-`tools/check_no_inline_scripts.py` and `tools/check_svg_dimensions.py`. The
-search, cross-link and sitemap entries are judgement calls: `homelab/` and
-`portfolio/` are search-indexed as `guide` but deliberately excluded from
-glossary cross-linking. The SEO audit averages over what it audits, so an
-unregistered directory never lowers the score, and a gate that does not glob a
-directory passes it without reading it: `howto/` sat outside both gates for a
-month.
+(`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md`
+(`check_readme_coverage.py` fails without it). The search, cross-link and sitemap entries
+are judgement calls: `homelab/` and `portfolio/` are search-indexed as `guide`
+but deliberately excluded from glossary cross-linking. The SEO audit averages
+over what it audits, so an unregistered directory never lowers the score.
+
+A tool that keeps its own list of page directories passes a new directory
+without reading it. Tools that mean "every page" call `site_pages()` in
+`tools/site_pages.py` instead, which asks git for every `.html` file outside
+`tools/`. `sync_chrome.py`, `check_csp.py`, `check_svg_dimensions.py`,
+`check_all_site_urls.py`, `sync_counts.py`, `sync_glossary_usage.py` and
+`wrap_img_webp.py` do; when you touch a tool that still globs directories by
+name, move it over.
 
 ---
 
@@ -150,21 +161,39 @@ done; echo   # want twelve 200s, not eight
 
 ### How each origin gets its files
 
-- **S3 and Azure** serve exactly what `stage_site.sh` stages, governed by
-  `tools/site-publish.filter`. `build` uploads `dist/` as an artifact and
-  `publish-aws` / `publish-azure` download it.
-- **GCP** builds its container from a fresh checkout: `COPY .` minus
-  `.dockerignore`, minus the Dockerfile's strip list, minus nginx's
-  request-time denies.
+One file decides what is public on all three: `tools/site-publish.filter`,
+applied by `tools/stage_site.sh`.
 
-Those four definitions must agree; nothing in CI compares them. Both sides
-should resolve to the same file count. Remember that nginx's denies are part of
-the GCP definition: some files are in the image and 403 at request time.
+- **S3 and Azure** serve exactly what `stage_site.sh` stages. `build` uploads
+  `dist/` as an artifact and `publish-aws` / `publish-azure` download it.
+- **GCP** builds its container from a fresh checkout. The Dockerfile's first
+  stage runs the same `stage_site.sh` over the build context, and the shipped
+  stage copies only that output, so the image holds the staged set and nothing
+  else.
 
-`.dockerignore` is a security boundary, not just a build-speed one. It excludes
-Terraform state and provider binaries, which `.gitignore` also covers, so a
-local `docker compose up` after `terraform init` would otherwise bake them into
-image layers while the repo looks clean.
+The filter is a deny-list: anything no rule names is published. nginx also
+refuses the same kinds of file at request time. On a correct build those rules
+match nothing in the image; they are the second lock if the filter is ever
+loosened by mistake, so keep them in step with it.
+
+Check that the image and the staged set are the same files (needs Docker):
+
+```sh
+./tools/stage_site.sh /tmp/dist && (cd /tmp/dist && find . -type f | sort) > /tmp/staged.txt
+docker build -q -t csoh-check . \
+  && docker run --rm csoh-check sh -c 'cd /usr/share/nginx/html && find . -type f | sort' \
+  | diff - /tmp/staged.txt && echo "image == staged set"
+```
+
+`.dockerignore` is a guard on the build context, not a definition of what is
+published. It keeps secrets and Terraform working files out of the builder
+entirely, so a local `docker compose up` after `terraform init` cannot carry
+state or provider binaries into any layer. Its patterns are anchored at the
+context root: write `**/*.tfstate`, not `*.tfstate`, for a rule that has to
+match in a subdirectory.
+
+A local build reuses cached layers, including the `apk upgrade` layer. Use
+`docker build --no-cache` when the point is to see today's packages.
 
 ### `upload-artifact` drops dotfiles unless told otherwise
 
@@ -274,29 +303,33 @@ goes in a file served from the origin and registered like any asset (see
 [Registering a new asset](#registering-a-new-asset)). Inside SVG, use
 presentation attributes.
 
-`<body>` carries `js-enabled` statically, and `style.css` hides `header nav`
-below 1023px behind that class. So the `<noscript>` rule that reveals the nav
-must live in the stylesheet too, or the nav is unreachable with JS off.
+Most pages carry `js-enabled` on `<body>` statically, and `style.css` hides
+`header nav` below 1023px behind that class. So the rule that reveals the nav
+with scripts off has to be in a stylesheet too: `noscript.css`, linked inside
+`<noscript>`. A page with a static `js-enabled` and no `noscript.css` link has
+no reachable nav on a phone with scripts off.
 
-Check (must print `clean`) and see what production sends:
+`tools/check_csp.py` is the gate. It reads the policy from
+`nginx-security-headers.conf` and fails on anything in a page that the policy
+would drop: inline `<script>` and `<style>`, `style=` and `on*=` attributes,
+`javascript:` URLs, and scripts, stylesheets, images, frames or form actions
+from a source the policy does not list. It runs in `validate-html.yml` and in
+the preflight of both deploy workflows, and it self-tests against planted
+cases on every run.
 
 ```sh
-python3 - <<'PY'
-import re, subprocess, pathlib
-files = subprocess.run(['git','ls-files','*.html'], capture_output=True, text=True).stdout.split()
-hits = [f for f in files if not f.startswith('tools/')
-        and '<style>' in re.sub(r'<!--.*?-->', '', pathlib.Path(f).read_text(errors='ignore'), flags=re.S)]
-print('\n'.join(hits) if hits else 'clean')
-PY
-curl -sI https://csoh.org/ | grep -i '^content-security-policy'
+python3 tools/check_csp.py                                        # want: OK
+curl -sI https://csoh.org/ | grep -i '^content-security-policy'   # what production sends
 ```
 
 `tools/og/*template.html` legitimately contain `<style>`; they are rendered
-locally by Playwright and never served. Use `git ls-files` rather than `grep -r`
-or `rglob`, which descend into the git worktrees under `.claude/`.
+locally by Playwright and never served, and the gate does not read them. When
+you search by hand, use `git ls-files` rather than `grep -r` or `rglob`, which
+descend into the git worktrees under `.claude/`.
 
-Control: plant `<style>` in a page, confirm it is named, then `git checkout --`
-the file.
+The gate reads HTML. It cannot see what JavaScript does at run time
+(`setAttribute('style', ...)`, an injected `<style>`), or `url()` references
+inside a stylesheet.
 
 To verify a layout honestly, render it with production's CSP applied
 (Playwright `route.fulfill` adding a `content-security-policy` header), **with
@@ -317,12 +350,14 @@ done   # want six zeros
 ### No `style="..."` attributes either
 
 Inline attributes fall under `style-src-attr`, governed by the same
-`style-src 'self'`, and are dropped the same way. So is
-`element.style.cssText = '...'`. Use classes.
-
-```sh
-grep -rlE '\sstyle="[^"]*:' --include='*.html' .   # want: no output
-```
+`style-src 'self'`, and are dropped the same way. So is a style attribute
+written by script: `setAttribute('style', ...)` and `innerHTML` carrying
+`style="..."` are both refused. Writing through the style object
+(`el.style.color = ...`, `el.style.cssText = ...`) is allowed, because the
+policy governs markup and not the CSSOM. Prefer a class anyway: it keeps the
+styling in the stylesheet, where dark mode and the cascade can see it.
+`tools/check_csp.py` fails on a `style=` attribute in a page; nothing checks
+what scripts do at run time.
 
 When moving a style out of an attribute:
 
@@ -424,8 +459,8 @@ never hand-edit the output.
 
 | What | Tool | Gate |
 |---|---|---|
-| Nav, footer, logo, hamburger/theme buttons | `tools/sync_chrome.py` (edit its `CANON_*` constants) | |
-| Every count (`<!--count:...-->` markers) | `tools/sync_counts.py` | `--check` in CI |
+| Nav, footer, logo, hamburger/theme buttons | `tools/sync_chrome.py` (edit its `CANON_*` constants); `add_meeting.py` runs it on each new recap | `--check` in `validate-html.yml` |
+| Every count (`<!--count:...-->` markers) | `tools/sync_counts.py` | none: `update-counts.yml` runs the fixer weekly. Run `--check` by hand. |
 | FAQ and glossary JSON-LD | `tools/check_faq_jsonld_parity.py --fix` | `--check` in `validate-html.yml` |
 | Resource card ids | `tools/stamp_card_ids.py` | `--check` in `validate-html.yml` |
 | Next-session date and `Event` markup | `tools/sync_next_session.py` | none, runs as a fixer |
@@ -453,7 +488,7 @@ Counts written into prose or docs go inside a marker so `sync_counts.py` owns
 them. The comment is invisible in rendered HTML and in GitHub Markdown:
 
 ```html
-Access <!--count:resources_floor-->780+<!--/count--> curated resources.
+Access <!--count:resources_floor-->800+<!--/count--> curated resources.
 ```
 
 Docs: `tools/SYNC_CHROME_README.md`, `tools/SYNC_COUNTS_README.md`,
@@ -501,10 +536,14 @@ both sides use it. The indexer **reads** the id from the HTML rather than
 recomputing it, so an unstamped card falls back to its category anchor instead
 of pointing at an id that doesn't exist.
 
-Browsers auto-open a `<details>` when the fragment points inside it, but not
-universally, so `openSectionFromHash()` opens the ancestor section and
-re-scrolls. When verifying the `:target` highlight, assert on `outline-style`:
-`outline-width` computes to `3px` even with no outline.
+In-page links and deep links are plain browser navigation: no script
+intercepts them, so the URL hash changes, Back works, and `:target` applies.
+Keep it that way. A click handler that calls `preventDefault()` and scrolls by
+hand loses all three, and `querySelector('#' + id)` throws on an id that starts
+with a digit, which is valid HTML. When verifying the `:target` highlight,
+assert on `outline-style`: `outline-width` computes to `3px` even with no
+outline. A smooth scroll down a long page takes over a second, so wait before
+measuring where the target landed.
 
 Check (want 0), then control by removing one card's `id`, rebuilding, and
 confirming the number moves:
@@ -590,8 +629,12 @@ paragraphs apart from the quick recap. Every rule is scoped under
 `.meeting-page` because `faq.html` uses the same class for its accordion, where
 `<details>` is correct.
 
-After editing recap prose, rebuild both `build_search_index.py` and
-`build_meetings_search_index.py`.
+After editing recap prose, run both `build_search_index.py` and
+`build_meetings_search_index.py` to check the result. On a direct push to
+`main`, commit what they wrote. In a pull request, restore their output with
+`git checkout origin/main -- <file>` before committing: the pipeline rebuilds
+both on `main`, and a committed copy conflicts by the time the pull request is
+reviewed.
 
 ### Zoom attendee rosters are stripped in `add_meeting.py`
 
@@ -600,11 +643,15 @@ participant names. The guard sits in `add_meeting.py` beside `scrub_emails`,
 where every input path passes through; don't add a second copy elsewhere. It
 warns rather than failing.
 
-It matches `Attendees:` / `Participants:` **with the colon**, because
 "Attendees" appears in a real session title (`meetings/2024-11-22.html`) and in
-prose. `Present:` is deliberately excluded. A false positive here deletes the
-tail of a paragraph, so the bias is toward missing a roster, which is visible
-and fixable.
+prose, so a label counts only in one of three shapes: after a horizontal rule
+(where it may carry a count, or a dash in place of the colon); in bold with a
+colon; or bare and capitalised at the start of a sentence, with a colon, and
+only when what follows reads as a list of names. `Present:` is deliberately
+excluded. A false positive here deletes the tail of a paragraph, so the bias
+is toward missing a roster, which is visible and fixable. The comment above
+`ROSTER_RE` is the full rule, and `add_meeting.py --self-test` holds the
+cases that must drop and the ones that must stay.
 
 Test by where text enters and what must survive: roster spellings must drop,
 benign controls must stay. When applying it to existing HTML, run it per `<p>`
@@ -683,9 +730,13 @@ tools/check_readme_coverage.py --check` (in `validate-html.yml`) asserts:
 
 - every in-repo Markdown link in every tracked doc resolves, relative to the
   linking document;
-- every root page is named in each doc in `CATALOGS` (README.md and
-  DEVELOPMENT.md, which carry full directory trees; CONTRIBUTING.md is a
-  shortlist and deliberately excluded);
+- every root page is named in each doc in `CATALOGS`. That is
+  ARCHITECTURE.md alone: its repo map is the one list of the whole
+  repository, and README.md and DEVELOPMENT.md point to it and do not repeat
+  it;
+- every Python script in `tools/` and at the repo root is named in
+  `tools/README.md`, or is in `NOT_IN_TOOLS_INDEX` with a reason. A new tool
+  needs its row there;
 - every published subdirectory (derived by globbing for `*.html`) is
   documented and is in `check-broken-links.yml`'s inputs;
 - every link from a published page or `.tf` file into this repo on GitHub
@@ -695,9 +746,9 @@ tools/check_readme_coverage.py --check` (in `validate-html.yml`) asserts:
 - no count marker sits inside a code fence, where it would render literally.
 
 Page families collapsed behind `<placeholder>` tokens are expanded from the
-adjacent comment. Counts inside a fence belong to `MD_PROSE_RULES` in
-`sync_counts.py`; match the wording both docs share and capture differences
-with a backreference. `--check` self-tests against planted cases and refuses a
+adjacent comment. A count inside a fence or a heading belongs to
+`MD_PROSE_RULES` in `sync_counts.py`, as a pattern anchored to the words
+around the number. `--check` self-tests against planted cases and refuses a
 verdict if a detector stays silent; add a planted case with any new detector.
 
 ### Treat the weekly docs review as unverified
@@ -752,9 +803,21 @@ Without an `environment:`, `google-github-actions/auth` and
 why; `id-token: write` alone is not enough.
 
 `weekly-docs-review.yml`, `security-impact-review.yml` and
-`update-resources.yml` hold `id-token: write` for `claude-code-action` and read
-untrusted input. They are safe **only** because they declare no
-`environment:`. Do not add any value there.
+`update-resources.yml` run `claude-code-action` over untrusted input. Three
+rules keep that from becoming a credential:
+
+- **Always pass `github_token: ${{ github.token }}`.** Without it the action
+  trades the job's OIDC token for a Claude GitHub App installation token that
+  can write contents, pull requests and issues, and exports it into the model's
+  environment. With it the session holds the job's own read-only token.
+- **No `id-token: write`.** Once the token is named, the action needs no OIDC
+  token, and a job that cannot mint one has nothing to trade.
+- **No `environment:`**, with any value. That is what every cloud's trust
+  condition matches on.
+
+To confirm a run did not mint an App token, read the step log: it should say
+`Using provided GITHUB_TOKEN for authentication` and must not say `Exchanging
+OIDC token for app token`.
 
 ### Never allowlist a bare interpreter in a job that reads the web
 
@@ -779,12 +842,24 @@ instructions in CONTRIBUTING.md") that must stay CLEAR.
 
 ### `vendor/` files carry local patches
 
-`vendor/goatcounter-count.js` is patched so the beacon never sends the query
-string (`q: ''`, and `get_path()` returns `loc.pathname`), because
-`/search.html?q=` would otherwise report visitors' search terms, and
-`privacy.html` and `llms.txt` promise it isn't collected. Edits are marked
+`vendor/goatcounter-count.js` carries four local patches. Three keep a
+visitor's search terms out of the beacon: the query field is empty, the path
+has no query string, and the referrer is sent without its query string or
+fragment (`/search.html?q=` is a real URL, and the page a reader opens next
+reports it as the referrer). The fourth removes the `#toggle-goatcounter`
+block, which let any link raise a dialog and write to localStorage.
+`privacy.html` and `llms.txt` promise all of this. Edits are marked
 `CSOH LOCAL MODIFICATION` and listed in `vendor/README.md`. Re-apply them after
 any re-vendor, then run `python3 update_sri.py`.
+
+The Do Not Track / Global Privacy Control opt-out is ours, not the vendor's,
+and it lives at the top of `theme.js` because that is the one script every
+counted page loads. `tools/add_theme_script.py --check` fails if a page loads
+the counter without `theme.js` ahead of it, and if a page with a static
+`js-enabled` class does not link `noscript.css`.
+
+To see what the beacon would send without sending it, open a page and call
+`goatcounter.url()` in the console.
 
 ---
 
@@ -1127,8 +1202,9 @@ curl -s -H "Authorization: Bearer $(gcloud auth application-default print-access
 `main` is production and deploys on every push. Promotion is **Actions →
 Promote QA to production**, which fast-forwards `main`.
 
-Work on QA in `../csoh-qa`, a worktree permanently on `qa`. Don't `git switch
-qa` in the main checkout; other sessions share it.
+Work on QA in `../csoh-qa`, a worktree permanently on `qa` (create it once
+with `git worktree add ../csoh-qa qa`). Don't `git switch qa` in the main
+checkout; other sessions share it.
 
 - `deploy-qa.yml` has **no `paths:` filter** on purpose: `promote-qa.yml`
   only promotes commits that have a QA run.

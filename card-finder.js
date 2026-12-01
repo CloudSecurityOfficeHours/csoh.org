@@ -31,7 +31,8 @@
     // Lower-cased, accents dropped, and every run of punctuation turned into
     // one space, so "shai hulud" finds "Shai-Hulud" and "tj actions" finds
     // "tj-actions/changed-files".
-    const fold = s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    // U+0300 to U+036F are the combining marks NFKD splits off a letter.
+    const fold = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
     function setUp(finder) {
@@ -46,7 +47,9 @@
         const nouns = finder.dataset.finderNouns || noun + 's';
         if (!bar || !input || !status || !clearBtn || !index || !textSelector) return;
 
-        const synonyms = {};
+        // No prototype, so a typed word is a synonym only when the page
+        // lists it: on a plain object "constructor" would be found too.
+        const synonyms = Object.create(null);
         (finder.dataset.finderSynonyms || '').split(/\s+/).forEach(pair => {
             const eq = pair.indexOf('=');
             if (eq > 0) synonyms[pair.slice(0, eq)] = pair.slice(eq + 1);

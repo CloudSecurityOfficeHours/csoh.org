@@ -86,6 +86,9 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jsonld_safe import script_safe  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 
 # Pages whose JSON-LD is not a mirror of authored prose: chat-resources.html is
@@ -265,9 +268,9 @@ def _walk(obj):
 
 
 def _script_safe(json_source: str) -> str:
-    # The JSON sits inside a <script> element, where "</" can end it early and
-    # "<!--" can change how the rest is parsed. Both escapes are valid JSON.
-    return json_source.replace("</", "<\\/").replace("<!--", "\\u003c!--")
+    # The JSON sits inside a <script> element. jsonld_safe holds the one rule
+    # every JSON-LD writer under tools/ follows, and says why.
+    return script_safe(json_source)
 
 
 def json_text(value, text: str, pos: int) -> str:
@@ -663,7 +666,7 @@ def self_test() -> list[str]:
     fixed = converges(page([faq(("Old question?", "Old answer."))], details), "details")
     if faq_in(fixed) != [("Is CWPP the same as EDR?", "No. Never paste </script> here.")]:
         bad.append("a <details>/<summary> FAQ was not mirrored word for word, or its </script> broke the block")
-    if "<\\/script>" not in fixed:
+    if "\\u003c/script>" not in fixed or "</script> here" in fixed:
         bad.append("an answer containing </script> was written into the JSON-LD unescaped")
 
     ranged = ('<h2>Frequently asked questions</h2><details><summary>Q one?</summary><p>A one.</p></details>'

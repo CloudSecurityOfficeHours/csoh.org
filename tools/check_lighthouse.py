@@ -21,8 +21,10 @@ Usage:
     python3 tools/check_lighthouse.py --pages index.html resources.html
     python3 tools/check_lighthouse.py --seo 90 --perf 70  # relax thresholds
 
-Exit code is non-zero if any sampled page misses any threshold - wire
-into CI to catch regressions.
+Exit code is non-zero if any sampled page misses any threshold. This is a
+hand tool for checking several pages, or a local server, before a deploy.
+The weekly automated check is tools/check_pagespeed.py, which measures the
+home page through the PageSpeed Insights API.
 """
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ DEFAULT_SAMPLE = [
     "/",
     "/what-is-cloud-security.html",
     "/cspm-vs-cnapp.html",
-    "/resources.html",
+    "/resources-security-tools.html",
     "/cloud-security-certifications.html",
     "/breaches/capital-one.html",
     "/github-actions.html",

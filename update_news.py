@@ -4,7 +4,9 @@
 - Pulls from multiple non-paywalled RSS/Atom feeds.
 - Filters for cloud security topics.
 - Ensures at least MIN_SOURCES distinct sources per update.
-- Avoids duplicates across news.html and resources.html.
+- Skips an article already on news.html or already listed as a curated
+  resource (the links on resources.html and the resources-<category>.html
+  pages beside it).
 """
 
 import argparse
@@ -12,6 +14,7 @@ import datetime as dt
 import html
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -150,6 +153,33 @@ TAG_KEYWORDS = {
 }
 
 
+# Bounds on what one feed can make this run read or chew on. A feed is a few
+# hundred kilobytes, a headline a line, a summary a paragraph or an article
+# body. Past these sizes the input is not a normal feed, and the tag-stripping
+# regex in strip_html() is quadratic on a long run of "<", so an unbounded
+# summary can hold the job until it is killed.
+MAX_FEED_BYTES = 10_000_000
+MAX_TITLE_CHARS = 1_000
+MAX_SUMMARY_CHARS = 20_000
+
+
+def is_web_url(url: str) -> bool:
+    """True for an http(s) URL with a host: the only kind a card may link to.
+
+    A feed's <link> is whatever its publisher, or whoever now holds its
+    domain, puts there. The page escapes it for HTML, which does nothing about
+    its scheme: javascript:, an Office or mobile app scheme, file: and the rest
+    are well-formed attribute values. Cards are merged with no human reading
+    them, and the URL gate in tools/check_all_site_urls.py is the only other
+    check, so anything that is not a web address is dropped here.
+    """
+    try:
+        parts = urlparse((url or "").strip())
+        return parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
 def fetch_feed(url: str, timeout: int = 15) -> Optional[str]:
     req = urllib.request.Request(
         url,
@@ -160,9 +190,13 @@ def fetch_feed(url: str, timeout: int = 15) -> Optional[str]:
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read().decode("utf-8", errors="replace")
+            body = resp.read(MAX_FEED_BYTES + 1)
     except Exception:
         return None
+    if len(body) > MAX_FEED_BYTES:
+        print(f"Warning: {url} sent more than {MAX_FEED_BYTES} bytes; skipping it this run.", file=sys.stderr)
+        return None
+    return body.decode("utf-8", errors="replace")
 
 
 def normalize_dashes(text: str) -> str:
@@ -337,6 +371,9 @@ def normalize_url(url: str) -> str:
 
 def resolve_url(url: str, timeout: int = 10) -> str:
     """Follow redirects and return the final destination URL."""
+    if not is_web_url(url):
+        # urlopen also speaks file: and ftp:. Nothing but a web address is requested.
+        return url
     req = urllib.request.Request(
         url,
         method="HEAD",
@@ -394,10 +431,10 @@ def parse_rss(xml_text: str, source_name: str) -> List[Dict[str, str]]:
             )
             summary = entry.findtext(f"{ns}summary") or entry.findtext(f"{ns}content") or ""
             items.append({
-                "title": title,
+                "title": title[:MAX_TITLE_CHARS],
                 "link": link,
                 "published": published,
-                "summary": summary,
+                "summary": summary[:MAX_SUMMARY_CHARS],
                 "source": source_name,
             })
         return items
@@ -416,21 +453,29 @@ def parse_rss(xml_text: str, source_name: str) -> List[Dict[str, str]]:
         if encoded and ("&#x23&#x3b;" in summary or "&#;x26;#" in summary):
             summary = encoded
         items.append({
-            "title": title,
+            "title": title[:MAX_TITLE_CHARS],
             "link": link,
             "published": published,
-            "summary": summary,
+            "summary": summary[:MAX_SUMMARY_CHARS],
             "source": source_name,
         })
     return items
 
 
-def load_existing_urls(news_path: str, resources_path: str) -> set:
-    urls = set()
-    for path in (news_path, resources_path):
+def resource_urls(resources_path: str) -> set:
+    """Every link on the resources hub and on the category pages beside it.
+
+    The curated resource cards live on the resources-<category>.html pages;
+    the hub named by `resources_path` only links to those pages. Reading the
+    hub alone would compare news against a handful of links and let an
+    article that duplicates a curated resource through.
+    """
+    hub = Path(resources_path)
+    pages = [hub] + sorted(hub.parent.glob("resources-*.html"))
+    urls: set = set()
+    for page in pages:
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                urls.update(normalize_url(u) for u in extract_links(f.read()))
+            urls.update(normalize_url(u) for u in extract_links(page.read_text(encoding="utf-8")))
         except FileNotFoundError:
             continue
     return urls
@@ -455,21 +500,31 @@ def parse_existing_cards(html_text: str) -> List[Dict[str, str]]:
     Returns a list suitable for feeding back into render_card / schema builders.
     """
     entries: List[Dict[str, str]] = []
+    # A card this function cannot read is not carried forward, so the next
+    # write removes it from the page. Count those and say so: a change to the
+    # card markup that the patterns no longer match would otherwise empty the
+    # page one run at a time without a word.
+    unreadable = 0
     for match in EXISTING_CARD_RE.finditer(html_text):
         url = html.unescape(match.group(1))
+        if not is_web_url(url):
+            continue
         body = match.group(3)
 
         h3m = CARD_H3_RE.search(body)
         if not h3m:
+            unreadable += 1
             continue
         title = strip_html(html.unescape(h3m.group(1)))
 
         datem = ARTICLE_DATE_RE.search(body)
         if not datem:
+            unreadable += 1
             continue
         try:
             pub_dt = dt.datetime.strptime(datem.group(1).strip(), "%B %d, %Y")
         except ValueError:
+            unreadable += 1
             continue
         pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
 
@@ -491,6 +546,9 @@ def parse_existing_cards(html_text: str) -> List[Dict[str, str]]:
             "published": format_datetime(pub_dt),
             "source": source,
         })
+    if unreadable:
+        print(f"Warning: {unreadable} card(s) already on the page could not be read "
+              "(no title or no readable date) and will not be carried forward.", file=sys.stderr)
     return entries
 
 
@@ -1033,6 +1091,32 @@ def select_with_source_cap(
     return selected, held
 
 
+def collect_candidates(
+    feeds_with_text: Iterable[Tuple[Dict[str, str], Optional[str]]],
+    existing_urls: set,
+) -> List[Tuple[str, Dict[str, str]]]:
+    """(normalised link, item) for every feed item worth a redirect lookup.
+
+    Feeds are read in the order given so the run stays deterministic. An item
+    is dropped here when it has no title, when its link is not a web address,
+    or when the link is already published or already seen this run.
+    """
+    candidates: List[Tuple[str, Dict[str, str]]] = []
+    seen_norm: set = set()
+    for feed, xml_text in feeds_with_text:
+        if not xml_text:
+            continue
+        for item in parse_rss(xml_text, feed["name"]):
+            if not item.get("title") or not is_web_url(item.get("link", "")):
+                continue
+            norm = normalize_url(item["link"])
+            if norm in existing_urls or norm in seen_norm:
+                continue
+            seen_norm.add(norm)
+            candidates.append((norm, item))
+    return candidates
+
+
 def build_entries(
     news_path: str,
     resources_path: str,
@@ -1052,11 +1136,7 @@ def build_entries(
         preserved = []
 
     existing_urls: set = {normalize_url(e["link"]) for e in preserved}
-    try:
-        with open(resources_path, "r", encoding="utf-8") as f:
-            existing_urls.update(normalize_url(u) for u in extract_links(f.read()))
-    except FileNotFoundError:
-        pass
+    existing_urls.update(resource_urls(resources_path))
 
     today_date = dt.datetime.now(dt.timezone.utc).date()
     collected: List[Dict[str, str]] = []
@@ -1067,27 +1147,15 @@ def build_entries(
     with ThreadPoolExecutor(max_workers=FEED_WORKERS) as pool:
         feed_xml = list(pool.map(lambda f: fetch_feed(f["url"]), FEEDS))
 
-    # Gather candidates in FEEDS order so the run stays deterministic, and
-    # drop anything already published before paying for a redirect lookup.
-    candidates: List[Tuple[str, Dict[str, str]]] = []
-    seen_norm: set = set()
-    for feed, xml_text in zip(FEEDS, feed_xml):
-        if not xml_text:
-            continue
-        for item in parse_rss(xml_text, feed["name"]):
-            if not item.get("title") or not item.get("link"):
-                continue
-            norm = normalize_url(item["link"])
-            if norm in existing_urls or norm in seen_norm:
-                continue
-            seen_norm.add(norm)
-            candidates.append((norm, item))
+    candidates = collect_candidates(zip(FEEDS, feed_xml), existing_urls)
 
     resolved_map = resolve_urls([norm for norm, _ in candidates])
 
     for norm, item in candidates:
         resolved = normalize_url(resolved_map.get(norm, norm))
-        if resolved in existing_urls:
+        # A redirect can leave the web (urllib follows http to ftp), so the
+        # destination is held to the same rule as the feed's own link.
+        if resolved in existing_urls or not is_web_url(resolved):
             continue
         item["link"] = resolved
         existing_urls.add(resolved)
@@ -1173,6 +1241,102 @@ def build_entries(
     return selected[:max_articles], newest_iso
 
 
+def self_test() -> int:
+    """Planted feed items and cards, both directions. Makes no network request.
+
+    The hostile half is a feed whose items link somewhere other than the web,
+    an oversized response and an oversized summary. The controls are ordinary
+    items and cards, which have to come through exactly as before.
+    """
+    failed = 0
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    web = ["https://example.com/a", "http://example.com/a", "HTTPS://Example.com/a?x=1#y", " https://example.com/a "]
+    not_web = [
+        "javascript:alert(document.domain)//cloud", "JaVaScRiPt:alert(1)", "data:text/html,x",
+        "ms-word:ofe|u|https://example.com/report.docm", "intent://example.com/#Intent;scheme=https;end",
+        "file:///etc/passwd", "ftp://example.com/x", "/blog/post", "//example.com/x", "example.com/a",
+        "https://", "http:///path", "", "mailto:a@example.com",
+    ]
+    for url in web:
+        check(is_web_url(url), f"control: {url.strip()!r} is a web address")
+    for url in not_web:
+        check(not is_web_url(url), f"{url!r} is not a web address")
+
+    def item(title: str, link: str, summary: str = "cloud security") -> str:
+        return (f"<item><title>{title}</title><link>{html.escape(link)}</link>"
+                f"<pubDate>Sat, 07 Nov 2026 10:00:00 GMT</pubDate>"
+                f"<description>{html.escape(summary)}</description></item>")
+
+    rss = ('<?xml version="1.0"?><rss version="2.0"><channel>'
+           + item("Cloud breach report", "https://example.com/keep-me")
+           + "".join(item(f"Cloud patch {n}", link) for n, link in enumerate(not_web[:9]))
+           + item("Cloud flood", "https://example.com/flood", "<" * 200_000)
+           + "</channel></rss>")
+    atom = ('<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">'
+            '<entry><title>Cloud atom ok</title><link href="https://example.com/atom-ok"/>'
+            "<updated>2026-11-07T10:00:00Z</updated><summary>cloud</summary></entry>"
+            '<entry><title>Cloud atom bad</title><link href="data:text/html,x"/>'
+            "<updated>2026-11-07T10:00:00Z</updated><summary>cloud</summary></entry></feed>")
+    got = collect_candidates([({"name": "Test RSS"}, rss), ({"name": "Test Atom"}, atom)], set())
+    links = [norm for norm, _ in got]
+    check(links == ["https://example.com/keep-me", "https://example.com/flood", "https://example.com/atom-ok"],
+          "only the items that link to the web become candidates (RSS <link> and Atom href)")
+    flood = next((it for norm, it in got if norm.endswith("/flood")), {"summary": ""})
+    check(len(flood["summary"]) == MAX_SUMMARY_CHARS, "an oversized summary is cut before any regex runs over it")
+    long_title = parse_rss('<rss><channel>' + item("T" * 5000, "https://example.com/t") + "</channel></rss>", "x")
+    check(len(long_title[0]["title"]) == MAX_TITLE_CHARS, "an oversized title is cut the same way")
+
+    kept = next(it for norm, it in got if norm.endswith("/keep-me"))
+    card = render_card(kept, "")
+    check('<a href="https://example.com/keep-me" class="card-link"' in card and "<h3>Cloud breach report</h3>" in card,
+          "control: an ordinary item renders its card as before")
+
+    hostile_card = card.replace("https://example.com/keep-me", "javascript:alert(1)")
+    check(card != hostile_card and [e["link"] for e in parse_existing_cards(card + "\n" + hostile_card)]
+          == ["https://example.com/keep-me"],
+          "a card already on the page is kept only if its link is a web address")
+
+    class _Response:
+        def __init__(self, size: int) -> None:
+            self.size = size
+            self.url = "https://example.com/feed"
+
+        def read(self, n: int = -1) -> bytes:
+            return b"x" * (self.size if n < 0 else min(n, self.size))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc) -> bool:
+            return False
+
+    asked: List[str] = []
+    real_urlopen = urllib.request.urlopen
+    try:
+        def fake_urlopen(req, timeout=None):
+            asked.append(req.full_url)
+            return _Response(MAX_FEED_BYTES + 5 if "big" in req.full_url else 2048)
+
+        urllib.request.urlopen = fake_urlopen
+        check(fetch_feed("https://example.com/big.xml") is None, "a response over the size limit is not used")
+        check(fetch_feed("https://example.com/small.xml") == "x" * 2048, "control: a normal response is returned whole")
+        asked.clear()
+        check(resolve_url("javascript:alert(1)") == "javascript:alert(1)" and resolve_url("file:///etc/passwd") == "file:///etc/passwd"
+              and asked == [], "a link that is not a web address is never requested")
+        check(resolve_url("https://example.com/moved") == "https://example.com/feed" and asked == ["https://example.com/moved"],
+              "control: a web link is still resolved")
+    finally:
+        urllib.request.urlopen = real_urlopen
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Update news.html from RSS feeds")
     parser.add_argument("--news-file", default="news.html")
@@ -1193,7 +1357,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Max articles from any one source; 0 disables. Over-cap items "
         "backfill the page if there isn't enough from other sources.",
     )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Run the planted feed and card cases and exit; fetches nothing, writes nothing.",
+    )
     args = parser.parse_args(argv)
+
+    if args.self_test:
+        return self_test()
 
     try:
         entries, newest_iso = build_entries(

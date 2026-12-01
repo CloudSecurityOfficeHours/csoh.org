@@ -110,8 +110,8 @@ resource "aws_cloudfront_distribution" "site" {
   # the file to serve; "error_caching_min_ttl" is how long, in seconds, to
   # cache that error before re-asking the origin.)
   # 404: missing object (ListBucket is granted, so S3 returns a true 404).
-  # 403: genuinely forbidden (should be rare - we simply don't upload
-  #      sensitive files; see the publish exclude list in CI).
+  # 403: genuinely forbidden (should be rare: sensitive files are never
+  #      staged; see tools/site-publish.filter).
   custom_error_response {
     # Origin said "not found".
     error_code = 404
@@ -182,10 +182,12 @@ resource "aws_cloudfront_distribution" "site" {
     # provider use its own "TLSv1" default, which matches what CloudFront
     # actually enforces, and the plan comes back clean.
     #
-    # This is not a weakness in the TLS visitors negotiate. Nothing reaches this
-    # distribution except Cloudflare, over its own connection; the public
-    # csoh.org certificate and its TLS floor (min_tls_version in
-    # ../cloudflare/zone.tf) live at the edge, not here.
+    # Visitors negotiate TLS with Cloudflare: the public csoh.org certificate
+    # and its TLS floor (min_tls_version in ../cloudflare/zone.tf) live at the
+    # edge, not here. This distribution's own *.cloudfront.net hostname is
+    # public, though, so a client that connects to it directly can negotiate
+    # TLS 1.0. The content is public and the response headers policy below
+    # still applies, so that is an accepted gap, not a hidden one.
     #
     # IF THIS DISTRIBUTION EVER GETS AN ACM CERTIFICATE on a real hostname, add
     # `minimum_protocol_version = "TLSv1.2_2021"` back at the same time. At that

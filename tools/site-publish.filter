@@ -1,18 +1,37 @@
 # =============================================================================
 # csoh.org static-publish filter (rsync --filter merge file)
 # -----------------------------------------------------------------------------
-# Produces the EXACT public file set that the GCP nginx container serves, for
-# upload to the object-storage origins (AWS S3, Azure Blob static website).
+# The one definition of what is public, for all three origins.
 #
-# Static object hosting has no request-time access rules - whatever we upload
-# is publicly readable. So instead of replicating nginx's `deny`/`return 403`
-# blocks at request time, we simply never upload the files nginx would block.
-# This file is the single source of truth for "what is public"; keep it in
-# sync with nginx.conf (block rules) and the Dockerfile (strip list).
+# tools/stage_site.sh copies the repo through this filter into a staging
+# directory. That directory is uploaded as-is to the object-storage origins
+# (AWS S3, Azure Blob static website), and the Dockerfile's first stage runs
+# the same script to fill the nginx image for GCP. A file this filter drops
+# exists on no origin.
 #
-# Rules are evaluated top-to-bottom, FIRST MATCH WINS - so the JSON allowlist
-# must precede the `*.json` block.
+# Object storage has no request-time access rules: whatever is uploaded is
+# publicly readable. So the rule is "never stage it", not "block the request".
+# nginx.conf also refuses the same kinds of file at request time, as a second
+# lock on the one origin that can have one. Keep its deny rules and its JSON
+# allowlist in step with this file.
+#
+# THIS IS A DENY-LIST: anything no rule names is published. A new kind of
+# internal file needs a rule here before it is committed.
+#
+# Rules are evaluated top-to-bottom, FIRST MATCH WINS, so every allow rule
+# must sit above the deny rule it is an exception to.
 # =============================================================================
+
+# --- /.well-known/ is public, whatever it holds ---
+#
+# It is a dotted path, so the `- .*` catch-all further down would drop it, and
+# it is the RFC 9116 canonical location for security.txt (our /security.txt
+# names that URL in its `Canonical:` field). The directory needs its own `+`
+# rule or rsync never descends into it. These two rules come first so that a
+# JSON file placed here is public too, which is what the `location ^~
+# /.well-known/` carve-out in nginx.conf does on the GCP origin.
++ /.well-known/
++ /.well-known/**
 
 # --- JSON: keep only the files nginx allowlists; block all others ---
 #     (preview-mapping.json, manifest.json, meetings-search-index.json,
@@ -26,22 +45,13 @@
 - *.json
 
 # --- Hidden files/dirs (nginx: `location ~ /\.` -> 403) ---
-#
-# /.well-known/ is the one dotted path that must be PUBLIC: it is the RFC 9116
-# canonical location for security.txt, and our /security.txt names that URL in
-# its `Canonical:` field. It has to be allowed before the `- .*` catch-all
-# below (first match wins), and the directory itself needs its own `+` rule or
-# rsync never descends into it to see the file. Mirrors the `location ^~
-# /.well-known/` carve-out in nginx.conf - keep the two in step.
-+ /.well-known/
-+ /.well-known/**
 - .git/
 - .github/
 - .claude/
 - .*
 
 # --- Scripts, docs, configs, backups ---
-#     (nginx ext blocklist and Dockerfile find-delete:
+#     (nginx refuses the same extensions at request time:
 #      py|pyc|md|sh|bak|config|dist|fla|inc|ini|log|psd|sql|swp|swo|pem|key|crt)
 - *.py
 - *.pyc
@@ -63,7 +73,16 @@
 - *.crt
 - *-report.txt
 
-# --- Internal dirs / build + dev artefacts (Dockerfile + .dockerignore) ---
+# --- Terraform working files ---
+#     The .tf sources under infra/ are published as teaching material. State
+#     files hold resource attributes in plaintext and .tfvars files hold input
+#     values, so neither may follow them out.
+- *.tfvars
+- *.tfvars.json
+- *.tfstate
+- *.tfstate.*
+
+# --- Internal dirs / build + dev artefacts ---
 - /tools/
 - /seo-audits/
 - __pycache__/

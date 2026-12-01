@@ -682,8 +682,10 @@ def main() -> int:
         print("Nothing to do.", file=sys.stderr)
         return 0
 
-    staging = Path("/tmp/csoh-backfill")
-    staging.mkdir(parents=True, exist_ok=True)
+    # Recaps are staged under a predictable name in a shared directory before
+    # add_meeting.py publishes them, so the directory has to be ours alone:
+    # see private_dir() and write_private() in fetch_zoom_transcript.py.
+    staging = z.private_dir("csoh-backfill")
 
     successes = 0
     failures: list[tuple[str, str]] = []
@@ -727,7 +729,7 @@ def main() -> int:
             continue
 
         md_path = staging / f"csoh-{date}.md"
-        md_path.write_text(md, encoding="utf-8")
+        z.write_private(md_path, md.encode("utf-8"))
 
         # Flag, never strip: see CHATTER_RULES for why.
         chatter = chatter_findings(md)

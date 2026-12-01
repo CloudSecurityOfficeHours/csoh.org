@@ -61,9 +61,12 @@ on:
 # because GitHub blocks self-approval and the auto-merge feature does NOT
 # honor the App's ruleset bypass for the approval requirement.
 permissions:
-  # `contents: read` = may clone/read repo files, but may NOT push commits,
-  # open PRs, or touch issues. Those happen via the App/PAT tokens instead.
+  # `contents: read` = may clone/read repo files, but may NOT push commits or
+  # open PRs. Those happen via the App/PAT tokens instead.
   contents: read
+  # `issues: write` = may open and comment on issues. Used by one step, the
+  # regression issue, because the App token has no issues permission.
+  issues: write
 
 # -----------------------------------------------------------------------------
 # §3 - Concurrency (matches "Anatomy / §3" on github-actions.html)
@@ -120,7 +123,7 @@ jobs:
         # `uses:` runs a prebuilt action published on GitHub. The text after
         # `@` pins the EXACT commit (a 40-char SHA) of that action - far safer
         # than a movable tag like `v3`, because a SHA can't be changed under us
-        # to inject malicious code. The trailing `# v3.1.1` is just a
+        # to inject malicious code. The trailing `# vX.Y.Z` is just a
         # human-friendly note of which release that SHA corresponds to.
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         # `with:` passes inputs (named parameters) into the action.
@@ -403,7 +406,10 @@ jobs:
         # Only runs when the Detect-regression step flagged a real drop.
         if: steps.regression.outputs.regressed == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          # The job's own token, with `issues: write` from the permissions
+          # block. The csoh-ci App token used elsewhere in this job cannot
+          # open issues: the App holds no issues permission.
+          GH_TOKEN: ${{ github.token }}
           # Pull the multi-line issue text the regression step produced into an
           # env var, so the shell below can pipe it in without quoting headaches.
           ISSUE_BODY: ${{ steps.regression.outputs.body }}

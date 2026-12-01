@@ -70,28 +70,18 @@ are themselves just DNS records - forge the answer and you strip both. See
 what each record buys and how to verify the chain end to end.
 
 **`dns_dnssec.tf` is only half the control; the other half is not
-Terraform's to do.** `cloudflare_zone_dnssec` signs the zone: `dig DNSKEY
-csoh.org` returns a KSK and a ZSK (alg 13) and `dig +dnssec csoh.org A` returns
-RRSIGs. Delegation is the separate half, done at the registry, and it is live
-(as of 2026-08-09): `dig +short DS csoh.org` returns `2371 13 2 ...`,
-`whois csoh.org` reports `DNSSEC: signedDelegation`, and both Google and
-Cloudflare DNS-over-HTTPS answer with `AD=true`.
-
-**Do not submit a DS record.** One is already published, and submitting a second
-one (or one for a key that is not the current KSK) is the DNSSEC failure that
-makes a domain disappear for every validating resolver.
-
-**Cloudflare being the registrar does not make DS submission automatic**, so
-signing alone can leave a zone signed but undelegated. Do not check that with
-`dig +dnssec ... | grep flags:`, which returns no `ad` flag on some network
-paths even for known-good domains. Verify with a resolver that reports
-validation over HTTPS, and against a control domain, per
-[SECURITY.md -> DNS & Email Security](../SECURITY.md#dns--email-security).
+Terraform's to do.** `cloudflare_zone_dnssec` signs the zone. Delegation, the
+DS record at the `.org` registry, is a separate step that neither
+`terraform apply` nor Cloudflare being the registrar performs. It is done: a DS
+record is published and validating resolvers accept the chain, so there is
+nothing left to submit. The reasons, the checks to run (over DNS-over-HTTPS,
+against a control domain) and what to do before a registrar transfer are in
+[`MANUAL_SECURITY_STEPS.md`](MANUAL_SECURITY_STEPS.md) section 4, the one place
+that explanation is kept.
 
 `prevent_destroy` on the resource is about not silently unsigning a zone the
-parent is delegating to - which, with the DS live, would break resolution
-rather than merely drop protection. Runbook:
-[`MANUAL_SECURITY_STEPS.md`](MANUAL_SECURITY_STEPS.md) section 4.
+parent is delegating to, which with the DS live would break resolution rather
+than merely drop protection.
 
 All four states live in the same GCS bucket (`csoh-org-495800-tfstate`) under
 separate prefixes (`csoh/aws`, `csoh/azure`, `csoh/prod`, `csoh/cloudflare`).
@@ -101,10 +91,12 @@ of the dirs.
 
 ## Build & publish
 
-`tools/stage_site.sh` produces `dist/` - the exact public file set (its rsync
-filter, `tools/site-publish.filter`, mirrors nginx.conf's block rules and the
-Dockerfile strip list, so all three origins serve byte-identical content).
-`.github/workflows/deploy.yml` builds once, then fans out:
+`tools/stage_site.sh` produces `dist/`, the public file set, by copying the
+repository through the deny-list `tools/site-publish.filter`. The first stage of
+the `Dockerfile` runs the same script, so that one file decides what is public
+on all three origins; nginx.conf's deny rules are a second lock on the GCP
+origin only. `.github/workflows/deploy.yml` stages once for the two object
+stores, then fans out:
 
 ```
 build (search index + stage dist/) ─┬─► publish-aws    (s3 sync + CF invalidate) ─┐
@@ -119,8 +111,8 @@ key, and since assets are served `immutable, max-age=31536000` that wrong answer
 sticks for a year while SRI blocks the file and the site renders unstyled. The
 final `purge-cloudflare` job runs only after all
 three origins are current, purges the edge, then re-derives every versioned
-asset's SHA-384 from what the edge actually serves and fails the deploy on a
-mismatch.
+asset's SHA-384 from what the edge and each origin actually serve and fails the
+deploy on a mismatch.
 
 `publish-gcp` is the only origin that ships a container, and it is the only one
 with an admission control in front of it. **Binary Authorization is enforcing**
@@ -143,10 +135,11 @@ Three things about it are easy to get wrong:
   `csoh-containers/*` silently stops covering anything at a nested path. Getting
   this wrong over-denies, which surfaces as a failed deploy rather than as a
   control that quietly is not there.
-- **`ignore_changes` does not apply on create.** Both services are declared with
-  the `hello` placeholder image, which this policy denies, so the policy resource
-  carries a `depends_on` naming both services. The same trap returns if either
-  service is ever force-replaced while the policy is enforcing.
+- **`ignore_changes` does not apply on create.** All three services are declared
+  with the `hello` placeholder image, which this policy denies, so the policy
+  resource carries a `depends_on` naming `site`, `site_qa` and `site_preview`.
+  The same trap returns if any of them is ever force-replaced while the policy
+  is enforcing.
 
 A denied deploy does not fail cleanly: the revision is created and fails,
 traffic stays on the previous revision (so the site stays up), and the service
@@ -197,15 +190,18 @@ is exactly the failure that job exists to stop.
 
 ### There are TWO Cloudflare tokens, and they are not interchangeable
 
-The cache-purge token above is deliberately useless for anything else. Running
+The cache-purge token above is deliberately useless for anything else, and it
+is kept only in the Actions secret `CLOUDFLARE_API_TOKEN`. Running
 `terraform apply` against `infra/terraform/cloudflare/` needs a **second, broader
-token**. Reaching for the narrow CI one produces a pile of
+token**, kept out of CI in the gitignored `.env` as `CLOUDFLARE_TF_API_TOKEN`.
+The provider reads `CLOUDFLARE_API_TOKEN`, so map it for the run:
+`export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_TF_API_TOKEN"`. Reaching for the narrow CI one produces a pile of
 `Authentication error (10000)` and `Unauthorized to access requested resource
 (9109)` failures that look like a broken config rather than a scope problem.
 
 Cloudflare gates each *ruleset phase* behind its own permission group, and this
-stack spans four phases plus DNS, load balancing, zone settings, and Zero Trust
-Access. Miss one group and only the resources it covers fail, so the missing
+stack spans three phases plus DNS, load balancing, zone settings, a Worker, and
+Zero Trust Access. Miss one group and only the resources it covers fail, so the missing
 permissions surface a couple at a time across several runs. The complete set:
 
 | Scope | Permission | Needed for |
@@ -213,29 +209,32 @@ permissions surface a couple at a time across several runs. The complete set:
 | **Account** → Load Balancing: Monitors and Pools | Edit | `cloudflare_load_balancer_pool`, `cloudflare_load_balancer_monitor` (both account-scoped) |
 | **Zone** → Zone | Read | reading the zone at all |
 | **Zone** → Zone Settings | Edit | `cloudflare_zone_settings_override` (zone.tf: TLS mode, min version, HSTS-adjacent dials) |
-| **Zone** → DNS | Edit | `cloudflare_record.www` |
+| **Zone** → DNS | Edit | every `cloudflare_record` (`www`, `qa`, the CAA set, DMARC, MTA-STS, TLS-RPT) |
 | **Zone** → Load Balancers | Edit | `cloudflare_load_balancer` (zone-scoped) |
 | **Zone** → Cache Rules | Edit | the `http_request_cache_settings` ruleset |
 | **Zone** → Dynamic Redirect | Edit | the `http_request_dynamic_redirect` ruleset (www -> apex, legacy paths) |
 | **Zone** → Transform Rules | Edit | the `http_response_headers_transform` ruleset (the security headers) |
-| **Zone** → Origin Rules | Edit | the `http_request_origin` ruleset (rules.tf: the Host rewrite that routes qa.csoh.org to the QA Cloud Run service) |
+| **Account** → Workers Scripts | Edit | `cloudflare_workers_script` (qa.tf: the Worker that rewrites the Host header for qa.csoh.org) |
+| **Zone** → Workers Routes | Edit | `cloudflare_workers_route` (qa.tf: binds that Worker to `qa.csoh.org/*`) |
 | **Account** → Access: Apps and Policies | Edit | `cloudflare_zero_trust_access_application`, `cloudflare_zero_trust_access_policy` (qa.tf: the login in front of qa.csoh.org) |
 
-The last two each fail in the misleading way this section warns about when
-missing, so they are worth a note.
+The ruleset groups and the Access group each fail in the misleading way this
+section warns about when missing, so they are worth a note.
 
-**Origin Rules.** Without the group, Terraform reports `request is not
-authorized` against the ruleset resource, with every other resource in the same
+**Ruleset phases.** Without a phase's group, Terraform reports `request is not
+authorized` against that ruleset resource, with every other resource in the same
 apply succeeding. Confirm the group is present before re-running an apply, which
 is faster than reading a partial apply's output:
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CLOUDFLARE_TF_API_TOKEN" \
-  "https://api.cloudflare.com/client/v4/zones/$TF_VAR_zone_id/rulesets/phases/http_request_origin/entrypoint"
+  "https://api.cloudflare.com/client/v4/zones/$TF_VAR_zone_id/rulesets/phases/http_response_headers_transform/entrypoint"
 ```
 
-`200` means the group is there, `403` means it is not. Swap the phase name to
-check any of the other three.
+`200` means the group is there, `403` means it is not. Swap the phase name
+(`http_request_dynamic_redirect`, `http_request_cache_settings`) to check the
+other two. This stack declares no Origin Rule: the Host rewrite for
+`qa.csoh.org` is a Worker, because Host Header Override needs a paid plan.
 
 **Access is ACCOUNT-scoped, not zone-scoped.** An Access application protecting
 one hostname inside this zone reads like a zone-scoped object, and the provider
@@ -314,7 +313,7 @@ rather than configured as Variables.
 
 Keyless is not the same as scoped. What each cloud *trusts* is a claim inside
 the GitHub OIDC token, and the design rule is that all three pin the identical
-subject:
+production subject:
 
 ```
 repo:CloudSecurityOfficeHours/csoh.org:environment:production
@@ -324,7 +323,7 @@ repo:CloudSecurityOfficeHours/csoh.org:environment:production
 |---|---|---|
 | AWS | `aws/oidc.tf` | `StringEquals` on `token.actions.githubusercontent.com:sub` |
 | Azure | `azure/identity.tf` | `subject = "repo:.../csoh.org:environment:production"` |
-| GCP | `gcp/wif.tf` | `attribute_condition` on `assertion.sub` + a `principal://` IAM member |
+| GCP | `gcp/wif.tf`, `gcp/preview.tf` | `attribute_condition` on `assertion.sub` + a `principal://` IAM member. GCP alone also names `environment:qa` and `environment:pr-preview`, each with its own member and service account (below) |
 
 **On GCP, pinning the repository is not enough.** An `attribute_condition` on
 `assertion.repository` alone, with a
@@ -380,20 +379,23 @@ that the two can disagree.
 
 ## Security headers are declared in three places
 
-Header values live in three files, and they must stay in step **by hand** -
-no tool compares them. Change a header in one, change it in all three:
+Header values live in three files, and they must stay in step **by hand**:
+no tool compares the files to each other. Change a header in one, change it in
+all three:
 
 | File | Applies to | Checked by CI? |
 |---|---|---|
-| `infra/terraform/cloudflare/rules.tf` | every response, all origins (the `csoh-security-headers` ruleset) | yes - `check_edge_headers.py` asserts the live edge against this file |
-| `infra/terraform/aws/cloudfront.tf` | the CloudFront origin (`aws_cloudfront_response_headers_policy.security`) | no |
+| `infra/terraform/cloudflare/rules.tf` | every response, all origins (the `csoh-security-headers` ruleset) | yes: `check_edge_headers.py` asserts the live edge against this file |
+| `infra/terraform/aws/cloudfront.tf` | the CloudFront origin (`aws_cloudfront_response_headers_policy.security`) | yes: the deploy runs the same checker against the CloudFront hostname, still with `rules.tf` as the expected values |
 | `nginx-security-headers.conf` | the GCP Cloud Run origin, baked into the container image | no |
 
 The CI column is the part that surprises people: the gate reads `rules.tf` as
-its expected values and the **edge** as its actual values. The other two files
-are neither the source nor the target of any assertion, so a header tightened in
-`rules.tf` alone will pass CI while both origins still serve the old value to
-anyone who reaches their public hostnames directly.
+its expected values, and the **edge** and the **CloudFront hostname** as its
+actual values. `cloudfront.tf` and `nginx-security-headers.conf` are never read.
+So a header tightened in `rules.tf` alone fails the deploy at the CloudFront
+check until `cloudfront.tf` is changed and applied to match, and nothing at all
+notices that the GCP origin still serves the old value to anyone who reaches its
+public hostname directly.
 
 **Azure has no fourth entry, and cannot.** Azure Blob static websites cannot
 emit custom response headers at all, so that origin depends entirely on the
@@ -446,11 +448,12 @@ warns if it never reached Azure. The default is measured, not guessed: 25
 samples can miss Azure entirely, while 40 reached it in every trial. Pass `--samples 1` when checking a
 single origin hostname.
 
-**Scope: this checks the edge, and only the edge.** Neither
-`aws/cloudfront.tf`'s policy nor `nginx-security-headers.conf` is asserted by CI
-against anything, and the script never compares the three files to each other.
-Keeping them in step is manual (see the table above); check an origin by hand
-after editing its headers.
+**Scope: the edge and the CloudFront origin.** `deploy.yml` runs the checker
+twice, against the apex and against the CloudFront hostname with `--samples 1`.
+`nginx-security-headers.conf` is not asserted by CI against anything, and the
+script never compares the three files to each other. Keeping them in step is
+manual (see the table above); check the Cloud Run hostname by hand after editing
+the nginx copy.
 
 It exits non-zero on any missing or drifted header, and `deploy.yml`'s
 `purge-cloudflare` job runs it right after the existing SRI verification, so
@@ -487,14 +490,17 @@ terraform -chdir=infra/terraform/azure apply
 terraform -chdir=infra/terraform/gcp init
 terraform -chdir=infra/terraform/gcp apply
 
-# Cloudflare  (export CLOUDFLARE_API_TOKEN; pass the three origin hostnames)
+# Cloudflare  (export the Terraform token as CLOUDFLARE_API_TOKEN; pass the
+# seven required variables, or keep them in .env as TF_VAR_* and pass none)
 terraform -chdir=infra/terraform/cloudflare init
 terraform -chdir=infra/terraform/cloudflare apply \
   -var account_id=<CF_ACCOUNT_ID> \
   -var zone_id=<CF_ZONE_ID> \
   -var aws_origin_host="$(terraform -chdir=infra/terraform/aws   output -raw cloudfront_domain)" \
   -var gcp_origin_host="$(terraform  -chdir=infra/terraform/gcp   output -raw cloud_run_service_url | sed 's#https://##')" \
-  -var azure_origin_host="$(terraform -chdir=infra/terraform/azure output -raw static_website_host)"
+  -var azure_origin_host="$(terraform -chdir=infra/terraform/azure output -raw static_website_host)" \
+  -var gcp_qa_origin_host="$(terraform -chdir=infra/terraform/gcp output -raw cloud_run_qa_service_url | sed 's#https://##')" \
+  -var 'qa_allowed_emails=["you@example.com"]'
 ```
 
 Then run the deploy workflow once (`gh workflow run "Deploy - build once, publish to AWS + GCP + Azure"`)
@@ -505,8 +511,8 @@ so all three origins have content before any DNS points at them.
 Three settings where a regression is easy to ship and hard to see. Each check
 says what to run and what a regression looks like. Each touches a different
 provider and state prefix, so they are independent of each other.
-[`MANUAL_SECURITY_STEPS.md`](MANUAL_SECURITY_STEPS.md) section 1 covers the
-local toolchain traps for applying them.
+CLAUDE.md ("This machine") covers the local toolchain traps for applying
+them.
 
 **1. GCP: the WIF trust pins named environments**
 (`gcp/wif.tf`, `gcp/variables.tf`; see *OIDC trust* above)
@@ -733,11 +739,12 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
 ## Trade-offs vs. a single-cloud GCP stack
 
 - **WAF**: Cloud Armor's tunable OWASP CRS is replaced by Cloudflare's **Free
-  Managed Ruleset** (lighter coverage) + one free rate-limit rule. To restore
-  parity: Cloudflare paid WAF, or per-origin AWS WAF on CloudFront.
-- **WebP content negotiation**: the `.htaccess`/nginx `Accept`-based `.jpg→.webp`
+  Managed Ruleset** (lighter coverage). There is no rate-limit rule: none is
+  declared in `cloudflare/`. To restore parity: Cloudflare paid WAF, or
+  per-origin AWS WAF on CloudFront.
+- **WebP content negotiation**: a server-side `Accept`-based `.jpg→.webp`
   rewrite has no static-hosting equivalent. Prefer `<picture>` / direct `.webp`
   references in HTML, or Cloudflare Polish (paid).
 - **Origin-side request blocking** (deny dotfiles/`.json`/scripts) is replaced
-  by **not uploading** those files - `tools/site-publish.filter` is the single
-  source of truth for what's public.
+  by **not staging** those files: `tools/site-publish.filter` is the single
+  source of truth for what's public, on all three origins.

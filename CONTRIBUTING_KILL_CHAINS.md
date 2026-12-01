@@ -2,11 +2,13 @@
 
 Thank you for helping grow the CSOH Breach Kill Chain resource! This guide explains exactly what makes a good kill chain entry and how to submit one.
 
+**Short on time?** Nominate the incident with the [Kill Chain Request form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=kill_chain_request.yml). It takes about five minutes. Writing a kill chain takes hours and several tool runs, so a nomination with good sources is a real contribution on its own.
+
 ---
 
 ## What is a kill chain entry?
 
-A kill chain is a **step-by-step reconstruction of a real cloud security breach** - from the attacker's first move to the moment of discovery. It's not a news summary. It's a structured breakdown of *exactly how* the attack progressed, mapped to MITRE ATT&CK Cloud techniques, so security professionals can learn from it and defend against it.
+A kill chain is a **step-by-step reconstruction of a real cloud security breach**, from the attacker's first move to the moment of discovery. It's not a news summary. It's a structured breakdown of *exactly how* the attack progressed, mapped to MITRE ATT&CK Cloud techniques, so security professionals can learn from it and defend against it.
 
 Each entry has:
 - A numbered sequence of attack steps (typically 4-8 steps)
@@ -21,20 +23,16 @@ Each entry has:
 
 Before you start, check these boxes:
 
-- [ ] **There is a real post-mortem or official disclosure.** The attack chain must be sourced - not reconstructed from speculation. Good sources: vendor security blogs (MSRC, AWS Security Blog, Wiz, CrowdStrike, Mandiant), CISA advisories, court documents/indictments, academic papers. News articles alone are not sufficient.
+- [ ] **There is a real post-mortem or official disclosure.** The attack chain must be sourced, not reconstructed from speculation. Good sources: vendor security blogs (MSRC, AWS Security Blog, Wiz, CrowdStrike, Mandiant), CISA advisories, court documents/indictments, academic papers. News articles alone are not sufficient.
 - [ ] **It involves cloud infrastructure.** AWS, Azure, GCP, GitHub Actions, cloud identity (Azure AD / Okta / Duo), or cloud-adjacent supply chain attacks that pivot into cloud environments.
 - [ ] **There is enough technical detail** to write meaningful steps. If the only public information is "company X was breached and data was stolen," there isn't enough to work with yet. Wait for a post-mortem.
-- [ ] **It adds something new.** Check the existing entries first - don't duplicate an incident already covered.
+- [ ] **It adds something new.** Check the existing entries first, and don't duplicate an incident already covered.
 
 ---
 
-## Good candidate breaches (as of mid-2026)
+## Finding an incident to write up
 
-These incidents have solid post-mortems and haven't been added yet. Pick one up!
-
-| Incident | Year | Provider | Where to find the source |
-|---|---|---|---|
-| Sisense customer credential compromise | 2024 | Cloud BI | CISA advisory - cascading cloud-BI supply-chain exposure |
+Open nominations are the [issues labelled `kill-chain`](https://github.com/CloudSecurityOfficeHours/csoh.org/issues?q=is%3Aissue+is%3Aopen+label%3Akill-chain). Each names an incident and the sources to work from. Comment on the issue before you start, so that two people do not write the same chain.
 
 ---
 
@@ -43,12 +41,12 @@ These incidents have solid post-mortems and haven't been added yet. Pick one up!
 Each step should answer three questions:
 
 1. **What did the attacker do?** (the action)
-2. **How did they do it technically?** (the mechanism - command, API endpoint, exploit, technique)
+2. **How did they do it technically?** (the mechanism: command, API endpoint, exploit, technique)
 3. **Why did it work?** (the security failure that enabled it)
 
 **Good step example:**
-> **EC2 IAM role credentials retrieved from IMDS - no authentication required**
-> Thompson used the SSRF to GET `/latest/meta-data/iam/security-credentials/ISRM-WAF-Role`, which returned temporary AWS credentials (AccessKeyId, SecretAccessKey, SessionToken). IMDSv1 served these to any request made from the instance - no token required. The role had been granted far broader S3 permissions than a WAF function ever needs.
+> **EC2 IAM role credentials retrieved from IMDS, with no authentication required**
+> Thompson used the SSRF to GET `/latest/meta-data/iam/security-credentials/ISRM-WAF-Role`, which returned temporary AWS credentials (AccessKeyId, SecretAccessKey, SessionToken). IMDSv1 served these to any request made from the instance, with no token required. The role had been granted far broader S3 permissions than a WAF function ever needs.
 > `MITRE: T1552.005 - Cloud Instance Metadata API`
 
 **Bad step example (too vague):**
@@ -93,10 +91,10 @@ Adding a kill chain therefore has two parts: **(1) create the breach page**, the
 
 ### 1. Create `breaches/<slug>.html`
 
-The reliable way is to **copy the newest existing page in `breaches/`** and edit it in place - that inherits the correct `<head>`, nav, footer, shared-asset integrity hashes, and the `incident-pager` markup, so you only touch the content. In the copy, update:
+The reliable way is to **copy the newest existing page in `breaches/`** and edit it in place. That inherits the correct `<head>`, nav, footer, shared-asset integrity hashes, and the `incident-pager` markup, so you only touch the content. In the copy, update:
 
 - `<title>`, `<meta name="description">`, `<link rel="canonical">`, the Open Graph / Twitter tags, and the OG image path.
-- The two JSON-LD blocks (`Article` and `BreadcrumbList`) - change the name, description, URL, and dates. **Every JSON-LD string must use double quotes**; `tools/check_jsonld.py` (a build gate) fails on single quotes, on a breadcrumb whose last `item` is not the page's canonical URL, and on a breadcrumb that names different pages from the visible one.
+- The two JSON-LD blocks (`Article` and `BreadcrumbList`): change the name, description, URL, and dates. **Every JSON-LD string must use double quotes**; `tools/check_jsonld.py` (a build gate) fails on single quotes, on a breadcrumb whose last `item` is not the page's canonical URL, and on a breadcrumb that names different pages from the visible one.
 - The `<h1>` (e.g. `Capital One 2019`).
 - The `<main class="kc-main kc-page">` body (below).
 
@@ -104,7 +102,7 @@ A breach page with a slide deck outline (`tools/decks/breaches/<slug>.deck`) is 
 
 ### Page body: header + kill chain
 
-Everything below goes inside `<main class="kc-main kc-page" id="main-content">`. Note glossary links use `../glossary.html#term-...` (the `../` is required - the page is one level down).
+Everything below goes inside `<main class="kc-main kc-page" id="main-content">`. Note glossary links use `../glossary.html#term-...` (the `../` is required, because the page is one level down).
 
 ```html
 <div class="inc-header">
@@ -180,7 +178,7 @@ Leave the `<nav class="incident-pager">` block that the copied page already has:
 - **Industries hit.** Write this line for your own breach; never copy a neighbouring card's. Name an industry only when your page says an organization in it was compromised, lost data, money or access, or took services offline because of the attack. Being targeted, or "potentially affected", doesn't count, and a page that names no victim industry gets no line. The industries and their exact spelling are in `tools/breach_industries.py`. List them alphabetically in this exact markup, on its own line after the summary: `<p class="industries-hit"><span class="industries-hit-label" data-finder-skip>Industries hit:</span> <span class="no-glossary">Finance, Retail</span></p>`. The sync tool rejects an unknown industry, and when the order or markup is off it prints the line to paste. Run `python3 tools/sync_breach_deck_index.py` too, so a published deck for the chain picks up the line.
 - **Registration tool.** After writing the card, run `python3 tools/register_kill_chain.py --fix`. It writes the timeline's `ItemList` entry (and its `numberOfItems`), the prev/next pagers on your page and the two it now sits between, and the `sitemap.xml` entry. Then run `python3 tools/register_kill_chain.py --check`: it lists anything your chain still lacks, such as its preview image, README row, breach-lessons entry or year-in-review link, and CI fails until the list is empty. The one exception is the slide deck: the maintainer builds and publishes it, so on your pull request the "no deck" finding is expected and is cleared before merging.
 - **Nav/footer.** Run `python3 tools/sync_chrome.py` so the shared header/footer stay identical site-wide.
-- **Find on this page.** Run `python3 tools/sync_page_finder.py`, then `python3 update_sri.py`. A page copied from an existing chain already has the search field above its chain, between the `page-finder` comments; leave it as it is. CI fails until a page written from scratch has it.
+- **Find on this page.** A page copied from an existing chain already has the search field above its chain, between the `page-finder` comments; leave it as it is. For a page written from scratch, run `python3 tools/sync_page_finder.py` to add the field, then `python3 update_sri.py` so the field's script tag carries the current hash. CI fails until the page has it. Commit only your own page: the deploy re-stamps the hashes on every other page, so leave those out of the pull request.
 
 ---
 
@@ -193,15 +191,15 @@ If you've found a good post-mortem but don't want to write the HTML, you can use
 3. **Upload the file** using the attachment button
 4. **Send a message** like:
 
-   > *"Using this breach page as the template, write a new `breaches/salesloft-drift.html` for the Salesloft/Drift 2025 OAuth token theft campaign, keeping the exact same page structure, classes, and JSON-LD. Here's the post-mortem: [paste URL]"*
+   > *"Using this breach page as the template, write a new `breaches/sisense-2024.html` for the 2024 Sisense customer credential compromise, keeping the exact same page structure, classes, and JSON-LD. Here's the post-mortem: [paste URL]"*
 
 5. Claude will research the incident, write a new breach page in the exact same style as the template, map each step to MITRE ATT&CK techniques, and return the file (remind it to also give you the `breach-card` entry for `breach-timeline.html`; `tools/register_kill_chain.py --fix` writes the `ItemList` entry)
-6. **Review the output** - check the sources, verify the MITRE mappings, and make any corrections
+6. **Review the output**: check the sources, verify the MITRE mappings, and make any corrections
 7. **Submit the updated file as a PR** following the steps below
 
-> **Important:** Always review what Claude produces before submitting. Check that every source link works, every MITRE technique ID is correct, and the technical details match what the post-mortem actually says. Claude can make mistakes, especially on specific command syntax or dates - you're the human reviewer.
+> **Important:** Always review what Claude produces before submitting. Check that every source link works, every MITRE technique ID is correct, and the technical details match what the post-mortem actually says. Claude can make mistakes, especially on specific command syntax or dates. You're the human reviewer.
 
-This approach is particularly useful if you attended a Friday Zoom session where a breach was discussed - you have the context, Claude can handle the formatting.
+This approach is particularly useful if you attended a Friday Zoom session where a breach was discussed: you have the context, and Claude can handle the formatting.
 
 ---
 
@@ -209,7 +207,7 @@ This approach is particularly useful if you attended a Friday Zoom session where
 
 1. **Fork** the [CSOH GitHub repository](https://github.com/CloudSecurityOfficeHours/csoh.org)
 2. **Create a branch** named `kill-chain/incident-name-year` (e.g., `kill-chain/okta-2023`)
-3. **Create `breaches/<slug>.html`** and register it (timeline card and industries line, then `tools/register_kill_chain.py --fix` and `--check`, then `sync_chrome.py`) following the two-step structure above
+3. **Create `breaches/<slug>.html`** and register it (timeline card and industries line, then `tools/sync_breach_timeline_index.py`, `tools/sync_breach_deck_index.py`, `tools/register_kill_chain.py --fix` and `--check`, `tools/sync_chrome.py`, and `tools/sync_page_finder.py` for a page written from scratch) following the two-step structure above
 4. **Open a pull request** with the title format: `Add kill chain: [Incident Name] [Year]`
 5. In the PR description, include:
    - A one-paragraph summary of the incident
@@ -222,15 +220,15 @@ This approach is particularly useful if you attended a Friday Zoom session where
 ## Quality checklist before submitting
 
 - [ ] Every step has a MITRE ATT&CK technique ID that links to attack.mitre.org
-- [ ] Every claim is sourced - no speculation or unverified assertions
+- [ ] Every claim is sourced, with no speculation or unverified assertions
 - [ ] The `step-code` block contains technical specifics (commands, API paths, tool names) not just narrative
-- [ ] The defender section names specific controls, tools, or cloud service features - not generic advice
+- [ ] The defender section names specific controls, tools, or cloud service features, not generic advice
 - [ ] At least 2 primary sources are linked (post-mortem, vendor blog, official advisory, or academic paper)
 - [ ] The incident involves cloud infrastructure (not purely on-premises)
-- [ ] HTML validates - test by opening the file locally in a browser before submitting
+- [ ] HTML validates: test by opening the file locally in a browser before submitting
 
 ---
 
 ## Questions?
 
-Bring your incident to a [Friday Zoom session](https://csoh.kit.com/39feb4f397) - community discussion often surfaces the best technical detail for a step.
+Bring your incident to a [Friday Zoom session](https://csoh.kit.com/39feb4f397). Community discussion often surfaces the best technical detail for a step.

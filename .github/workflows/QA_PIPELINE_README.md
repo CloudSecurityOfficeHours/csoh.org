@@ -17,9 +17,15 @@ push to qa ──► deploy-qa.yml ──► csoh-site-qa (Cloud Run) ──► 
 
 ## Working in it
 
-`/Users/shawn/csoh-qa` is a git worktree permanently on `qa`; the main checkout
-stays on `main`. That separation is not cosmetic - several Claude sessions share
-the main checkout, and `git switch qa` there moves all of them mid-task.
+Work on QA in a second working tree that stays on `qa`, beside the main
+checkout, which stays on `main`. Create it once:
+
+```sh
+git worktree add ../csoh-qa qa
+```
+
+The separation matters when more than one session or editor shares the main
+checkout: `git switch qa` there moves all of them mid-task.
 
 ```sh
 cd ../csoh-qa
@@ -52,9 +58,9 @@ Artifact Registry repo production uses, and `publish-gcp` skips the push when
 the tag already exists. So when a tested commit reaches `main`, production
 derives the identical tag, finds the image present, resolves it to a sha256
 digest, and deploys that digest - no rebuild, no artifact-passing machinery
-between the two workflows. The digest matters: the repo does not set
-`immutable_tags`, because Artifact Registry cannot delete tagged artifacts while
-it does, and retention needs to delete them.
+between the two workflows. The digest matters: the repository sets
+`immutable_tags = false`, because Artifact Registry cannot delete tagged
+artifacts while tags are immutable, and retention needs to delete them.
 
 This only holds while the two workflows produce identical images. **Do not add
 QA-only container settings.** Anything QA-specific belongs at the Cloudflare
@@ -86,7 +92,7 @@ half-finished push cannot corrupt a tag because a push publishes atomically, and
 to win.
 
 **QA is not in the Cloudflare load balancer pool.** Pool members are
-health-checked around the clock (a probe about every 100 seconds), which is
+health-checked around the clock (one probe per origin every 300 seconds, the `interval` in `load_balancer.tf`), which is
 enough that a QA origin inside the pool could never scale to zero, and every
 probe is a billable request. It is a plain proxied DNS record plus a Worker
 instead.

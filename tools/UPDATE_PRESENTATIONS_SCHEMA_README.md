@@ -40,7 +40,8 @@ Non-YouTube cards (e.g., the "Community Contributions" section) are ignored. Onl
 
 ## Requirements
 
-- Python 3.10+ (standard library only; the script uses `X | None` type syntax)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only
 - Run from any directory - the script resolves `presentations.html` relative to the repo root
 
 ## Failure Modes

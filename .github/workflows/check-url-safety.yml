@@ -54,16 +54,21 @@ on:
   # non-HTML PR still gets a green `check-urls` check, quickly, having scanned
   # nothing.
   pull_request:
-  # THERE IS DELIBERATELY NO `push:` TRIGGER. Push-to-main coverage (the
-  # event that actually publishes, including the direct pushes the repo owner
-  # and the csoh-ci App make via the ruleset bypass list) already exists:
-  # site-update-deploy.yml runs the SAME scanner (tools/check_all_site_urls.py)
-  # as a BLOCKING gate on every `**.html` push to main - a stronger check than
-  # this workflow's detection-only run, on the identical event with the
-  # identical path filter, and CI-skip commits skip both workflows equally. So
-  # a push trigger here would only run the full redirect-resolving crawl a
-  # second time in parallel, for no additional coverage. If the inline gate in site-update-deploy.yml
-  # is ever removed, a push trigger belongs back here.
+  # THERE IS DELIBERATELY NO `push:` TRIGGER. A push to main (including the
+  # direct pushes the repo owner and the csoh-ci App make via the ruleset
+  # bypass list) is already scanned: site-update-deploy.yml runs the SAME
+  # scanner (tools/check_all_site_urls.py) on every `**.html` push to main, and
+  # CI-skip commits skip both workflows equally. So a push trigger here would
+  # only run the full redirect-resolving crawl a second time in parallel.
+  #
+  # Know what that scan does and does not do. It stops the housekeeping job
+  # (no URL normalization, no previews) and turns the run red. It does NOT
+  # stop the deploy: deploy.yml starts from the same push and does not wait.
+  # An unsafe URL that reaches main by a direct push is published, and the
+  # red housekeeping run is the signal to remove it. On a pull request this
+  # workflow is a required check, so the normal route is gated before merge.
+  # If the scan in site-update-deploy.yml is ever removed, a push trigger
+  # belongs back here.
   #
   # `schedule` runs the workflow on a timer using cron syntax. This weekly
   # recheck catches domains that turn malicious AFTER they were originally
@@ -140,7 +145,7 @@ jobs:
       # `uses:` runs a reusable action published on GitHub. The part after `@`
       # pins the EXACT commit (a 40-hex SHA) instead of a moving tag like `v7`,
       # so a hijacked or retagged release can't silently change what runs here;
-      # the trailing "# v7.0.0" comment just notes the human-friendly version
+      # the trailing "# vX.Y.Z" comment just notes the human-friendly version
       # that SHA corresponds to.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -306,8 +311,9 @@ jobs:
             comment += `Please review the URLs and remove any unsafe entries.\n\n`;
             comment += `Full report is available in the workflow artifacts.`;
 
-            // Post the comment on the PR.
-            github.rest.issues.createComment({
+            // Post the comment on the PR. Awaited, so a failed post fails
+            // this step instead of being dropped when the script returns.
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,

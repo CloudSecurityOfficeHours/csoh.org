@@ -118,13 +118,7 @@ Want to **add a new source**? You have two options:
 
 **Script guide:** [SUBMIT_NEWS_SOURCE_README.md](SUBMIT_NEWS_SOURCE_README.md)
 
-### Common Errors (Submit Script)
-
-- **`python3` not found**: Install Python from python.org and reopen your terminal
-- **`git` not found**: Install Git from git-scm.com
-- **Not in a git repo**: Run `cd csoh.org` before the script
-- **Feed URL rejected**: Use the RSS/Atom feed URL (not the homepage)
-- **Working directory not clean**: Commit or stash changes, then retry
+If the submit script stops with an error, see [Common Errors](SUBMIT_NEWS_SOURCE_README.md#common-errors) in its guide.
 
 ---
 
@@ -166,36 +160,57 @@ Schedule (every 3 hours) or manual trigger
 
 - **Scheduled:** Runs automatically every 3 hours (`0 */3 * * *` in cron syntax)
 - **Manual:** You can trigger it anytime from the GitHub Actions tab (click "Run workflow")
-- **On push:** Runs when `update_news.py` itself is modified and pushed to main
+- **On push:** Runs when a push to `main` changes `update_news.py` or the workflow file itself
 
 ---
 
 ## Running Manually (for developers)
 
-You don't need GitHub Actions to run the script. If you have Python 3.9+ installed:
+You don't need GitHub Actions to run the script:
 
 ```bash
 python3 update_news.py
 ```
 
-Optional arguments:
+Optional arguments, shown with their default values:
 
 ```bash
 python3 update_news.py \
   --news-file news.html \
   --resources-file resources.html \
+  --feed-file feed.xml \
   --max-articles 120 \
   --min-sources 10 \
   --today-target 10 \
-  --feed-file feed.xml
+  --per-source-cap 12
 ```
+
+`--min-sources` only warns. If fewer sources than this end up on the page, the script prints a warning and still writes the page.
+
+`--per-source-cap` is the most cards any one source may hold. `0` disables the cap.
 
 `--today-target` sets the minimum number of today-dated entries the page should hold. If the strict keyword filter plus preserved cards don't hit this number, the script tops up from today-dated items on the same security feeds that narrowly missed the strict filter. Set to `0` to disable the top-up.
 
+To check the script without fetching anything:
+
+```bash
+python3 update_news.py --self-test
+```
+
+This runs planted feed items and cards through the same functions a real run uses and writes nothing.
+
 ### Requirements
 
-- Python 3.9+ (standard library only - no `pip install` needed)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only, so there is nothing to `pip install`
 - Internet access (to fetch RSS feeds)
+
+### What a feed is not allowed to do
+
+Cards are merged without a person reading them, so the script does not trust a feed beyond its words:
+
+- **Links must be web addresses.** An item whose link is not `http` or `https` with a host is dropped: `javascript:`, `data:`, app schemes, `file:`, relative paths. The same rule is applied after redirects are followed, and to the cards already on the page each time they are read back. `tools/check_all_site_urls.py` enforces the rule again on the finished page.
+- **Sizes are bounded.** A feed response over 10 MB is skipped for that run, a title is cut at 1,000 characters and a summary at 20,000 before any other processing. A card shows at most 180 characters of summary and a tooltip at most 400, so nothing a reader sees is lost.
 
 ---
 
@@ -204,7 +219,7 @@ python3 update_news.py \
 The script avoids posting the same article twice by comparing normalized URLs against:
 
 - Existing entries already in `news.html` (these are also preserved, see below)
-- Any URLs in `resources.html` (so news doesn't duplicate a curated resource)
+- Any URL linked from the resources hub or a category page. `--resources-file` names the hub (the default is `resources.html`), and the script also reads every `resources-<category>.html` page beside it, which is where the curated resource cards are.
 
 **Preservation logic.** Each run parses the cards already on `news.html` and carries them forward. New feed items are layered on top, the combined set is sorted by date (newest first), and the result is capped at `--max-articles`. This means:
 
@@ -232,10 +247,10 @@ If the page still falls short of the target after the top-up, the script prints 
 |---------|-------|-----|
 | Workflow fails at "Mint installation token" | App private key revoked / expired / `CSOH_CI_PRIVATE_KEY` secret missing | Generate a new private key in the `csoh-ci` GitHub App settings and replace the `CSOH_CI_PRIVATE_KEY` org secret |
 | Workflow fails at "Auto approve" with HTTP 401 | `CSOH_PAT` expired or revoked | Regenerate the fine-grained PAT (see Setup Requirements below) and replace the `CSOH_PAT` org secret |
-| Script exits with "fewer than 10 sources" | Too many feeds are down or unreachable | Usually temporary - wait for the next scheduled run |
+| Log shows `Warning: Only N sources available; expected at least M.` | Too many feeds are down or unreachable. The run continues and still writes the page. | Usually temporary. Wait for the next scheduled run. |
 | No PR created | No new articles found since last run | Normal - means news is already up to date |
-| PR not auto-merging | Files other than `news.html` and `feed.xml` changed | Review the PR manually - the script may have been updated |
-| Site not deployed after merge | Unified workflow failed or was skipped | Check Actions tab for site-update-deploy.yml run and resolve any errors |
+| PR not auto-merging | A file other than `news.html`, `feed.xml` and `sitemap.xml` changed | Review the PR manually. The script may have been updated. |
+| Site not deployed after merge | The `deploy.yml` run failed or did not start | Check the `deploy.yml` run in the Actions tab and resolve any errors |
 
 ---
 

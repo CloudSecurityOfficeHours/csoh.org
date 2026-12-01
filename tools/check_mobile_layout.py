@@ -11,10 +11,10 @@ Renders a representative sample of pages at iPhone-13 viewport and asserts:
   2. With the hamburger menu OPEN:
      - Every nav link / button is fully inside the viewport horizontally.
      - Tap targets are ≥ 40px tall (Apple's 44pt guideline minus a hair).
-     - Sibling rows in the open Learn / By Cloud / Threat Intel / Careers /
-       Community dropdowns line up
-       - same `padding-left` and same height, so the menu doesn't look
-       jagged.
+     - Sibling rows in each open dropdown line up: same `padding-left` and
+       same height, so the menu doesn't look jagged. The dropdowns are read
+       from the page, so a menu added to the nav is measured without a
+       change here.
   3. The hero h1 doesn't visually overflow.
 
 Optional `--screenshots OUT_DIR` writes a screenshot of each tested page
@@ -32,15 +32,14 @@ runnable both locally and as a CI step.
 from __future__ import annotations
 
 import argparse
-import http.server
-import socket
-import socketserver
 import sys
-import threading
 from pathlib import Path
 from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_server import find_free_port, serve_repo  # noqa: E402
 
 # A small but representative sample. Order them so the most surface-area
 # pages come first (more likely to expose layout problems).
@@ -105,27 +104,6 @@ STYLESHEETS_NOT_LOADED_JS = """() => new Promise(done => {
 })"""
 
 
-def find_free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *_args, **_kwargs) -> None:  # silence
-        pass
-
-
-def serve_repo(port: int) -> socketserver.ThreadingTCPServer:
-    """Start a tiny static server rooted at the repo. Returns the server
-    so the caller can shut it down."""
-    def handler(*args, **kwargs):
-        return Handler(*args, directory=str(REPO_ROOT), **kwargs)
-    server = socketserver.ThreadingTCPServer(("127.0.0.1", port), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
 
 
 def check_page(page, url: str, page_path: str, screenshots_dir: Optional[Path]) -> list[str]:
@@ -167,11 +145,10 @@ def check_page(page, url: str, page_path: str, screenshots_dir: Optional[Path]) 
     # --- 1. No horizontal overflow on the document.
     # The reference width is documentElement.clientWidth, NOT window.innerWidth.
     # Under Chrome's mobile emulation a page that overflows gets shrink-to-fit
-    # applied, and window.innerWidth grows to match the overflowing content
-    # (390 -> 921 on a planted defect). Comparing scrollWidth against a width
-    # that tracks it makes the condition unfalsifiable: this check reported
-    # every page clean while 35 of 46 breach pages overflowed. clientWidth
-    # stays at the layout viewport, so the comparison can actually fail.
+    # applied, and window.innerWidth grows to match the overflowing content.
+    # Comparing scrollWidth against a width that tracks it can never fail, so
+    # every overflowing page would read as clean. clientWidth stays at the
+    # layout viewport, so the comparison can actually fail.
     overflow = page.evaluate(
         "() => ({ body: document.body.scrollWidth, html: document.documentElement.scrollWidth,"
         " vw: document.documentElement.clientWidth, innerWidth: window.innerWidth })"
@@ -290,9 +267,17 @@ def check_page(page, url: str, page_path: str, screenshots_dir: Optional[Path]) 
             f"({hierarchy['tlPad']:.0f} → {hierarchy['subPad']:.0f}). Need clearer visual nesting."
         )
 
-    # Must track the real nav dropdown toggles (see CANON_NAV / index.html);
-    # a label that matches no toggle is silently skipped, disabling its check.
-    dropdowns = ["Learn", "By Cloud", "Threat Intel", "Careers", "Community"]
+    # The dropdowns to measure are read from the page. A list kept here goes
+    # stale when the nav changes, and a label that matches no toggle is
+    # skipped, which turns its check off without a word. A page that has a
+    # nav but no toggles is reported, so an empty list cannot pass as clean.
+    dropdowns = page.evaluate(
+        """() => Array.from(document.querySelectorAll('header nav button.dropdown-toggle'))
+                 .map(b => ((b.firstChild && b.firstChild.textContent) || b.textContent || '').trim())
+                 .filter(Boolean)"""
+    )
+    if not dropdowns and page.locator("header nav").count():
+        failures.append("no dropdown toggles found in the nav: the row-alignment checks did not run")
     for dropdown_label in dropdowns:
         # Find and click the dropdown toggle by visible label.
         try:

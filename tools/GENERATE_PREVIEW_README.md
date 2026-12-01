@@ -1,299 +1,213 @@
-# 🖼️ Preview Image Generation System
+# Preview Image Generator
 
-Automatically captures and optimizes screenshots of resource URLs to create beautiful preview images for the site.
+`tools/generate_preview.py` makes the small preview image a resource card shows. Each preview is a JPEG in `img/previews/`, one per card URL, and `preview-mapping.json` records which file belongs to which URL.
 
-## Overview
+## What a contributor has to do
 
-When resources are added to CSOH, preview images make them more visually appealing and help users identify resources at a glance. This system automates the entire preview image creation process.
+Nothing. Add the card and open the pull request. The pull request does not need a preview image or a change to `preview-mapping.json`. `submit_resource.py` and `submit_ctf.py` offer to generate one on your machine; that step is optional.
 
-## How It Works
+Previews are made after merge. [`site-update-deploy.yml`](../.github/workflows/site-update-deploy.yml), the housekeeping workflow, runs on a push to `main` and on manual dispatch. It does not run on a pull request and it does not commit to a pull request branch. Unless the pull request carried the image, a new card's image is missing from the live site until the housekeeping commit has been deployed.
 
-### 🤖 Automatic Generation (GitHub Actions)
+## What housekeeping runs
 
-When you add a new resource:
+The preview steps run in this order, in one job:
 
-1. **PR Created** - You add a resource to `resources.html`
-2. **Workflow Triggered** - GitHub Actions detects the change
-3. **Missing Previews Detected** - Checks which URLs don't have preview images
-4. **Screenshots Captured** - Uses Playwright to take screenshots
-5. **Images Optimized** - Resizes to 400x300px, optimizes to <150KB
-6. **Mapping Updated** - Updates `preview-mapping.json`
-7. **Committed to PR** - Automatically commits images to your PR branch (same-repo PRs only)
+1. `python3 tools/generate_preview.py --check` lists the card URLs that have no preview.
+2. `python3 tools/generate_preview.py --batch-auto` captures them, if the list is not empty.
+3. `jpegoptim` recompresses the JPEGs this run created or changed.
+4. `python3 tools/generate_webp.py img/previews` gives each preview a `.webp` sibling.
+5. `python3 tools/generate_preview.py --fix-html` points each card's image at the file the mapping names.
+6. The images, the mapping and any rewritten card pages are committed to `main`.
 
-**No manual work required!** The workflow handles everything.
+That commit carries a CI-skip marker, so it does not start a deploy. When it has been pushed, the workflow's `redeploy-for-previews` job dispatches `deploy.yml`, and that deploy publishes the new images.
 
-**Note:** For forked PRs, the workflow uploads the previews as artifacts but does not push commits back to the fork.
+## Which pages it reads
 
-### 🔧 Manual Generation (Local Tool)
+`card_pages()` in the script is the list:
 
-You can also generate previews locally:
+- every `resources-<category>.html` page at the repo root. They are found by glob, so a new category page needs no edit. `resources.html` is a generated hub with no cards and is not read.
+- `ctfs.html`, `threat-research.html`, `conferences.html` and `cloud-security-reading-list.html`.
+
+No preview is generated for a card on a page that `card_pages()` does not return. To add one, add it to that function and to the `git add` line in the workflow's "Commit and push preview images" step, which names the same pages.
+
+On those pages the script takes a card's URL from either of two layouts:
+
+- an `<a href="..." class="card-link">` that wraps the whole card;
+- the reading-list layout, a `<div class="resource-card">` whose `<h3>` holds the `<a href="...">`.
+
+Only `http://` and `https://` URLs count. A URL is skipped when:
+
+- it is in `PREVIEW_IGNORE_URLS`, the list of pages that block headless browsers or render blank;
+- it is a members-only invite link, matched by the patterns in `tools/check_private_invites.py`;
+- it already has a good preview.
+
+A good preview means three things: the URL has an entry in `preview-mapping.json`, the file it names exists, and the file is not a placeholder. A placeholder is flagged by a marker file, `img/previews/.placeholders/<image name>.placeholder`, so the next run tries that URL again.
+
+## How a preview is captured
+
+The script tries three capture methods in order and keeps the first result that Pillow (the Python imaging library) can open. If all three fail, it writes a placeholder:
+
+1. **The page's own social card.** It reads `og:image` or `twitter:image` from the page's HTML and downloads that image. The image must be a raster image of at least 4,000 bytes. An SVG is rejected because Pillow cannot open it.
+2. **A Playwright screenshot.** Headless Chromium loads the page in a 1280x720 viewport, common cookie banners are hidden, and the visible area is captured.
+3. **The thum.io screenshot API.** The card URL is sent to `image.thum.io`. A reply that is not a JPEG is rejected.
+4. **A placeholder** that reads "Preview Not Available", with the marker file described above.
+
+If every capture method fails and a real preview from an earlier run is already on disk, that file is kept and no placeholder replaces it.
+
+A captured image is scaled to fit inside 400x300 pixels with its aspect ratio kept, then saved as a JPEG at quality 85. Every method needs Pillow, the placeholder included. Without Pillow the script generates nothing.
+
+## What a capture is allowed to touch
+
+The URL comes from a resource card, and a card can arrive in a pull request or
+in the weekly automated update, so the page behind it is not trusted. The
+generator runs in CI, so it limits what such a page can make it do:
+
+- **Public web addresses only.** The card URL, the `og:image` the page names
+  and every redirect hop must be `http` or `https` on a public host.
+  `file:`, `ftp:` and other schemes are refused, and so are loopback, private,
+  link-local and reserved addresses in any spelling (`127.1`, `2130706433`,
+  `0x7f.1`, IPv4 inside IPv6), single-label names, and private-use suffixes
+  such as `.localhost`, `.local`, `.internal` and `.test`. A refused URL is
+  never requested and never sent to the screenshot API.
+- **The same rule inside the browser.** The Playwright context routes every
+  request through that check and aborts the ones that fail it. It takes no
+  downloads and blocks service workers. Playwright does not route redirect
+  hops, so a redirect to a non-public address is sent before anything can
+  stop it; the capture is then discarded instead of saved, so nothing that
+  answered there ends up in a preview image.
+- **Bounded, known image formats.** A downloaded image is read up to 8 MB and
+  opened only as JPEG, PNG, WebP, GIF or AVIF. Anything else falls through to
+  the next capture method.
+
+Limits to know about: names are judged by spelling and are not resolved, so a
+public-looking name that answers with a private address gets through; a
+redirect inside the browser is detected, not prevented; and a page's
+WebSockets do not pass through the browser's request routing. Treat the check
+as a narrowing, not as a reason to run captures beside credentials.
+
+Because the route check runs on Playwright's event loop, code that waits
+inside a capture must use `page.wait_for_timeout()`. A `time.sleep()` holds
+every request the page makes until the sleep ends.
+
+Two self-tests cover this:
 
 ```bash
-# Generate preview for a single URL
-python3 tools/generate_preview.py "https://github.com/prowler-cloud/prowler"
+# Planted addresses, redirects, image tags and image formats. No network, no browser.
+python3 tools/generate_preview.py --self-test
 
-# Check which resources need previews
-python3 tools/generate_preview.py --check
-
-# Generate all missing previews
-python3 tools/generate_preview.py --batch-auto
+# Starts Chromium and a server on 127.0.0.1 and runs real captures against it:
+# a page's requests to local addresses must not arrive, a capture that a
+# redirect led to a local address must be discarded, and an ordinary page must
+# still be captured. Needs Playwright; touches loopback only.
+python3 tools/generate_preview.py --self-test-browser
 ```
 
-### 📦 Integrated in Submission Tool
+Both exit 1 when a case fails or when what they need (Pillow, Playwright) is
+missing, so a run that tested nothing is not read as a pass.
 
-The interactive submission tool offers preview generation:
+## How the filename is derived
+
+`generate_filename_from_url()` builds the name of a new preview from the card URL:
+
+1. Take the host and remove `www.`.
+2. Take the path, drop the slashes at each end, and replace every remaining `/` with `-`.
+3. Join host and path with `-`. A URL with no path uses the host alone.
+4. Lowercase the result.
+5. Replace every character that is not a letter, a digit, `-` or `_` with `-`. The dots in the host become hyphens.
+6. Cut the result to 100 characters and add `.jpg`.
+
+So `https://github.com/prowler-cloud/prowler` becomes `github-com-prowler-cloud-prowler.jpg`.
+
+The query string and the fragment are not part of the name, so two URLs that differ only there share one filename.
+
+`submit_resource.py` and `submit_ctf.py` each carry a copy of this rule, so the card they write names the file the generator will create. A change to the rule has to be made in all three.
+
+Some existing previews have names from other schemes. That is fine: the mapping decides which file a card uses, not the rule.
+
+## preview-mapping.json
+
+A JSON object at the repo root. Each key is a card URL, written exactly as it appears in the card's `href`. Each value is the image path, `img/previews/<file>.jpg`. The script adds or replaces one entry for each preview it generates and keeps the keys sorted.
+
+Three things read it:
+
+- the script, to decide whether a URL already has a preview;
+- `--fix-html`, to correct image paths in the card pages;
+- `main.js` in the browser, to add a preview image to a card that has none in its markup.
+
+The lookup is an exact string match. If a card's URL changes, even by a trailing slash, its old entry no longer matches and the next run captures a new preview. To keep the existing image, change the key in the mapping to the new URL in the same commit.
+
+## Command line
+
+| Command | What it does | Exit code |
+|---|---|---|
+| `python3 tools/generate_preview.py <url> [filename]` | Captures one URL and replaces any preview it already has. `filename` overrides the derived name, and `.jpg` is added if it is missing. | 0 when an image was written (a placeholder counts), 1 otherwise |
+| `python3 tools/generate_preview.py --check` | Lists the card URLs that have no good preview. Writes nothing. | 0 in both cases. The workflow reads the report text. |
+| `python3 tools/generate_preview.py --batch-auto` | Captures every URL that `--check` lists, with a one-second pause between URLs. | 0 |
+| `python3 tools/generate_preview.py --fix-html` | Rewrites card image paths on the card pages to match the mapping (see below). | 0 |
+| `python3 tools/generate_preview.py --self-test` | Runs the planted cases for the address check, redirects, image tags and image formats. No network, no browser. | 0, or 1 when a case fails |
+| `python3 tools/generate_preview.py --self-test-browser` | Runs real captures against a server on 127.0.0.1 (see above). Needs Playwright. | 0, or 1 when a case fails or Playwright is missing |
+| `python3 tools/generate_preview.py --help` | Prints the usage text. | 0 |
+| `python3 tools/generate_preview.py` | Prints the usage text. | 1 |
+
+The script reads its first argument directly. A first argument that starts with a dash and is not one of these flags is an error (exit code 2); anything else is treated as a URL to capture.
+
+### `--fix-html`
+
+A card can be written with any filename in its `<img src>`, and the generator derives its own. `--fix-html` makes the pages follow the mapping, so a filename typed by hand does not have to be right.
+
+For each card on the card pages whose URL is in the mapping, it:
+
+- rewrites the `<img src>` to the mapped path, if the `src` is a preview image (it contains `img/previews/`) and differs;
+- points the `<source srcset>` of the surrounding `<picture>` at the `.webp` sibling of the mapped path, if that file exists;
+- removes the `<picture>` wrapper and leaves the bare `<img>`, if no `.webp` sibling exists. A browser that supports WebP does not fall back to the `<img>` when the `srcset` file is missing, so a wrapper with no file behind it would be a broken image.
+
+A card whose URL is not in the mapping is left alone. This is why housekeeping generates the WebP files before it runs `--fix-html`.
+
+## Running it locally
+
+You need:
+
+- [Python version and how tools are run](README.md#running-the-tools)
+- Pillow, for every capture method
+- Playwright and its Chromium build, for the screenshot method
+
+The workflow pins the Playwright and Pillow versions in its "Install dependencies" step. Use the same versions if you want output that matches CI.
 
 ```bash
-python3 tools/submit_resource.py
-```
-
-After entering resource details:
-```
-🖼️  Generate preview image automatically? (y/n, default=y): y
-
-🖼️  Generating Preview Image
-This may take 10-30 seconds...
-✅ Preview generated successfully
-   Preview: img/previews/github.com-prowler-cloud-prowler.jpg
-```
-
-## Technical Details
-
-### Multiple Capture Methods
-
-The system tries multiple methods in order:
-
-1. **og:image extraction** (Tried first)
-   - Grabs the page's own social-card image (`<meta property="og:image">`)
-   - Immune to cookie banners and Cloudflare interstitials
-   - Requires: Pillow (to fetch/optimize the image)
-
-2. **Playwright** (Best quality)
-   - Headless Chromium browser
-   - Full JavaScript rendering
-   - Waits for page load
-   - Requires: `pip install playwright && playwright install chromium`
-
-3. **Screenshot API** (Fallback)
-   - Uses thum.io free API
-   - No dependencies required
-   - Good for simple pages
-   - Rate limited to prevent abuse
-
-4. **Placeholder** (Last resort)
-   - Creates a simple image with text
-   - Ensures all resources have an image
-   - Better than broken images
-
-### Image Processing
-
-- **Target Size**: 400x300 pixels
-- **Format**: JPEG with 85% quality
-- **Optimization**: Strips metadata, progressive encoding
-- **File Size**: Typically 50-150KB per image
-
-### File Organization
-
-```
-img/previews/
-├── github.com-prowler-cloud-prowler.jpg
-├── aws.amazon.com-security-blog.jpg
-├── owasp.org-project-eks-goat.jpg
-└── ...
-
-preview-mapping.json
-{
-  "https://github.com/prowler-cloud/prowler": "img/previews/github.com-prowler-cloud-prowler.jpg",
-  "https://aws.amazon.com/security/blog": "img/previews/aws.amazon.com-security-blog.jpg",
-  ...
-}
-```
-
-## GitHub Actions Workflow
-
-**Location**: `.github/workflows/site-update-deploy.yml`
-
-**How it works now:**
-- Preview image generation is handled as part of the unified workflow, not a separate workflow.
-- The workflow automatically checks for missing previews and generates them when you open a pull request or push changes.
-- No manual action is needed - just add or update resources and the workflow will handle previews, SRI, and deploy in sequence.
-
-**Steps (within the unified workflow):**
-1. Update SRI hashes and cache-busting tags
-2. Check URL safety (blocks if unsafe URLs detected)
-3. Normalize URLs (strip tracking params, resolve redirects)
-4. Install Python and dependencies (Playwright, Pillow)
-5. Check for missing previews
-6. Generate screenshots for URLs without previews
-7. Optimize images with jpegoptim
-8. Commit and push to PR branch or main
-
-**Environment**:
-- Ubuntu latest
-- Python 3.x
-- Chromium browser (via Playwright)
-- jpegoptim for final optimization
-
-## Usage Examples
-
-### Check Status
-```bash
-$ python3 tools/generate_preview.py --check
-
-🔍 Checking for resources without previews...
-
-📋 Found 3 resources without previews:
-
-  • https://github.com/prowler-cloud/prowler
-  • https://github.com/aquasecurity/trivy
-  • https://www.wiz.io/blog
-
-💡 Generate previews with:
-   python3 tools/generate_preview.py --batch-auto
-```
-
-### Generate Single Preview
-```bash
-$ python3 tools/generate_preview.py "https://github.com/prowler-cloud/prowler"
-
-🖼️  Generating preview for: https://github.com/prowler-cloud/prowler
-  📁 Output: img/previews/github.com-prowler-cloud-prowler.jpg
-  📸 Using Playwright to capture https://github.com/prowler-cloud/prowler
-  ✅ Screenshot captured with Playwright
-  🔧 Optimizing image...
-  ✅ Optimized to 87KB (400x300)
-  📋 Updated preview-mapping.json
-
-✅ Success! Preview saved to: img/previews/github.com-prowler-cloud-prowler.jpg
-```
-
-### Batch Generate
-```bash
-$ python3 tools/generate_preview.py --batch-auto
-
-🔄 Generating previews for all resources without images...
-
-📋 Processing 3 URLs...
-
-[1/3] Processing https://github.com/prowler-cloud/prowler
-  ✅ Preview generated successfully
-
-[2/3] Processing https://github.com/aquasecurity/trivy
-  ✅ Preview generated successfully
-
-[3/3] Processing https://www.wiz.io/blog
-  ✅ Preview generated successfully
-
-✅ Generated 3/3 previews
-```
-
-### Custom Filename
-```bash
-python3 tools/generate_preview.py "https://example.com" custom-name.jpg
-```
-
-## Dependencies
-
-### Required
-- Python 3.6+
-- `Pillow` (PIL) - Image processing
-
-### Optional (for better quality)
-- `playwright` - Best screenshot quality
-  ```bash
-  pip install playwright
-  playwright install chromium
-  ```
-
-### Fallback
-If Playwright isn't installed (Pillow is still required on every path, to save/optimize the image):
-- Uses thum.io API (free, no auth)
-- Creates placeholder images if the API fails
-
-## Customization
-
-Edit `tools/generate_preview.py` to customize:
-
-```python
-# Configuration
-TARGET_WIDTH = 400          # Preview width in pixels
-TARGET_HEIGHT = 300         # Preview height in pixels
-SCREENSHOT_TIMEOUT = 30     # Seconds to wait for page load
-```
-
-## Troubleshooting
-
-### "Playwright not installed"
-```bash
-pip install playwright
+pip install playwright Pillow
 playwright install chromium
 ```
 
-### "PIL not installed"
+Without Playwright the script still tries the social card and thum.io, then writes a placeholder.
+
+To see what is missing, then fill the gaps the way housekeeping does:
+
 ```bash
-pip install Pillow
+python3 tools/generate_preview.py --check
+python3 tools/generate_preview.py --batch-auto
+python3 tools/generate_webp.py img/previews
+python3 tools/generate_preview.py --fix-html
 ```
 
-### Preview is blank/black
-- Some pages block headless browsers
-- Falls back to API method automatically
-- May create placeholder if both fail
+To capture one URL again, for example after a bad capture:
 
-### Rate limiting
-- Screenshot API has rate limits
-- Add delays between batch generation
-- Use local Playwright for bulk operations
-
-### File size too large
-Images are automatically optimized to ~85% quality and resized to 400x300px. If still too large:
-- Increase compression (lower quality number)
-- Use jpegoptim: `jpegoptim --max=80 img/previews/*.jpg`
-
-## Best Practices
-
-1. **Use GitHub Actions** - Let automation handle it
-2. **Test locally first** - For bulk operations
-3. **Check existing previews** - Avoid regenerating
-4. **Custom images welcome** - You can always replace auto-generated previews
-5. **Commit early** - Preview generation can take time
-
-## Workflow Integration
-
-Preview generation is part of the unified automation process:
-
-```mermaid
-graph LR
-  A[Add Resource] --> B[Unified Workflow: SRI, URL Normalization, Preview, Deploy]
-  B --> C[Site Updated & Deployed]
+```bash
+python3 tools/generate_preview.py "https://github.com/prowler-cloud/prowler"
 ```
 
-1. Resource added to `resources.html`
-2. Unified workflow updates SRI hashes, normalizes URLs, generates previews, checks for broken links, and deploys the site (after merge)
+The new image is written under the derived filename and the mapping entry is pointed at it, whatever name the old image had. Run the WebP step and `--fix-html` afterwards so the card follows the mapping.
 
-## Performance
+## Troubleshooting
 
-- **Single preview**: 5-20 seconds
-- **Batch (10 URLs)**: 1-3 minutes
-- **Full site scan**: 5-10 minutes (200+ resources)
+| Symptom | Cause | What to do |
+|---|---|---|
+| `Playwright not installed (pip install playwright)` | The screenshot method is unavailable. The script moves on to thum.io. | Install Playwright and Chromium as above. |
+| `Pillow not installed - cannot generate previews` | No capture can be processed. | `pip install Pillow` |
+| A card shows "Preview Not Available" | Every capture method failed and a placeholder was written. | Nothing, if the failure was temporary: the marker file makes the next run retry. If the page always blocks capture, add its URL to `PREVIEW_IGNORE_URLS` so `--check` stops listing it. |
+| A card shows a bot wall or a consent dialog | The screenshot captured the block page. The file is a real image, so the script counts it as good. | Capture the URL again with the single-URL command, or replace the file at the mapped path by hand. |
+| A card's image is missing on the live site just after merge | Housekeeping has not yet pushed the preview, or the deploy it dispatches has not finished. | Check the housekeeping run in the Actions tab. |
 
-The workflow only generates missing previews, not all images every time.
+## See also
 
-## Future Enhancements
-
-Potential improvements:
-- [ ] Video preview gifs for demo sites
-- [ ] AI-powered preview image selection
-- [ ] Multiple screenshot sizes
-- [ ] Dark mode preview variants
-- [ ] Favicon extraction and inclusion
-- [ ] Social media card generation
-
-## See Also
-
-- [Interactive Submission Tool](SUBMIT_RESOURCE_README.md) - Uses preview generation
-- [URL Safety Checker](CHECK_URL_SAFETY_README.md) - Validates URLs
-- [GitHub Workflows](../.github/workflows/) - Automation configuration
-
----
-
-**Made with ❤️ by the Cloud Security Office Hours Community**
+- [Resource submission tool](SUBMIT_RESOURCE_README.md), which writes a card that names the preview file
+- [URL safety checker](CHECK_URL_SAFETY_README.md)

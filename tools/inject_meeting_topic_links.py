@@ -103,14 +103,24 @@ def find_first_replaceable(body: str, keyword: str) -> int | None:
 
 
 def inject_links(body: str) -> tuple[str, list[tuple[str, str]]]:
-    """Inject at most MAX_LINKS_PER_MEETING topic-page links. Returns the
-    new body and the list of (topic_page, matched_phrase) inserted."""
+    """Bring a recap up to MAX_LINKS_PER_MEETING topic-page links. Returns the
+    new body and the list of (topic_page, matched_phrase) inserted.
+
+    The cap is per page, not per run. Topic pages the body already links to
+    count toward it and are not linked a second time, so running the tool
+    again on a finished recap changes nothing.
+    """
     inserts: list[tuple[str, str]] = []
-    seen_topics: set[str] = set()
     seen_phrases: set[str] = set()
 
+    topic_hrefs = {href for href, _ in TOPIC_KEYWORDS}
+    seen_topics: set[str] = {
+        href for href in re.findall(r'<a\s[^>]*href="([^"]+)"', body) if href in topic_hrefs
+    }
+    budget = MAX_LINKS_PER_MEETING - len(seen_topics)
+
     for topic_href, keywords in TOPIC_KEYWORDS:
-        if len(inserts) >= MAX_LINKS_PER_MEETING:
+        if len(inserts) >= budget:
             break
         if topic_href in seen_topics:
             continue

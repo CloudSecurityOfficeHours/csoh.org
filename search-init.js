@@ -15,15 +15,28 @@
 (function () {
     'use strict';
 
+    var container = document.getElementById('csoh-search');
+    if (!container) return;
+
     if (typeof MiniSearch === 'undefined') {
-        // Defensive: vendor script failed to load (network, ad-blocker,
-        // mis-deploy). Leave the page alone - the noscript fallback
-        // explains how to navigate without search.
+        // The vendor script did not load (network, a content blocker, or an
+        // integrity value that no longer matches the file). Say so: the
+        // page's <noscript> text is not shown while scripts are on, so
+        // without this the reader would get a heading and nothing under it.
+        var unavailable = document.createElement('p');
+        unavailable.className = 'csoh-search-status';
+        unavailable.setAttribute('role', 'status');
+        unavailable.textContent = 'Search could not load. Refresh the page to try again, or use the navigation at the top of the page.';
+        container.appendChild(unavailable);
         return;
     }
 
-    var container = document.getElementById('csoh-search');
-    if (!container) return;
+    // How much of a query is searched. Every term costs a prefix lookup and
+    // a fuzzy lookup across the whole index on each keystroke, and ?q= is
+    // run as it arrives, so an unbounded query can hold the page for
+    // seconds. No real search needs more than this.
+    var MAX_QUERY_CHARS = 200;
+    var MAX_QUERY_TERMS = 12;
 
     // ----- DOM scaffolding ---------------------------------------------
     // Building these in JS rather than HTML keeps the markup in
@@ -32,7 +45,7 @@
     container.innerHTML = [
         '<div class="csoh-search-controls">',
         '  <label class="csoh-search-label" for="csoh-search-input">Search across every page on csoh.org</label>',
-        '  <input id="csoh-search-input" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. NHI, IRSA, OAuth, blast radius…" aria-describedby="csoh-search-status">',
+        '  <input id="csoh-search-input" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. NHI, IRSA, OAuth, blast radius…" maxlength="' + MAX_QUERY_CHARS + '" aria-describedby="csoh-search-status">',
         '  <div class="csoh-search-filters" role="group" aria-label="Filter results by type">',
         '    <button type="button" data-filter="all" class="csoh-filter-chip is-active" aria-pressed="true">All</button>',
         '    <button type="button" data-filter="guide" class="csoh-filter-chip" aria-pressed="false">Guides</button>',
@@ -87,20 +100,19 @@
     }
 
     // ----- Index construction ------------------------------------------
-    // termProcessor: lowercases everything and, when a token has a
-    // synonym group, returns the canonical key prefixed so MiniSearch
-    // matches across synonyms at both index- and query-time.
+    // termProcessor: lowercases a term and strips punctuation from its
+    // ends. MiniSearch runs it at index time and at query time.
     //
-    // Why prefix the canonical form into the indexed string rather than
-    // adding alternate fields: MiniSearch deduplicates tokens per doc,
-    // and the simplest way to make {"nhi", "non-human", "machine identity"}
-    // all hit the same doc is to expand every alias into the same token
-    // bag. The expansion happens in expandTokens() below; this processor
-    // is just the lowercase + light cleanup pass.
+    // Synonyms are not handled here. MiniSearch deduplicates tokens per doc,
+    // so the simplest way to make {"nhi", "non-human", "machine identity"}
+    // all hit the same doc is to put every alias into the same token bag
+    // rather than into alternate fields: expandTokens() below appends a
+    // key's aliases to a doc's text before it is indexed, and runSearch()
+    // appends them to the query.
     function termProcessor(term) {
         if (!term) return term;
         // Strip surrounding punctuation but keep internal hyphens
-        // ("iam:passrole", "non-human", "in-transit").
+        // ("non-human", "in-transit").
         return term.toLowerCase().replace(/^[^\w-]+|[^\w-]+$/g, '');
     }
 
@@ -149,8 +161,9 @@
             // not at query time" bugs that are hard to debug.
             processTerm: termProcessor,
             tokenize: function (str) {
-                // Default tokenizer plus: keep tokens with internal
-                // colons (iam:passrole) and hyphens (non-human).
+                // Split on whitespace and sentence punctuation, colons
+                // included ("iam:passrole" becomes "iam" and "passrole").
+                // Hyphens stay inside a token ("non-human").
                 return str.split(/[\s.,;:!?"()[\]{}<>]+/).filter(Boolean);
             }
         });
@@ -177,7 +190,10 @@
 
     // ----- Search execution --------------------------------------------
     function runSearch(rawQuery) {
-        var q = (rawQuery || '').trim();
+        // The field's maxlength stops typing and pasting, but not ?q= or a
+        // value set by script, so the caps are applied here as well.
+        var q = (rawQuery || '').slice(0, MAX_QUERY_CHARS).trim()
+            .split(/\s+/).slice(0, MAX_QUERY_TERMS).join(' ');
         if (!q) {
             resultsList.innerHTML = '';
             status.textContent = 'Start typing to search.';
@@ -357,25 +373,37 @@
         return highlight(snip, q);
     }
 
+    // Wrap each query term found in `text` in <mark>. The terms are matched
+    // against the text as written and every piece is escaped afterwards.
+    // Matching the escaped text instead would let a term such as "amp" or
+    // "39" land inside an entity and split it, and a term holding &, < or a
+    // quote would never be found.
     function highlight(text, q) {
-        var safe = escapeHtml(text);
+        var raw = text == null ? '' : String(text);
         var tokens = q.toLowerCase().split(/\s+/).filter(function (t) { return t.length > 1; });
-        if (!tokens.length) return safe;
+        if (!tokens.length) return escapeHtml(raw);
         // Escape regex metachars in user input before assembling the alternation.
         var pattern = tokens.map(function (t) {
             return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         }).join('|');
+        var re;
         try {
-            var re = new RegExp('(' + pattern + ')', 'gi');
-            return safe.replace(re, '<mark>$1</mark>');
+            re = new RegExp('(' + pattern + ')', 'gi');
         } catch (_) {
-            return safe;
+            return escapeHtml(raw);
         }
+        // split() with one capture group returns text, match, text, match...
+        return raw.split(re).map(function (part, i) {
+            return i % 2 ? '<mark>' + escapeHtml(part) + '</mark>' : escapeHtml(part);
+        }).join('');
     }
 
     // Result hrefs come from the search index. Escaping stops a quote from
     // breaking out of the attribute, but a protocol-relative or scheme URL
-    // would still navigate away. Keep only references that resolve here.
+    // would still navigate away. Keep only references that resolve here, and
+    // return the whole URL rather than its path: a path can begin with "//"
+    // ("/.//host/x" parses to one on this origin), and a link written as
+    // "//host/x" is read as another site.
     function sameOriginRef(ref) {
         var url;
         try {
@@ -384,7 +412,7 @@
             return '';
         }
         if (url.origin !== window.location.origin) return '';
-        return url.pathname + url.search + url.hash;
+        return url.href;
     }
 
     function escapeHtml(s) {
@@ -423,7 +451,7 @@
     var params = new URLSearchParams(window.location.search);
     var preset = params.get('q');
     if (preset) {
-        input.value = preset;
+        input.value = preset.slice(0, MAX_QUERY_CHARS);
         loadIndex();
         // runSearch will fire as soon as the index loads.
     }

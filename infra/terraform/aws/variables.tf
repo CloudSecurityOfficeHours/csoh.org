@@ -52,8 +52,9 @@ variable "bucket_name" {
   default     = "csoh-org-site-origin"
 }
 
-# The next three variables identify the exact GitHub source allowed to deploy
-# this site, and together they "scope the OIDC trust." Background: deploys are
+# The next two variables identify the exact GitHub source allowed to deploy
+# this site, and together they "scope the OIDC trust." (A third, github_branch,
+# follows them and is referenced by nothing.) Background: deploys are
 # keyless - instead of storing an AWS secret key, the GitHub Actions job proves
 # its identity with a short-lived signed token (OIDC). oidc.tf builds an IAM
 # trust rule that only accepts a token whose "subject" matches
@@ -78,13 +79,11 @@ variable "github_repo" {
   default     = "csoh.org"
 }
 
-# The branch authorized to publish. Note: with the current
-# "environment:production" trust subject in oidc.tf, this variable is not
-# actually interpolated into the trust condition - the branch restriction is
-# enforced by GitHub's protected "production" Environment (configured to allow
-# only main). It is kept here as the documented intent and in case the trust
-# subject is ever switched back to the branch-based "ref:refs/heads/<branch>"
-# form.
+# The branch authorized to publish. Nothing in this stack references this
+# variable. The trust subject in oidc.tf is "environment:production", so the
+# branch restriction is enforced by GitHub's "production" Environment
+# (configured to allow only main), not here. The variable documents the
+# intended branch and configures nothing.
 variable "github_branch" {
   description = "Branch authorized to publish via OIDC."
   type        = string

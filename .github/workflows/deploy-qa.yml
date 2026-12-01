@@ -51,14 +51,10 @@ on:
     branches: [qa]
   workflow_dispatch:
 
+# Every job may read the repo. Only `publish-qa` signs in to a cloud, so only
+# it holds `id-token: write`, in its own `permissions:` block.
 permissions:
   contents: read
-  # Required for the keyless OIDC exchange with GCP. Note this alone is NOT
-  # enough: the WIF trust in infra/terraform/gcp/wif.tf pins the token's subject
-  # to a GitHub Environment, so the job below must also declare
-  # `environment: qa` or authentication fails with an error that does not
-  # explain why.
-  id-token: write
 
 concurrency:
   group: deploy-qa
@@ -109,8 +105,8 @@ jobs:
           fi
           echo "No conflict markers found."
 
-      - name: Reject inline scripts (CSP gate)
-        run: python3 tools/check_no_inline_scripts.py
+      - name: Reject anything the CSP would block (CSP gate)
+        run: python3 tools/check_csp.py
 
       - name: Require SVG dimensions (CLS gate)
         run: python3 tools/check_svg_dimensions.py
@@ -146,6 +142,15 @@ jobs:
     # to the `qa` branch, mirroring how `production` is limited to `main`. That
     # policy is what stops this workflow being run from an arbitrary branch.
     environment: qa
+    # Required for the keyless OIDC exchange with GCP. Note this alone is NOT
+    # enough: the WIF trust in infra/terraform/gcp/wif.tf pins the token's
+    # subject to a GitHub Environment, so the `environment: qa` line above is
+    # needed as well, or authentication fails with an error that does not
+    # explain why. A job-level block replaces the workflow-level one for this
+    # job, so it repeats `contents: read`.
+    permissions:
+      contents: read
+      id-token: write
     env:
       PROJECT_ID: csoh-org-495800
       REGION: us-central1
@@ -217,8 +222,8 @@ jobs:
           echo "search-index.json built: $((size / 1024)) KB"
 
       # Same belt-and-braces re-stamp production does, for the same reason: the
-      # image is baked from the RAW CHECKOUT via the Dockerfile's
-      # `COPY . /usr/share/nginx/html/`, so HTML committed with stale SRI hashes
+      # image is baked from the RAW CHECKOUT (the Dockerfile's first stage runs
+      # tools/stage_site.sh over it), so HTML committed with stale SRI hashes
       # would ship next to assets it cannot name correctly and the QA site would
       # render unstyled. Correcting it here also means the image promoted to
       # production is already correct.
@@ -228,7 +233,7 @@ jobs:
           out=$(python3 update_sri.py)
           echo "$out"
           if ! echo "$out" | grep -q "Modified 0 of"; then
-            echo "::warning::HTML was committed with stale SRI hashes; this build corrected them. Run update_sri.py before pushing asset changes."
+            echo "::notice::The committed HTML named an older copy of a shared asset; this build re-stamped the SRI hashes. Expected after a pull request that changes an asset."
           fi
 
       - name: Build container image

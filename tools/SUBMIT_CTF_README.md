@@ -14,8 +14,9 @@ Interactive script for adding a new CTF challenge to [ctfs.html](../ctfs.html).
 
 ## Requirements
 
-- Python 3.6+
+- [Python version and how tools are run](README.md#running-the-tools)
 - Clean git working directory
+- A remote named `origin` that you can push to. Without write access to `CloudSecurityOfficeHours/csoh.org`, fork it and clone your fork, so that `origin` is the fork
 - Optional: `playwright` + `Pillow` for local preview generation
   ```bash
   pip install playwright Pillow
@@ -26,6 +27,14 @@ Interactive script for adding a new CTF challenge to [ctfs.html](../ctfs.html).
 
 ```bash
 python3 tools/submit_ctf.py
+```
+
+Everything you type is escaped before it goes into the card, so a name or description holding `<`, `&` or a quote stays text. A name that holds a CI-skip marker (the bracketed markers GitHub reads as "run no workflows for this commit") is refused at the prompt, because the name becomes the commit subject.
+
+Check the card builder and the name rule against planted cases (prompts for nothing, runs no git):
+
+```bash
+python3 tools/submit_ctf.py --self-test
 ```
 
 You'll be prompted through each step. Here's a minimal example session:

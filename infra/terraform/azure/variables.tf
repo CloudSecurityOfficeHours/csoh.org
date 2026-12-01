@@ -78,8 +78,9 @@ variable "storage_account_name" {
   default     = "csohorgsite"
 }
 
-# The next three variables identify the exact GitHub repository (and branch)
-# that is allowed to deploy this site, and together they "scope" the OIDC trust.
+# The next two variables identify the exact GitHub repository that is allowed
+# to deploy this site, and together they "scope" the OIDC trust. (A third,
+# github_branch, follows them and is referenced by nothing.)
 # Background: instead of storing a long-lived Azure password/key in GitHub
 # (which could leak), the deploy uses OIDC FEDERATION. When a GitHub Actions job
 # runs, GitHub hands it a short-lived, signed identity token describing WHO is
@@ -112,9 +113,9 @@ variable "github_repo" {
 # live. Note a subtlety: this stack's OIDC trust is keyed to a GitHub
 # "Environment" named production (subject ...:environment:production in
 # identity.tf), NOT directly to a branch name. The main-only rule is actually
-# enforced by that GitHub Environment's own protection settings. So this
-# variable documents the intended branch and is available for reference, but it
-# is not interpolated into the trust subject the way the owner/repo are.
+# enforced by that GitHub Environment's own protection settings. Nothing in
+# this stack references this variable: it documents the intended branch and
+# configures nothing.
 variable "github_branch" {
   description = "Branch authorized to publish via OIDC."
   type        = string

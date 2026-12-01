@@ -255,29 +255,23 @@ jobs:
     # Cap the run. The GitHub default is 360 minutes, so a job that
     # hangs on a network call burns six hours and, where it holds a
     # concurrency lock, blocks everything queued behind it for the same
-    # six. Sized to the work, not to the worst case imaginable.
-    timeout-minutes: 30
+    # six. Sized to the work, with headroom: a run cut off by this cap
+    # produces no report at all.
+    timeout-minutes: 45
     needs: carry-forward
     if: github.event_name != 'push'
     permissions:
+      # Read-only, and nothing else. There is deliberately no `id-token:
+      # write`: this job reads pages it does not control, and an OIDC token is
+      # something a job can trade for other credentials. The Review step
+      # passes `github_token` so the action never needs one (see the note
+      # there).
+      #
+      # Do NOT add an `environment:` line to this job, with ANY value. Every
+      # cloud trusts a job by the environment it declares (see CLAUDE.md and
+      # infra/terraform/*/), so an environment here is the first half of
+      # handing a web-reading model a cloud identity.
       contents: read
-      # claude-code-action mints an OIDC token to authenticate the subscription
-      # OAuth flow, and fails with "Could not fetch an OIDC token" without this.
-      #
-      # Safe here for one specific reason, and it is worth stating because
-      # `id-token: write` is otherwise the permission that turns a job into a
-      # cloud credential: every cloud pins its trust to an exact `sub` claim
-      # naming a GitHub environment (see CLAUDE.md and infra/terraform/*/).
-      # This job declares no `environment:`, so the token it mints satisfies no
-      # trust condition anywhere and cannot be traded for AWS, Azure, or GCP
-      # access.
-      #
-      # Do NOT add an `environment:` line to this job - ANY value, not just
-      # `production`. GCP's attribute_condition accepts `environment:qa` as
-      # well, and that subject maps to the
-      # csoh-deployer-qa service account, so `environment: qa` here would hand
-      # a web-reading model a real service account rather than nothing.
-      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -359,6 +353,15 @@ jobs:
         uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f  # v1.0.284
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The GitHub token the session runs with. It has to be named here.
+          # Left out, the action asks GitHub for an OIDC token, trades it with
+          # Anthropic for a Claude GitHub App installation token that can
+          # write contents, pull requests and issues, and puts that token in
+          # the model's environment. Naming the job's own token, which the
+          # `permissions:` block above keeps read-only, means the session
+          # holds nothing that can change the repo, and the job needs no
+          # `id-token: write` at all.
+          github_token: ${{ github.token }}
           # Read-only by construction. There is no Edit and no Bash: the model
           # cannot modify a tracked file, and cannot reach any credential even if
           # a page it fetches tells it to. Write is present ONLY so it can emit
@@ -582,6 +585,15 @@ jobs:
               echo "## Judgment review"
               echo
               echo "_The review job did not produce a report this week. Check the run log._"
+              # Keep last week's open items. This body replaces the issue, so
+              # without them one failed or timed-out review would erase every
+              # finding still waiting for a decision.
+              if [ -s reports/previous-findings.md ]; then
+                echo
+                echo "### Still open from the last completed review"
+                echo
+                cat reports/previous-findings.md
+              fi
             fi
             echo
             if [ -f reports/script-findings.md ]; then

@@ -329,17 +329,15 @@
     prevBtn.addEventListener('click', () => step(true));
     nextBtn.addEventListener('click', () => step(false));
     // Choosing a section in the narrowed list goes to its first match rather
-    // than the top of the section. Capturing on the box runs this before
-    // main.js's smooth-scroll handler on the link, and stopping the event
-    // here keeps that handler from scrolling back to the section's top.
+    // than the top of the section: preventDefault stops the browser following
+    // the link there. A section with no match is left to the browser.
     if (toc) toc.addEventListener('click', e => {
         const a = e.target.closest('a[href^="#"]');
         const entry = a && entries.find(x => x.a === a);
         if (!entry || entry.first < 0) return;
         e.preventDefault();
-        e.stopPropagation();
         go(entry.first);
-    }, true);
+    });
 
     // A browser that restores form fields on back/forward fills the field
     // before this runs, so apply whatever is already there.

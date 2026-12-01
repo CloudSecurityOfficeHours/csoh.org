@@ -42,7 +42,14 @@
 		if (typeof(data.t) === 'function') tcb = data.t
 		if (typeof(data.p) === 'function') pcb = data.p
 
-		if (is_empty(data.r)) data.r = document.referrer
+		// CSOH LOCAL MODIFICATION (see vendor/README.md): upstream sends
+		// document.referrer whole. A same-site referrer is the previous page's
+		// full URL, so a visitor who opens /search.html?q=<term> and follows a
+		// link would send <term> in `r` from the next page. Send the referrer
+		// without its query string or fragment, for every referrer: the site
+		// has no use for another site's query string either.
+		// RE-CHECK THIS AFTER ANY RE-VENDOR of count.js.
+		if (is_empty(data.r)) data.r = document.referrer.split(/[?#]/)[0]
 		if (is_empty(data.t)) data.t = document.title
 		if (is_empty(data.p)) data.p = get_path()
 		if (vars.no_session) data.ns = (typeof(vars.no_session) === 'function' ? vars.no_session(false) : vars.no_session)
@@ -245,17 +252,14 @@
 		})
 	}
 
-	// Make it easy to skip your own views.
-	if (location.hash === '#toggle-goatcounter') {
-		if (localStorage.getItem('skipgc') === 't') {
-			localStorage.removeItem('skipgc', 't')
-			alert('GoatCounter tracking is now ENABLED in this browser.')
-		}
-		else {
-			localStorage.setItem('skipgc', 't')
-			alert('GoatCounter tracking is now DISABLED in this browser until ' + location + ' is loaded again.')
-		}
-	}
+	// CSOH LOCAL MODIFICATION (see vendor/README.md): upstream has a block
+	// here that runs when a page is opened with #toggle-goatcounter. It sets
+	// or clears a `skipgc` flag in localStorage and raises an alert() that
+	// quotes the page URL. Removed: a link must not be able to raise a dialog
+	// on this origin or change stored state, and the only thing the site
+	// writes to localStorage is the theme preference. filter() above still
+	// reads the flag, so a browser that already carries it stays uncounted.
+	// RE-CHECK THIS AFTER ANY RE-VENDOR of count.js.
 
 	if (!goatcounter.no_onload)
 		on_load(function() {

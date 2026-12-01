@@ -12,6 +12,7 @@ one is pinned in browser caches for a year and edits to it never reach
 returning visitors. Any shared asset a page links to belongs in ASSETS.
 """
 
+import argparse
 import hashlib
 import base64
 import re
@@ -169,6 +170,11 @@ def update_html_file(html_path: Path, hashes: Dict[str, str],
 
 
 def main():
+    # This tool takes no options. Parsing anyway makes --help print what it
+    # does instead of doing it, and turns a mistyped flag into an error.
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     repo_root = Path(__file__).parent
 
     files_to_hash = {
@@ -195,18 +201,16 @@ def main():
         print(f"Error: Required files not found: {', '.join(missing_files)}", file=sys.stderr)
         return 1
 
-    # rglob descends into everything under the repo root, and that root also
-    # holds .claude/worktrees/, where Claude Code keeps one full checkout per
-    # concurrent session. Stamping those rewrote 1,221 files across five other
-    # sessions' worktrees with hashes derived from *this* checkout's style.css,
-    # which is wrong for them twice over: it dirties a tree someone else is
-    # working in, and the integrity value does not match their own asset.
-    # Nothing errored - the run just reported a larger file count, and a count
-    # is not something anyone reads as a warning.
+    # rglob descends into everything under the repo root, and that root can
+    # also hold .claude/worktrees/, where each concurrent session keeps a full
+    # checkout of the site. Stamping those would be wrong twice over: it
+    # dirties a tree someone else is working in, and the integrity value
+    # would come from this checkout's assets, not theirs. Nothing would
+    # error; the run would only report a larger file count.
     #
-    # Each worktree carries its own copy of this script and stamps itself
-    # correctly, so skipping them loses nothing. .venv and node_modules are
-    # here for the same reason: not ours to rewrite.
+    # Each worktree carries its own copy of this script and stamps itself,
+    # so skipping them loses nothing. .venv and node_modules are here for the
+    # same reason: not ours to rewrite.
     skip_dirs = {'.claude', '.venv', 'node_modules', '.git', 'dist'}
     html_files = [
         f for f in repo_root.rglob('*.html')

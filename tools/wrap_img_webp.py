@@ -22,7 +22,7 @@ layout-neutral (the <img> keeps behaving as the flex/grid child it was).
 
 Usage:
     python3 tools/wrap_img_webp.py --dry-run          # report only, change nothing
-    python3 tools/wrap_img_webp.py                    # root + breaches/ + meetings/ + portfolio/ + homelab/
+    python3 tools/wrap_img_webp.py                    # every page on the site
     python3 tools/wrap_img_webp.py news.html faq.html # specific files
 """
 
@@ -33,6 +33,9 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_pages import site_pages  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -80,8 +83,11 @@ def process(path: Path, dry_run: bool) -> tuple[int, Counter]:
         src = sm.group(1)
         webp_src = webp_for(src, path)
         if not webp_src:
-            mm = LOCAL_IMG_EXT_RE.match(src)
-            if mm:  # a local raster with no .webp sibling - report it
+            # Report a local raster with no .webp sibling. A remote image
+            # (a YouTube thumbnail, say) has no sibling to generate, so it
+            # is not something this report can ask anyone to fix.
+            remote = src.startswith(("http://", "https://", "//", "data:"))
+            if not remote and LOCAL_IMG_EXT_RE.match(src):
                 skipped_no_webp[src] += 1
             return tag
         wrapped += 1
@@ -102,13 +108,7 @@ def main() -> int:
     if args.files:
         paths = [REPO_ROOT / p for p in args.files]
     else:
-        paths = (
-            list(REPO_ROOT.glob("*.html"))
-            + list(REPO_ROOT.glob("breaches/*.html"))
-            + list(REPO_ROOT.glob("meetings/*.html"))
-            + list(REPO_ROOT.glob("portfolio/*.html"))
-            + list(REPO_ROOT.glob("homelab/*.html"))
-        )
+        paths = site_pages()
 
     total, files_changed = 0, 0
     all_skipped: Counter = Counter()

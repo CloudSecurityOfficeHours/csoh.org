@@ -328,7 +328,7 @@ aws sts get-caller-identity --profile csoh-admin
 The `Arn` must look like:
 
 ```
-arn:aws:sts::038416307420:assumed-role/AWSReservedSSO_CSOHAdminBootstrap_xxxxxxxx/nunley@gmail.com
+arn:aws:sts::038416307420:assumed-role/AWSReservedSSO_CSOHAdminBootstrap_xxxxxxxx/you@example.com
 ```
 
 If it ends in `:root`, you are still on the old credentials. Most likely causes: `--profile`

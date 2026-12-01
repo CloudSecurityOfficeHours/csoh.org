@@ -36,6 +36,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jsonld_safe import json_for_script  # noqa: E402
+from site_pages import site_pages  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 
 # Category sections on resources.html, in the order they appear on the page.
@@ -122,8 +126,8 @@ def _resource_itemlist_block(resources: list[tuple[str, str]]) -> str:
         "    {\n"
         '      "@type": "ListItem",\n'
         f'      "position": {i},\n'
-        f"      \"url\": {json.dumps(u, ensure_ascii=False)},\n"
-        f"      \"name\": {json.dumps(n, ensure_ascii=False)}\n"
+        f"      \"url\": {json_for_script(u, ensure_ascii=False)},\n"
+        f"      \"name\": {json_for_script(n, ensure_ascii=False)}\n"
         "    }"
         for i, (u, n) in enumerate(resources, start=1)
     )
@@ -151,8 +155,8 @@ def _collectionpage_block(categories: list[str], floor: int) -> str:
         f'            "position": {i},\n'
         '            "item": {\n'
         '              "@type": "WebPage",\n'
-        f"              \"name\": {json.dumps(CATEGORY_META[cid][0], ensure_ascii=False)},\n"
-        f"              \"description\": {json.dumps(CATEGORY_META[cid][1], ensure_ascii=False)},\n"
+        f"              \"name\": {json_for_script(CATEGORY_META[cid][0], ensure_ascii=False)},\n"
+        f"              \"description\": {json_for_script(CATEGORY_META[cid][1], ensure_ascii=False)},\n"
         f'              "url": "https://csoh.org/resources-{cid}.html"\n'
         "            }\n"
         "          }"
@@ -220,16 +224,16 @@ def rebuild_category_page(cid: str, html: str) -> str:
         "{\n"
         '  "@context": "https://schema.org",\n'
         '  "@type": "ItemList",\n'
-        f"  \"name\": {json.dumps(name, ensure_ascii=False)},\n"
-        f"  \"description\": {json.dumps(desc, ensure_ascii=False)},\n"
+        f"  \"name\": {json_for_script(name, ensure_ascii=False)},\n"
+        f"  \"description\": {json_for_script(desc, ensure_ascii=False)},\n"
         f'  "numberOfItems": {len(items)},\n'
         '  "itemListElement": [\n'
         + ",\n".join(
             "    {\n"
             '      "@type": "ListItem",\n'
             f'      "position": {i},\n'
-            f"      \"url\": {json.dumps(u, ensure_ascii=False)},\n"
-            f"      \"name\": {json.dumps(n, ensure_ascii=False)}\n"
+            f"      \"url\": {json_for_script(u, ensure_ascii=False)},\n"
+            f"      \"name\": {json_for_script(n, ensure_ascii=False)}\n"
             "    }"
             for i, (u, n) in enumerate(items, start=1))
         + "\n  ]\n}\n    </script>"
@@ -361,8 +365,8 @@ def rebuild_reading_list(html: str) -> str:
     items = reading_list_items(html)
     entries = ",\n".join(
         f'        {{ "@type": "ListItem", "position": {i}, '
-        f"\"name\": {json.dumps(n, ensure_ascii=False)}, "
-        f"\"url\": {json.dumps(u, ensure_ascii=False)} }}"
+        f"\"name\": {json_for_script(n, ensure_ascii=False)}, "
+        f"\"url\": {json_for_script(u, ensure_ascii=False)} }}"
         for i, (u, n) in enumerate(items, start=1)
     )
     block = (
@@ -509,13 +513,11 @@ HTML_PROSE_RULES = [
 # sit. No global pattern can tell which category it is looking at, so these
 # rules are keyed by filename.
 #
-# They were missing until 2026-09-26, and the hub is what makes the gap
-# visible: resources.html states the same eight numbers in ordinary markers and
-# was correct, while six of the pages' own descriptions had drifted - CTF
-# Challenges read 81 against an actual 85, Security Tools 92 against 112. The
-# number a searcher reads in a result snippet was the stale one. Nothing
-# reported it, because the SEO audit measures description *length* and never
-# content, and --check was right that every count it knew about was in sync.
+# Without them the descriptions drift while the hub stays right, because
+# resources.html states the same eight numbers in ordinary markers. The stale
+# number is then the one a searcher reads in a result snippet, and nothing
+# else reports it: the SEO audit measures a description's length, never its
+# content, and --check only knows the counts it has a rule for.
 #
 # Built from CATEGORY_ALIASES rather than written out, so a new category cannot
 # be added without its description coming along. Entries whose description
@@ -538,46 +540,14 @@ def sync_html_prose(text: str, disp: dict, name: str = "") -> str:
     return text
 
 
-# README.md's directory tree is a fenced code block, and a fence renders its
-# contents verbatim - an HTML comment inside one shows up as literal text
-# instead of disappearing, so a count marker there would display to every
-# reader on GitHub. Same constraint as llms.txt and JSON-LD, so the same answer: own the numbers
-# with narrow regexes anchored to the surrounding words, from outside the fence.
+# A count marker cannot go where an HTML comment would show or change
+# something: inside a code fence, which renders its contents verbatim, or in a
+# heading, where it would change the anchor GitHub derives. Numbers in those
+# places are owned from here by narrow regexes anchored to the words around
+# them. Prefer a marker everywhere else.
 MD_PROSE_RULES = [
-    (r"# \d+\+ cloud-security vendors across \d+ categories",
-     "# {vendors_floor} cloud-security vendors across {vendor_categories} categories"),
-    # README says "cloud security terms ... & cross-links"; DEVELOPMENT.md says
-    # "cloud-security terms ... + cross-links". A rule pinned to one file's
-    # wording would silently skip the other, so match the part both spellings
-    # share.
-    (r"# \d+ (cloud.security) terms with live search",
-     r"# {glossary_terms} \1 terms with live search"),
-    (r"# \d+ curated resources \(largest page",
-     "# {resources} curated resources (largest page"),
-    (r"Session-digest hub . \d+ per-topic digests",
-     "Session-digest hub \u2192 {session_digests} per-topic digests"),
-    (r"\(\d+\+ resources in \d+ categories\)",
-     "({resources_floor} resources in {resource_categories} categories)"),
-    (r"recaps \(\d+ entries, topic-by-topic\)",
-     "recaps ({meetings} entries, topic-by-topic)"),
-    (r"# \d+ per-breach kill chain pages",
-     "# {breaches} per-breach kill chain pages"),
-    # README.md and DEVELOPMENT.md both describe howto/ in their directory
-    # trees; DEVELOPMENT.md also names the count against the hub page.
-    (r"# \d+ how-to guides", "# {howto_guides} how-to guides"),
-    (r"# Hub for \d+ how-to guides", "# Hub for {howto_guides} how-to guides"),
-    (r"# \d+ per-meeting recap pages",
-     "# {meetings} per-meeting recap pages"),
-    (r"across the \d+ chains", "across the {breaches} chains"),
-    (r"\(\d+ RSS feeds, runs every 3 hours\)",
-     "({feeds} RSS feeds, runs every 3 hours)"),
-    (r"# News aggregation from \d+ RSS feeds",
-     "# News aggregation from {feeds} RSS feeds"),
     # A heading, where a marker would change GitHub's anchor for it.
     (r"## News Sources \(\d+ feeds\)", "## News Sources ({feeds} feeds)"),
-    (r"# \d+ CI/CD workflows", "# {workflows} CI/CD workflows"),
-    (r"cloud CTF directory \(\d+\+? challenges\)",
-     "cloud CTF directory ({ctfs} challenges)"),
 ]
 
 
@@ -872,13 +842,10 @@ def canonical_counts() -> dict:
 
 
 def html_files() -> list[Path]:
-    out = list(REPO.glob("*.html"))
-    # howto/ joined the site after this list was written and was missing
-    # until 2026-09-27, so its guides' author cards went uncounted and a count
-    # marker placed on one of them would never have been synced.
-    for sub in ("breaches", "meetings", "portfolio", "homelab", "howto"):
-        out += (REPO / sub).glob("*.html")
-    return sorted(out)
+    # Every page, from the shared list. A list of directory names kept here
+    # would leave a new directory's pages uncounted, and a count marker
+    # placed on one of them would never be synced.
+    return site_pages()
 
 
 def md_files() -> list[Path]:

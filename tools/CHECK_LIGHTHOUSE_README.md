@@ -24,7 +24,7 @@ python3 tools/check_lighthouse.py
 python3 tools/check_lighthouse.py --base http://localhost:8000
 
 # Audit a specific list of pages
-python3 tools/check_lighthouse.py --pages /index.html /resources.html
+python3 tools/check_lighthouse.py --pages / /resources-security-tools.html
 
 # Relax thresholds (default: perf≥80 a11y≥95 best≥90 seo≥95)
 python3 tools/check_lighthouse.py --perf 70
@@ -34,15 +34,23 @@ python3 tools/check_lighthouse.py --perf 70
 
 The default sample picks one of each kind of page:
 
-- `/` - homepage
-- `/what-is-cloud-security.html` - pillar page
-- `/cspm-vs-cnapp.html` - comparison pillar
-- `/resources.html` - card-heavy listing page
-- `/cloud-security-certifications.html` - pillar with FAQ schema
-- `/breaches/capital-one.html` - per-breach split page
-- `/github-actions.html` - internal docs page
+- `/`: homepage
+- `/what-is-cloud-security.html`: pillar page
+- `/cspm-vs-cnapp.html`: comparison pillar
+- `/resources.html`: the resources hub, which links to the category pages
+- `/cloud-security-certifications.html`: pillar with FAQ schema
+- `/breaches/capital-one.html`: per-breach page
+- `/github-actions.html`: internal docs page
 
-Pass `--pages` to override.
+Pass `--pages` to override. That list is `DEFAULT_SAMPLE` in the script, and the script is the source of truth for it.
+
+## Options
+
+- `--base URL`: the site to audit (default `https://csoh.org`).
+- `--pages ...`: the pages to audit, in place of the default sample. Give each one as a path that starts with `/`, which is appended to `--base`, or as a full URL, which is used as it is.
+- `--perf N`, `--a11y N`, `--best N`, `--seo N`: the lowest passing score for each category.
+
+The exit code is 0 when every page meets every threshold, 1 when a page misses one or Lighthouse fails on it, and 2 when Lighthouse is not installed. No workflow runs this script, so it is a check you run by hand.
 
 ## Output
 

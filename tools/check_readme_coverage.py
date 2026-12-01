@@ -34,19 +34,22 @@ WHAT IT ASSERTS
    `<placeholder>` glob there, or is in `NOT_IN_README` with a reason.
 3. Every published subdirectory is documented in each catalog *and* is in
    `check-broken-links.yml`'s input globs. Pages inside them are governed by
-   counts rather than enumeration, which is right at 109 recaps - but a whole
-   directory appearing nowhere is how a tree goes uncrawled.
+   counts rather than enumeration, but a whole directory appearing nowhere is
+   how a tree goes uncrawled.
 4. No count marker sits inside a code fence, except the documented examples in
    `MARKER_EXAMPLES`.
 5. Every link from a published page or published `.tf` file into this repo on
    GitHub (`blob/main/`, `tree/main/`) names a path in the checkout.
+6. Every Python script in `tools/` and at the repo root is named in
+   `tools/README.md`, or is in `NOT_IN_TOOLS_INDEX` with a reason. A script
+   listed nowhere is one nobody knows to run, and its docstring is the only
+   place its purpose is written down.
 
-`CATALOGS` is deliberately narrow. README.md and DEVELOPMENT.md each carry a
-full directory tree and so owe a coverage contract; CONTRIBUTING.md names ~54
-pages as a "where to file things" shortlist and never claims to be exhaustive.
-Holding it to the same rule would invent 54 findings, and a gate that cries
-wolf gets muted - which leaves it worth exactly what one that never fires is
-worth.
+`CATALOGS` names the one document that lists the whole repository:
+ARCHITECTURE.md, whose repo map names every root page and page directory.
+README.md and DEVELOPMENT.md point to it and do not repeat it, so they owe no
+coverage contract. A second catalogue is a second list to keep in step, and
+two lists drift apart in what each omits.
 
 THE SELF-TEST IS NOT OPTIONAL
 -----------------------------
@@ -71,22 +74,28 @@ from urllib.parse import unquote
 REPO = Path(__file__).resolve().parent.parent
 README = REPO / "README.md"
 
-# Docs that claim to enumerate the site, and so owe a coverage check. Both
-# carry a full directory tree. CONTRIBUTING.md deliberately is NOT here: it
-# names ~54 pages as a "where to file things" shortlist and never claims to be
-# exhaustive, so holding it to this contract would invent 54 findings and teach
-# everyone to ignore the gate. Its links are still checked, like every doc's.
-CATALOGS = ("README.md", "DEVELOPMENT.md")
+# The docs that claim to list the whole site, and so owe a coverage check.
+# There is one: ARCHITECTURE.md's repo map. README.md, DEVELOPMENT.md and
+# CONTRIBUTING.md point to it instead of carrying lists of their own, so
+# holding them to this contract would invent findings and teach everyone to
+# ignore the gate. Their links are still checked, like every doc's.
+CATALOGS = ("ARCHITECTURE.md",)
 
 GITHUB_BLOB = "https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/"
 GITHUB_TREE = "https://github.com/CloudSecurityOfficeHours/csoh.org/tree/main/"
 SITE = "https://csoh.org/"
 
-# Root pages deliberately not named in README.md. Keep the reason attached -
+# Root pages deliberately not named in a catalogue. Keep the reason attached:
 # adding a line here should be a decision, not a way to silence the check.
 NOT_IN_README: dict[str, str] = {
     "google66d489593949bd4c.html": "Search Console ownership token, not content",
 }
+
+# Where every script is listed, and the scripts deliberately left out of that
+# list. Keep the reason attached here too. An entry whose file is gone is
+# inert, so deleting a script does not need this dict edited in the same change.
+TOOLS_INDEX = "tools/README.md"
+NOT_IN_TOOLS_INDEX: dict[str, str] = {}
 
 # Site URLs that are not files in this repo: directory indexes and redirect
 # targets that nginx resolves. Anchored exactly so a typo'd path still fails.
@@ -275,6 +284,23 @@ def uncrawled_subdirs() -> list[str]:
     return sorted(d for d in published_subdirs() if f"./{d}/*.html" not in globs)
 
 
+def tool_scripts() -> list[str]:
+    """Python scripts a reader can run or import: tools/*.py and root *.py."""
+    return sorted(p.name for p in list((REPO / "tools").glob("*.py")) + list(REPO.glob("*.py")))
+
+
+def unindexed_tools(text: str, scripts: list[str] | None = None, optouts: dict | None = None) -> list[str]:
+    """Scripts the tools index does not name.
+
+    A name counts only when it is written as inline code, `like_this.py`. A bare
+    substring match would let a longer file name vouch for a shorter one
+    inside it, and the shorter script would never be reported.
+    """
+    scripts = tool_scripts() if scripts is None else scripts
+    optouts = NOT_IN_TOOLS_INDEX if optouts is None else optouts
+    return sorted(s for s in scripts if s not in optouts and f"`{s}`" not in text)
+
+
 def self_test() -> list[str]:
     """Prove every detector fires on planted input.
 
@@ -367,6 +393,20 @@ def self_test() -> list[str]:
     if not visible_markers("```\nAccess <!--count:meetings-->9<!--/count--> curated resources.\n```"):
         bad.append("visible-marker exemption is too broad - it matched a different marker")
 
+    # Tools index: a script named nowhere must be reported, a listed one must
+    # not, a longer name must not vouch for a shorter one inside it, and an
+    # opt-out must be honoured.
+    if unindexed_tools("", scripts=["a.py"], optouts={}) != ["a.py"]:
+        bad.append("tools-index sweep missed a script that is named nowhere")
+    if unindexed_tools("| `a.py` | does a thing |", scripts=["a.py"], optouts={}):
+        bad.append("tools-index sweep flagged a script that is listed")
+    if unindexed_tools("| `xa.py` | does a thing |", scripts=["a.py"], optouts={}) != ["a.py"]:
+        bad.append("tools-index sweep let a longer script name vouch for a shorter one")
+    if unindexed_tools("", scripts=["a.py"], optouts={"a.py": "reason"}):
+        bad.append("tools-index sweep ignored an opt-out")
+    if not tool_scripts():
+        bad.append("no tool scripts discovered - the glob is wrong")
+
     return bad
 
 
@@ -408,6 +448,10 @@ def main() -> int:
         own_total += len(targets)
         own_links += [f"{src.relative_to(REPO)}: {t}" for t in unresolved(targets)]
 
+    index = REPO / TOOLS_INDEX
+    index_text = index.read_text(encoding="utf-8") if index.exists() else ""
+    unindexed = [f"{TOOLS_INDEX}: {s}" for s in unindexed_tools(index_text)]
+
     findings: list[tuple[str, list[str]]] = [
         ("Markdown links pointing at files that do not exist", broken_links),
         ("GitHub links from published pages to paths not in this repo", own_links),
@@ -416,6 +460,7 @@ def main() -> int:
         ("Published subdirectories not documented in a catalog doc", undocumented),
         ("Published subdirectories not crawled by check-broken-links.yml", uncrawled_subdirs()),
         ("Count markers inside a code fence (they render as literal text)", visible),
+        ("Scripts not named in the tools index", unindexed),
     ]
 
     total = sum(len(v) for _, v in findings)
@@ -425,6 +470,7 @@ def main() -> int:
           f"and {len(list(REPO.glob('*.html')))} root pages against {', '.join(CATALOGS)}.")
     print(f"Checked {own_total} links into this repo on GitHub across "
           f"{len(published_sources())} published pages and .tf files.")
+    print(f"Checked {len(tool_scripts())} scripts against {TOOLS_INDEX}.")
 
     for label, items in findings:
         if items:

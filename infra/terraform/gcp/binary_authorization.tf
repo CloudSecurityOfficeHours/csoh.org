@@ -6,22 +6,24 @@
 # built by hand on a laptop and pushed somewhere public. `roles/run.admin`
 # grants "create revisions", not "create revisions from approved images". This
 # policy adds the missing half: Cloud Run refuses to start a revision whose
-# image did not come out of our own Artifact Registry repository.
+# image did not come out of one of our own Artifact Registry repositories
+# (csoh-containers for production and QA, csoh-previews for pull request
+# previews).
 #
-# WHY IT IS WORTH HAVING HERE. There are two services (csoh-site,
-# csoh-site-qa) and two deploy service accounts, and `csoh-deployer-qa` can
-# create revisions without holding project-wide run.admin. More identities
-# that can deploy means a wider set of things "a deploy" could mean; this
-# narrows it back.
+# WHY IT IS WORTH HAVING HERE. The services csoh-site, csoh-site-qa and
+# csoh-site-preview each have their own deploy service account, and the QA
+# and preview ones can create revisions without holding project-wide
+# run.admin. More identities that can deploy means a wider set of things "a
+# deploy" could mean; this narrows it back.
 #
 # WHAT THIS IS NOT. It is admission control on image PROVENANCE, not signature
 # verification (`evaluation_mode = REQUIRE_ATTESTATION`). Two constraints keep
 # it that way. Cloud Run accepts only the project's DEFAULT policy, and a
-# project has exactly one, so one rule governs csoh-site and csoh-site-qa
-# together: requiring an attestation would require it on QA too, where images
-# are born before anything has approved them. And a signature would be gated
-# on the same boundary as registry write (a job that can enter the
-# `production` or `qa` environment), so it adds a second lock that opens with
+# project has exactly one, so one rule governs every service together:
+# requiring an attestation would require it on QA too, where images are born
+# before anything has approved them. And a signature would be gated on the
+# same boundary as registry write (a job that can enter one of the federated
+# GitHub Environments), so it adds a second lock that opens with
 # the same key. That changes the day the builder and the deployer stop being
 # the same job. See cloud-deployment.html, "What we didn't do".
 #

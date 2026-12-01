@@ -78,5 +78,6 @@ that exclusion is independent of this audit list.)
 
 ## Requirements
 
-- Python 3.9+ (standard library only)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only
 - Run from the repo root.

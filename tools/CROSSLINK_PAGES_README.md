@@ -22,7 +22,7 @@ The script is **idempotent** - every run strips existing cross-page glossary lin
 
 ## Where links go
 
-The list of target pages is at the top of `crosslink_pages.py` in `TARGET_PAGES`. Add new top-level pages there as the site grows. Note: `breaches/*.html` and `meetings/*.html` are auto-discovered via `SUBDIR_PATTERNS` and rewritten too (with a computed `../glossary.html#` prefix), so you do NOT list those individually.
+The list of target pages is at the top of `crosslink_pages.py` in `TARGET_PAGES`. Add new top-level pages there as the site grows. Note: the subdirectory pages named in `SUBDIR_PATTERNS` (`breaches/*.html`, `meetings/*.html` and `howto/*.html`) are auto-discovered and rewritten too (with a computed `../glossary.html#` prefix), so you do NOT list those individually.
 
 Root pages that should *not* be cross-linked are named in `DELIBERATELY_UNLINKED`, each with a reason: the glossary itself (`crosslink_glossary.py` owns it), `news.html` (rebuilt every 3h, so links would be wiped), `search.html` (a JS UI with ~40 words), the error pages, and the Search Console stub.
 

@@ -30,9 +30,11 @@
 # different service). Its main knob is how long entries are kept before being
 # auto-deleted. GCP auto-creates a "_Default" bucket that retains logs only
 # 30 days; this resource adds a second bucket with a much longer (400-day)
-# retention for access logs and audit logs, so security-relevant logs survive
-# long enough to investigate an incident ("forensics") or demonstrate the
-# setup ("showcase").
+# retention for the entries the sink below selects (Cloud Run requests that
+# returned an error, IAM logs and audit logs), so security-relevant logs
+# survive long enough to investigate an incident ("forensics") or demonstrate
+# the setup ("showcase"). Successful requests are not copied here and expire
+# with the default bucket.
 resource "google_logging_project_bucket_config" "long_retention" {
   # Which GCP project this log bucket belongs to (read from variables.tf).
   project = var.project_id
@@ -94,6 +96,10 @@ resource "google_logging_project_sink" "security" {
   # identity can then be granted permission to write only into this one
   # bucket - a least-privilege practice (give each component the narrowest
   # access it needs). After apply, this identity is exposed as the sink's
-  # `writer_identity` attribute so a separate IAM grant can authorize it.
+  # `writer_identity` attribute. This stack declares no IAM grant for it:
+  # Google's documentation says a sink needs none when its destination is a
+  # log bucket in the same project. A destination in another project, or a
+  # storage bucket, BigQuery dataset or Pub/Sub topic, would need one. If
+  # entries ever stop arriving in the bucket, check this first.
   unique_writer_identity = true
 }

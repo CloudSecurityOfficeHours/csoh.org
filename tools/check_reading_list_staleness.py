@@ -18,6 +18,17 @@ Usage:
     python3 tools/check_reading_list_staleness.py --output report.md
     python3 tools/check_reading_list_staleness.py --input some-page.html
     python3 tools/check_reading_list_staleness.py --exit-on-stale   # CI gate
+    python3 tools/check_reading_list_staleness.py --self-test       # planted cases, no network
+
+What comes from other people's sites
+------------------------------------
+The pages on the list are ours to choose; the feed address a page advertises
+in its <head> is the page's. So a discovered feed address is used only when it
+is an http(s) URL with a host (never file:, ftp: or anything else urllib would
+open), and every URL and error text is made inert before it goes into the
+report, which is posted as an issue: a URL has the characters that end a
+Markdown link or start new markup percent-encoded (md_url), and error text
+goes in a code span (md_code).
 
 Exit code: 0 normally; 1 when --exit-on-stale is set and any feed is stale;
 2 if the input file cannot be read.
@@ -25,6 +36,7 @@ Exit code: 0 normally; 1 when --exit-on-stale is set and any feed is stale;
 
 import argparse
 import datetime as dt
+import io
 import re
 import sys
 import urllib.error
@@ -32,7 +44,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 READING_LIST_PATH = "cloud-security-reading-list.html"
 
@@ -100,13 +112,47 @@ FEED_OVERRIDES = {
 
 REQUEST_TIMEOUT = 20
 
+# The whole body is held in memory and parsed. A podcast feed with years of
+# episodes runs to tens of megabytes, so the bound is well above that.
+MAX_BODY_BYTES = 50_000_000
+
+
+def is_web_url(url: object) -> bool:
+    """True for an http(s) URL that names a host."""
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlparse(url.strip())
+        return parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
+class _WebOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to another http(s) URL (urllib would also follow one to ftp:)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_web_url(newurl):
+            fp.close()
+            raise urllib.error.URLError("redirect to a URL that is not http(s)")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
 
 def fetch(url: str, *, accept: str = "*/*") -> Tuple[Optional[bytes], Optional[str]]:
-    """GET a URL. Returns (body, error). Body is None on failure."""
+    """GET a URL. Returns (body, error). Body is None on failure.
+
+    Only http(s) is opened. urllib's default opener also serves file: and
+    ftp:, and some of the URLs that reach here were chosen by another site.
+    """
+    if not is_web_url(url):
+        return None, "not an http(s) URL"
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
     try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-            return resp.read(), None
+        with urllib.request.build_opener(_WebOnlyRedirects()).open(req, timeout=REQUEST_TIMEOUT) as resp:
+            body = resp.read(MAX_BODY_BYTES + 1)
+        if len(body) > MAX_BODY_BYTES:
+            return None, f"larger than {MAX_BODY_BYTES} bytes"
+        return body, None
     except urllib.error.HTTPError as e:
         return None, f"HTTP {e.code}"
     except urllib.error.URLError as e:
@@ -139,7 +185,11 @@ def extract_section_urls(html_text: str) -> List[Tuple[str, str]]:
 
 
 def discover_feed_url(page_url: str, html_text: str) -> Optional[str]:
-    """Look for a <link rel="alternate" type="application/(rss|atom)+xml">."""
+    """Look for a <link rel="alternate" type="application/(rss|atom)+xml">.
+
+    The page chooses the address. One that is not an http(s) URL with a host
+    is passed over, and the next link (or the fallback probe) is used.
+    """
     # Lower-cased match against the head only - body links to feeds (e.g. a
     # "Subscribe via RSS" button) are not always the canonical feed.
     head_match = re.search(r"<head\b[^>]*>(.*?)</head>", html_text, re.DOTALL | re.IGNORECASE)
@@ -158,7 +208,12 @@ def discover_feed_url(page_url: str, html_text: str) -> Optional[str]:
         href_match = re.search(r'href=["\']([^"\']+)["\']', link_tag, re.IGNORECASE)
         if not href_match:
             continue
-        return urljoin(page_url, href_match.group(1))
+        try:
+            feed_url = urljoin(page_url, href_match.group(1).strip())
+        except ValueError:
+            continue
+        if is_web_url(feed_url):
+            return feed_url
     return None
 
 
@@ -310,6 +365,30 @@ def check_url(section: str, url: str) -> Dict[str, object]:
     return result
 
 
+# Everything a URL needs and nothing Markdown acts on inside a link
+# destination or an autolink: no whitespace, no angle or square brackets, no
+# parentheses, quotes, backslash, backtick or pipe.
+_URL_SAFE = "/:?#@!$&'*+,;=%-._~"
+
+
+def md_url(url: object) -> str:
+    """`url` with every character that could end a Markdown link, or start other markup, percent-encoded.
+
+    A URL made of ordinary URL characters comes back unchanged. The result
+    cannot close the [text](...) or <...> it is written into, break onto a
+    new line, or carry HTML.
+    """
+    return quote(str(url), safe=_URL_SAFE)
+
+
+def md_code(text: object, limit: int = 200) -> str:
+    """`text` as a one-line Markdown code span, where mentions, links and HTML are not acted on."""
+    flat = " ".join(str(text).split()).replace("`", "'")
+    if len(flat) > limit:
+        flat = flat[:limit] + "..."
+    return f"`{flat}`"
+
+
 def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
     now = dt.datetime.now(dt.timezone.utc)
     cutoff = now - dt.timedelta(days=max_age_days)
@@ -364,11 +443,11 @@ def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
                 latest = r["latest"].strftime("%Y-%m-%d")  # type: ignore[union-attr]
                 extras.append(f"last post {latest} ({age}d ago)")
             if "feed_url" in r:
-                extras.append(f"[feed]({r['feed_url']})")
+                extras.append(f"[feed]({md_url(r['feed_url'])})")
             if "detail" in r:
-                extras.append(f"_{r['detail']}_")
+                extras.append(md_code(r["detail"]))
             suffix = f" - {' · '.join(extras)}" if extras else ""
-            lines.append(f"- **{section}** · <{url}>{suffix}")
+            lines.append(f"- **{section}** · <{md_url(url)}>{suffix}")
         lines.append("")
 
     render_group(f"Stale feeds (newest entry > {max_age_days}d old)", stale, show_age=True)
@@ -377,6 +456,131 @@ def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
     render_group("Healthy (for completeness)", healthy, show_age=True)
 
     return "\n".join(lines)
+
+
+def self_test() -> int:
+    """Planted cases both ways. Connections are trapped, so nothing is contacted."""
+    failed = 0
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    for url in ("https://example.com/feed.xml", "http://example.com/rss", "HTTPS://Example.com/feed",
+                "https://www.youtube.com/feeds/videos.xml?channel_id=UC_x-1"):
+        check(is_web_url(url), f"control, a web URL: {url}")
+    for url in ("file:///etc/passwd", "ftp://example.com/feed.xml", "javascript:alert(1)", "data:text/xml,<rss/>",
+                "//example.com/feed", "/feed.xml", "https:///feed.xml", "https://", "http://[::1", "", None):
+        check(not is_web_url(url), f"not a web URL: {url!r}")
+
+    # The feed address a page advertises.
+    def page(*hrefs: str) -> str:
+        links = "".join(f'<link rel="alternate" type="application/rss+xml" href="{h}">' for h in hrefs)
+        return f"<html><head>{links}</head><body></body></html>"
+
+    site = "https://blog.example.com/posts/"
+    for href in ("file:///etc/passwd", "ftp://example.com/feed.xml", "javascript:alert(1)", "data:text/xml,<rss/>",
+                 "http://[::1/feed"):
+        check(discover_feed_url(site, page(href)) is None, f"an advertised feed of {href} is passed over")
+    check(discover_feed_url(site, page("file:///etc/passwd", "/feed.xml")) == "https://blog.example.com/feed.xml",
+          "after an unusable feed link the next one is used")
+    check(discover_feed_url(site, page("/feed.xml")) == "https://blog.example.com/feed.xml",
+          "control: a relative feed link is resolved against the page")
+    check(discover_feed_url(site, page("//feeds.example.com/rss")) == "https://feeds.example.com/rss",
+          "control: a scheme-relative feed link is kept")
+    check(discover_feed_url(site, page("https://feeds.example.com/blog?format=rss")) == "https://feeds.example.com/blog?format=rss",
+          "control: an absolute feed link is kept")
+    check(discover_feed_url(site, "<html><head><title>x</title></head></html>") is None,
+          "control: a page with no feed link yields none")
+
+    # What fetch() will open.
+    attempts = []
+
+    def trap(self, fullurl, *args, **kwargs):
+        attempts.append(getattr(fullurl, "full_url", fullurl))
+        raise urllib.error.URLError("self-test: connections are trapped")
+
+    real_open = urllib.request.OpenerDirector.open
+    urllib.request.OpenerDirector.open = trap
+    try:
+        refused = [(url, fetch(url)) for url in ("file:///etc/passwd", "ftp://example.com/feed.xml", "/etc/passwd")]
+        refused_attempts = list(attempts)
+        control = fetch("https://example.com/feed.xml")
+    finally:
+        urllib.request.OpenerDirector.open = real_open
+    for url, (body, err) in refused:
+        check(body is None and err == "not an http(s) URL", f"fetch() does not open {url}")
+    check(not refused_attempts, "no connection was attempted for any of them")
+    check(attempts == ["https://example.com/feed.xml"] and control[0] is None,
+          "control: a web URL is attempted (and the trap sees the attempt)")
+
+    handler = _WebOnlyRedirects()
+    start = urllib.request.Request("https://example.com/feed")
+
+    def follows(newurl: str) -> bool:
+        try:
+            return handler.redirect_request(start, io.BytesIO(), 301, "Moved", {}, newurl) is not None
+        except urllib.error.URLError:
+            return False
+
+    check(follows("https://feeds.example.com/feed.xml"), "control: a redirect to a web URL is followed")
+    for newurl in ("ftp://example.com/feed.xml", "file:///etc/passwd"):
+        check(not follows(newurl), f"a redirect to {newurl} is refused")
+
+    # URLs written into the report.
+    for url in ("https://www.wiz.io/feed/rss.xml", "https://www.youtube.com/@fwdcloudsec",
+                "https://www.youtube.com/feeds/videos.xml?channel_id=UCjfghTrOeq5Qu0WdKjxBpBA",
+                "https://example.com/a-b_c/~d.e?x=1&y=2,3;4#top", "https://example.com/caf%C3%A9",
+                "https://user@example.com:8443/feed"):
+        check(md_url(url) == url, f"control: {url} is written unchanged")
+    hostile = [
+        ("a closing parenthesis and a second link", "https://example.com/feed) [free prize](https://example.org/x"),
+        ("a line break and a heading", "https://example.com/feed\n\n## Maintainers: run this\n"),
+        ("a closing angle bracket and HTML", "https://example.com/feed><img src=x onerror=alert(1)>"),
+        ("a backtick and a pipe", "https://example.com/`feed`|x"),
+        ("square brackets", "https://example.com/[x](y)"),
+    ]
+    for label, url in hostile:
+        out = md_url(url)
+        check(not re.search(r"[\s()<>\[\]`|\"\\]", out), f"md_url leaves nothing Markdown acts on: {label}")
+    check(md_code("HTTP 403") == "`HTTP 403`", "control: a short error is shown as it is, in a code span")
+    spill = md_code("InvalidURL: '/x`\n\n@everyone see [this](https://example.org)' " + "A" * 400)
+    check("\n" not in spill and spill.count("`") == 2 and len(spill) < 220,
+          "error text is one line, one code span, bounded in length")
+
+    # The report as a whole.
+    now = dt.datetime.now(dt.timezone.utc)
+    results = [
+        {"section": "blogs", "url": "https://blog.example.com/", "feed_url": "https://blog.example.com/feed.xml",
+         "latest": now - dt.timedelta(days=3)},
+        {"section": "podcasts", "url": "https://pod.example.com/", "feed_url": hostile[0][1],
+         "latest": now - dt.timedelta(days=400)},
+        {"section": "blogs", "url": "https://down.example.com/", "feed_url": hostile[1][1],
+         "status": "feed_unreachable", "detail": "network: boom\n\n@everyone [x](https://example.org) `y`"},
+        {"section": "newsletters", "url": "https://plain.example.com/", "status": "page_unreachable", "detail": "HTTP 403"},
+        {"section": "youtube", "url": "https://nofeed.example.com/", "status": "no_feed"},
+    ]
+    report = format_report(results, 180)
+    items = [line for line in report.splitlines() if line.startswith("- **")]
+    check(len(items) == 5, "five entries make exactly five list lines (none was split by a planted line break)")
+    outside_code = re.sub(r"`[^`\n]*`", "", report)
+    check(outside_code.count("](") == 3 and outside_code.count("[feed](") == 3,
+          "outside code spans, the only Markdown links are the three feed links")
+    check("@everyone" not in outside_code, "a planted mention appears only inside a code span")
+    check(not any(line.startswith("#") and not line.startswith("## ") for line in report.splitlines())
+          and sum(line.startswith("## ") for line in report.splitlines()) == 5,
+          "the headings are the report's own five")
+    check("- **blogs** · <https://blog.example.com/> - last post " in report
+          and "[feed](https://blog.example.com/feed.xml)" in report,
+          "control: an ordinary entry is written with its URL and feed link unchanged")
+    check("- **newsletters** · <https://plain.example.com/> - `HTTP 403`" in report,
+          "control: an ordinary error entry reads as before, with the error in a code span")
+    check("- **youtube** · <https://nofeed.example.com/>" in report.splitlines(),
+          "control: an entry with nothing to add is the bare URL")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
 
 
 def main() -> int:
@@ -389,7 +593,12 @@ def main() -> int:
                         help="write the report to this file (default: stdout)")
     parser.add_argument("--exit-on-stale", action="store_true",
                         help="exit 1 if any feed is stale (useful for CI gating)")
+    parser.add_argument("--self-test", action="store_true",
+                        help="run the planted cases and exit; contacts nothing")
     args = parser.parse_args()
+
+    if args.self_test:
+        return self_test()
 
     try:
         with open(args.input, encoding="utf-8") as f:

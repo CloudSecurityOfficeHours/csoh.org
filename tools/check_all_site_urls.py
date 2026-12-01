@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 """
-Check all URLs across every HTML file on the site for safety
-(root plus breaches/, meetings/, portfolio/, homelab/, and howto/ subdirectories).
+Check all URLs across every HTML page of the site for safety (the pages
+tools/site_pages.py lists: the root and every page directory).
 
 Three-phase pipeline:
   1. Extract  - collect all URLs from every HTML file (root + subdirs), deduplicate
   2. Resolve  - batch-resolve unique URLs concurrently (skip whitelisted domains);
                 with --resolve-added-since REV, only URLs added since REV
   3. Check    - run safety checks on resolved URLs, per file
+
+Phase 1 collects http(s) URLs only, so on its own it cannot see a link that
+uses any other scheme. Every href is therefore also held to a short list of
+schemes (see ALLOWED_HREF_SCHEMES), and a link outside it is reported as
+unsafe. `--self-test` proves that check on planted links and writes nothing.
 """
 
+import html as html_lib
 import re
 import subprocess
 import sys
-from pathlib import Path
 from check_url_safety import URLSafetyChecker, resolve_urls_concurrent
+from site_pages import REPO, site_pages
 
 
 # Regions whose text is sample content rather than links: code blocks and
@@ -23,7 +29,7 @@ from check_url_safety import URLSafetyChecker, resolve_urls_concurrent
 #
 # <script> and <style> are deliberately NOT stripped, though an earlier
 # version of this did strip them. Inline scripts are banned site-wide by
-# check_no_inline_scripts.py, so the only <script> bodies here are JSON-LD -
+# check_csp.py, so the only <script> bodies here are JSON-LD -
 # and JSON-LD `sameAs` carries ~66 real external URLs (Wikipedia entity
 # pages, cloud-vendor pages, the analytics endpoint) that exist nowhere else
 # in the document. Stripping <script> silently dropped every one of them from
@@ -36,6 +42,122 @@ STRIP_NON_PROSE_RE = re.compile(r'(?is)<pre\b.*?</pre>|<code\b.*?</code>|<!--.*?
 # printed on every run rather than dropped quietly. A check that bounds its own
 # coverage without saying so reads as "covered everything" when it did not.
 SKIPPED_IN_CODE = set()
+
+
+# Schemes a link on the site may use. Every link is a web page or a mail
+# address. Any other scheme (javascript:, data:, an Office or mobile app
+# scheme, file:, tel:) hands the click to something other than a web page, and
+# no page needs one. Some pages are written by automation from outside text
+# (news cards from feeds, calendar cards from a calendar), so this is checked
+# on every page, not only on hand-written ones.
+ALLOWED_HREF_SCHEMES = {"http", "https", "mailto"}
+
+# The one link allowed to use another scheme, matched whole: the "subscribe"
+# link to the CSOH calendar, which has to be webcal: for calendar apps to open.
+ALLOWED_HREFS = {
+    "webcal://calendar.google.com/calendar/ical/"
+    "14386e48ea9f9cd57a6d2edf3689ef25d9c2cd0bdf4edeeb63bcd501e60dcb1e%40group.calendar.google.com/public/basic.ics",
+}
+
+COMMENT_RE = re.compile(r"(?s)<!--.*?-->")
+# href on any element (a, area, link, base, and SVG's xlink:href), quoted or not.
+HREF_ATTR_RE = re.compile(
+    r"""(?is)<[a-z][^<>]*?\s(?:xlink:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))"""
+)
+SCHEME_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.\-]*):")
+
+
+def disallowed_hrefs(content):
+    """(href as written, scheme) for each link whose scheme a page may not use.
+
+    The value is read the way a browser reads it: character references are
+    decoded, tabs and line breaks inside it are dropped, and leading control
+    characters and spaces are ignored, so `jav&#x61;script:` and
+    ` java<TAB>script:` are both javascript:. Relative links, fragments and
+    scheme-relative links have no scheme and pass. Commented-out markup is
+    not a link and is skipped.
+    """
+    found = []
+    for m in HREF_ATTR_RE.finditer(COMMENT_RE.sub(" ", content)):
+        raw = next(g for g in m.groups() if g is not None)
+        value = re.sub(r"[\t\n\r]", "", html_lib.unescape(raw)).lstrip("".join(map(chr, range(0x21))))
+        scheme = SCHEME_RE.match(value)
+        if not scheme:
+            continue
+        name = scheme.group(1).lower()
+        if name in ALLOWED_HREF_SCHEMES or value.strip() in ALLOWED_HREFS:
+            continue
+        found.append((raw, name))
+    return found
+
+
+def scheme_result(scheme):
+    """A result in the shape URLSafetyChecker returns, for a disallowed scheme."""
+    return {
+        'safe': False,
+        'warnings': [],
+        'errors': [f"link scheme '{scheme}:' is not allowed "
+                   f"(only {', '.join(sorted(ALLOWED_HREF_SCHEMES))})"],
+        'suspicious': False,
+        'redirected': False,
+        'resolved_url': None,
+    }
+
+
+def self_test():
+    """Planted links both ways: every disallowed scheme is reported, every ordinary link passes."""
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    must_report = [
+        ('<a href="javascript:alert(document.domain)">x</a>', "javascript"),
+        ("<a class=\"card-link\" href='JaVaScRiPt:alert(1)'>x</a>", "javascript"),
+        ('<a href="jav&#x61;script:alert(1)">x</a>', "javascript"),
+        ('<a href=" java&#9;script:alert(1)">x</a>', "javascript"),
+        ('<a href="&#106;avascript:alert(1)">x</a>', "javascript"),
+        ('<a href="vbscript:msgbox(1)">x</a>', "vbscript"),
+        ('<a href="data:text/html,hello">x</a>', "data"),
+        ('<a href="ms-word:ofe|u|https://example.invalid/report.docm">x</a>', "ms-word"),
+        ("<a href=intent://example.invalid/#Intent;scheme=https;end>x</a>", "intent"),
+        ('<a href="file:///etc/passwd">x</a>', "file"),
+        ('<a href="ftp://example.invalid/x">x</a>', "ftp"),
+        ('<a href="tel:+15555550100">x</a>', "tel"),
+        ('<a href="sms:+15555550100">x</a>', "sms"),
+        ('<a href="webcal://example.invalid/other.ics">x</a>', "webcal"),
+        ('<area shape="rect" href="javascript:alert(1)">', "javascript"),
+        ('<svg><a xlink:href="javascript:alert(1)"><text>x</text></a></svg>', "javascript"),
+    ]
+    for markup, scheme in must_report:
+        got = [s for _raw, s in disallowed_hrefs(markup)]
+        check(got == [scheme], f"{scheme}: reported in {markup[:60]}")
+
+    must_pass = [
+        '<a href="https://example.com/page?a=1&amp;b=2#frag">x</a>',
+        '<a href="http://flaws.cloud/">x</a>',
+        '<a href="mailto:admin@csoh.org">x</a>',
+        '<a href="MAILTO:admin@csoh.org?subject=Hi">x</a>',
+        '<a href="resources.html">x</a>',
+        '<a href="../meetings.html#meeting-2026-01-02">x</a>',
+        '<a href="/search.html?q=a:b">x</a>',
+        '<a href="#top">x</a>',
+        '<a href="?page=2">x</a>',
+        '<a href="//example.com/x">x</a>',
+        '<a href="meetings/2026-01-02.html">x</a>',
+        '<link rel="canonical" href="https://csoh.org/news.html">',
+        f'<a href="{next(iter(ALLOWED_HREFS))}">Subscribe</a>',
+        '<!-- <a href="javascript:alert(1)">commented out</a> -->',
+        '<pre><code>&lt;a href="javascript:alert(1)"&gt;sample text&lt;/a&gt;</code></pre>',
+        '<p>Type javascript:alert(1) into the address bar</p>',
+    ]
+    for markup in must_pass:
+        check(disallowed_hrefs(markup) == [], f"control: passes {markup[:60]}")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
 
 
 def extract_urls_from_html(file_path, content=None):
@@ -159,7 +281,32 @@ def urls_added_since(rev, workspace_root, file_urls):
     return changed_now - before - unchanged_now
 
 
+USAGE = """Usage:
+  python3 tools/check_all_site_urls.py                              every URL, following redirects (minutes)
+  python3 tools/check_all_site_urls.py --no-resolve                 every URL as written (seconds)
+  python3 tools/check_all_site_urls.py --resolve-added-since REV    follow redirects only for URLs added since REV
+  python3 tools/check_all_site_urls.py --self-test                  planted link schemes, no network"""
+
+
 def main():
+    args = sys.argv[1:]
+    if '-h' in args or '--help' in args:
+        print(USAGE)
+        return 0
+    # A mistyped flag must not fall through to the full scan, which takes
+    # minutes and makes a request per external URL.
+    known = {'--self-test', '--no-resolve', '--resolve-added-since'}
+    for i, arg in enumerate(args):
+        if arg in known or (i and args[i - 1] == '--resolve-added-since'):
+            continue
+        print(f"Unknown argument: {arg}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    if args and args[-1] == '--resolve-added-since':
+        print("--resolve-added-since needs a revision", file=sys.stderr)
+        return 2
+    if '--self-test' in sys.argv:
+        return self_test()
     no_resolve = '--no-resolve' in sys.argv
     # --resolve-added-since REV: follow redirects only for URLs added since
     # REV. A pull request can only introduce the URLs it adds; the rest were
@@ -169,17 +316,10 @@ def main():
     if '--resolve-added-since' in sys.argv:
         added_since = sys.argv[sys.argv.index('--resolve-added-since') + 1]
 
-    # Find all HTML files
-    workspace_root = Path(__file__).parent.parent
-    # Site-wide: root plus every published subdirectory of HTML pages.
-    html_files = sorted(
-        list(workspace_root.glob('*.html'))
-        + list(workspace_root.glob('breaches/*.html'))
-        + list(workspace_root.glob('meetings/*.html'))
-        + list(workspace_root.glob('portfolio/*.html'))
-        + list(workspace_root.glob('homelab/*.html'))
-        + list(workspace_root.glob('howto/*.html'))
-    )
+    # Every page of the site, from the shared list: a list of directories
+    # kept here would leave a new directory's links unchecked.
+    workspace_root = REPO
+    html_files = site_pages()
 
     print("=" * 80)
     print("COMPREHENSIVE SITE-WIDE URL SAFETY CHECK")
@@ -243,7 +383,15 @@ def main():
         urls = file_urls[html_file]
         print(f"Checking: {html_file.name}")
 
-        if not urls:
+        # A link that is not http(s) is invisible to the URL extraction above,
+        # so it is checked on the page itself, before the "no URLs" shortcut.
+        try:
+            bad_hrefs = disallowed_hrefs(html_file.read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"  Warning: Error reading {html_file}: {e}")
+            bad_hrefs = []
+
+        if not urls and not bad_hrefs:
             print("   No URLs found\n")
             continue
 
@@ -252,6 +400,11 @@ def main():
         file_safe = []
         file_suspicious = []
         file_unsafe = []
+
+        for raw_href, scheme in bad_hrefs:
+            result = scheme_result(scheme)
+            file_unsafe.append((raw_href, result))
+            all_results['unsafe'].append((html_file.name, raw_href, result))
 
         for url in urls:
             resolved, error = resolution_map.get(url, (url, None))
@@ -271,7 +424,7 @@ def main():
             'safe': file_safe,
             'suspicious': file_suspicious,
             'unsafe': file_unsafe,
-            'total': len(urls)
+            'total': len(urls) + len(bad_hrefs)
         }
 
         print(f"   Safe: {len(file_safe)}")

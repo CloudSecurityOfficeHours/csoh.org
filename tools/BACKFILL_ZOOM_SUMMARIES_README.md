@@ -130,6 +130,11 @@ with `--review-notes` the date and labels go into a warning at the top of the
 publish PR. The PR names labels only and never quotes Zoom's text. Rewrite a
 flagged recap from its staged markdown and re-run `add_meeting.py`.
 
+Staged markdown is at `/tmp/csoh-backfill/csoh-YYYY-MM-DD.md`. The script creates
+that directory readable by you alone (mode 0700) and writes each file with mode
+0600. If anything else is at that path (a symlink, a file, a directory owned by
+another user) the run stops before staging anything: remove it and run again.
+
 Keep the rules narrow. A recap about a music-streaming breach, audio deepfakes, an
 AI project that writes song lyrics, or Session Manager recording is real content,
 and `CHATTER_CASES` holds those as controls beside the planted chatter. Run
@@ -163,5 +168,6 @@ The strippers handle structure. These need a human:
 
 ## Requirements
 
-- Python 3.9+ (standard library only - `zoneinfo` used for US/Pacific conversion)
+- [Python version and how tools are run](README.md#running-the-tools)
+- Standard library only (`zoneinfo` does the US/Pacific conversion)
 - An active Zoom Server-to-Server OAuth app with the three summary scopes listed above

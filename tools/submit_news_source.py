@@ -9,15 +9,24 @@ This script helps contributors add a new RSS/Atom feed to update_news.py with:
 - Git branch creation and commit
 - PR instructions
 
+The name and URL are written into update_news.py as string literals built by
+json.dumps, so a quote or backslash in either stays inside its string. A name
+that holds a CI-skip marker is refused, because the name goes into the commit
+subject.
+
 Usage:
     python3 tools/submit_news_source.py
+    python3 tools/submit_news_source.py --self-test    # planted cases; prompts for nothing, runs no git
 """
 
+import ast
+import json
 import re
 import sys
 import urllib.request
 from pathlib import Path
 from check_url_safety import URLSafetyChecker
+from commit_markers import ci_skip_problem
 import subprocess
 
 NEWS_SCRIPT = Path(__file__).parent.parent / "update_news.py"
@@ -110,13 +119,21 @@ def insert_feed(text, name, url):
         if start_idx is not None:
             depth += line.count("[") - line.count("]")
             if depth == 0:
-                insert_line = f"    {{\"name\": \"{name}\", \"url\": \"{url}\"}},\n"
+                # update_news.py is Python that runs in CI. json.dumps writes
+                # each value as one string literal whatever it contains; for
+                # plain text that is the text between double quotes.
+                insert_line = (f"    {{\"name\": {json.dumps(name, ensure_ascii=False)}, "
+                               f"\"url\": {json.dumps(url, ensure_ascii=False)}}},\n")
                 lines.insert(i, insert_line)
                 return "".join(lines)
     raise ValueError("Could not locate FEEDS list in update_news.py")
 
 
 def create_branch_and_commit(source_name):
+    # The name goes into the commit subject. See commit_markers.py.
+    problem = ci_skip_problem(source_name)
+    if problem:
+        return False, problem
     slug = re.sub(r"[^a-z0-9]+", "-", source_name.lower()).strip("-")
     branch_name = f"add-news-source-{slug}"[:60]
 
@@ -154,7 +171,12 @@ def main():
         print(f"Error: Could not find {NEWS_SCRIPT}")
         return 1
 
-    source_name = get_input("Source name (e.g., AWS Security Blog)")
+    while True:
+        source_name = get_input("Source name (e.g., AWS Security Blog)")
+        problem = ci_skip_problem(source_name)
+        if not problem:
+            break
+        print(f"Error: {problem}\n")
 
     while True:
         feed_url = get_input("Feed URL (RSS or Atom)")
@@ -247,7 +269,77 @@ def main():
     return 0
 
 
+def self_test():
+    """Planted cases both ways. Prompts for nothing; git is stubbed; no file is written."""
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    source = 'import os\n\nFEEDS = [\n    {"name": "First Blog", "url": "https://first.example.com/feed"},\n]\n\nOTHER = [1]\n'
+
+    def feeds(text):
+        """The FEEDS list of a script, read by Python's own parser (nothing is executed)."""
+        tree = ast.parse(text)
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and node.targets[0].id == FEEDS_VAR:
+                return ast.literal_eval(node.value), len(tree.body)
+        return None, len(tree.body)
+
+    plain = insert_feed(source, "AWS Security Blog", "https://aws.amazon.com/blogs/security/feed/")
+    check('    {"name": "AWS Security Blog", "url": "https://aws.amazon.com/blogs/security/feed/"},\n' in plain,
+          "control: an ordinary name and URL give the line format unchanged")
+    check(feeds(plain)[0] == [{"name": "First Blog", "url": "https://first.example.com/feed"},
+                              {"name": "AWS Security Blog", "url": "https://aws.amazon.com/blogs/security/feed/"}],
+          "control: the new feed is appended to the list")
+
+    statements = feeds(source)[1]
+    for label, name, url in (
+        ("a double quote that would close the string",
+         'Blog"}, {"name": "x", "url": __import__("os").environ["HOME"]}, {"name": "y', "https://example.com/feed"),
+        ("a backslash before the closing quote", "Blog\\", "https://example.com/feed"),
+        ("a quote in the URL", "Blog", 'https://example.com/feed"}]\nimport subprocess\nX = [{"a": "b'),
+        ("a line break", "Blog\nimport subprocess", "https://example.com/feed"),
+        ("non-ASCII text", "Caf" + chr(0xE9) + " S" + chr(0xE9) + "curit" + chr(0xE9), "https://example.com/feed"),
+    ):
+        try:
+            got, count = feeds(insert_feed(source, name, url))
+        except (SyntaxError, ValueError):
+            got, count = None, -1
+        check(count == statements and got is not None and len(got) == 2 and got[1] == {"name": name, "url": url},
+              f"{label}: one feed is added, holding the text as typed, and the script gains no statement")
+
+    calls = []
+
+    def stub(args, capture_output=True):
+        calls.append(args)
+        return False, "stubbed"
+
+    module = globals()
+    real_git = module["git_command"]
+    module["git_command"] = stub
+    try:
+        for marked in ("AWS Blog [skip ci]", "Blog [CI SKIP]", "[no ci] Blog", "Blog [skip actions]", "Blog [actions skip]"):
+            calls.clear()
+            ok, message = create_branch_and_commit(marked)
+            check(not ok and "skip" in message.lower() and not calls,
+                  f"a name holding a CI-skip marker is refused before any git command: {marked}")
+        calls.clear()
+        ok, message = create_branch_and_commit("CI/CD Weekly [beta]")
+        check(calls == [["checkout", "-b", "add-news-source-ci-cd-weekly-beta"]] and message == "Failed to create branch: stubbed",
+              "control: an ordinary name goes on to create its branch")
+    finally:
+        module["git_command"] = real_git
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        sys.exit(self_test())
     try:
         sys.exit(main())
     except KeyboardInterrupt:

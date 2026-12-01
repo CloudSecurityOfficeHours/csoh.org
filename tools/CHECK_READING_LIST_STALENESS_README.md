@@ -25,6 +25,15 @@ Per URL inside `<section id="newsletters|blogs|podcasts|youtube">`:
 
 The books, people, and papers sections are intentionally excluded - they're one-shot links with no feed to check.
 
+### What comes from other people's sites
+
+The pages on the list are ours to choose. The feed address in a page's `<head>` is chosen by that page, and the report is posted as a GitHub issue, so:
+
+- A discovered feed address is used only when it is an `http`/`https` URL with a host. A `file:`, `ftp:` or other address is passed over (the next feed link, or the fallback probe, is used instead), and `fetch()` opens nothing but `http`/`https`, redirects included.
+- A response body is read up to 50 MB.
+- Every URL written into the report has the characters that could end a Markdown link or start new markup percent-encoded (`md_url`): whitespace, brackets, parentheses, quotes, backslash, backtick, pipe. A URL made of ordinary URL characters is written unchanged.
+- Error text is written as a one-line code span (`md_code`), where a mention, a link or HTML is shown and not acted on.
+
 ## Usage
 
 ```bash
@@ -39,6 +48,9 @@ python3 tools/check_reading_list_staleness.py --output staleness.md
 
 # Gate CI on staleness (exit 1 if anything is stale)
 python3 tools/check_reading_list_staleness.py --exit-on-stale
+
+# Check the feed-address and report rules against planted cases (contacts nothing)
+python3 tools/check_reading_list_staleness.py --self-test
 ```
 
 **Audit a different HTML file** (default `cloud-security-reading-list.html`):
@@ -66,6 +78,6 @@ Exit codes:
 
 ## Requirements
 
-- Python 3.11+ (uses `datetime.fromisoformat` accepting trailing `Z`)
+- [Python version and how tools are run](README.md#running-the-tools)
 - Standard library only
 - Run from the repo root.

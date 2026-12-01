@@ -12,6 +12,7 @@ Usage:
     python3 tools/generate_recaps_rss.py
 """
 
+import argparse
 import datetime as dt
 import html
 import re
@@ -108,6 +109,11 @@ def build_rss(recaps: list[dict]) -> str:
 
 
 def main() -> int:
+    # This tool takes no options. Parsing anyway makes --help print what it
+    # does instead of doing it, and turns a mistyped flag into an error.
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     repo = Path(__file__).resolve().parent.parent
     meetings_path = repo / "meetings.html"
     feed_path = repo / "recaps.xml"

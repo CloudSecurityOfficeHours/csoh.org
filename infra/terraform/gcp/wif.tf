@@ -57,7 +57,7 @@ resource "google_iam_workload_identity_pool" "github" {
 # STEP 2 - the WIF PROVIDER. This is the actual trust rule that says "accept
 # OIDC badges issued by GitHub Actions." It also translates fields out of
 # GitHub's token into GCP attributes, and sets a condition that narrows trust
-# to exactly this one repository.
+# to this one repository and the GitHub Environments named in it.
 resource "google_iam_workload_identity_pool_provider" "github" {
   # Same owning project as the pool.
   project = var.project_id
@@ -74,9 +74,10 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 
   # ATTRIBUTE MAPPING - a GitHub OIDC token carries "claims" (facts about the
   # run). `assertion.<x>` reads a claim from the incoming token; the left side
-  # is the GCP attribute we store it as. These mapped attributes are what we
-  # can later match on in IAM (e.g. attribute.repository is used in the
-  # principalSet binding at the bottom of this file).
+  # is the GCP attribute we store it as. A mapped attribute is something a
+  # condition or an IAM member CAN match on. Mapping checks nothing by itself:
+  # nothing in this file matches on ref or workflow, and the bindings below
+  # name a subject (`principal://`), not a repository-wide `principalSet://`.
   attribute_mapping = {
     # google.subject is the required, unique caller identity. GitHub's `sub`
     # claim encodes which repo/branch/environment the run came from.
@@ -103,9 +104,9 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   #     `pr-preview` GitHub Environment.
   #
   # The second half is what makes this equivalent to the other two clouds.
-  # Checking only `repository` trusted EVERY workflow in the repo, on every
-  # branch - including scheduled jobs that read untrusted web content and never
-  # enter an environment - to mint credentials for the deployer SA. AWS
+  # Checking only `repository` would trust EVERY workflow in the repo, on every
+  # branch (including scheduled jobs that read untrusted web content and never
+  # enter an environment) to mint credentials for the deployer SA. AWS
   # (aws/oidc.tf) and Azure (azure/identity.tf) both pin the full subject
   # `repo:<owner>/<repo>:environment:production`, and only deploy.yml's
   # `publish-gcp` job (which declares `environment: production`) needs to pass.
@@ -130,8 +131,10 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   #
   # PASSING THIS CONDITION IS NOT AUTHORIZATION. It only gets a token minted
   # from the pool. WHICH service account that token may then impersonate is
-  # decided separately, by the `principal://` bindings in Step 3 below - and the
-  # `qa` subject is bound only to the narrowly-scoped QA deployer. Both halves
+  # decided separately, by the `principal://` bindings: Step 3 and Step 4 below
+  # for `production` and `qa`, and the one in preview.tf for `pr-preview`. Each
+  # subject is bound to its own service account, and the `qa` and `pr-preview`
+  # ones are narrowly scoped. Both halves
   # have to name a subject for it to be able to deploy anything; editing this
   # condition alone produces a token that can do nothing, and editing only the
   # binding below produces a token that is never issued.

@@ -9,24 +9,47 @@ theme toggle), and the footer *byte-identical* everywhere, with only two
 legitimate per-page differences preserved (both apply to the nav/footer only;
 the header buttons are the same two lines on every page):
 
-  1. `../` path prefixes on pages inside breaches/, meetings/, portfolio/,
-     and homelab/ and howto/.
+  1. `../` path prefixes on pages inside a subdirectory (breaches/,
+     meetings/, howto/ and so on).
   2. The current-page markers (`aria-current="page"` on the active link and
      the `active` class on its dropdown toggle).
 
 Run from the repo root:
 
-    python3 tools/sync_chrome.py
+    python3 tools/sync_chrome.py           # stamp every page in place
+    python3 tools/sync_chrome.py --check   # write nothing; exit 1 on drift
 
 It is idempotent: running it twice changes nothing the second time.
+
+`--check` is the CI gate. A page created by copying another page inherits
+whatever chrome its source had on that day, so one stale copy becomes the
+template for the next (tools/add_meeting.py builds each recap from the
+previous one). The gate fails on any page whose chrome differs from the
+canonical blocks below, and on any page whose chrome can no longer be found.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
+import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_pages import REPO, site_pages  # noqa: E402
+
+# Pages that carry no site chrome on purpose: the full-screen countdown shown
+# before a session, and the search-engine ownership file. Any other page that
+# process() has to skip has lost a landmark the patterns anchor on, so its
+# nav and footer would stop being updated without anyone noticing.
+NO_CHROME_PAGES = frozenset({'countdown.html', 'google66d489593949bd4c.html'})
+
+# The error pages are not served from their own URL. Every origin returns the
+# 404 body in place, at whatever path was asked for, so /breaches/typo.html
+# shows 404.html with links resolved against /breaches/. A relative link there
+# points at a page that does not exist. On these two pages every internal link
+# is written from the site root ("/about.html") so it works at any depth.
+ROOT_ABSOLUTE_PAGES = frozenset({'404.html', '403.html'})
 
 # --- Canonical logo block (first child of .header-content) -------------------
 # This shape is the one the CSS is written for: `.logo` is the flex column,
@@ -108,10 +131,11 @@ CANON_THEME_TOGGLE = (
 # page, promoted out of a column to a full-width footer (Careers uses it for
 # cloud-security-careers.html).
 #
-# Resources has a dropdown built from the filters main.js already deep-links
-# via ?category= (see validCategories there - keep these two in step). CTF
-# Challenges points at ctfs.html rather than ?category=ctf because the
-# dedicated page is the richer of the two.
+# The Resources dropdown lists the resources-<category>.html pages, one entry
+# per category. CTF Challenges points at ctfs.html and not at
+# resources-ctf-challenges.html because the dedicated page is the richer of
+# the two. A new category page needs an entry here and a row in
+# CATEGORY_PAGES in resources-hub.js, which forwards old ?category= links.
 #
 # The "What Practitioners Think" digests are one column in Community, so they
 # can be found as a set, which is why that menu is 4col. The heading is "Session Digests" and not "From the Friday Sessions" for a
@@ -388,9 +412,22 @@ def _build_dropdown_map() -> dict[str, str | None]:
 NAV_DROPDOWN = _build_dropdown_map()
 
 
-def add_prefix(block: str) -> str:
-    """Rewrite root-relative internal links to ../ for subdirectory pages."""
-    return re.sub(r'href="(?!https?:|mailto:|#|/|\.\./)', 'href="../', block)
+def add_prefix(block: str, path: Path) -> str:
+    """Rewrite the block's page links so they resolve from `path`'s directory.
+
+    The canonical blocks link as if from the repo root ("about.html"). A page
+    one directory down needs "../about.html", and an error page needs
+    "/about.html" (see ROOT_ABSOLUTE_PAGES). Absolute, mailto:, fragment and
+    root-relative links are left alone.
+    """
+    depth = len(path.relative_to(REPO).parts) - 1
+    if depth == 0 and path.name in ROOT_ABSOLUTE_PAGES:
+        prefix = '/'
+    elif depth == 0:
+        return block
+    else:
+        prefix = '../' * depth
+    return re.sub(r'href="(?!https?:|mailto:|#|/|\.\./)', 'href="' + prefix, block)
 
 
 def mark_active(nav: str, active_href: str | None) -> str:
@@ -425,6 +462,12 @@ def mark_active(nav: str, active_href: str | None) -> str:
 
 
 def active_href_for(path: Path) -> str | None:
+    """The nav link to mark as current for this page.
+
+    A page inside a subdirectory is not in the nav itself, so it highlights
+    the hub page that lists it. A new subdirectory needs a line here to get a
+    highlight; without one its pages are stamped with no item marked current.
+    """
     parent = path.parent.name
     if parent == 'breaches':
         return 'breach-timeline.html'
@@ -444,18 +487,18 @@ def active_href_for(path: Path) -> str | None:
 
 
 def build_nav(path: Path) -> str:
-    is_sub = path.parent.name in ('breaches', 'meetings', 'portfolio', 'homelab', 'howto')
-    nav = mark_active(CANON_NAV, active_href_for(path))
-    return add_prefix(nav) if is_sub else nav
+    return add_prefix(mark_active(CANON_NAV, active_href_for(path)), path)
 
 
 def build_footer(path: Path) -> str:
-    is_sub = path.parent.name in ('breaches', 'meetings', 'portfolio', 'homelab', 'howto')
-    return add_prefix(CANON_FOOTER) if is_sub else CANON_FOOTER
+    return add_prefix(CANON_FOOTER, path)
 
 
-def process(path: Path) -> str:
-    """Return 'updated', 'unchanged', or 'skipped' for one file."""
+def process(path: Path, write: bool = True) -> str:
+    """Return 'updated', 'unchanged', or 'skipped' for one file.
+
+    With write=False nothing is written and 'updated' means "would change".
+    """
     text = path.read_text(encoding='utf-8')
     # Test with the pattern that actually does the work, not a literal '<nav>'
     # substring. The canonical nav carries `id` and `aria-label`, so the
@@ -477,31 +520,39 @@ def process(path: Path) -> str:
         return 'skipped'
     if new == text:
         return 'unchanged'
-    path.write_text(new, encoding='utf-8')
+    if write:
+        path.write_text(new, encoding='utf-8')
     return 'updated'
 
 
-def main() -> None:
-    paths: list[Path] = []
-    paths.extend(REPO.glob('*.html'))
-    paths.extend((REPO / 'breaches').glob('*.html'))
-    paths.extend((REPO / 'meetings').glob('*.html'))
-    paths.extend((REPO / 'portfolio').glob('*.html'))
-    paths.extend((REPO / 'homelab').glob('*.html'))
-    paths.extend((REPO / 'howto').glob('*.html'))
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--check', action='store_true',
+                        help='write nothing; exit 1 if any page would change or cannot be stamped')
+    args = parser.parse_args()
 
-    tally = {'updated': 0, 'unchanged': 0, 'skipped': 0}
-    skipped: list[str] = []
-    for p in sorted(paths):
-        result = process(p)
-        tally[result] += 1
-        if result == 'skipped':
-            skipped.append(p.relative_to(REPO).as_posix())
-    print(f"updated={tally['updated']} unchanged={tally['unchanged']} "
-          f"skipped={tally['skipped']}")
-    if skipped:
-        print('skipped files:', ', '.join(skipped))
+    results: dict[str, list[str]] = {'updated': [], 'unchanged': [], 'skipped': []}
+    for p in site_pages():
+        results[process(p, write=not args.check)].append(p.relative_to(REPO).as_posix())
+
+    # A skip is only acceptable for the pages that are meant to have no chrome.
+    unstampable = [f for f in results['skipped'] if f not in NO_CHROME_PAGES]
+    drifted = results['updated']
+
+    verb = 'would update' if args.check else 'updated'
+    print(f"{verb}={len(drifted)} unchanged={len(results['unchanged'])} "
+          f"skipped={len(results['skipped'])}")
+    if unstampable:
+        print('ERROR: cannot find the nav, footer, logo, hamburger or theme toggle on: '
+              + ', '.join(unstampable), file=sys.stderr)
+        print('  Restore the missing block from a sibling page, or add the page to '
+              'NO_CHROME_PAGES if it is meant to have none.', file=sys.stderr)
+    if args.check and drifted:
+        print('ERROR: nav, footer or header buttons differ from the canonical blocks on: '
+              + ', '.join(drifted), file=sys.stderr)
+        print('  Run: python3 tools/sync_chrome.py', file=sys.stderr)
+    return 1 if unstampable or (args.check and drifted) else 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

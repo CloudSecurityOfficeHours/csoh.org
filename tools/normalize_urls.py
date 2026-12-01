@@ -14,18 +14,39 @@ Usage:
     # the network (per-push CI). Add --refresh-cache to re-resolve everything
     # and rebuild the cache (monthly CI).
     python3 tools/normalize_urls.py --apply --cache tools/url_resolution_cache.json
+
+    python3 tools/normalize_urls.py --self-test   # planted cases, no network, writes nothing
+
+What a rewrite needs
+--------------------
+A link on a page is rewritten to its redirect destination only when all of
+these hold. Each one exists because the link is committed without a person
+reading it:
+
+  - every hop was permanent (HTTP 301 or 308). A 302, 303 or 307 is what a
+    login wall, a maintenance page, a parked domain and a hijacked site send,
+    and the original URL is gone from the page once it is replaced;
+  - the destination is not a sign-in page or a signed download
+    (is_auth_wall, is_signed_download), holds no character that could break
+    out of an attribute, and passes the URL safety check;
+  - if the answer came from the cache file and would move the link to a
+    different host, it was asked again over the network in this run. The
+    cache is a file in the repository, so its contents are not proof;
+  - the old URL is replaced only where it stands as a whole URL, never where
+    it is the beginning or the tail of a longer one.
 """
 
 import argparse
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 sys.path.insert(0, str(Path(__file__).parent))
 from check_url_safety import (resolve_urls_concurrent, SHORTENER_DOMAINS,
-                              URLSafetyChecker)
+                              URLSafetyChecker, host_in)
 from check_all_site_urls import extract_urls_from_html
 
 # --- Constants -----------------------------------------------------------
@@ -146,12 +167,7 @@ def _is_private_ip(host):
 
 def is_shortener(url):
     """Check if URL is from a known shortener domain."""
-    try:
-        domain = urlparse(url).netloc.lower()
-        return any(domain == sd or domain.endswith('.' + sd)
-                   for sd in SHORTENER_DOMAINS_EXT)
-    except Exception:
-        return False
+    return host_in(_host(url), SHORTENER_DOMAINS_EXT)
 
 
 # A redirect that lands on a sign-in form says something about *our crawler's*
@@ -166,9 +182,14 @@ def is_shortener(url):
 #
 # Hosts whose only job is authentication. Landing here is always a wall.
 AUTH_WALL_HOSTS = {
-    'accounts.google.com', 'id.atlassian.com', 'auth.atlassian.com',
+    'accounts.google.com', 'accounts.youtube.com',
+    'id.atlassian.com', 'auth.atlassian.com',
     'login.microsoftonline.com', 'login.live.com', 'account.live.com',
     'signin.aws.amazon.com', 'login.salesforce.com', 'login.okta.com',
+    'appleid.apple.com', 'idmsa.apple.com', 'login.yahoo.com',
+    'auth.openai.com', 'secure.login.gov',
+    # Cloudflare Access puts its sign-in on <team>.cloudflareaccess.com.
+    'cloudflareaccess.com',
 }
 
 # Sign-in paths on hosts that also serve real content, so the host alone
@@ -176,6 +197,10 @@ AUTH_WALL_HOSTS = {
 AUTH_WALL_PATH_MARKERS = (
     '/login', '/signin', '/sign_in', '/sso/', '/oauth/authorize',
     '/authenticate', '/session/new', '/users/sign_in', '/accounts/login',
+    # Hyphenated spellings, LinkedIn's wall, a bare OAuth endpoint, and the
+    # paths Keycloak and SAML identity providers serve their forms from.
+    '/log-in', '/sign-in', '/authwall', '/authorize',
+    '/openid-connect/auth', '/saml/', '/saml2/', '/idp/profile/',
     # GoatCounter sends an unauthenticated GET of the instance root to its
     # signup form with a 303; following it would rewrite our own analytics
     # endpoint into `.../user/new/count`, which records nothing.
@@ -190,6 +215,12 @@ AUTH_RETURN_PARAMS = {
     'continue', 'followup', 'return_to', 'returnurl', 'returnto',
     'redirect_uri', 'redirect_to', 'redirecturl', 'next', 'goto',
     'destination', 'relaystate', 'samlrequest',
+    # Other names for the same thing, and the per-attempt tokens that only a
+    # sign-in flow carries (Auth0 `state`, Shibboleth `execution`, CAS
+    # `service`, oauth2-proxy `rd`, Okta `fromURI`).
+    'redirect', 'redirect_url', 'return_url', 'callbackurl', 'fromuri',
+    'redirect_after_login', 'session_redirect', 'sessionredirect',
+    'openid.return_to', 'state', 'execution', 'service', 'rd',
 }
 
 
@@ -241,9 +272,14 @@ SIGNED_URL_PARAMS = {
     'x-goog-signature', 'x-goog-credential',  # GCS V4 signed
     'key-pair-id',                            # CloudFront signed URL
 }
-# Azure SAS needs both its signature and its expiry, since `sig` alone is a
-# common parameter name.
-AZURE_SAS_PARAMS = {'sig', 'se'}
+# Parameters that mark a signed URL only together: each name alone is common.
+# Azure SAS carries `sig` and `se`; GCS V2 and CloudFront carry `Signature`
+# and `Expires`; many CDNs carry `token` and `expires`.
+SIGNED_URL_PARAM_PAIRS = (
+    {'sig', 'se'},
+    {'signature', 'expires'},
+    {'token', 'expires'},
+)
 
 
 def is_signed_download(url):
@@ -267,7 +303,7 @@ def is_signed_download(url):
                                               keep_blank_values=True)}
     except Exception:
         return False
-    return bool(params & SIGNED_URL_PARAMS) or AZURE_SAS_PARAMS <= params
+    return bool(params & SIGNED_URL_PARAMS) or any(pair <= params for pair in SIGNED_URL_PARAM_PAIRS)
 
 
 def is_meaningful_redirect(original, resolved):
@@ -404,13 +440,44 @@ def _cache_is_stale(cache, ttl_days):
     return (dt.date.today() - last_date).days >= ttl_days
 
 
+def _host(url):
+    try:
+        return (urlparse(url).hostname or '').lower()
+    except ValueError:
+        return ''
+
+
+def needs_confirming(url, entry):
+    """True if a cached answer must be asked again before it is believed.
+
+    The cache is a tracked file, so anyone who can get a change to it merged
+    can put any destination in it, and the next run would write that
+    destination into every page that links to the key. An entry is therefore
+    taken on trust only when acting on it cannot move a link to another host:
+    the destination is on the same host, or the entry is one the rewrite
+    logic skips anyway (a sign-in wall, a signed download, an error).
+
+    Nearly all cross-host entries are sign-in walls and signed downloads, so
+    asking again for only the ones that would cause a rewrite keeps the run
+    from re-requesting hundreds of URLs on every push.
+    """
+    if not isinstance(entry, dict) or entry.get('error'):
+        return False
+    resolved = entry.get('resolved', url)
+    if not isinstance(resolved, str) or _host(resolved) == _host(url):
+        return False
+    return is_meaningful_redirect(url, resolved)
+
+
 def resolve_urls_cached(urls_to_resolve, cache, *, refresh, ttl_days,
-                        workers, timeout):
+                        workers, timeout, resolver=resolve_urls_concurrent):
     """Like resolve_urls_concurrent, but back the network calls with `cache`.
 
     Mutates `cache` in place (adds newly resolved entries, prunes URLs no
     longer on the site, stamps last_full_refresh on a full run) and returns
-    the {url: (resolved, error)} map for every URL in urls_to_resolve.
+    the {url: (resolved, error, chain)} map for every URL in urls_to_resolve.
+    `chain` is the status code of each redirect hop, or None when the cached
+    entry does not record one, which is never read as permanent.
     """
     entries = cache.setdefault('entries', {})
     full = refresh or _cache_is_stale(cache, ttl_days)
@@ -418,16 +485,18 @@ def resolve_urls_cached(urls_to_resolve, cache, *, refresh, ttl_days,
     if full:
         to_fetch = list(urls_to_resolve)
     else:
-        to_fetch = [u for u in urls_to_resolve if u not in entries]
+        to_fetch = [u for u in urls_to_resolve
+                    if u not in entries or needs_confirming(u, entries[u])]
 
     fetched = {}
     if to_fetch:
-        fetched = resolve_urls_concurrent(
+        fetched = resolver(
             to_fetch, max_workers=workers, timeout=timeout,
-            skip_domains=BOT_BLOCKED_DOMAINS,
+            skip_domains=BOT_BLOCKED_DOMAINS, with_chain=True,
         )
-        for url, (resolved, error) in fetched.items():
-            entries[url] = {'resolved': resolved, 'error': error}
+        for url, (resolved, error, chain) in fetched.items():
+            entries[url] = {'resolved': resolved, 'error': error,
+                            'chain': list(chain)}
 
     resolution_map = {}
     for url in urls_to_resolve:
@@ -436,9 +505,9 @@ def resolve_urls_cached(urls_to_resolve, cache, *, refresh, ttl_days,
         elif url in entries:
             entry = entries[url]
             resolution_map[url] = (entry.get('resolved', url),
-                                   entry.get('error'))
+                                   entry.get('error'), entry.get('chain'))
         else:
-            resolution_map[url] = (url, None)
+            resolution_map[url] = (url, None, [])
 
     # Prune cached URLs that are no longer referenced anywhere on the site.
     current = set(urls_to_resolve)
@@ -455,10 +524,24 @@ def resolve_urls_cached(urls_to_resolve, cache, *, refresh, ttl_days,
     return resolution_map
 
 
+# The only redirect codes that mean "this page has moved for good".
+PERMANENT_REDIRECTS = {301, 308}
+
+
+def is_permanent(chain):
+    """True when a redirect chain is known and every hop in it was permanent."""
+    return bool(chain) and all(code in PERMANENT_REDIRECTS for code in chain)
+
+
 def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
                           workers=10, cache=None, refresh_cache=False,
-                          ttl_days=DEFAULT_CACHE_TTL_DAYS):
-    """Build {original_url: final_url} for all URLs that need changing."""
+                          ttl_days=DEFAULT_CACHE_TTL_DAYS,
+                          resolver=resolve_urls_concurrent):
+    """Build {original_url: final_url} for all URLs that need changing.
+
+    `resolver` is resolve_urls_concurrent; the self-test passes a stand-in so
+    it runs without the network.
+    """
     replacements = {}  # original -> final
     categories = {
         'tracking_stripped': [],
@@ -467,6 +550,7 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
         'skipped_bot_blocked': [],
         'skipped_auth_wall': [],
         'skipped_signed_download': [],
+        'skipped_temporary': [],
         'skipped_error': [],
         'skipped_trivial': [],
         'skipped_unsafe_destination': [],
@@ -499,20 +583,21 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
             resolution_map = resolve_urls_cached(
                 urls_to_resolve, cache,
                 refresh=refresh_cache, ttl_days=ttl_days,
-                workers=workers, timeout=timeout,
+                workers=workers, timeout=timeout, resolver=resolver,
             )
         else:
-            resolution_map = resolve_urls_concurrent(
+            resolution_map = resolver(
                 urls_to_resolve,
                 max_workers=workers,
                 timeout=timeout,
                 skip_domains=BOT_BLOCKED_DOMAINS,
+                with_chain=True,
             )
 
         for original_url in all_unique:
             cleaned_url = after_scheme[original_url]
-            resolved, error = resolution_map.get(cleaned_url,
-                                                 (cleaned_url, None))
+            resolved, error, chain = resolution_map.get(
+                cleaned_url, (cleaned_url, None, []))
 
             if error:
                 categories['skipped_error'].append(
@@ -523,15 +608,11 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
                 continue
 
             # Check if the domain was bot-blocked (resolved == cleaned means skipped)
-            try:
-                domain = urlparse(cleaned_url).netloc.lower()
-                if any(bd in domain for bd in BOT_BLOCKED_DOMAINS):
-                    categories['skipped_bot_blocked'].append(original_url)
-                    if cleaned_url != original_url:
-                        replacements[original_url] = cleaned_url
-                    continue
-            except Exception:
-                pass
+            if host_in(_host(cleaned_url), BOT_BLOCKED_DOMAINS):
+                categories['skipped_bot_blocked'].append(original_url)
+                if cleaned_url != original_url:
+                    replacements[original_url] = cleaned_url
+                continue
 
             if is_meaningful_redirect(cleaned_url, resolved):
                 # Strip tracking params from the resolved URL too
@@ -582,6 +663,16 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
                         replacements[original_url] = cleaned_url
                     continue
 
+                # Only a redirect that is permanent at every hop moves a link.
+                # A temporary one describes the site at the moment of the
+                # fetch, and the original URL is gone once it is replaced.
+                if not is_permanent(chain):
+                    categories['skipped_temporary'].append(
+                        (original_url, cleaned_url, resolved, chain))
+                    if cleaned_url != original_url:
+                        replacements[original_url] = cleaned_url
+                    continue
+
                 categories['redirect_resolved'].append(
                     (original_url, cleaned_url, resolved))
                 replacements[original_url] = resolved
@@ -608,6 +699,32 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
     return replacements, categories
 
 
+# Characters that join a URL onto the text before it, as in
+# https://web.archive.org/web/2020/https://example.com/ or ?url=https://...
+# A match preceded by one of these is the tail of a longer URL. Brackets,
+# quotes and commas are left out on purpose: prose puts them in front of a
+# link.
+_JOINS_URL = r"A-Za-z0-9\-._~%/?#@&+=:"
+
+
+def replace_whole_url(content, old_url, new_url):
+    """Replace `old_url` in `content` only where it stands as a whole URL.
+
+    A plain substring replace also rewrites every longer URL that starts with
+    the old one (https://example.co inside https://example.com/pricing) and
+    every URL that ends with it (an archive link wrapping it). Here the match
+    must not be preceded by a character that joins it to a longer URL, and
+    must be followed by the end of the URL: a quote, an angle bracket,
+    whitespace or the end of the text, optionally after the sentence
+    punctuation that prose puts behind a link.
+    """
+    pattern = re.compile(
+        rf"(?<![{_JOINS_URL}])" + re.escape(old_url)
+        + r"""(?=[.,;:!?)]*(?:["'<>\s]|$))"""
+    )
+    return pattern.sub(lambda m: new_url, content)
+
+
 def apply_to_file(filepath, replacements, dry_run=True):
     """Apply URL replacements to a single HTML file. Returns change count."""
     content = filepath.read_text(encoding='utf-8')
@@ -616,7 +733,7 @@ def apply_to_file(filepath, replacements, dry_run=True):
 
     for old_url, new_url in replacements.items():
         if old_url in content:
-            content = content.replace(old_url, new_url)
+            content = replace_whole_url(content, old_url, new_url)
             count += content != original_content  # at least one change
 
     if content != original_content:
@@ -690,6 +807,19 @@ def print_report(replacements, categories, file_changes, dry_run):
                   f"{'...' if len(resolved) > 110 else ''}")
         print()
 
+    if categories['skipped_temporary']:
+        print(f"Skipped (redirect is not permanent): "
+              f"{len(categories['skipped_temporary'])}")
+        print("  These links were LEFT AS-IS on purpose. Only a chain of 301/308 "
+              "moves a link;\n  anything else may be a wall, a parked domain or "
+              "an outage (see is_permanent()).")
+        for orig, cleaned, resolved, chain in categories['skipped_temporary']:
+            hops = ' -> '.join(str(c) for c in chain) if chain else 'not recorded'
+            print(f"  {cleaned}")
+            print(f"    -> ({hops}) {resolved[:110]}"
+                  f"{'...' if len(resolved) > 110 else ''}")
+        print()
+
     if categories['skipped_bot_blocked']:
         print(f"Skipped (bot-blocked domain): {len(categories['skipped_bot_blocked'])}")
         print()
@@ -732,7 +862,155 @@ def print_report(replacements, categories, file_changes, dry_run):
     return total
 
 
+def self_test():
+    """Planted cases for each condition a rewrite needs. No network, no repo file touched."""
+    import tempfile
+
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    def stand_in(table, asked):
+        def resolve(urls, **_kwargs):
+            asked.extend(urls)
+            return {u: table.get(u, (u, None, [])) for u in urls}
+        return resolve
+
+    def fresh_cache(entries):
+        return {'version': CACHE_VERSION, 'last_full_refresh': dt.date.today().isoformat(),
+                'entries': dict(entries)}
+
+    print("whole-URL replacement")
+    page = ('<a href="https://example.co">Example Co</a>\n'
+            '<a href="https://example.com/pricing">pricing</a>\n'
+            '<a href="https://example.co.uk/about">UK</a>\n'
+            '<a href="https://web.archive.org/web/2020/https://example.co">archived</a>\n'
+            '<a href="https://example.co?ref=x">query</a> <a href="https://example.co#top">fragment</a>\n'
+            "<p>See https://example.co. Also (https://example.co), and 'https://example.co'</p>\n"
+            '{"url": "https://example.co"}\n')
+    with tempfile.TemporaryDirectory(prefix="normalize_urls-") as tmp:
+        path = Path(tmp) / "page.html"
+        path.write_text(page, encoding="utf-8")
+        apply_to_file(path, {"https://example.co": "https://new.example/home"}, dry_run=False)
+        out = path.read_text(encoding="utf-8")
+    check(out.count("https://new.example/home") == 5, "the URL is replaced in an attribute, in prose before punctuation, in quotes and in JSON")
+    for kept in ("https://example.com/pricing", "https://example.co.uk/about",
+                 "https://web.archive.org/web/2020/https://example.co",
+                 "https://example.co?ref=x", "https://example.co#top"):
+        check(kept in out, f"control: {kept} is a different URL and is left alone")
+
+    print("permanent redirects only")
+    moved = "https://new.example/page"
+    for chain, rewrite in (([301], True), ([308], True), ([301, 308], True), ([302], False), ([303], False),
+                           ([307], False), ([301, 302], False), ([], False), (None, False)):
+        asked = []
+        repl, cats = build_replacement_map(
+            ["https://old.example/page"],
+            resolver=stand_in({"https://old.example/page": (moved, None, chain)}, asked))
+        got = repl.get("https://old.example/page") == moved
+        check(got == rewrite and bool(cats['skipped_temporary']) != rewrite,
+              f"chain {chain}: {'rewritten' if rewrite else 'left as it is and reported'}")
+
+    print("the cache is not proof")
+    old = "https://docs.old.example/guide"
+    asked = []
+    cache = fresh_cache({old: {'resolved': "https://mirror.attacker.example/guide", 'error': None, 'chain': [301]}})
+    repl, _ = build_replacement_map([old], cache=cache, resolver=stand_in({old: (old, None, [])}, asked))
+    check(asked == [old] and old not in repl, "a cached move to another host is asked again, and the fresh answer wins")
+    check(cache['entries'][old]['resolved'] == old, "the cache entry is overwritten with what the network said")
+    asked = []
+    cache = fresh_cache({old: {'resolved': "https://docs.old.example/guide/v2", 'error': None, 'chain': [301]}})
+    repl, _ = build_replacement_map([old], cache=cache, resolver=stand_in({}, asked))
+    check(asked == [] and repl.get(old) == "https://docs.old.example/guide/v2",
+          "control: a cached permanent move on the same host is used without a request")
+    asked = []
+    cache = fresh_cache({old: {'resolved': "https://docs.old.example/guide/v2", 'error': None}})
+    repl, cats = build_replacement_map([old], cache=cache, resolver=stand_in({}, asked))
+    check(asked == [] and old not in repl and len(cats['skipped_temporary']) == 1,
+          "a cached entry that records no status chain is not read as permanent")
+    asked = []
+    wall = "https://accounts.google.com/v3/signin/identifier?continue=https://docs.example/x"
+    cache = fresh_cache({old: {'resolved': wall, 'error': None}})
+    repl, cats = build_replacement_map([old], cache=cache, resolver=stand_in({}, asked))
+    check(asked == [] and old not in repl and len(cats['skipped_auth_wall']) == 1,
+          "control: a cached sign-in wall is skipped as before, with no request")
+
+    print("sign-in walls and signed downloads")
+    walls = [
+        "https://tenant.auth0.com/u/login?state=hKFo2SBxb1ZLSmh5",
+        "https://company.okta.com/login/login.htm?fromURI=%2Fapp%2Fx%2Fsso%2Fsaml",
+        "https://sso.example.com/realms/acme/protocol/openid-connect/auth?client_id=x&redirect_uri=https%3A%2F%2Fapp&state=abc",
+        "https://x.com/i/flow/login?redirect_after_login=%2Fsomeuser%2Fstatus%2F1",
+        "https://www.linkedin.com/uas/login?session_redirect=https%3A%2F%2Fwww.linkedin.com%2Fpulse%2Fx",
+        "https://www.linkedin.com/authwall?trk=bf&sessionRedirect=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fx",
+        "https://medium.com/m/signin?operation=login&redirect=https%3A%2F%2Fmedium.com%2Fp%2Fabc",
+        "https://app.example.com/auth/login?redirect=%2Fdocs%2Fguide",
+        "https://app.example.com/users/login?return_url=%2Fdocs",
+        "https://example.com/account/log-in?returnTo=/x",
+        "https://example.com/sign-in?redirect_url=%2Fx",
+        "https://idp.example.edu/idp/profile/SAML2/Redirect/SSO?execution=e1s1",
+        "https://accounts.youtube.com/accounts/SetSID?ssdc=1&sidt=ALWU2c",
+        "https://www.amazon.com/ap/signin?openid.return_to=https%3A%2F%2Fwww.amazon.com%2Fdp%2FB0",
+        "https://secure.login.gov/",
+        "https://auth.openai.com/authorize?client_id=x&redirect_uri=y",
+        "https://team.cloudflareaccess.com/cdn-cgi/access/login/app.example.com?kid=abc&redirect_url=%2F",
+        "https://cas.example.edu/cas/login?service=https%3A%2F%2Fapp.example.edu%2F",
+        "https://github.com/login",
+        "https://accounts.google.com/v3/signin/identifier?continue=https://docs.google.com/x",
+    ]
+    for url in walls:
+        check(is_auth_wall(url), f"sign-in wall: {url[:78]}")
+    content = [
+        "https://github.com/Azure/login",
+        "https://github.com/Azure/login/blob/master/README.md",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html",
+        "https://example.com/blog/state-of-cloud-security?state=open",
+        "https://example.com/pricing?redirect=1",
+        "https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-methods",
+        "https://example.com/docs/saml-explained",
+        "https://auth0.com/blog/what-is-oauth/",
+        "https://www.okta.com/identity-101/",
+        "https://example.com/services?service=audit",
+    ]
+    for url in content:
+        check(not is_auth_wall(url), f"control, content: {url[:78]}")
+    signed = [
+        "https://bucket.s3.amazonaws.com/f.pdf?X-Amz-Signature=abc&X-Amz-Credential=x",
+        "https://acct.blob.core.windows.net/c/f.pdf?sv=2022&sig=abc&se=2026-12-01",
+        "https://storage.googleapis.com/b/f.pdf?GoogleAccessId=x&Expires=1790000000&Signature=abc",
+        "https://d111111abcdef8.cloudfront.net/f.pdf?Expires=1790000000&Signature=abc&Key-Pair-Id=K1",
+        "https://cdn.example.com/f.pdf?token=eyJhbGciOi&expires=1790000000",
+        "https://doc-0k-58-slides.googleusercontent.com/export/abc/123",
+    ]
+    for url in signed:
+        check(is_signed_download(url), f"signed download: {url[:78]}")
+    for url in ("https://example.com/f.pdf", "https://example.com/report?token=abc",
+                "https://example.com/events?expires=never", "https://example.com/x?sig=1"):
+        check(not is_signed_download(url), f"control, not signed: {url}")
+
+    print("guards that were already here")
+    asked = []
+    bad = 'https://ok.example/a"><a href="https://attacker.example'
+    repl, cats = build_replacement_map(
+        ["https://old.example/a"], resolver=stand_in({"https://old.example/a": (bad, None, [301])}, asked))
+    check("https://old.example/a" not in repl and len(cats['skipped_unsafe_destination']) == 1,
+          "a destination holding a quote or angle bracket is refused")
+    repl, _ = build_replacement_map(
+        ["http://old.example/a?utm_source=x&id=7"],
+        resolver=stand_in({}, []))
+    check(repl == {"http://old.example/a?utm_source=x&id=7": "https://old.example/a?id=7"},
+          "control: tracking parameters are stripped and http is upgraded with no redirect involved")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
 def main():
+    if '--self-test' in sys.argv[1:]:
+        return self_test()
     parser = argparse.ArgumentParser(
         description='Normalize URLs across CSOH HTML files')
     parser.add_argument('--apply', action='store_true',

@@ -9,9 +9,9 @@
 
    Both features read resources-index.json, a compact {slug, page, name, text}
    row per card that build_search_index.py writes beside search-index.json.
-   The big index is ~3.7 MB and would be an absurd thing to fetch in order to
-   answer a redirect; this one is fetched lazily, and only when something
-   actually needs it. */
+   The full search index is several megabytes and would be an absurd thing to
+   fetch in order to answer a redirect; this one is fetched lazily, and only
+   when something actually needs it. */
 (function () {
     'use strict';
 
@@ -23,7 +23,10 @@
     // Index fields are concatenated into a navigation URL. A page path of
     // "//host/..." becomes "///host/...", which browsers treat as a
     // protocol-relative URL and leave the origin. Resolve against this
-    // origin and refuse anything that does not stay here.
+    // origin and refuse anything that does not stay here. The whole URL is
+    // returned rather than its path: a path can itself begin with "//"
+    // ("/.//host/x" parses to one on this origin), and navigating to
+    // "//host/x" leaves the site.
     function sameOriginRef(ref) {
         var url;
         try {
@@ -32,7 +35,7 @@
             return '';
         }
         if (url.origin !== window.location.origin) return '';
-        return url.pathname + url.search + url.hash;
+        return url.href;
     }
 
     function load() {
@@ -92,8 +95,12 @@
 
     function forwardCategory() {
         var params = new URLSearchParams(window.location.search);
-        var page = CATEGORY_PAGES[params.get('category')];
-        if (page) window.location.replace('/' + page);
+        var key = params.get('category');
+        // Own keys only. CATEGORY_PAGES is a plain object, so a bare lookup
+        // also finds the names every object inherits ("constructor",
+        // "toString") and would redirect to their string form.
+        if (!Object.prototype.hasOwnProperty.call(CATEGORY_PAGES, key)) return;
+        window.location.replace('/' + CATEGORY_PAGES[key]);
     }
 
     /* ---- cross-category search ------------------------------------------ */
@@ -120,7 +127,7 @@
             a.className = 'card-link';
             a.href = dest;
             a.innerHTML =
-                '<div class="resource-card" data-icon="🔎">' +
+                '<div class="resource-card">' +
                 '<h3>' + esc(c.n) + '</h3>' +
                 '<p>' + esc((c.t || '').slice(0, 160)) + '…</p>' +
                 '</div>';

@@ -16,6 +16,7 @@ Safe to wire into the deploy workflow.
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -74,6 +75,11 @@ def extract_text(html: str) -> str:
 
 
 def main() -> int:
+    # This tool takes no options. Parsing anyway makes --help print what it
+    # does instead of doing it, and turns a mistyped flag into an error.
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     repo = Path(__file__).resolve().parent.parent
     meetings_dir = repo / "meetings"
     out_path = repo / "meetings-search-index.json"

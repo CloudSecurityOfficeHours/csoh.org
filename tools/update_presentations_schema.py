@@ -30,10 +30,12 @@ YouTube card links.
 
 import datetime as dt
 import html as html_mod
-import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jsonld_safe import json_for_script  # noqa: E402
 
 HTML_PATH = Path(__file__).resolve().parent.parent / "presentations.html"
 
@@ -202,7 +204,7 @@ def render_block(items, marker: str = MARKER) -> str:
     two pages cannot drift into different formatting for the same data.
     """
     schema = {"@context": "https://schema.org", "@graph": items}
-    payload = json.dumps(schema, indent=2, ensure_ascii=False).replace("</", "<\\/")
+    payload = json_for_script(schema, indent=2, ensure_ascii=False)
     indented = "\n".join(("    " + line) if line else line for line in payload.split("\n"))
     return (
         f"    {marker}\n"

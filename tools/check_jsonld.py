@@ -33,8 +33,16 @@ compared: many pages show a short label ("Careers") where the markup names the
 page in full ("Cloud Security Careers"). A page with one trail and not the
 other fails, unless it is in VISIBLE_TRAIL_ONLY.
 
-Every run first proves each breadcrumb detector fires on a planted page
-(self_test) and refuses a verdict if one stays silent.
+Valid JSON is also not enough for the HTML parser. Inside a script element
+"<!--" opens a comment state, and a later "<script" in it makes a browser skip
+the block's own closing tag, so the block swallows the page up to some later
+"</script>" while the text this gate extracts still parses. A block whose
+source holds "<!--" therefore fails. Generators never produce one: they write
+every "<" as \\u003c through tools/jsonld_safe.py. A bare "<" in hand-written
+JSON-LD ("a <> b" in a SQL how-to) is ordinary text and is allowed.
+
+Every run first proves each detector fires on a planted case (self_test) and
+refuses a verdict if one stays silent.
 
 This gate parses every block with json.loads and exits non-zero on any
 failure, printing file:line for each offender.
@@ -98,15 +106,35 @@ def _pages():
         yield str(path.relative_to(REPO)), path.read_text(encoding="utf-8", errors="replace")
 
 
+def block_problem(raw: str) -> str | None:
+    """Why one ld+json block's source text is not acceptable, or None.
+
+    Valid JSON is the first test. The second is about the HTML parser, not
+    JSON: inside a script element "<!--" opens a comment state, and a later
+    "<script" in that state makes the browser skip the next "</script>". The
+    block then runs on to a later closing tag and takes the page in between
+    with it, while the text this gate extracts still parses as JSON. Writing
+    "<" as \\u003c (tools/jsonld_safe.py) is what every generator does; this
+    catches a block written any other way.
+    """
+    try:
+        json.loads(raw)
+    except json.JSONDecodeError as e:
+        return f"{e.msg} (line {e.lineno} col {e.colno})"
+    if "<!--" in raw:
+        return ('contains "<!--", which changes how a browser reads the rest of the '
+                'block; write each "<" in JSON-LD text as \\u003c')
+    return None
+
+
 def offenders() -> list[tuple[str, int, str]]:
     found: list[tuple[str, int, str]] = []
     for rel, text in _pages():
         for m in LDJSON_RE.finditer(text):
-            try:
-                json.loads(m.group(1))
-            except json.JSONDecodeError as e:
+            problem = block_problem(m.group(1))
+            if problem:
                 line = text[: m.start()].count("\n") + 1
-                found.append((rel, line, f"{e.msg} (line {e.lineno} col {e.colno})"))
+                found.append((rel, line, problem))
     return found
 
 
@@ -288,6 +316,23 @@ def self_test() -> list[str]:
     well-formed trail stays clean. A detector that cannot fire would pass the
     next broken trail exactly as the syntax-only gate passed the last one."""
     here = f"{SITE}x.html"
+    broken_blocks: list[str] = []
+    comment_then_script = "Why <" + "!-- and <" + "script> still bite"
+    block_cases = [
+        (json.dumps({"headline": "IAM roles"}), None),
+        ('{"headline": \'single quotes\'}', "Expecting"),
+        (json.dumps({"headline": comment_then_script}), '"<!--"'),
+        # The same text as a generator writes it: nothing left for the parser.
+        (json.dumps({"headline": comment_then_script}).replace("<", "\\u003c"), None),
+        # A bare "<" is ordinary text ("a <> b" in a SQL how-to) and stays allowed.
+        (json.dumps({"text": "errorCode <> 'AccessDenied' and (?P<name>...)"}), None),
+    ]
+    for raw, expect in block_cases:
+        got = block_problem(raw)
+        if expect is None and got:
+            broken_blocks.append(f"flagged an acceptable block ({got}): {raw}")
+        elif expect is not None and expect not in (got or ""):
+            broken_blocks.append(f"did not report '{expect}' (got: {got or 'nothing'}): {raw}")
 
     def page(*entries: dict, wrap=lambda trail: trail) -> str:
         trail = {"@context": "https://schema.org", "@type": "BreadcrumbList",
@@ -371,13 +416,13 @@ def self_test() -> list[str]:
     gone = parity_offenders(pages=[], visible_only=frozenset({"gone.html"}))
     if "no such page" not in " | ".join(p for problems in gone.values() for _, p in problems):
         broken.append("did not report a VISIBLE_TRAIL_ONLY entry whose page is gone")
-    return broken
+    return broken_blocks + broken
 
 
 def main() -> int:
     broken = self_test()
     if broken:
-        print("SELF-TEST FAILED - the breadcrumb check cannot be trusted:", file=sys.stderr)
+        print("SELF-TEST FAILED - this gate cannot be trusted:", file=sys.stderr)
         for b in broken:
             print(f"  {b}", file=sys.stderr)
         return 1
@@ -388,8 +433,8 @@ def main() -> int:
         for rel, line, msg in bad:
             print(f"  {rel}:{line}: {msg}", file=sys.stderr)
         print(
-            "\nFix: JSON strings must use double quotes; escape inner quotes. "
-            "See tools/add_meeting.py for the meetings generator.",
+            "\nFix: JSON strings must use double quotes; escape inner quotes, and "
+            'write "<" as \\u003c. Generators get both from tools/jsonld_safe.py.',
             file=sys.stderr,
         )
 

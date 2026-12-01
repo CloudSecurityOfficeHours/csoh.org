@@ -53,6 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from jsonld_safe import json_for_script  # noqa: E402
 from sync_breach_timeline_index import CARD_RE, TITLE_RE, YEAR_RE, plain  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -117,7 +118,7 @@ def itemlist_json(chains: list[Chain], head: dict) -> str:
         {"@type": "ListItem", "position": i, "url": f"{SITE}/breaches/{c.slug}.html", "name": c.title}
         for i, c in enumerate(chains, 1)
     ]
-    return json.dumps(obj, indent=2, ensure_ascii=False)
+    return json_for_script(obj, indent=2, ensure_ascii=False)
 
 
 def timeline_with_itemlist(timeline_html: str, chains: list[Chain]) -> str | None:
@@ -434,6 +435,16 @@ def self_test() -> int:
                "cards are read in page order")
         expect(chains[1].title == "Mid & One - C" and chains[2].year == "2019",
                "titles are plain text and years are read")
+        # A card title is plain text by the time it reaches the ItemList, so
+        # one that names markup must not reach the page as markup.
+        hostile = Chain("x", "2026", "Why <" + "!-- and <" + "script> still bite </" + "script>")
+        written = itemlist_json([hostile], {"@type": "ItemList"})
+        expect("<" not in written and json.loads(written)["itemListElement"][0]["name"] == hostile.title,
+               "a title holding '<' reaches the ItemList with no '<' in the source and reads back intact")
+        expect(itemlist_json([chains[1]], {"@type": "ItemList"}) == json.dumps(
+            {"@type": "ItemList", "numberOfItems": 1, "itemListElement": [
+                {"@type": "ListItem", "position": 1, "url": f"{SITE}/breaches/mid-one.html", "name": "Mid & One - C"}]},
+            indent=2, ensure_ascii=False), "control: an ordinary title is written exactly as json.dumps writes it")
 
         # One planted defect at a time, each named with its chain.
         def planted(name: str, mutate) -> list[str]:

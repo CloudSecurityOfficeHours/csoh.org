@@ -22,17 +22,30 @@ Usage:
     # Override the output path
     python3 tools/fetch_zoom_transcript.py --last --output /tmp/x.vtt
 
-By default transcripts land at `/tmp/csoh-YYYY-MM-DD-transcript.vtt`. On
-success the script prints one machine-readable line per key:
+    # Check the token, redirect and file rules against planted cases (no Zoom access)
+    python3 tools/fetch_zoom_transcript.py --self-test
 
-    OUTPUT=/tmp/csoh-2026-04-24-transcript.vtt
+By default transcripts land at
+`/tmp/csoh-transcripts/csoh-YYYY-MM-DD-transcript.vtt`. A transcript is
+everything said on the call with the speakers' names, so that directory is
+readable by the current user only and the file is written with mode 0600
+(see private_dir and write_private). On success the script prints one
+machine-readable line per key:
+
+    OUTPUT=/tmp/csoh-transcripts/csoh-2026-04-24-transcript.vtt
     MEETING_DATE=2026-04-24
     MEETING_TOPIC=Cloud Security Office Hours
     MEETING_DURATION_MIN=62
     MEETING_ID=87654321098
     TRANSCRIPT_BYTES=12345
 
-so a calling process (or Claude) can easily pick up the next steps.
+so a calling process (or Claude) can easily pick up the next steps. Read the
+path from the OUTPUT= line; do not assume it.
+
+The Zoom credentials and the access token are sent only over https and only
+to zoom.us or a host under it. A redirect to plain http is refused, and a
+redirect to any other host is followed without the Authorization header (see
+_TokenStaysWithZoom).
 
 Required Zoom app scopes: `recording:read`, `user:read`, `meeting:read`.
 """
@@ -44,7 +57,10 @@ import base64
 import datetime as dt
 import json
 import os
+import re
+import stat
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +71,111 @@ ZOOM_API_BASE = "https://api.zoom.us/v2"
 ZOOM_OAUTH_URL = "https://zoom.us/oauth/token"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Where transcripts and staged recaps are kept between steps. Shared with
+# every other user of the machine, which is why private_dir() exists.
+TEMP_ROOT = Path("/tmp")
+
+# In the part of a URL that names the host, these are read differently by
+# urlparse and by the code that opens the connection, so a URL holding one
+# could pass the host test and go somewhere else.
+_AMBIGUOUS_IN_HOST = re.compile(r"[\x00-\x20\x7f\\%@]")
+
+
+def is_zoom_https(url: str) -> bool:
+    """True for an https URL on zoom.us or a host under it."""
+    try:
+        parts = urllib.parse.urlparse(url)
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return False
+    if parts.scheme != "https" or _AMBIGUOUS_IN_HOST.search(parts.netloc):
+        return False
+    return host == "zoom.us" or host.endswith(".zoom.us")
+
+
+def _is_https(url: str) -> bool:
+    return urllib.parse.urlparse(url).scheme == "https"
+
+
+class _TokenStaysWithZoom(urllib.request.HTTPRedirectHandler):
+    """Redirect rules for a request that carries Zoom credentials.
+
+    urllib copies every header of the original request onto the request it
+    makes for a redirect, Authorization included, whatever host the redirect
+    names. Here a hop to anything but https is refused, and a hop to a host
+    that is not Zoom's is made without the Authorization header. Once dropped
+    the header is not added back if a later hop returns to Zoom.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _is_https(newurl):
+            fp.close()
+            raise urllib.error.URLError("redirect to a URL that is not https refused")
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and not is_zoom_https(newurl):
+            new.remove_header("Authorization")
+        return new
+
+
+def _open(req: urllib.request.Request, timeout: int):
+    """Open a request that carries Zoom credentials: https to Zoom only, redirects per _TokenStaysWithZoom."""
+    if not is_zoom_https(req.full_url):
+        host = urllib.parse.urlparse(req.full_url).hostname
+        raise ValueError(
+            f"Refusing to send Zoom credentials to {host!r}; "
+            "expected https on zoom.us or *.zoom.us"
+        )
+    return urllib.request.build_opener(_TokenStaysWithZoom()).open(req, timeout=timeout)
+
+
+def private_dir(name: str) -> Path:
+    """TEMP_ROOT/name as a directory only the current user can enter, created if missing.
+
+    The name is predictable and TEMP_ROOT is shared, so an existing entry is
+    trusted only when it is a real directory (not a symlink) owned by this
+    user; anything else could have been put there to receive what is about to
+    be written, and raises. A directory of ours with looser permissions is
+    tightened: nobody else could have added entries to it.
+    """
+    path = TEMP_ROOT / name
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode) or (hasattr(os, "getuid") and info.st_uid != os.getuid()):
+        raise PermissionError(f"{path} exists and is not a directory owned by this user; remove it and run again")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        os.chmod(path, 0o700)
+    return path
+
+
+def write_private(path: Path, data: bytes) -> None:
+    """Write `data` to `path` as a new file only the current user can read.
+
+    Whatever is at the path is removed first (a symlink is removed, not
+    followed) and the file is then created exclusively, so in a shared
+    directory the bytes cannot land in a file or behind a link that somebody
+    else prepared. Where the existing entry cannot be removed, this raises.
+    """
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+
+
+def safe_date(start_time: str) -> str:
+    """The YYYY-MM-DD at the front of a Zoom start_time, or "unknown".
+
+    The value becomes part of a file name, so anything that is not exactly a
+    date (a path separator, dots) is not used.
+    """
+    head = (start_time or "")[:10]
+    return head if re.fullmatch(r"\d{4}-\d{2}-\d{2}", head) else "unknown"
 
 
 # Allowlist of keys this script will consume from .env. Anything else in
@@ -104,7 +225,7 @@ def get_access_token(account_id: str, client_id: str, client_secret: str) -> str
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with _open(req, timeout=30) as resp:
         data = json.loads(resp.read())
     return data["access_token"]
 
@@ -117,7 +238,7 @@ def api_get(path: str, token: str, params: dict | None = None) -> dict:
         url,
         headers={"Authorization": f"Bearer {token}"},
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with _open(req, timeout=30) as resp:
         return json.loads(resp.read())
 
 
@@ -200,23 +321,16 @@ def transcript_file(meeting: dict) -> dict | None:
 def download_file(url: str, token: str) -> bytes:
     """Download from a Zoom-controlled URL with the bearer token attached.
 
-    SECURITY: validate the host before sending the bearer. If Zoom ever
-    returns a `download_url` pointing somewhere off-domain (compromised
-    response, MITM, parser bug), refusing to send the bearer prevents
-    leaking the token to the wrong host. We accept *.zoom.us and zoom.us.
+    SECURITY: the URL comes out of an API response. If it ever points
+    somewhere off-domain or at plain http (compromised response, parser bug),
+    _open() refuses before the bearer is sent, and if Zoom's own answer is a
+    redirect elsewhere, the redirect is followed without it.
     """
-    parsed = urllib.parse.urlparse(url)
-    host = (parsed.hostname or "").lower()
-    if host != "zoom.us" and not host.endswith(".zoom.us"):
-        raise ValueError(
-            f"Refusing to download from non-Zoom host {host!r}; "
-            "expected zoom.us or *.zoom.us"
-        )
     req = urllib.request.Request(
         url,
         headers={"Authorization": f"Bearer {token}"},
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with _open(req, timeout=60) as resp:
         return resp.read()
 
 
@@ -260,10 +374,16 @@ def main() -> int:
     parser.add_argument("--csoh-only", action="store_true", help="Filter to Friday CSOH meetings (~07:00 US/Pacific).")
     parser.add_argument("--target-hour", type=int, default=7, help="Pacific hour for --csoh-only filter (default 7).")
     parser.add_argument("--hour-slack", type=int, default=45, help="Minutes either side of --target-hour (default 45).")
-    parser.add_argument("--output", type=Path, help="Output file path (default /tmp/csoh-DATE-transcript.vtt).")
+    parser.add_argument("--output", type=Path,
+                        help="Output file path (default /tmp/csoh-transcripts/csoh-DATE-transcript.vtt).")
     parser.add_argument("--user-id", type=str, default="me", help="Zoom user ID (default: me = the S2S app's owner).")
     parser.add_argument("--env-file", type=Path, default=REPO_ROOT / ".env", help="Path to a .env file (default: repo .env).")
+    parser.add_argument("--self-test", action="store_true",
+                        help="Run the token, redirect and file cases and exit; contacts nothing.")
     args = parser.parse_args()
+
+    if args.self_test:
+        return self_test()
 
     load_dotenv(args.env_file)
 
@@ -344,8 +464,7 @@ def main() -> int:
         print("Selected meeting has no transcript file.", file=sys.stderr)
         return 1
 
-    start_iso = meeting.get("start_time", "")
-    date_str = start_iso[:10] if start_iso else "unknown"
+    date_str = safe_date(meeting.get("start_time", ""))
     download_url = transcript.get("download_url")
     if not download_url:
         print("Transcript file has no download_url.", file=sys.stderr)
@@ -356,19 +475,176 @@ def main() -> int:
     except urllib.error.HTTPError as exc:
         print(f"Transcript download failed: HTTP {exc.code} {exc.reason}", file=sys.stderr)
         return 1
+    except (urllib.error.URLError, ValueError) as exc:
+        print(f"Transcript download failed: {exc}", file=sys.stderr)
+        return 1
 
-    out = args.output or Path(f"/tmp/csoh-{date_str}-transcript.vtt")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(content)
+    if args.output:
+        out = args.output
+        out.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        out = private_dir("csoh-transcripts") / f"csoh-{date_str}-transcript.vtt"
+    write_private(out, content)
 
-    # Machine-readable summary for downstream callers.
+    # Machine-readable summary for downstream callers. One line per key: a
+    # topic is free text, and a line break in it would start a line of its own.
     print(f"OUTPUT={out}")
     print(f"MEETING_DATE={date_str}")
-    print(f"MEETING_TOPIC={meeting.get('topic', '').strip()}")
+    print(f"MEETING_TOPIC={' '.join(str(meeting.get('topic', '')).split())}")
     print(f"MEETING_DURATION_MIN={meeting.get('duration', 0)}")
     print(f"MEETING_ID={meeting.get('id', '')}")
     print(f"TRANSCRIPT_BYTES={len(content)}")
     return 0
+
+
+def self_test() -> int:
+    """Planted cases both ways. Contacts nothing; files go in a throwaway directory."""
+    global TEMP_ROOT
+    failed = 0
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    # Which URLs may be sent Zoom credentials.
+    for url in ("https://zoom.us/oauth/token", "https://api.zoom.us/v2/users/me/recordings",
+                "https://us02web.zoom.us/rec/download/abc?x=%2F", "https://ZOOM.US/rec/download/abc",
+                "https://ssrweb.zoom.us:443/replay/abc"):
+        check(is_zoom_https(url), f"control, Zoom over https: {url}")
+    for url in ("http://zoom.us/rec/download/abc", "http://api.zoom.us/v2/x", "https://zoom.us.example.com/x",
+                "https://examplezoom.us/x", "https://example.com/zoom.us/x", "https://zoom.us@example.com/x",
+                "https://example.com\\@zoom.us/x", "https://example.com%23.zoom.us/x", "https://example.com%2f.zoom.us/x",
+                "https://zoom.us%2eexample.com/x", "ftp://zoom.us/x", "//zoom.us/x", "https://[zoom.us/x", ""):
+        check(not is_zoom_https(url), f"not sent credentials: {url!r}")
+
+    # What a redirect does to the Authorization header.
+    handler = _TokenStaysWithZoom()
+
+    def hop(newurl: str, start: str = "https://zoom.us/rec/download/abc"):
+        req = urllib.request.Request(start, headers={"Authorization": "Bearer example-token", "User-Agent": "x"})
+        try:
+            new = handler.redirect_request(req, _Closable(), 302, "Found", {}, newurl)
+        except urllib.error.URLError:
+            return "refused"
+        return "kept" if new.has_header("Authorization") else "dropped"
+
+    check(hop("https://ssrweb.zoom.us/replay/abc") == "kept", "control: a redirect to another Zoom host keeps the token")
+    for newurl in ("https://files.example.com/replay/abc", "https://zoom.us.example.com/replay/abc",
+                   "https://example.com\\@zoom.us/replay/abc"):
+        check(hop(newurl) == "dropped", f"a redirect off Zoom is followed without the token: {newurl}")
+    for newurl in ("http://ssrweb.zoom.us/replay/abc", "http://files.example.com/replay/abc", "ftp://zoom.us/x"):
+        check(hop(newurl) == "refused", f"a redirect to a URL that is not https is refused: {newurl}")
+    # Two hops: off Zoom, then back. The second request is built from the
+    # first redirect's request, which no longer has the header.
+    first = handler.redirect_request(
+        urllib.request.Request("https://zoom.us/a", headers={"Authorization": "Bearer example-token"}),
+        _Closable(), 302, "Found", {}, "https://files.example.com/b")
+    second = handler.redirect_request(first, _Closable(), 302, "Found", {}, "https://zoom.us/c")
+    check(not second.has_header("Authorization"), "a token dropped at one hop is not added back at the next")
+
+    # Connections are trapped for these cases, so a rule that stopped working
+    # shows up as a recorded attempt and never as a real request.
+    attempts = []
+
+    def trap(self, fullurl, *args, **kwargs):
+        attempts.append(getattr(fullurl, "full_url", fullurl))
+        raise urllib.error.URLError("self-test: connections are trapped")
+
+    real_open = urllib.request.OpenerDirector.open
+    urllib.request.OpenerDirector.open = trap
+    try:
+        outcomes = []
+        for url in ("http://zoom.us/rec/download/abc", "https://files.example.com/x", "file:///etc/passwd"):
+            try:
+                _open(urllib.request.Request(url, headers={"Authorization": "Bearer example-token"}), timeout=1)
+                outcomes.append((url, "opened"))
+            except ValueError:
+                outcomes.append((url, "refused"))
+            except urllib.error.URLError:
+                outcomes.append((url, "attempted"))
+        refused_attempts = list(attempts)
+        try:
+            download_file("https://zoom.us/rec/download/abc", "example-token")
+        except urllib.error.URLError:
+            pass
+    finally:
+        urllib.request.OpenerDirector.open = real_open
+    for url, outcome in outcomes:
+        check(outcome == "refused", f"credentials are not sent to {url}")
+    check(not refused_attempts, "no connection was attempted for any of them")
+    check(attempts == ["https://zoom.us/rec/download/abc"],
+          "control: a Zoom https download is attempted (and the trap sees the attempt)")
+
+    # Dates that become file names.
+    check(safe_date("2026-04-24T14:01:23Z") == "2026-04-24", "control: a start time gives its date")
+    for value in ("", "/../../etc", "2026-04-2", "../2026-04", "2026/04/24", None):
+        check(safe_date(value) == "unknown", f"not used in a file name: {value!r}")
+
+    # Files and the directory that holds them.
+    real_root = TEMP_ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        TEMP_ROOT = Path(tmp)
+        try:
+            made = private_dir("fresh")
+            check(stat.S_IMODE(os.lstat(made).st_mode) == 0o700, "a new directory is created with mode 0700")
+
+            os.mkdir(TEMP_ROOT / "loose", 0o755)
+            os.chmod(TEMP_ROOT / "loose", 0o755)
+            check(stat.S_IMODE(os.lstat(private_dir("loose")).st_mode) == 0o700,
+                  "an existing directory of ours with looser permissions is tightened")
+
+            os.mkdir(TEMP_ROOT / "elsewhere", 0o700)
+            os.symlink(TEMP_ROOT / "elsewhere", TEMP_ROOT / "linked")
+            (TEMP_ROOT / "a-file").write_text("x")
+            for name, what in (("linked", "a symlink"), ("a-file", "a file")):
+                try:
+                    private_dir(name)
+                    outcome = "used"
+                except PermissionError:
+                    outcome = "refused"
+                check(outcome == "refused", f"{what} at the directory's path is refused")
+            if hasattr(os, "getuid"):
+                real_getuid = os.getuid
+                os.getuid = lambda: real_getuid() + 1
+                try:
+                    private_dir("fresh")
+                    outcome = "used"
+                except PermissionError:
+                    outcome = "refused"
+                finally:
+                    os.getuid = real_getuid
+                check(outcome == "refused", "a directory owned by another user is refused")
+
+            target = made / "csoh-2026-04-24-transcript.vtt"
+            write_private(target, b"WEBVTT one")
+            check(target.read_bytes() == b"WEBVTT one" and stat.S_IMODE(os.lstat(target).st_mode) == 0o600,
+                  "a transcript is written with mode 0600")
+            os.chmod(target, 0o644)
+            write_private(target, b"WEBVTT two")
+            check(target.read_bytes() == b"WEBVTT two" and stat.S_IMODE(os.lstat(target).st_mode) == 0o600,
+                  "control: writing again replaces the file, and it is 0600 again")
+
+            victim = TEMP_ROOT / "victim.txt"
+            victim.write_text("untouched")
+            planted = made / "csoh-2026-05-01-transcript.vtt"
+            os.symlink(victim, planted)
+            write_private(planted, b"WEBVTT three")
+            check(victim.read_text() == "untouched" and not planted.is_symlink()
+                  and planted.read_bytes() == b"WEBVTT three",
+                  "a symlink planted at the file's path is replaced, not written through")
+        finally:
+            TEMP_ROOT = real_root
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
+class _Closable:
+    """Stands in for the response object a redirect handler is given."""
+
+    def close(self) -> None:
+        pass
 
 
 if __name__ == "__main__":

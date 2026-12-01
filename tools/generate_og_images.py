@@ -18,16 +18,15 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import http.server
 import re
-import socket
-import socketserver
 import sys
-import threading
 import urllib.parse
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_server import find_free_port, serve_repo  # noqa: E402
 TEMPLATE_PATH = REPO_ROOT / "tools" / "og" / "template.html"
 OUT_DIR = REPO_ROOT / "img" / "og"
 OG_VIEWPORT = {"width": 1200, "height": 630}
@@ -45,7 +44,7 @@ OG_VIEWPORT = {"width": 1200, "height": 630}
 PAGES = [
     ("index.html",
      "Cloud Security, Vendor-Neutral",
-     "2,000+ practitioners. 780+ resources. Free weekly Zoom. No trackers.",
+     "2,000+ practitioners. 800+ resources. Free weekly Zoom. No trackers.",
      "Community"),
     ("what-is-cloud-security.html",
      "What is Cloud Security?",
@@ -88,7 +87,7 @@ PAGES = [
      "Version control from first principles, then our real git workflow - branches, pull requests, secrets out of history.",
      "Tutorial"),
     ("resources.html",
-     "780+ Cloud Security Resources",
+     "800+ Cloud Security Resources",
      "CTFs, labs, tools, certifications, and AI-security resources - curated by the CSOH community.",
      "Directory"),
     # The category pages resources.html became a hub for. No counts in
@@ -430,14 +429,6 @@ PAGES = [
      "CSPM vs CWPP",
      "CSPM watches your cloud control plane for misconfigurations; CWPP protects the workloads themselves. Here is the difference, the overlap, and...",
      "Comparison"),
-    ("get-into-cloud-security-no-experience.html",
-     "How to Get Into Cloud Security With No Experience",
-     "A concrete, honest guide to breaking into cloud security from zero: realistic on-ramps, what to learn first, building proof, and a 3-6-12 month plan.",
-     "Careers"),
-    ("is-cloud-security-a-good-career.html",
-     "Is Cloud Security a Good Career in 2026?",
-     "An honest look at whether cloud security is a good career in 2026: demand, pay, day-to-day reality, the downsides, who it suits, and how to start.",
-     "Careers"),
     ("mcp-security.html",
      "MCP Security",
      "A practitioner guide to Model Context Protocol security: how MCP works, its attack surface, and concrete defenses for AI agents that call tools.",
@@ -911,25 +902,6 @@ PAGES = [
 ]
 
 
-def find_free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *_args, **_kwargs):
-        pass
-
-
-def serve_repo(port: int) -> socketserver.ThreadingTCPServer:
-    def handler(*args, **kwargs):
-        return Handler(*args, directory=str(REPO_ROOT), **kwargs)
-    server = socketserver.ThreadingTCPServer(("127.0.0.1", port), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
 
 
 def slug_for(filename: str) -> str:

@@ -1,17 +1,3 @@
-// Respect Do Not Track / Global Privacy Control. If the visitor has a privacy
-// signal set, opt them out of analytics entirely: setting no_onload before
-// /vendor/goatcounter-count.js runs (it is deferred and appears after this
-// file, so this executes first) stops the pageview beacon and click-event
-// binding without modifying the vendored script. See count.js (the
-// `if (!goatcounter.no_onload)` guard).
-(function () {
-    var dnt = navigator.doNotTrack || window.doNotTrack || navigator.msDoNotTrack;
-    if (navigator.globalPrivacyControl === true || dnt === '1' || dnt === 'yes') {
-        window.goatcounter = window.goatcounter || {};
-        window.goatcounter.no_onload = true;
-    }
-})();
-
 function debounce(func, wait) {
     let timeout;
     return function executedFunction(...args) {
@@ -26,10 +12,13 @@ function debounce(func, wait) {
 
 const domCache = {
     searchInput: null,
-    categoryHeaders: null,
     cards: null
 };
 
+// HTML-escape a string for use as text between tags. It escapes & < > and
+// nothing else, so the result is not safe inside an attribute value. Text
+// headed for input.value or textContent is used as it is and must not pass
+// through here: those take a string literally, and the entities would show.
 function sanitize(str) {
     const div = document.createElement('div');
     div.textContent = str;
@@ -40,7 +29,6 @@ document.addEventListener('DOMContentLoaded', function() {
     document.body.classList.add('js-enabled');
 
     domCache.searchInput = document.getElementById('searchInput');
-    domCache.categoryHeaders = document.querySelectorAll('.category-summary');
     domCache.cards = document.querySelectorAll('.resource-card');
 
     initThemeToggle();
@@ -57,21 +45,33 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const hamburger = document.querySelector('.hamburger');
     if (hamburger) {
-        hamburger.addEventListener('click', function () {
-            const header = this.closest('.header-content');
-            const isOpen = document.body.classList.toggle('nav-open');
+        const setNavOpen = function (isOpen) {
+            const header = hamburger.closest('.header-content');
+            document.body.classList.toggle('nav-open', isOpen);
             if (header) header.classList.toggle('nav-open', isOpen);
-            this.setAttribute('aria-expanded', String(isOpen));
-            this.textContent = isOpen ? '✕' : '☰';
+            hamburger.setAttribute('aria-expanded', String(isOpen));
+            hamburger.textContent = isOpen ? '✕' : '☰';
+        };
+        hamburger.addEventListener('click', function () {
+            setNavOpen(!document.body.classList.contains('nav-open'));
         });
+        // Escape closes the drawer and puts focus back on the button that
+        // opened it. An open dropdown or suggestion list takes the key first:
+        // this listener runs in the capture phase, so it still sees them open
+        // and leaves the drawer alone until the next press.
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape' || !document.body.classList.contains('nav-open')) return;
+            if (document.querySelector('.has-dropdown.open, [role="combobox"][aria-expanded="true"]')) return;
+            setNavOpen(false);
+            hamburger.focus();
+        }, true);
     }
 
     initDropdownNav();
 
-    // Site-wide search affordance. Adding a search link directly to every
-    // page's hardcoded <nav> would require touching ~30 HTML files; instead
-    // we inject one <li> into the top-level nav ul at runtime. The actual
-    // search UI lives at /search.html (Pagefind-backed).
+    // Site-wide search affordance. The nav in each page's HTML carries no
+    // search link; one <li> is injected into the top-level nav ul at runtime.
+    // The search itself lives at /search.html.
     injectSearchLink();
 
     // Measure the sticky header and expose its real height as --header-height
@@ -117,51 +117,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 getToggleTarget(card).style.display = '';
             });
             updateVisibleCount();
-            syncCategorySections(true);
         });
     }
 
     // Search functionality with debounce for better performance
     if (domCache.searchInput) {
+        // ?q= pre-fills the box. The value goes into an input and a text
+        // comparison, neither of which reads markup, so it is used as given:
+        // HTML-escaping it would search for "&amp;" where the link said "&".
         const params = new URLSearchParams(window.location.search);
-        const query = sanitize(params.get('q') || '');
+        const query = params.get('q') || '';
         if (query) {
             domCache.searchInput.value = query;
             filterResources(query.toLowerCase());
-        }
-        // #security-tools and friends have to arrive open.
-        openSectionFromHash();
-        window.addEventListener('hashchange', openSectionFromHash);
-
-        // Support ?category= URL parameter for deep-linking from footer/nav
-        const categoryParam = params.get('category');
-        const validCategories = ['all', 'ctf', 'tool', 'certification', 'lab', 'ai-security', 'job', 'new'];
-        if (categoryParam && !query && validCategories.includes(categoryParam)) {
-            // Defer to allow DOM to fully settle (tag filters, card icons, etc.)
-            setTimeout(function() {
-                // Activate the matching filter button
-                document.querySelectorAll('button[data-category]').forEach(function(b) {
-                    b.classList.remove('active');
-                    b.setAttribute('aria-pressed', 'false');
-                });
-                var btn = document.querySelector('button[data-category="' + categoryParam + '"]');
-                if (btn) {
-                    btn.classList.add('active');
-                    btn.setAttribute('aria-pressed', 'true');
-                }
-                // Apply the filter
-                if (categoryParam === 'all') {
-                    document.querySelectorAll('.resource-card').forEach(function(card) {
-                        getToggleTarget(card).style.display = '';
-                    });
-                } else if (categoryParam === 'new') {
-                    filterByTagText('new');
-                } else {
-                    filterBySection(categoryParam);
-                }
-                updateVisibleCount();
-                syncCategorySections(categoryParam === 'all');
-            }, 50);
         }
 
         const debouncedSearch = debounce(function(e) {
@@ -171,78 +139,30 @@ document.addEventListener('DOMContentLoaded', function() {
         domCache.searchInput.addEventListener('input', debouncedSearch);
     }
 
-    // Category filter buttons - direct attachment for better mobile support
-    const categoryButtons = document.querySelectorAll('button[data-category]:not(.tag-filter)');
-    categoryButtons.forEach(btn => {
-        btn.addEventListener('click', function(e) {
-            e.preventDefault();
-            const category = this.dataset.category;
-            
-            // Remove active class from all category buttons
-            document.querySelectorAll('button[data-category]:not(.tag-filter)').forEach(b => {
-                b.classList.remove('active');
-                b.setAttribute('aria-pressed', 'false');
-            });
-            
-            // Add active class to clicked button
-            this.classList.add('active');
-            this.setAttribute('aria-pressed', 'true');
-            
-            // Clear search input
-            if (domCache.searchInput) {
-                domCache.searchInput.value = '';
-            }
-            
-            // Filter by category
-            if (category === 'all') {
-                // Show all cards
-                const cards = document.querySelectorAll('.resource-card');
-                cards.forEach(card => {
-                    getToggleTarget(card).style.display = '';
-                });
-            } else if (category === 'new') {
-                // Filter by 'new' tag
-                filterByTagText('new');
-            } else {
-                // Filter by section (ctf, tool, certification, lab, ai-security, job)
-                filterBySection(category);
-            }
-
-            updateVisibleCount();
-            // "All" is the unfiltered state, so it closes everything rather
-            // than opening all six categories at once.
-            syncCategorySections(category === 'all');
-        });
-    });
-
-    // Category sections are <details>, so opening and closing them (by
-    // pointer, by keyboard, and with JavaScript off) is the browser's job.
-    labelCategoryCounts();
-
     // Card clicks are handled by the HTML <a> wrapper.
 
-    // Smooth scrolling for anchor links
-    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-        anchor.addEventListener('click', function(e) {
-            e.preventDefault();
-            const target = document.querySelector(this.getAttribute('href'));
-            if (target) {
-                target.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'start'
-                });
-            }
+    // In-page links (#section, the skip link, the finder indexes) are the
+    // browser's to follow. Its own navigation moves keyboard focus to the
+    // target, puts the fragment in the address bar so :target styles and
+    // Back work, and accepts any id. html { scroll-padding-top } clears the
+    // sticky header. A click handler here would have to redo all of that.
+    //
+    // style.css makes those jumps glide, for readers who allow motion, once
+    // <html> carries .smooth-scroll. The class goes on a frame after load, so
+    // the jump the browser makes on arrival at a #fragment has already
+    // happened and stays instant.
+    window.addEventListener('load', function () {
+        requestAnimationFrame(function () {
+            document.documentElement.classList.add('smooth-scroll');
         });
     });
-    // Initialize dynamic tag filters and visible count on load
-    if (typeof generateSourceFilters === 'function') generateSourceFilters();
-    if (typeof generateTagFilters === 'function') generateTagFilters();
-    if (typeof updateVisibleCount === 'function') updateVisibleCount();
 
-    // Reading aids. Deliberately last: initHeadingAnchors() creates
-    // `a[href^="#"]` elements, and the smooth-scroll loop above binds itself
-    // to the anchors that exist when it runs. Creating them afterwards is
-    // what keeps their click handler ours.
+    // Initialize dynamic tag filters and visible count on load
+    generateSourceFilters();
+    generateTagFilters();
+    updateVisibleCount();
+
+    // Reading aids.
     initCodeBlocks();
     initHeadingAnchors();
     initTocScrollSpy();
@@ -370,7 +290,7 @@ function generateSourceFilters() {
 
     var label = document.createElement('h4');
     label.textContent = 'Filter by Source:';
-    label.className = 'source-filter-label';   // was style.cssText, which CSP blocks
+    label.className = 'source-filter-label';   // styled in style.css, so no inline style is set
     container.appendChild(label);
 
     sorted.forEach(function (slug) {
@@ -400,8 +320,7 @@ function filterBySource(slug) {
     cards.forEach(function (card) {
         getToggleTarget(card).style.display = card.dataset.source === slug ? '' : 'none';
     });
-    if (typeof updateVisibleCount === 'function') updateVisibleCount();
-    syncCategorySections(false);
+    updateVisibleCount();
 }
 
 let previewMap = {};
@@ -442,100 +361,6 @@ function filterByTagText(tagText) {
         getToggleTarget(card).style.display = tags.includes(search) ? '' : 'none';
     });
     updateVisibleCount();
-    syncCategorySections(false);
-}
-
-// --- Collapsible category sections (resources.html) -------------------------
-//
-// The page opens with every category closed. Hundreds of cards in one
-// document is not something anyone reads top to bottom, and the search box is
-// what most visitors came for. Expanding is the browser's <details> behaviour;
-// what needs code is keeping that state honest while a filter is running.
-//
-// The rule: a section opens when it holds a card the current filter is showing,
-// and closes when it does not. With no filter, everything closes. Otherwise a
-// search would report matches the visitor cannot see, which is worse than no
-// search at all.
-//
-// Every function that changes which cards are displayed calls syncCategorySections
-// itself, rather than leaving it to the click handler that invoked it: a call
-// site can forget, a primitive cannot, and a filter that skips it leaves its
-// matches inside shut accordions under a counter that says they are there.
-// Repeat calls are free, since this only assigns `open`.
-
-// Card counts come from the DOM rather than the markup so they cannot drift
-// away from the cards the way a hand-typed number would.
-function labelCategoryCounts() {
-    document.querySelectorAll('.category-section').forEach(function (section) {
-        const badge = section.querySelector('.category-count');
-        if (!badge) return;
-        const n = section.querySelectorAll('.resource-card').length;
-        badge.textContent = n ? String(n) : '';
-    });
-}
-
-// Open the sections holding a visible card, close the rest. `collapseAll`
-// forces everything shut, which is what "no filter is running" means.
-function syncCategorySections(collapseAll) {
-    const sections = document.querySelectorAll('details.category-section');
-    if (!sections.length) return;
-    sections.forEach(function (section) {
-        if (collapseAll) {
-            section.open = false;
-            return;
-        }
-        const cards = section.querySelectorAll('.resource-card');
-        let anyVisible = false;
-        for (let i = 0; i < cards.length; i++) {
-            if (getToggleTarget(cards[i]).style.display !== 'none') { anyVisible = true; break; }
-        }
-        section.open = anyVisible;
-    });
-}
-
-// A link to #security-tools has to land on an open section, and a search
-// result's link to #card-open-policy-agent-opa has to land on the card - which
-// sits inside one of those sections and is closed until something opens it.
-// Browsers have started auto-opening a <details> when the fragment points
-// *inside* it, but that is not everywhere yet, and it never covered the first
-// case at all: there the id is on the element itself, which is not the same
-// case. Either way the browser's own fragment scroll has already run against
-// the collapsed layout, so wherever it settled describes a page that no longer
-// exists once the section opens - scroll again afterwards.
-function openSectionFromHash() {
-    const id = (window.location.hash || '').slice(1);
-    if (!id) return;
-    const el = document.getElementById(id);
-    if (!el || !el.matches || !el.closest) return;
-    const section = el.matches('details.category-section')
-        ? el
-        : el.closest('details.category-section');
-    if (!section) return;
-    section.open = true;
-    el.scrollIntoView({ block: 'start' });
-}
-
-// Map category button values to their section IDs in resources.html
-const categorySectionMap = {
-    'ctf': 'ctf-challenges',
-    'tool': 'security-tools',
-    'certification': 'certifications',
-    'lab': 'labs-training',
-    'ai-security': 'ai-security',
-    'job': 'job-search'
-};
-
-function filterBySection(category) {
-    const sectionId = categorySectionMap[category];
-    if (!sectionId) return;
-    const cards = document.querySelectorAll('.resource-card');
-    cards.forEach(card => {
-        const section = card.closest('.category-section');
-        const inSection = section && section.id === sectionId;
-        getToggleTarget(card).style.display = inSection ? '' : 'none';
-    });
-    updateVisibleCount();
-    syncCategorySections(false);
 }
 
 // news.html's article cards are rewritten from the RSS feeds every week by
@@ -700,13 +525,17 @@ function filterResources(searchTerm) {
         });
 
         updateVisibleCount();
-        // An empty term is "no filter", which means closed, not "every section
-        // open with every card in it".
-        syncCategorySections(searchTerm === '');
     });
 }
 
+// Show the "no results" message when a filter leaves no card on display, and
+// hide it again otherwise. The message ships with .is-hidden, which is the one
+// thing that hides it, so this toggles that class: an inline display value
+// would lose to the class's !important.
 function updateVisibleCount() {
+    const noResults = document.getElementById('noResults');
+    if (!noResults) return;
+
     // Use cached cards or query if not available
     const cards = domCache.cards.length > 0 ? domCache.cards : document.querySelectorAll('.resource-card');
     let visibleCount = 0;
@@ -717,25 +546,7 @@ function updateVisibleCount() {
         }
     });
 
-    const countElement = document.getElementById('visibleCount');
-    if (countElement) {
-        countElement.textContent = visibleCount;
-    }
-
-    // Show/hide "no results" message
-    const noResults = document.getElementById('noResults');
-    if (noResults) {
-        // '' would fall back to .no-results { display: none } in CSS, so be explicit.
-        noResults.style.display = visibleCount === 0 ? 'block' : 'none';
-    }
-
-    // Announce to screen readers
-    const announce = document.getElementById('searchAnnounce');
-    if (announce) {
-        announce.textContent = visibleCount === 0
-            ? 'No resources match your search.'
-            : 'Showing ' + visibleCount + ' resource' + (visibleCount !== 1 ? 's' : '') + '.';
-    }
+    noResults.classList.toggle('is-hidden', visibleCount !== 0);
 }
 
 // Sticky-header offset for anchor jumps.
@@ -758,10 +569,11 @@ function initHeaderHeightVar() {
         const h = sticks ? Math.round(header.getBoundingClientRect().height) + 12 : 0;
         root.style.setProperty('--header-height', h + 'px');
     };
-    // Measure now: the nav DOM is settled by this point and the site uses the
-    // system font stack, so there's no async web-font reflow to wait on.
+    // Measure now: the nav DOM is settled by this point. The self-hosted web
+    // fonts can still swap in afterwards and change the header's height, so
+    // measure again once the page has loaded.
     measure();
-    window.addEventListener('load', measure);            // belt-and-suspenders re-measure
+    window.addEventListener('load', measure);
     // Throttle resize with rAF (the page is visible while the user drags).
     let raf = 0;
     window.addEventListener('resize', function () {
@@ -771,9 +583,9 @@ function initHeaderHeightVar() {
 
 // Dark mode
 //
-// The initial stamp lives in /theme.js, which is render-blocking in <head>.
-// This file is deferred, so stamping here would let a visitor whose stored
-// choice differs from their OS paint the wrong theme first and flip afterwards.
+// The initial stamp lives in /theme.js. It is deferred like this file and
+// comes first in the document, so it has already run by the time this does.
+// This file owns the toggle and does not repeat the stamp.
 //
 // Nothing here stamps data-theme for a visitor with no stored preference, and
 // that is deliberate. style.css carries the dark tokens under
@@ -877,7 +689,9 @@ function initSearchSuggestions() {
         matches.forEach((match, i) => {
             const div = document.createElement('div');
             div.className = 'search-suggestion';
+            div.id = 'searchSuggestion-' + i;
             div.setAttribute('role', 'option');
+            div.setAttribute('aria-selected', 'false');
             div.dataset.value = match.text;
             div.innerHTML = `<span>${sanitize(match.text)}</span><span class="suggestion-type">${sanitize(match.type)}</span>`;
             div.addEventListener('mousedown', function(e) {
@@ -890,6 +704,7 @@ function initSearchSuggestions() {
         });
 
         highlightIndex = -1;
+        input.removeAttribute('aria-activedescendant');
         dropdown.classList.add('visible');
         input.setAttribute('aria-expanded', 'true');
     }, 100);
@@ -927,13 +742,24 @@ function initSearchSuggestions() {
         dropdown.innerHTML = '';
         highlightIndex = -1;
         input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
     }
 
+    // Focus stays in the field while the arrow keys move through the list,
+    // so the highlighted option is named to assistive technology through
+    // aria-activedescendant and aria-selected, not by class alone.
     function updateHighlight(items, index) {
-        items.forEach(item => item.classList.remove('highlighted'));
+        items.forEach(item => {
+            item.classList.remove('highlighted');
+            item.setAttribute('aria-selected', 'false');
+        });
         if (index >= 0 && index < items.length) {
             items[index].classList.add('highlighted');
+            items[index].setAttribute('aria-selected', 'true');
+            input.setAttribute('aria-activedescendant', items[index].id);
             items[index].scrollIntoView({ block: 'nearest' });
+        } else {
+            input.removeAttribute('aria-activedescendant');
         }
     }
 }
@@ -1071,12 +897,9 @@ function initTooltips() {
     });
 }
 
-// Add a site-wide "Search" link to the top-level header nav. Runs on every
-// page that loads main.js - saves us from editing the hardcoded <nav> in
-// ~30 HTML files. The link points at /search.html, where the Pagefind UI
-// renders. Idempotent: if a search link already exists in the markup (e.g.
-// search.html itself adds one statically in the future), the function does
-// nothing.
+// Add a site-wide "Search" link to the top-level header nav, on every page
+// that loads main.js. The link points at /search.html. Idempotent: if a
+// search link already exists in the markup, the function does nothing.
 function injectSearchLink() {
     const navUl = document.querySelector('header nav > ul');
     if (!navUl) return;
@@ -1118,8 +941,6 @@ function injectSearchLink() {
 function initDropdownNav() {
     const items = document.querySelectorAll('.has-dropdown');
     if (!items.length) return;
-
-    const isMobile = () => window.matchMedia('(max-width: 768px)').matches;
 
     const closeAll = (except) => {
         items.forEach(item => {
@@ -1173,9 +994,7 @@ function initDropdownNav() {
 }
 // Localize the weekly session time. The session is Friday 07:00-08:00
 // America/Los_Angeles; csoh.ics is the source of truth for both ends.
-// Three consumers:
-//   [data-session-localtime] - inline "(that's X your time)" after an
-//     advertised "7am PT", so members outside Pacific don't do the math.
+// Two consumers:
 //   [data-next-session]      - the homepage next-session banner, which needs
 //     the concrete upcoming date, not just the weekly cadence.
 //   [data-session-countdown] - the homepage countdown, which ticks once a
@@ -1184,13 +1003,15 @@ function initDropdownNav() {
 // Purely additive: without Intl - or without JS at all - the markup keeps its
 // server-rendered text, and the countdown stays hidden because only the code
 // below adds the --on class that reveals it.
+//
+// This block runs when the file executes, not on DOMContentLoaded like the
+// rest of it. The script tag is deferred, so the document is already parsed.
 (function () {
     var TZ = 'America/Los_Angeles';
     var DURATION_MS = 60 * 60 * 1000;   // csoh.ics: DTSTART 07:00, DTEND 08:00
-    var els = document.querySelectorAll('[data-session-localtime]');
     var nextEls = document.querySelectorAll('[data-next-session]');
     var countdown = document.querySelector('[data-session-countdown]');
-    if (!els.length && !nextEls.length && !countdown) return;
+    if (!nextEls.length && !countdown) return;
     if (typeof Intl === 'undefined' || !Intl.DateTimeFormat) return;
 
     // Offset (ms) of TZ at a given instant: local wall time minus UTC.
@@ -1317,13 +1138,6 @@ function initDropdownNav() {
         setInterval(tick, 1000);
     })();
 
-    if (!els.length || isPacific) return; // already Pacific - nothing to add
-    var local = new Intl.DateTimeFormat(undefined, {
-        weekday: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
-    }).format(state.start);
-    for (var j = 0; j < els.length; j++) {
-        els[j].textContent = ' (that’s ' + local + ' your time)';
-    }
 })();
 
 /* =========================================================================
@@ -1594,7 +1408,9 @@ function initHeadingAnchors() {
             a.addEventListener('click', function (e) {
                 e.preventDefault();
                 history.replaceState(null, '', '#' + id);
-                document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'start' });
+                // No `behavior`: style.css decides, smooth for readers who
+                // allow motion and instant under prefers-reduced-motion.
+                document.getElementById(id).scrollIntoView({ block: 'start' });
                 copyTextToClipboard(location.href).catch(function () {});
             });
             h.appendChild(a);
@@ -1643,7 +1459,8 @@ function initBackToTop() {
     btn.innerHTML = '<span aria-hidden="true">&uarr;</span>';
     btn.setAttribute('aria-label', 'Back to top');
     btn.addEventListener('click', function () {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // No `behavior`, so style.css decides (see initHeadingAnchors).
+        window.scrollTo({ top: 0 });
         const skip = document.querySelector('.skip-link');
         if (skip) skip.focus();
     });

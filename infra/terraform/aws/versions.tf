@@ -48,8 +48,10 @@ terraform {
 
 # Configures the AWS provider declared above: the credentials/region context
 # every AWS resource in this stack is created under. Credentials are NOT set
-# here - they arrive from the environment (locally your AWS profile; in CI a
-# short-lived OIDC token), which is why no secrets appear in this file.
+# here: they arrive from the environment of whoever runs Terraform, which is
+# why no secrets appear in this file. Terraform is run by hand. No workflow in
+# this repo runs it; the OIDC role in oidc.tf is for the deploy workflow,
+# which publishes the site and never applies this stack.
 provider "aws" {
   # `var.X` reads an input variable (defined in variables.tf). This is
   # Terraform's interpolation/reference syntax - values flow between files

@@ -11,14 +11,19 @@ This script helps contributors add new resources to the site with:
 
 Usage:
     python3 tools/submit_resource.py
+    python3 tools/submit_resource.py --self-test    # planted cases; prompts for nothing, runs no git
 """
 
+import builtins
+import contextlib
+import io
 import sys
 import re
 import html
 import subprocess
 from pathlib import Path
 from check_url_safety import URLSafetyChecker
+from commit_markers import ci_skip_problem
 from sync_counts import CATEGORY_META
 
 REPO = Path(__file__).resolve().parent.parent
@@ -45,15 +50,6 @@ CATEGORY_LEAD_TAG = {
     'github-projects': ('github', 'GitHub'),
 }
 
-# Available tags
-AVAILABLE_TAGS = [
-    'AWS', 'Azure', 'GCP', 'Kubernetes', 'Multi-Cloud',
-    'CTF', 'Labs & Training', 'Tool', 'Certification', 'Job Search', 'Newsletter',
-    'Vulnerability Testing', 'Penetration Testing', 'Cloud Scanning',
-    'Secrets Management', 'Compliance', 'AI Security', 'IAM', 'DevSecOps',
-    'NEW 2026', 'Free', 'Paid', 'Open Source'
-]
-
 def print_header(text):
     """Print a formatted header."""
     print(f"\n{'='*70}")
@@ -75,6 +71,16 @@ def validate_url(url):
     result = checker.check_url(url)
 
     return result['safe'], result
+
+def name_ok(value):
+    """get_input validator for the resource name.
+
+    The name becomes the commit subject, so it must not hold a CI-skip
+    marker. See commit_markers.py.
+    """
+    problem = ci_skip_problem(value)
+    return problem is None, problem
+
 
 def get_input(prompt, required=True, validator=None):
     """Get input with optional validation."""
@@ -147,7 +153,7 @@ def select_tags():
         print(f"    {i}. {tag}")
 
     print("\n  Other Tags:")
-    other = ['NEW 2026', 'Free', 'Paid', 'Open Source']
+    other = ['Free', 'Paid', 'Open Source']
     for i, tag in enumerate(other, len(platforms) + len(types) + len(focus) + 1):
         print(f"    {i}. {tag}")
 
@@ -255,10 +261,12 @@ def find_existing(url):
 
 
 def run_generators():
-    """Stamp the card id and refresh every count, as CI's gates expect.
+    """Stamp the card id and refresh every count.
 
-    stamp_card_ids.py --check and sync_counts.py --check both run in CI, so a
-    card committed without these fails the PR even though it renders fine.
+    stamp_card_ids.py --check runs in CI, so a card committed without its id
+    fails the PR even though it renders fine. No workflow runs
+    sync_counts.py --check; running the fixer here keeps the totals right
+    without waiting for the weekly run.
     """
     for script in ('stamp_card_ids.py', 'sync_counts.py'):
         result = subprocess.run([sys.executable, str(REPO / 'tools' / script)],
@@ -294,6 +302,11 @@ def check_git_status():
 
 def create_branch_and_commit(resource_name):
     """Create a new branch and commit the changes."""
+    # The name becomes the commit subject. See commit_markers.py.
+    problem = ci_skip_problem(resource_name)
+    if problem:
+        return False, problem
+
     # Create branch name from resource name
     branch_name = f"add-{re.sub(r'[^a-z0-9]+', '-', resource_name.lower())}"
     branch_name = branch_name[:50]  # Limit length
@@ -354,7 +367,7 @@ def main():
 
     # Step 1: Get resource name
     print_section("Step 1: Resource Information")
-    name = get_input("Resource name (e.g., 'CloudGoat', 'OWASP EKS Goat')")
+    name = get_input("Resource name (e.g., 'CloudGoat', 'OWASP EKS Goat')", validator=name_ok)
 
     # Step 2: Get and validate URL
     print_section("Step 2: Resource URL")
@@ -521,7 +534,8 @@ def main():
     print_section("Step 10: Next Steps - Create Pull Request")
 
     print("Your changes are ready! Here's what to do next:\n")
-    print("1. Push your branch to GitHub:")
+    print("1. Push your branch to GitHub. Without write access to the repository,")
+    print("   fork it on GitHub first and push to your fork:")
     print(f"   git push origin {branch_name}\n")
     print("2. Go to GitHub and create a Pull Request:")
     print("   https://github.com/CloudSecurityOfficeHours/csoh.org/pulls\n")
@@ -553,7 +567,62 @@ def main():
 
     return 0
 
+def self_test():
+    """Planted cases for the commit subject. Prompts for nothing; git is stubbed."""
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    calls = []
+
+    def stub(args, capture_output=True):
+        calls.append(args)
+        return False, 'stubbed'
+
+    module = globals()
+    real_git = module['git_command']
+    module['git_command'] = stub
+    try:
+        for marked in ('CloudGoat [skip ci]', 'Goat [CI SKIP]', '[no ci] Goat', 'Goat [skip actions]', 'Goat [actions skip]'):
+            calls.clear()
+            ok, message = create_branch_and_commit(marked)
+            check(not ok and 'skip' in message.lower() and not calls,
+                  f"a name holding a CI-skip marker is refused before any git command: {marked}")
+        calls.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok, message = create_branch_and_commit('CI/CD Goat [beta]')
+        check(calls == [['checkout', '-b', 'add-ci-cd-goat-beta-']] and message == 'Failed to create branch: stubbed',
+              "control: an ordinary name goes on to create its branch")
+    finally:
+        module['git_command'] = real_git
+
+    # The prompt turns the name away too, and asks again.
+    typed = iter(['CloudGoat [skip ci]', 'CloudGoat'])
+    real_input = builtins.input
+    builtins.input = lambda prompt='': next(typed)
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            name = get_input("Resource name", validator=name_ok)
+    finally:
+        builtins.input = real_input
+    check(name == 'CloudGoat' and 'skip every workflow' in out.getvalue(),
+          "at the prompt a marked name is refused with the reason, and the next answer is taken")
+
+    card = create_resource_html('A <b> & "c"', 'https://example.com/?a=1&b="2"', 'd <script>', ['AWS'], 't "q"')
+    check('<b>' not in card and '<script>' not in card and 'b="2"' not in card,
+          "control: typed values are still escaped in the card")
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--self-test']:
+        sys.exit(self_test())
     try:
         sys.exit(main())
     except KeyboardInterrupt:

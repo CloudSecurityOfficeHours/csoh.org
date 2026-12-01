@@ -21,13 +21,14 @@ a copy button at runtime; see initCodeBlocks() in main.js.
 Usage:
     python3 tools/stamp_code_langs.py            # stamp in place
     python3 tools/stamp_code_langs.py --check    # exit 1 if anything would change
-    python3 tools/stamp_code_langs.py --report   # print the classification table
+    python3 tools/stamp_code_langs.py --report   # print the classification table; writes nothing
 
 Idempotent: running it twice changes nothing the second time.
 """
 
 from __future__ import annotations
 
+import argparse
 import html as _html
 import json
 import re
@@ -575,8 +576,15 @@ def self_test() -> None:
 
 
 def main() -> None:
-    check = '--check' in sys.argv
-    report = '--report' in sys.argv
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument('--check', action='store_true',
+                        help='write nothing; exit 1 if any block would change')
+    parser.add_argument('--report', action='store_true',
+                        help='write nothing; print the classification table')
+    args = parser.parse_args()
+    check, report = args.check, args.report
     if check:
         self_test()
     total = changed_total = 0
@@ -584,7 +592,7 @@ def main() -> None:
     changed_files: list[str] = []
 
     for path in sorted(target_files()):
-        seen, changed, t = process(path, apply=not check)
+        seen, changed, t = process(path, apply=not (check or report))
         total += seen
         changed_total += changed
         tally.update(t)
@@ -597,7 +605,7 @@ def main() -> None:
     stale = set(OVERRIDES) - USED_OVERRIDES
     unknown = {k for k in tally if k not in KNOWN}
     print(f'{total} code blocks; '
-          f'{"would update" if check else "updated"} {changed_total}')
+          f'{"would update" if (check or report) else "updated"} {changed_total}')
     if report or check:
         for lang, n in tally.most_common():
             flag = '  <-- not in KNOWN' if lang in unknown else ''

@@ -95,7 +95,7 @@ TARGET_PAGES = [
     "privacy.html",
     "security-policy.html",
     "about-shawn-nunley.html",
-    # May 2026 build-out: discipline & topic reference pages
+    # Discipline and topic reference pages
     "iam.html",
     "cloud-logging.html",
     "working-a-finding.html",
@@ -130,7 +130,7 @@ TARGET_PAGES = [
     "vendor-landscape.html",
     # Behind-the-scenes
     "cloud-deployment.html",
-    # May 2026: cloud-security career & role deep-dive pages
+    # Cloud security career and role pages
     "cloud-security-careers.html",
     "cloud-security-engineer.html",
     "cloud-security-architect.html",

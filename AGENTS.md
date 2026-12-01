@@ -4,9 +4,10 @@ Read [CLAUDE.md](CLAUDE.md) and [docs/agent-lessons.md](docs/agent-lessons.md) a
 
 Other docs, depending on the task:
 
-- [DEVELOPMENT.md](DEVELOPMENT.md): local setup, architecture, and how the scripts and workflows fit together.
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit together, and the repo map (the one catalogue of pages and files).
+- [DEVELOPMENT.md](DEVELOPMENT.md): local setup, changing pages and shared assets, the workflows and the deploy pipeline.
 - [CONTRIBUTING.md](CONTRIBUTING.md): umbrella contributing guide.
 - [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md): adding a resource.
 - [CONTRIBUTING_CTFS.md](CONTRIBUTING_CTFS.md): adding a CTF.
 - [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md): adding a breach kill chain.
-- `tools/*_README.md`: long-form notes for the maintenance script beside each file. The directory is [tools/](tools/).
+- [tools/README.md](tools/README.md): every script and what it does. `tools/*_README.md` hold long-form notes for the script beside each file.
