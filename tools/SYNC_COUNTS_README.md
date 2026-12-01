@@ -69,7 +69,7 @@ The same set of pages is where markers and ItemLists are rewritten.
 **3. `<!--count:...-->` prose markers**, in published HTML pages and in Markdown docs at the repo root and in `tools/`. A marker in a Markdown file anywhere else is not read. Wrap a number in a marker and it becomes self-maintaining:
 
 ```html
-Access <!--count:resources_floor-->780+<!--/count--> curated resources.
+Access <!--count:resources_floor-->800+<!--/count--> curated resources.
 ```
 
 The comment is invisible in rendered HTML and in GitHub-rendered Markdown, so a doc can use markers too. The exception is a fenced code block, which renders its contents verbatim and would show the marker to the reader. `check_readme_coverage.py --check` fails on a marker inside a fence; the example above is the one it exempts (`MARKER_EXAMPLES` in that script). A count that has to sit inside a fence belongs to `MD_PROSE_RULES` instead (see item 5).
