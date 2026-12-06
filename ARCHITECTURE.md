@@ -115,7 +115,7 @@ This is the one catalogue of the repository. `tools/check_readme_coverage.py` fa
 | Directory | What it holds |
 |---|---|
 | `breaches/` | <!--count:breaches-->71<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
-| `meetings/` | <!--count:meetings-->123<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
+| `meetings/` | <!--count:meetings-->124<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
 | `howto/` | <!--count:howto_guides-->24<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |
 | `homelab/` | Command-line home lab walk-throughs. `cloud-security-home-lab.html` is the overview. |
