@@ -517,7 +517,7 @@ When you add a new HTML page, do all of the following. The gates catch some omis
     python3 tools/sync_counts.py     # numberOfItems, count markers, OG subtitles
     ```
     `sync_chrome.py --check` is a gate in `validate-html.yml`. No workflow runs `sync_counts.py --check`: `update-counts.yml` runs the fixer weekly, so run it yourself when your page adds or removes cards.
-14. Add the page to the repo map in `ARCHITECTURE.md`. `tools/check_readme_coverage.py` fails the pull request until the page is named there.
+14. Add the page to the repo map in `ARCHITECTURE.md`. `tools/check_readme_coverage.py` fails the pull request until the page is named there. If readers will visit the page, also describe it in `README.md`: a row in the matching Featured Guides table and an entry under Website Pages. No gate checks that part.
 15. Leave SRI stamps to the deploy, which re-stamps every page. Run `python3 update_sri.py` only when your local preview needs it, and keep the restamped pages out of the pull request.
 16. **Run the gates** listed under [Automated Checks](#automated-checks-run-by-ci-on-your-pr) before you push.
 17. **Verify structural SEO**: run `python3 tools/run_seo_audit.py --dry-run` and check the new page doesn't introduce critical issues or warnings. The weekly cron will catch any regression on Monday and open a tracking issue, but local verification on your PR is faster.

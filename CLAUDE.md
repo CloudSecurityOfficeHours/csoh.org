@@ -732,8 +732,9 @@ tools/check_readme_coverage.py --check` (in `validate-html.yml`) asserts:
   linking document;
 - every root page is named in each doc in `CATALOGS`. That is
   ARCHITECTURE.md alone: its repo map is the one list of the whole
-  repository, and README.md and DEVELOPMENT.md point to it and do not repeat
-  it;
+  repository. README.md describes what the reader-facing pages cover and
+  leaves out the utility pages, so it is not held to this contract, and a
+  new page needs its description added there by hand;
 - every Python script in `tools/` and at the repo root is named in
   `tools/README.md`, or is in `NOT_IN_TOOLS_INDEX` with a reason. A new tool
   needs its row there;

@@ -47,9 +47,11 @@ WHAT IT ASSERTS
 
 `CATALOGS` names the one document that lists the whole repository:
 ARCHITECTURE.md, whose repo map names every root page and page directory.
-README.md and DEVELOPMENT.md point to it and do not repeat it, so they owe no
-coverage contract. A second catalogue is a second list to keep in step, and
-two lists drift apart in what each omits.
+README.md describes what the reader-facing pages cover and leaves out the
+utility pages (the error pages, the category pages behind resources.html), and
+DEVELOPMENT.md points to the map, so neither owes a coverage contract. A
+second catalogue is a second list to keep in step, and two lists drift apart
+in what each omits.
 
 THE SELF-TEST IS NOT OPTIONAL
 -----------------------------
@@ -75,10 +77,11 @@ REPO = Path(__file__).resolve().parent.parent
 README = REPO / "README.md"
 
 # The docs that claim to list the whole site, and so owe a coverage check.
-# There is one: ARCHITECTURE.md's repo map. README.md, DEVELOPMENT.md and
-# CONTRIBUTING.md point to it instead of carrying lists of their own, so
-# holding them to this contract would invent findings and teach everyone to
-# ignore the gate. Their links are still checked, like every doc's.
+# There is one: ARCHITECTURE.md's repo map. README.md describes the
+# reader-facing pages and never claims to name every file; DEVELOPMENT.md and
+# CONTRIBUTING.md point to the map. Holding any of them to this contract would
+# invent findings and teach everyone to ignore the gate. Their links are still
+# checked, like every doc's.
 CATALOGS = ("ARCHITECTURE.md",)
 
 GITHUB_BLOB = "https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/"
