@@ -21,7 +21,7 @@
 # and a library that is not in the image cannot need a CVE waiver.
 #
 # To update by hand:
-#   docker buildx imagetools inspect nginx:1.30-alpine-slim   # prints the digest
+#   docker buildx imagetools inspect nginx:1.31-alpine-slim   # prints the digest
 
 # -----------------------------------------------------------------------------
 # Stage 1: select the public files
