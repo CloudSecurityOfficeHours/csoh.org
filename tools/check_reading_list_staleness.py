@@ -95,6 +95,9 @@ FEED_OVERRIDES = {
     # not the site-wide /feed/ the page's <head> advertises, which carries the
     # company blog as well.
     "https://www.sentinelone.com/labs/": "https://www.sentinelone.com/labs/feed/",
+    # The ISC podcast page lists several shows and advertises no feed in its
+    # <head>. This is the Stormcast feed the page links to.
+    "https://isc.sans.edu/podcast.html": "https://isc.sans.edu/dailypodcast.xml",
     # cloudsecuritypodcast.tv is a JS-rendered SPA with no feed link in its HTML;
     # this is its audio feed (anchor.fm, links back to the site, author TechRiot.io).
     "https://www.cloudsecuritypodcast.tv/": "https://anchor.fm/s/10fb9928/podcast/rss",
