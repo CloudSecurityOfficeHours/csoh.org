@@ -33,14 +33,14 @@ With no database, login, accounts or per-user data, most of the OWASP Top 10 is 
 row: Threat | Mitigated by
 row: Build tampering | Pinned base image and Actions, image scanning
 row: Stolen deploy credentials | No deploy password at all
-row: DNS or TLS tampering | Two-factor on Cloudflare, registrar lock, HSTS preload
+row: DNS or TLS tampering | DNSSEC, CAA records, registrar lock, HSTS preload
 row: Defacement | The first two rows, plus a one-command rollback
 row: DDoS or an outage | Edge absorption, caching, three health-checked origins
-row: Bot scraping and probing | The WAF's Managed Ruleset and a rate limit
+row: Bot scraping and probing | Mostly that there is nothing behind them
 notes:
 Before designing controls you need a threat model: a list of what could go wrong, and roughly how likely it is. For a public static site the surface is smaller than you might think. There is no database to inject into, no login form to brute-force, no user accounts, sessions or cookies to hijack, and no per-user data to steal.
 
-The table ranks what is left. Build tampering means an attacker compromises the base image, a GitHub Action or a CI token and slips malicious bytes into the deploy, so the site looks normal but ships malware to readers. Stolen deploy credentials were historically the worst single way to compromise a website, and the answer here is to have no deploy password at all. DNS or TLS tampering, such as a misissued certificate, an on-path HTTPS downgrade or a DNS hijack, is also met by allowing modern TLS only. For defacement, every Cloud Run revision is pinned to a specific image hash, so going back to yesterday's deploy is a single CLI call. Three independent origins behind a health-checked load balancer mean an entire cloud can fail and the site keeps serving from the other two. The WAF and rate limit drop bot probes at the edge, so they never reach any origin.
+The table ranks what is left. Build tampering means an attacker compromises the base image, a GitHub Action or a CI token and slips malicious bytes into the deploy, so the site looks normal but ships malware to readers. Stolen deploy credentials were historically the worst single way to compromise a website, and the answer here is to have no deploy password at all. DNS or TLS tampering, such as a misissued certificate, an on-path HTTPS downgrade or a DNS hijack, is also met by allowing modern TLS only. For defacement, every Cloud Run revision is pinned to a specific image hash, so going back to yesterday's deploy is a single CLI call. Three independent origins behind a health-checked load balancer mean an entire cloud can fail and the site keeps serving from the other two; with no rate-limit rule, requests the cache cannot answer do reach the origins. Bot probes are met mostly by there being nothing behind them: a generic probe is not among what the free Managed Ruleset targets, so an origin answers it with a static page.
 
 What the page explicitly does not defend against, because none of it applies to a static site: authenticated session theft, broken access control, business-logic abuse and privilege escalation from an application server. If you copy this design for a site with logged-in users, you need more than what is here.
 
@@ -54,7 +54,7 @@ On the left is the production request path. A reader's browser reaches Cloudflar
 
 On the right is the release path, read top to bottom. A push to the qa branch builds and scans a container image and deploys it to the QA service. A gated manual promotion fast-forwards main. That triggers a single production build, which fans out to three keyless OIDC publish jobs, with the GCP job reusing the image staging already ran rather than rebuilding it. Nothing reaches production that staging didn't run first. An observability layer spans the bottom.
 
-Every origin setting, Cloudflare rule and IAM permission is code in infra/terraform/, one directory per cloud, and the consoles are read-only for normal operation. Nobody clicks around in a cloud console to make changes. This is infrastructure as code, and the page calls it how you keep a real multi-cloud setup from drifting into three different snowflakes nobody can rebuild.
+Nearly every origin setting, Cloudflare rule we wrote and IAM permission is code in infra/terraform/, one directory per cloud, and changes go through Terraform rather than a console. The short list of exceptions only a dashboard or a registrar can make (the values in the security-header ruleset, the DNSSEC delegation record, and Cloudflare's AI crawler setting) is written down in MANUAL_SECURITY_STEPS.md, and the deploy checks the first and the last of them from the outside. This is infrastructure as code, and the page calls it how you keep a real multi-cloud setup from drifting into three different snowflakes nobody can rebuild.
 
 == Layer 1: Cloudflare is the one edge
 layout: compare
@@ -62,15 +62,15 @@ section: cloudflare
 Cloudflare is the load balancer, WAF, TLS terminator, redirect engine and security-header layer at once. Public DNS points only to Cloudflare, which does one of three things with each request.
 col: Cached | Answered from the edge | We never see the request | Most traffic, for a static site
 col: Not cached | Fetched from our load balancer | Then cached for the next reader
-col: Bad | Flagged by bot mitigation, rate limiting or threat intelligence | Blocked before it reaches us
+col: Bad | Flagged by DDoS mitigation, WAF rules or threat intelligence | Blocked before it reaches us
 notes:
 What this layer stops: volumetric attacks, known-bad bots, exposing the origins to the public internet, and a whole cloud going down. The page maps it to ATT&CK T1498, T1499 and T1595.
 
 Running the same controls again on a per-cloud load balancer would be paying twice for them, so one edge does all of it, in front of three interchangeable origins.
 
-When you type csoh.org, the DNS lookup returns a Cloudflare IP, and your browser opens its TLS connection to Cloudflare. This pattern is called a reverse proxy or CDN, and the security wins are big. The origin IP is hidden, so an attacker has to attack Cloudflare first. Floods get absorbed at the edge, because Cloudflare's network is much bigger. The browser sees Cloudflare's certificate, which Cloudflare renews itself. And one origin failing doesn't take the site down: AWS, GCP and Azure would all have to be down at once for the site to go dark.
+When you type csoh.org, the DNS lookup returns a Cloudflare IP, and your browser opens its TLS connection to Cloudflare. This pattern is called a reverse proxy or CDN, and the security wins are big. The origins are not in public DNS, which keeps them out of casual discovery, though their hostnames still answer anyone who learns them, so it does not protect them. Floods get absorbed at the edge, because Cloudflare's network is much bigger. The browser sees Cloudflare's certificate, which Cloudflare renews itself. And one origin failing doesn't take the site down: AWS, GCP and Azure would all have to be down at once for the site to go dark.
 
-There is a trade-off. Cloudflare's free-plan WAF is a lighter rule set than a tunable OWASP Core Rule Set, which the page calls an easy trade for a static site with no database or login. And because the origins only ever see requests from Cloudflare IPs, per-IP rate limiting belongs at the edge, where the real client IP is visible.
+There is a trade-off. Cloudflare's free-plan WAF is a lighter rule set than a tunable OWASP Core Rule Set, which the page calls an easy trade for a static site with no database or login. And because requests that come through the edge reach the origins from Cloudflare IPs, per-IP rate limiting belongs at the edge, where the real client IP is visible. None is set up: there is no rate-limit rule, and most junk requests are simply forwarded and answered with a 404.
 
 == Layer 2: three origins, active/active
 layout: compare
@@ -105,14 +105,14 @@ layout: table
 section: load-balancer
 All of it applies no matter which origin serves the response.
 row: Setting | What it does at the edge
-row: WAF | Free Managed Ruleset plus a rate-limit rule, mostly eating bot probes
+row: WAF | Free Managed Ruleset, no rate-limit rule; most bot probes get a 404
 row: Legacy redirects | 301 maps as Redirect Rules, identical for every origin
 row: www to the apex | Scheme and host written out; only the path carried over
 row: Caching | HTML 1h, assets 1y immutable, search.html 60s
 row: HTTP to HTTPS | Always Use HTTPS; no plain-HTTP path to any origin
 row: Host header | Each pool origin overrides Host to its own hostname
 notes:
-Everything here lives at Cloudflare, set once. Caching is set at the edge because the object-storage origins don't emit consistent Cache-Control headers, so the edge gives uniform caching whichever cloud answered.
+Everything here lives at Cloudflare, set once. The WAF is the free Managed Ruleset, which comes with the plan and is not declared in our Terraform; it is aimed at a few widely exploited vulnerabilities, so most bot probes pass through it to a 404 from an origin, with no SQL to inject or login to brute-force behind it. Caching is set at the edge because the object-storage origins don't emit consistent Cache-Control headers, so the edge gives uniform caching whichever cloud answered.
 
 Each origin answers on its own hostname. If Cloudflare forwarded the public Host header, each origin would reject the request because it doesn't recognize the name. The page calls this the thing that most often trips people up the first time they put object storage behind a proxy.
 
@@ -131,9 +131,9 @@ What it stops: someone reading or modifying the page in transit. The page maps i
 
 TLS, Transport Layer Security, is the modern name for what people called SSL. Two computers prove identity to each other with certificates, agree on a shared secret, and encrypt everything from there.
 
-There are two separate TLS layers, which often confuses people. The browser validates Cloudflare's Universal SSL certificate, valid for csoh.org and www.csoh.org. Behind Cloudflare, a separate connection goes to whichever origin it picked, and each origin presents its own provider-managed certificate. Full (strict) means Cloudflare validates that certificate rather than blindly trusting it. Why two layers? Cloudflare doesn't have your domain's private key. Each certificate covers what its owner can prove it controls, and neither side has to share secrets.
+There are two separate TLS layers, which often confuses people. The browser validates Cloudflare's Universal SSL certificate, valid for csoh.org and www.csoh.org. Behind Cloudflare, a separate connection goes to whichever origin it picked, and each origin presents its own provider-managed certificate. Full (strict) means Cloudflare validates that certificate rather than blindly trusting it. Why two layers? Each end holds its own private key: Cloudflare obtains the edge certificate from a public certificate authority on our behalf and holds that key, and each origin presents one its own cloud provider issued. Each certificate covers what its owner can prove it controls, and neither side has to share secrets.
 
-Cloudflare refuses TLS 1.0 and 1.1, which the page calls the easiest free hardening you can do. HSTS tells the browser to always use HTTPS for csoh.org for the next year, and preload puts the domain on a list browsers ship with. The edge certificate and all three origin certificates renew on their own provider's schedule. Expired certificates cause more outages than they prevent attacks, so eliminating manual renewal eliminates that risk.
+Cloudflare refuses TLS 1.0 and 1.1, which the page calls the easiest free hardening you can do. That floor is the edge's: the CloudFront origin's own hostname still accepts TLS 1.0 from anyone who connects to it directly, because a distribution on the default cloudfront.net certificate cannot set a higher minimum. HSTS tells the browser to always use HTTPS for csoh.org for the next year, and preload puts the domain on a list browsers ship with. The edge certificate and all three origin certificates renew on their own provider's schedule. Expired certificates cause more outages than they prevent attacks, so eliminating manual renewal eliminates that risk.
 
 == Security headers on every response
 layout: table
@@ -189,17 +189,17 @@ layout: table
 section: supply-chain
 Pinning names a dependency by something the publisher cannot quietly redefine. A tag can move; a hash can't.
 row: Where bytes could be swapped | Control
-row: The file set on S3 and Azure | Stage only the allowlisted public set; never upload the rest
+row: The file set on every origin | One deny-list picks the public set; nothing else ships
 row: The base image | Pin it to its SHA-256 digest
 row: OS packages in the base | Run apk upgrade in the build
-row: The built image | Trivy fails the build on HIGH or CRITICAL
+row: The built image | Trivy fails the build on fixable HIGH or CRITICAL
 row: The deploy | Hand Cloud Run the digest, not the tag
 notes:
 What it stops: shipping malicious or vulnerable bytes by accident, or publishing a file that should never be public. The page maps it to T1195.002, T1525 and T1552.001.
 
-Object storage has no request-time rules: whatever you upload is world-readable. So stage_site.sh stages a dist/ directory holding only the public file set, and the build fails loudly if a secret-shaped file slips in. Not uploading a file is a stronger guarantee than serving it and hoping a deny rule catches every request for it.
+Object storage has no request-time rules: whatever you upload is world-readable. So stage_site.sh copies the repo through one deny-list for all three origins; the build fails loudly if a secret-shaped file gets through. Not publishing a file is a stronger guarantee than serving it and hoping a deny rule catches every request for it, but a deny-list publishes whatever it does not name.
 
-A label like nginx:1.27-alpine or actions/checkout@v4 looks specific, but whoever owns it can repoint it at different bytes tomorrow. Pinning replaces it with an immutable identifier: the image digest, or the full commit SHA for an Action. If anyone tampers upstream, the hash no longer matches and the build fails closed. The trade-off is that somebody updates the pin by hand, and that friction is the feature.
+A label like nginx:1.27-alpine or actions/checkout@v4 looks specific, but whoever owns it can repoint it at different bytes tomorrow. Pinning replaces it with an immutable identifier: the image digest, or the full commit SHA for an Action. If anyone tampers upstream, the hash no longer matches and the build fails closed. The trade-off: every newer version needs an approved pull request, and that friction is the feature.
 
 A digest pinned months ago carries months of CVEs, so apk upgrade fetches current packages in the build. Trivy then scans every package against public CVE databases and skips CVEs with no fix yet, because including them would only train people to ignore the scan.
 
@@ -208,7 +208,7 @@ Each deploy resolves the tag to its digest and hands Cloud Run that, so moving a
 == What Cloud Run will run
 layout: code
 section: supply-chain
-IAM authorizes the verb, not the argument, so a deploy identity can name any image it can pull. Binary Authorization allowlists our one repository and denies everything else.
+IAM authorizes the verb, not the argument, so a deploy identity can name any image it can pull. Binary Authorization allowlists our own repositories and denies everything else.
 ```
 admission_whitelist_patterns {
   name_pattern = "us-central1-docker.pkg.dev/csoh-org-495800/csoh-containers/**"
@@ -222,7 +222,7 @@ default_admission_rule {
 notes:
 Everything before this makes the image we build trustworthy. None of it answers a different question: will Cloud Run run an image we didn't build at all? roles/run.admin grants creating revisions, and there is no variant that grants creating revisions from approved images. So an identity that can deploy can name any image it can pull, like something off Docker Hub.
 
-Binary Authorization is a policy Cloud Run consults before it will create a revision. The trailing double star is load-bearing: a single star matches anything except a slash, so it would stop covering nested paths. Getting that wrong over-denies, which surfaces as a failed deploy rather than a control that quietly isn't there. Both Cloud Run services, production and staging, opt in to the one project policy, because staging builds the image production later runs.
+Binary Authorization is a policy Cloud Run consults before it will create a revision. The entry shown is for the repository production and staging share; a second of the same shape names csoh-previews, where pull request preview images go. The trailing double star is load-bearing: a single star matches anything except a slash, so it would stop covering nested paths. Getting that wrong over-denies, which surfaces as a failed deploy rather than a control that quietly isn't there. All three Cloud Run services, production, staging and the pull request preview service, opt in to the one project policy; for production and staging that is the point, because staging builds the image production later runs. It also means a preview image would be admitted on any of the three. What keeps it off production is IAM: only the preview deployer can write to that repository, it can deploy only to the preview service, and no production or staging job reads from it.
 
 Two things are worth stating precisely. It checks provenance, not a signature: it accepts our own registry as the answer and verifies no attestation. And it fails at deploy time, not request time: a rejection breaks the next deploy and leaves the serving revision running, which is why it was enabled enforcing rather than in dry-run mode.
 
@@ -252,9 +252,9 @@ assertion.repository == 'CloudSecurityOfficeHours/csoh.org' &&
 notes:
 The page says the token check is where nearly all the security of this design lives, and that it is the step most tutorials get wrong. A condition on the repository claim reads like a tight rule, and it is a lot better than a stored key. But it trusts every workflow in the repository, on every branch: link checkers, an SEO audit, a news updater, a scheduled job that reads pages from around the web. The blast radius of a bug in the least important scheduled job becomes the permissions of the most important one.
 
-So all three clouds pin the sub claim. GitHub composes the subject itself and only stamps the environment form onto a token when the job declares one, so entering the environment becomes the gate. Each environment's deployment branch policy has one entry, production only main and qa only qa, so pinning the environment pins the branch too. And a job can only enter production by declaring it in the workflow file, a Code Owners-protected path.
+So all three clouds pin the sub claim. GitHub composes the subject itself and only stamps the environment form onto a token when the job declares one, so entering the environment becomes the gate. For the two environments that publish the site, the deployment branch policy has one entry, production only main and qa only qa, so pinning the environment pins the branch too; pr-preview has no branch policy at all. And a job can only enter production by declaring it in the workflow file, a Code Owners-protected path.
 
-GCP states this in two places that have to agree: the pool provider's attribute condition, which rejects the token outright, and an IAM member naming one exact principal rather than a whole group. Agreeing means a future edit to one doesn't silently widen the other.
+GCP states this in two places that have to agree: the pool provider's attribute condition, which rejects the token outright, and an IAM member naming one exact principal rather than a whole group. Agreeing means a future edit to one doesn't silently widen the other. There is one such pair for each federated environment, and the code shows the condition reduced to production and staging: the one in wif.tf carries one more clause, environment:pr-preview.
 
 The rule to take away: federate on the narrowest claim that describes the job you mean to authorize, not the broadest one that happens to be true.
 
@@ -264,13 +264,13 @@ section: identity
 A staging token cannot deploy production, even arriving through the same pool from the same repository. A condition is only as narrow as the widest thing that satisfies it.
 col: production | Trusted by AWS, Azure and GCP | GCP: csoh-deployer, run.admin project-wide
 col: qa | Trusted by GCP only | GCP: csoh-deployer-qa, run.admin on csoh-site-qa alone
-col: No environment | Weekly docs review, pull-request security review | Their tokens carry a subject no cloud trusts
+col: No environment | Docs review, resources update, PR security review | No OIDC token, and no subject a cloud trusts
 notes:
-The staging copy is why GCP's condition names two subjects. Each has its own IAM member pointing at its own service account, and the two are not equivalent. csoh-deployer holds run.admin at the project level, which covers every Cloud Run service, production included. csoh-deployer-qa holds it on the staging service only, plus read-only run.viewer and registry write. Reusing the production account would hand a qa-branch workflow the ability to deploy production, which is the entire thing the split exists to prevent.
+The staging copy is the first reason GCP's condition names more than one subject. Each has its own IAM member pointing at its own service account, and the two are not equivalent. csoh-deployer holds run.admin at the project level, which covers every Cloud Run service, production included. csoh-deployer-qa holds it on the staging service only, plus read-only run.viewer and registry write. Reusing the production account would hand a qa-branch workflow the ability to deploy production, which is the entire thing the split exists to prevent. A third subject, pr-preview, has no branch policy; csoh-deployer-preview can only deploy the preview service and write to csoh-previews, which no production or staging job reads.
 
 AWS and Azure name exactly one subject each, the production one, which is the direct reason staging is one origin rather than three. Cloud Run is the only origin that executes nginx.conf and the security-header config, so the single staging origin exercises more of the serving path than the two it leaves out.
 
-The part to remember: two workflows read input nobody here controls, the weekly docs review and the pull-request security review, and both hold id-token: write. They are safe for exactly one reason: they declare no environment at all. Their warning says don't add any environment line, rather than naming production, because with qa federated too, a warning written against one environment's name stops covering the case the moment a second one exists.
+The part to remember: three workflows run a model over input nobody here controls: the weekly docs review, the weekly resources update and the pull-request security review. None declares an environment, so no token they could obtain carries a subject any cloud trusts. The docs review and the security review warn against adding any environment line, rather than naming production, because with qa and pr-preview federated too, a warning written against one environment's name stops covering the case the moment another one exists. They also hold no id-token: write: if the action that runs the model is not handed a GitHub token, it trades the job's OIDC token for a GitHub App token that can write contents, pull requests and issues. A job that cannot mint one has nothing to trade.
 
 == Layer 7: guarding the workflow file
 layout: checklist
@@ -280,16 +280,16 @@ check: CODEOWNERS review on workflows, infra, the Dockerfile and security docs
 check: Branch protection on main: a code-owner approval and six status checks
 check: Environment gates on every job that talks to a cloud
 check: Secret scanning and push protection
-check: Dependabot security updates
+check: Dependabot security and version updates
 check: Every third-party Action pinned to a commit SHA, enforced by policy
 notes:
 What it stops: a malicious or accidental change to the workflow that does the deploying. The page maps it to T1195.001, T1199 and T1078.
 
 The Main ruleset requires a pull request with at least 1 approving review from a code owner, and six status checks. None of those checks carries a paths filter on its pull-request trigger, deliberately: a filtered-out workflow never reports, so a required check waiting on it blocks the pull request with no failure to look at. The filtering lives inside each job instead.
 
-The page is candid about the bypass list. Three entries can push straight to main: the OrganizationAdmin role, which is every owner of the GitHub organization; the csoh-ci GitHub App the automation runs as; and the site owner's own account. Housekeeping workflows commit their own fixes and cannot review their own pull requests, and the owner keeps the bypass to repair a broken deploy without waiting on a second reviewer. So in practice this control means everyone else needs a reviewed pull request, not that nothing reaches main unreviewed, and the App's token is treated as a production credential.
+The page is candid about the bypass list. Three entries can push straight to main: the OrganizationAdmin role, which is every owner of the GitHub organization; the csoh-ci GitHub App the automation runs as; and the site owner's own account. Housekeeping workflows commit their own fixes and cannot review their own pull requests, and the owner keeps the bypass to repair a broken deploy without waiting on a second reviewer. So in practice this control means everyone else needs a reviewed pull request, not that nothing reaches main unreviewed. Several scheduled workflows also open pull requests that a stored token on the maintainer's account approves, so the one required approval is not always a person reading a diff. The App's token is treated as a production credential.
 
-A pull request from a fork can enter neither environment, so it can't run the cloud jobs. Push protection blocks a credential-shaped string at git push. The sha_pinning_required policy rejects an unpinned uses: reference at run time, rather than relying on someone spotting a version tag in a diff.
+A pull request from a fork can enter neither production nor qa, so it can't run those jobs; pr-preview has no branch restriction, and the preview workflow skips pull requests from forks. Dependabot also proposes new versions of every pinned Action and the base image. Push protection blocks a credential-shaped string at git push. The sha_pinning_required policy rejects an unpinned uses: reference at run time, rather than relying on someone spotting a version tag in a diff.
 
 == From qa to three origins
 layout: timeline
@@ -307,7 +307,7 @@ promote-qa.yml is manual and designed to refuse. main must be an ancestor of qa,
 
 Both build workflows tag the image with the short commit SHA, and production's publish step skips the push when the tag is already there, then deploys the digest it resolves to. So production runs the identical bytes staging ran. That holds only while the two produce identical images, so staging-specific settings live at the Cloudflare edge, outside the image. A staging environment is only evidence if the thing it tested is the thing that ships.
 
-deploy.yml holds one concurrency lock and never cancels a run in flight. Cancelling between a publish job's asset pass and its HTML pass would leave an origin serving the new style.css beside HTML naming the old hash, which SRI then blocks. The last job re-derives the hash of every versioned asset the home page references from what the edge returns, compares it with the page's integrity attribute, and compares the live security headers with the Terraform. Either mismatch fails the deploy. Everything before it verifies intent; only these checks verify the result. It fetches one page, so per-page scripts are not covered.
+deploy.yml holds one concurrency lock and never cancels a run in flight. Cancelling between a publish job's asset pass and its HTML pass would leave an origin serving the new style.css beside HTML naming the old hash, which SRI then blocks. The last job re-derives each versioned asset's hash from the edge and from each origin's own hostname and compares it with the page's integrity attribute, then compares the headers with the Terraform at the edge and the CloudFront hostname, and robots.txt with the repo's copy. Any mismatch fails the deploy. Everything before it verifies intent; only these checks verify the result. The asset check fetches one page, and nothing checks the nginx origin's own headers.
 
 == Automation that reads the open web
 layout: checklist
@@ -316,15 +316,15 @@ One scheduled job drafts resource links from pages written by strangers: untrust
 check: No shell or interpreter on the tool allowlist
 check: Mint the repo-write token after the model runs
 check: Set persist-credentials: false on the checkout
-check: Open a pull request; never publish
+check: Open a PR; only resource pages auto-merge
 notes:
-The job's allowlist is exactly Read, Edit, Glob, Grep, WebSearch and WebFetch, all in-process tools, with no Bash pattern at all. The page states it flatly: an allowlist that contains a shell or an interpreter is not an allowlist, because python3 -c executes anything. A harmless-looking utility is no better. grep takes a path, so allowlisting Bash(grep:*) grants a general read primitive over the runner's filesystem, including that step's own environment and secrets. The built-in Grep tool on the list is different: it searches the checked-out workspace and is not a shell. An entry naming a command that accepts a path is a file-read capability. If the job ever needs Python, it gets a checked-in script allowlisted by its exact path.
+The job's allowlist is exactly Read, Edit, Glob, Grep, WebSearch and WebFetch, all in-process tools, with no Bash pattern at all. An allowlist that contains a shell or an interpreter is not an allowlist, because python3 -c executes anything. A harmless-looking utility is no better. grep takes a path, so allowlisting Bash(grep:*) grants a general read primitive over the runner's filesystem, including that step's own environment and secrets. The built-in Grep tool on the list is different: it searches the checked-out workspace and is not a shell. An entry naming a command that accepts a path is a file-read capability. If the job ever needs Python, it gets a checked-in script allowlisted by its exact path.
 
-The csoh-ci App token could change the repository, and the App sits on the bypass list, so it is a production credential. It is issued in a step below the model step, right before the create-PR step that uses it, so during the research pass it does not exist on the runner. What is reachable then is the model's own OAuth token, which buys inference and nothing else. That is the residual risk, priced deliberately: WebFetch is unqualified and Read takes absolute paths, because researching the open web is the job. Step order is the control that keeps a successful injection cheap.
+The csoh-ci App token could change the repository, and the App sits on the bypass list, so it is a production credential. It is issued in a step below the model step, right before the create-PR step that uses it, so during the research pass it does not exist on the runner. What is reachable then is the model's own OAuth token, which buys inference and nothing else, and the job's read-only GitHub token. That is the residual risk, priced deliberately: WebFetch is unqualified and Read takes absolute paths, because researching the open web is the job. Step order is the control that keeps a successful injection cheap.
 
 actions/checkout writes its token into .git/config by default and leaves it there for the job. In a job that processes web pages, that's a gift you don't want to give, so it is turned off. A credential should live as briefly and in as few places as the work allows.
 
-Everything the job proposes still has to clear Code Owners review and land on main before it reaches a reader.
+It opens a pull request; a stored token approves one touching only the resource category pages, which merges unread. Anything else waits for a human.
 
 == Layer 8: logs kept for 400 days
 layout: code
@@ -338,9 +338,9 @@ OR protoPayload.@type="type.googleapis.com/google.cloud.audit.AuditLog"
 notes:
 What it stops: nothing directly, but it is how you'd notice if any layer above failed. The page maps its detection coverage to T1190, T1098 and T1078.004. Assume something will eventually go wrong. Logging turns "an attack happened" into when it happened, what they did, and what needs fixing.
 
-With three clouds, logging lives in two places. At the edge, Cloudflare's zone analytics and Load Balancer health dashboards show requests, cache hit ratio, WAF blocks and which origins are healthy. The origins log only what got past the cache, and the GCP origin keeps the deepest forensic trail, because that is where the IAM and audit story lives. By default, Admin Activity audit logs get 400 days.
+With three clouds, logging lives in two places. At the edge, Cloudflare's zone analytics and Load Balancer health dashboards show requests, cache hit ratio, WAF blocks and which origins are healthy. The origins could log only what got past the cache, and only one does: the GCP origin keeps request logs and is where the IAM and audit story lives. The AWS and Azure origins have no request logging configured, so a request served by either leaves a trace only at Cloudflare. By default, Admin Activity audit logs get 400 days.
 
-The filter captures every 4xx and 5xx from the Cloud Run origins, keyed on the resource type so staging is included; every IAM change; and the full audit log stream, every API call with who made it, when and the outcome.
+The filter captures every 4xx and 5xx from the Cloud Run origins, keyed on the resource type so the staging and preview services are included; every IAM change; and the full audit log stream, every API call with who made it, when and the outcome.
 
 What is missing so far: a SIEM, real-time alerting and anomaly detection. For a community site the page says the cost and benefit don't justify it. For a production SaaS workload you'd want this same sink plus an export to BigQuery or Pub/Sub.
 
@@ -356,11 +356,11 @@ row: Full OWASP CRS | Mostly demonstrative without a database or login
 row: Multi-region within a cloud | Cross-cloud failover covers the realistic outage
 row: SIEM, real-time alerting | Logs are kept; the right call for a community site
 notes:
-Binary Authorization is on, but not its stronger mode, REQUIRE_ATTESTATION. Cloud Run accepts only the project's single default policy, so one rule governs production and staging, and staging is where images are born, before anything has approved them. The attestation would also be gated on the same identity boundary that already gates registry write: a second lock that opens with the same key. That calculus changes the day the builder and the deployer stop being the same job.
+Binary Authorization is on, but not its stronger mode, REQUIRE_ATTESTATION. Cloud Run accepts only the project's single default policy, so one rule governs production, staging and the preview service, and staging is where images are born, before anything has approved them. The attestation would also be gated on the same identity boundary that already gates registry write: a second lock that opens with the same key. That calculus changes the day the builder and the deployer stop being the same job.
 
-All three origin hostnames answer anyone who discovers them. For anything with private data behind it, you should lock each to Cloudflare's published ranges, but that is a standing maintenance cost for three vendors. What direct reachability costs here is narrow, because the origins hold the same public bytes the edge serves. You'd miss the WAF, the rate limit, the redirects and the headers, and origin-set headers close most of that, leaving Azure Blob as the known gap.
+All three origin hostnames answer anyone who discovers them. For anything with private data behind it, you should lock each to Cloudflare's published ranges, but that is a standing maintenance cost for three vendors. What direct reachability costs here is narrow, because the origins hold the same public bytes the edge serves. You'd miss the WAF, the redirects and the headers, and origin-set headers close most of that, leaving Azure Blob as the known gap.
 
-Also not done: a distroless or scratch base image, because nginx-on-alpine gives the flexibility needed today; Cloudflare Polish, a Pro-plan feature; a VPC-SC perimeter, because the runtime identity has access to nothing; and an enterprise landing zone, which a single static site with one deployer doesn't need.
+Also not done: a distroless or scratch base image, because the slim nginx-on-alpine image gives the flexibility needed today; Cloudflare Polish, a Pro-plan feature; a VPC-SC perimeter, because the runtime identity has access to nothing; and an enterprise landing zone, which a single static site with one maintainer who deploys doesn't need.
 
 == Copying this for your own site
 layout: checklist
@@ -394,7 +394,7 @@ A link checker could mint deploy credentials just by asking. Pin the subject, en
 notes:
 A repository-only condition trusts every workflow in the repository, on every branch, whether or not it has anything to do with deploying. Under it, any of them could mint deploy credentials simply by asking, and the blast radius of a bug in the least important scheduled job becomes the permissions of the most important one.
 
-Pinning the sub claim, environment name included, turns entering the environment into the gate, and the environment's branch policy pins the branch along with it. The page's rule: federate on the narrowest claim that describes the job you mean to authorize. "This is my repo" is true of everything in your repo, and that's the problem with it.
+Pinning the sub claim, environment name included, turns entering the environment into the gate, and for the environments that publish the site, the branch policy pins the branch along with it. The page's rule: federate on the narrowest claim that describes the job you mean to authorize. "This is my repo" is true of everything in your repo, and that's the problem with it.
 
 == Would Binary Authorization stop a compromised deploy identity?
 layout: question
@@ -403,11 +403,11 @@ The policy admits images from our own registry. Consider what else each deploy i
 notes:
 This one comes from the supply-chain layer. Give the room a moment before the answer.
 
-== Not entirely: both deploy identities can write the registry
+== Not entirely: every deploy identity can write the registry
 layout: answer
 section: supply-chain
-An attacker could push a malicious image into our repository and the policy would admit it. What it removes is running an image that never passed through our registry.
+An attacker could push a malicious image into our registry and the policy would admit it. What it removes is running an image that never passed through our registry.
 notes:
-The page says what this buys is narrower than it first sounds. Both deploy identities also hold registry write, so an attacker who compromised one could push a malicious image into our own repository, and the policy would admit it, because it came from the allowlisted repository.
+The page says what this buys is narrower than it first sounds. Every deploy identity also holds write on a repository the policy allows, so an attacker who compromised one could push a malicious image into our own registry, and the policy would admit it, because it came from an allowlisted repository.
 
 What the policy removes is the ability to run an image that never passed through our registry at all: a public image named directly at deploy time, whether by a mistake in a workflow file or by an identity that acquires Cloud Run deploy rights without registry write. And it forces the remaining path to leave evidence, because an attacker's image now has to exist in our registry, in a repository we can list.

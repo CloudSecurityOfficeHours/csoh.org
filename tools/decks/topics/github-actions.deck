@@ -94,7 +94,7 @@ permissions:
   pull-requests: write
 ```
 notes:
-Default GitHub Actions permissions are broader than they need to be. CSOH pins every workflow to the minimum. If a malicious dependency ever lands in one of its Actions, it can't push to the repo, because the workflow never gave it that scope.
+Default GitHub Actions permissions are broader than they need to be. CSOH pins every workflow to the minimum it needs; for this one that is two things, read the code and post PR comments. If a malicious dependency ever lands in one of its Actions, it can't push to the repo, because the workflow never gave it that scope.
 
 The subtlety: permissions: governs the ambient GITHUB_TOKEN and nothing else. It does not constrain any other credential your steps carry. So the question to ask is what the job does with the token GitHub injected for free.
 
@@ -160,7 +160,7 @@ AWS gets an S3 sync and a CloudFront invalidation. Azure gets a Blob sync to the
 
 Every cloud authenticates with keyless OIDC: GCP Workload Identity Federation, an AWS IAM role and an Azure Entra federated credential. So there is no stored service-account key or cloud secret for any of them.
 
-The last job re-derives every versioned asset's SRI hash from what the edge serves, and checks the live security headers against the ones declared in the repo's Cloudflare Terraform. That covers the edge only: the CloudFront policy and the nginx config are not read by CI. A control that quietly stopped applying fails the deploy.
+The last job re-derives every versioned asset's SRI hash from what the edge serves, and checks the live security headers against the ones declared in the repo's Cloudflare Terraform. It checks them at the edge, and again at the CloudFront origin's own hostname; the nginx config has no such check. A control that quietly stopped applying fails the deploy.
 
 The full architecture, three active/active origins behind a single Cloudflare edge, is written up on the cloud deployment page.
 
@@ -168,12 +168,12 @@ The full architecture, three active/active origins behind a single Cloudflare ed
 layout: compare
 section: workflows-tour
 col: Trust the repository claim | Any workflow in the repo can mint deploy credentials | On any branch | Including scheduled jobs that read untrusted web pages
-col: Trust the full subject | All three clouds trust the subject naming environment:production | Only workflows declaring environment: production authenticate | The environment's branch rule limits it to main
-GCP also accepts environment:qa, which reaches only a separate QA deployer. The branch rule lives in one place, not restated in three cloud dialects that can drift.
+col: Trust the full subject | All three clouds trust the subject naming environment:production | Only environment: production workflows reach AWS or Azure | The environment's branch rule limits it to main
+GCP also accepts the qa and pr-preview environments, each for a narrower deployer. The branch rule lives in one place, not restated in three cloud dialects that can drift.
 notes:
 Every publish job is gated by GitHub's environment: production, so only commits on main can deploy. The four jobs that reach a cloud, publish-aws, publish-azure, publish-gcp and purge-cloudflare, declare it. build does not, because it only stages files into an artifact and holds no cloud credential to gate.
 
-The gate is not just a GitHub-side convention. All three clouds pin their trust to the same subject string, repo:<owner>/<repo>:environment:production. The AWS role's trust policy compares it with StringEquals, the Azure federated credential declares it as its subject, and the GCP Workload Identity pool asserts it in both its attribute condition and the identity it grants impersonation to. A workflow that does not declare environment: production cannot authenticate to any of the three. The one exception is environment: qa, which reaches only the QA deployer on GCP.
+The gate is not just a GitHub-side convention. All three clouds pin their trust to the same subject string, repo:<owner>/<repo>:environment:production. The AWS role's trust policy compares it with StringEquals, the Azure federated credential declares it as its subject, and the GCP Workload Identity pool asserts it in both its attribute condition and the identity it grants impersonation to. A workflow that does not declare environment: production cannot authenticate to AWS or Azure at all. GCP also accepts environment:qa and environment:pr-preview, each mapped to its own narrower deployer, so on GCP those two environments reach only the staging deployer and the pull request preview deployer.
 
 Trusting the repository claim alone is the easy version, and the page calls it much weaker than it looks: it would let any workflow in the repo, on any branch, including scheduled jobs that read untrusted web pages, mint deploy credentials.
 
@@ -184,7 +184,7 @@ layout: table
 section: workflows-tour
 row: Workflow | Problem it solves | Read it for
 row: site-update-deploy.yml | Housekeeping, committed back to main | Step and job outputs, workflow_dispatch
-row: update-news.yml | News refresh every 3 hours | Cron, auto-PR, the two-PAT pattern
+row: update-news.yml | News refresh every 3 hours | Cron, auto-PR, App and approval tokens
 row: normalize-urls.yml | Monthly link cleanup | Auto-PR with a mandatory human gate
 row: lint.yml | Workflow, Python and YAML lint | Parallel jobs, SHA-pinned actions
 row: check-broken-links.yml | External link rot | A one-writer cache, fail: false
@@ -194,15 +194,15 @@ Each workflow solves a single, named problem, and every file is heavily commente
 
 site-update-deploy.yml runs on every push to main that touches site files. It walks through housekeeping steps such as SRI hashes, URL normalization, sitemap dates and preview screenshots, committing each back to main if anything changed. Those commits are marked to skip CI so they can't loop, and deploy.yml regenerates most of the same files in its own build. Preview screenshots take too long for that, so when housekeeping pushes new ones, a second job with only the permission to start workflows dispatches deploy.yml.
 
-update-news.yml refreshes news.html from RSS and Atom feeds every 3 hours, opens a PR, auto-approves it using a separate bot account so nobody approves their own PR, and auto-merges if only news files were touched.
+update-news.yml refreshes news.html from RSS and Atom feeds every 3 hours, opens a PR, auto-approves it with a maintainer's fine-grained token, since the App that opened it can't approve its own, and auto-merges if only news files were touched.
 
-normalize-urls.yml strips tracking parameters and resolves redirects on every link once a month, then opens a PR. It is auto-approved but not auto-merged, because cross-domain redirects deserve eyes.
+normalize-urls.yml strips tracking parameters and resolves redirects on every link once a month, then opens a PR. Nothing approves or merges it automatically, because cross-domain redirects deserve eyes.
 
-lint.yml runs three parallel jobs on every push and PR: actionlint for workflow YAML, with bundled shellcheck on inline run: blocks, ruff for the Python housekeeping scripts, and yamllint for structural YAML sanity.
+lint.yml runs parallel jobs on every PR and every push to main: actionlint for workflows, ruff for Python, yamllint for YAML, a secret audit against the rotation registry, a check that the generated dark-mode CSS is current, and self-tests of the tools that handle text from outside the repository.
 
 check-broken-links.yml crawls every link with lychee, weekly and per PR. The weekly crawl checks everything and caches the links that worked, and PR runs request only links that are new or failing. It is a non-blocking check, because link rot is everywhere and shouldn't gate merges.
 
-check-url-safety.yml validates every external URL against safety lists on PRs and weekly, hard fails if anything unsafe is found, and posts a summary comment.
+check-url-safety.yml runs every external URL through static safety checks, not a reputation lookup, and follows redirects to judge the final destination. It runs on PRs and weekly, hard fails if anything unsafe is found, and posts a summary comment.
 
 == update-resources.yml: an agent on a short leash
 layout: checklist
@@ -214,11 +214,11 @@ check: Mint the repo-write token after the model step
 check: Set persist-credentials: false so no token lands on disk
 An agent researches the open web and opens a PR. Treat the runner's filesystem and environment as readable by that input, and keep credentials elsewhere.
 notes:
-Every Monday, claude-code-action researches candidate entries for resources.html and opens a PR. The step fetches pages from the open web, so it processes input that nobody in the repo controls. Four properties do most of the work.
+Every Monday, claude-code-action researches candidate entries for the resources category pages and opens a PR. The step fetches pages from the open web, so it processes input that nobody in the repo controls. These properties do most of the work.
 
 The tool allowlist contains no shell: it is exactly Read, Edit, Glob, Grep, WebSearch and WebFetch. Bash(python3:*) reads as "it may run Python", but it matches python3 -c with anything, which is arbitrary code execution and voids every other restriction. The same trapdoor sits in node, perl, sh and bash. Bash(grep:*) and Bash(wc:*) had to go too: grep takes a path, so grep . /proc/self/environ hands back the step's own environment, secrets included. An allowlist entry for a command that accepts a path is a file-read capability wearing a narrow name. If a job needs Python, check the script into the repo and allowlist that exact path.
 
-The csoh-ci App token that can write to the repo is minted in a step after the Claude Code step, right before the create-PR step that uses it. During research, the environment holds the Claude OAuth token, which buys model usage and grants nothing in the repo or any cloud. The page states the residual risk: Read still accepts absolute paths and WebFetch is unqualified, so a prompt injection can still reach that OAuth token. Moving the mint back to the top of the job would silently undo the control, so the workflow carries a comment saying so.
+The csoh-ci App token that can write to the repo is minted in a step after the Claude Code step, right before the create-PR step that uses it. During research, the environment holds the Claude OAuth token, which buys model usage and grants nothing in the repo or any cloud, and the job's read-only GitHub token, passed to the step by name so the action does not swap in a write-capable Claude App token. The page states the residual risk: Read still accepts absolute paths and WebFetch is unqualified, so a prompt injection can still reach that OAuth token. Moving the mint back to the top of the job would silently undo the control, so the workflow carries a comment saying so.
 
 By default, checkout writes its token into .git/config for the rest of the job. The create-PR step is passed the App token explicitly, so the job sets persist-credentials: false.
 
@@ -261,27 +261,27 @@ layout: compare
 section: concepts
 col: GITHUB_TOKEN | Automatic and scoped, usable for most repo operations | Its commits do not trigger downstream workflows | A deliberate anti-loop measure
 col: csoh-ci App token | For bot commits that must trigger another workflow | Used when update-news opens a PR that needs checks
-col: Personal Access Token | CSOH_PAT only approves that update-news PR | Needs workflow scope to push workflow files | Give it that scope from day one
+col: Personal Access Token | CSOH_PAT only approves that update-news PR | Needs workflow scope to push workflow files | Decide on purpose what may push them
 If your bot's commits are not triggering CI, you are using GITHUB_TOKEN and need an App token or a PAT.
 notes:
 Every workflow run gets an automatic, scoped GITHUB_TOKEN, usable for most repo operations, but commits made with it do not trigger downstream workflows. That's a deliberate anti-loop measure. CSOH uses an installation token from its csoh-ci GitHub App when it wants a bot-pushed commit to trigger another workflow, for example when update-news opens a PR that needs validate-html and check-broken-links to run on it. A PAT, CSOH_PAT, only approves that PR.
 
 PATs carry their own trap, which bit CSOH in late April 2026. GitHub blocks any PAT push that touches .github/workflows/ unless the PAT carries the workflow scope, a guardrail that stops a leaked PAT from rewriting CI to deploy malicious code. The catch is that the check runs against every commit in the push range, not just the bot's own commit. So once main has any workflow file changes, every later bot-driven force-push of a derived branch fails until the PAT has workflow scope.
 
-The lesson: when you create your PAT, give it workflow scope from day one. Otherwise, the day you edit a workflow file, your bots break.
+The lesson: decide on purpose which credential may change workflow files, because whichever one pushes them needs that permission, and a credential that can push workflow files can rewrite the pipeline. CSOH's pushes come from the csoh-ci App's installation token, not a PAT; the App holds the Workflows permission, so that caution applies to it. The one PAT left is used only to approve pull requests.
 
 == Concurrency: queue or cancel?
 layout: compare
 section: anatomy | concepts
-col: Queue: cancel-in-progress: false | For runs you can't lose, such as auto-PRs and scheduled content | Triggers stack and run one after another | CSOH: normalize-urls, update-news
-col: Cancel: cancel-in-progress: true | For read-only checks per branch and idempotent deploys | Push a fix, the old run dies | CSOH: site-update-deploy, deploy, per-PR checks
+col: Queue: cancel-in-progress: false | For runs you can't lose, such as auto-PRs and scheduled content | Triggers stack and run one after another | CSOH: normalize-urls, update-news, deploy
+col: Cancel: cancel-in-progress: true | For read-only checks per branch and idempotent deploys | Push a fix, the old run dies | CSOH: site-update-deploy, per-PR checks
 With cancel-in-progress: true, a group that includes ${{ github.ref }} lets runs on one PR or branch cancel each other, while different PRs run in parallel.
 notes:
 The concurrency block in validate-html.yml names a group made of validate-html and the git ref, with cancel-in-progress set to true. Runs on the same ref, meaning the same PR or branch, cancel each other: push a fix, and the in-flight validation stops and a fresh one starts on the new commit. Different PRs run in parallel because the group includes the ref.
 
 Mixing up queue and cancel causes either lost runs or lost time. Queue things you can't lose: auto-PR creators, scheduled content jobs, manual deploys. Cancel read-only checks per branch, and idempotent deploys where the latest push is the one you want shipped.
 
-In CSOH's split, site-update-deploy cancels old runs in the deploy-pipeline group: housekeeping is idempotent, and cancelling avoids the "stale SRI commit wins the race" failure mode. normalize-urls shares that lock so the two never collide on the same commit-push sequence, but stays queued, because losing a URL-normalization sweep would be silent and surprising. deploy has its own group and cancels, since only the latest build needs to ship. update-news has its own group and queues; it opens a PR on its own branch and doesn't push to main. Per-PR checks use a per-ref group and cancel.
+In CSOH's split, site-update-deploy cancels old runs in the deploy-pipeline group: housekeeping is idempotent, and cancelling avoids the "stale SRI commit wins the race" failure mode. normalize-urls has its own group and queues: it opens a pull request rather than pushing to main, so it needs no lock shared with site-update-deploy, and losing a URL-normalization sweep would be silent and surprising. deploy has its own group and queues too: a publish uploads assets first and HTML second on each origin, so cancelling a run between those two passes would leave an origin serving new assets beside HTML that names the old hashes. A newer commit waits instead, and still gets the last word. update-news has its own group and queues; it opens a PR on its own branch and doesn't push to main. Per-PR checks use a per-ref group and cancel.
 
 The mistake CSOH made: at first, deploy had no concurrency at all. Two news-update commits within a minute spawned two simultaneous deploys that interleaved their commits and corrupted the deployed site. Any concurrency group fixed the corruption; getting the split right took a few iterations.
 
@@ -357,13 +357,13 @@ check: Verify the control where it lives, not only where you declared it
 notes:
 Treat github.event values as untrusted input when interpolating into shell. PR titles, branch names and commit messages can contain attacker-controlled strings, so use ${VAR} from env: instead of inline expressions in run blocks. The site's Semgrep rules guide builds and tests a rule that finds this pattern in your workflows.
 
-A condition on the repository alone is what everyone writes first, and it trusts every workflow in the repo on every branch. Require the subject too, and let the GitHub Environment's deployment-branch rule carry the branch restriction, so there is one place to change rather than three.
+A condition on the repository alone is what everyone writes first, and it trusts every workflow in the repo on every branch. Require the subject too, and let the GitHub Environment's deployment-branch rule carry the branch restriction, so there is one place to change rather than three. The page adds that an environment with no branch rule, like CSOH's pr-preview, can be entered from any branch, so the identity behind it must be able to do almost nothing.
 
 python3, node, perl, sh and bash all take a -c flag, so allowlisting one of them is allowlisting everything and silently voids the rest of the list. Allowlist a checked-in script path instead. The page calls this non-negotiable in any job that reads web pages, issue text or feeds.
 
 By default checkout stores the token it used in .git/config, where any step can read it back out as a file for the rest of the job. When the steps that need the token are passed it explicitly, the copy on disk is pure downside.
 
-Infrastructure as code tells you what you asked for; it does not prove the edge is doing it. CSOH's deploy pipeline re-derives every published asset's SRI hash from what the CDN serves and compares the live security headers against the repo's Cloudflare Terraform. A forgotten apply, a dashboard edit, or a resource that silently stopped reconciling fails the deploy instead of sitting undetected in production.
+Infrastructure as code tells you what you asked for; it does not prove the edge is doing it. CSOH's deploy pipeline re-derives the SRI hash of the shared assets from what the CDN and each origin serve, and compares the live security headers against the repo's Cloudflare Terraform. A forgotten apply, a dashboard edit, or a resource that silently stopped reconciling fails the deploy instead of sitting undetected in production.
 
 == Read the repo in this order
 layout: table
@@ -371,14 +371,14 @@ section: using-our-repo
 row: Read | For
 row: validate-html.yml, first | The trigger, step, output and annotation shape
 row: The two validators | PR comments, caching, the read-only check shape
-row: The two auto-PR workflows | Scheduling, auto-approve, conditional auto-merge
+row: The two auto-PR workflows | Scheduling, the token pair, conditional auto-merge
 row: deploy.yml | OIDC to each cloud; build once, publish everywhere
 row: site-update-deploy.yml, last | Step outputs, conditional steps, commits back to the repo
 The validators are check-broken-links.yml and check-url-safety.yml. The auto-PR workflows are update-news.yml and normalize-urls.yml.
 notes:
 The page's point is that CSOH's repo is a working, in-production reference, and it suggests a reading order.
 
-Start with the smallest, validate-html.yml: short and single-purpose, it runs an HTML validator on PRs and posts a comment. Then the validators, check-broken-links.yml and check-url-safety.yml, for PR-comment patterns, caching and the read-only check shape. Then the auto-PR ones, update-news.yml and normalize-urls.yml, for scheduling, the two-PAT auto-approve dance and conditional auto-merge. Then deploy.yml, the OIDC-token-to-cloud-credential exchange three times, once per cloud, plus build once, publish everywhere. Finally the big one, site-update-deploy.yml, for step outputs, conditional steps, committing back to the repo and chained workflows via push events.
+Start with the smallest, validate-html.yml: short and single-purpose, it runs an HTML validator on PRs and posts a comment. Then the validators, check-broken-links.yml and check-url-safety.yml, for PR-comment patterns, caching and the read-only check shape. Then the auto-PR ones, update-news.yml and normalize-urls.yml, for scheduling, the App token and approval token pair, and conditional auto-merge. Then deploy.yml, the OIDC-token-to-cloud-credential exchange three times, once per cloud, plus build once, publish everywhere. Finally the big one, site-update-deploy.yml, for step outputs, conditional steps, committing back to the repo and chained workflows via push events.
 
 Every workflow file in the repo is heavily commented: every non-obvious line has a 1-3 line explanation aimed at someone who has never written GitHub Actions before. Fork the repo, gut the content, keep the workflow scaffolding, and you can have a working static-site CI/CD in an hour. The page asks you to send a link in the Friday Zoom if you do.
 
@@ -412,4 +412,4 @@ A fresh checkout gives every file the same mtime: the moment it was checked out.
 notes:
 actions/checkout gives every file the same mtime, the moment it was checked out. Any tool that decides what to upload by comparing mtimes then re-uploads the entire tree on every run. The page says it took CSOH months to notice, because the deploy was just slow.
 
-The fix is a short loop before the deploy step: walk every tracked file and rewind its mtime to the date of its last git commit. It pairs with a discipline rule for housekeeping scripts: only write a file when its content changes. Then the scripts give a fresh mtime to exactly the files that need it, and the deploy uploads only those. Together, the page says, they mean a no-op deploy does nothing. The loop is in site-update-deploy.yml.
+One fix is a short loop before the deploy step: walk every tracked file and rewind its mtime to the date of its last git commit. Then the housekeeping scripts give a fresh mtime to exactly the files that need it, and the deploy uploads only those. If you adopt the loop, pair it with a discipline rule for housekeeping scripts: only write a file when its content changes. Together, the page says, they mean a no-op deploy does nothing. CSOH's own deploy does not do this: it re-uploads every file on every run, and the cloud deployment page puts a price on that.

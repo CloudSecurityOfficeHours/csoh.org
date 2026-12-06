@@ -124,7 +124,7 @@ Yes, the AWS stack keeps its state in GCS. The page says that is deliberate: one
 == Providers talk to each cloud
 layout: code
 section: anatomy
-Notice what's missing: credentials. They come from the environment: a local AWS profile, or a short-lived OIDC token in CI. allowed_account_ids aborts the apply if they point at the wrong account.
+Notice what's missing: credentials. They come from the environment: a local AWS session, since no CSOH workflow runs Terraform. allowed_account_ids aborts the apply if they point at the wrong account.
 ```hcl
 provider "aws" {
   region              = var.aws_region
@@ -134,7 +134,7 @@ provider "aws" {
 notes:
 A provider is the plugin that translates HCL into a specific platform's API calls. You declare which ones you need in the terraform block and configure them in a provider block like this one.
 
-There are no credentials here. They come from the environment: your local AWS profile, or in CI a short-lived OIDC token. That is why no secrets appear in the file.
+There are no credentials here. They come from the environment. For CSOH that is the local AWS session of whoever runs Terraform, because no workflow in this repo runs it; a pipeline that did would hand it a short-lived OIDC token the same way. That is why no secrets appear in the file.
 
 allowed_account_ids is a guardrail the page says CSOH loves. If the credentials Terraform happens to be using point at the wrong account, the apply aborts before touching anything.
 
@@ -192,14 +192,14 @@ The role's permissions are equally tight: write to one bucket and invalidate one
 == Pin the deploy job, not just the repository
 layout: code
 section: tour
-Trusting the repository alone would let any workflow in it mint deploy credentials, including scheduled jobs that read untrusted web pages. So GCP's attribute condition requires two claims.
+Trusting the repository alone would let any workflow in it mint deploy credentials, including scheduled jobs that read untrusted web pages. So GCP's attribute condition requires two claims. Reduced to the production subject:
 ```hcl
 attribute_condition = "assertion.repository == '${var.github_owner}/${var.github_repo}' && assertion.sub == 'repo:${var.github_owner}/${var.github_repo}:environment:production'"
 ```
 notes:
-All three clouds pin the same subject string. Trusting the repository alone would let any workflow in the repo mint deploy credentials, including scheduled jobs that read untrusted web pages and never go near the production environment. "Only this repo" is not the same statement as "only this deploy job." So GCP's attribute condition requires two claims: the repository, and the full subject naming the production environment.
+All three clouds pin the same subject string. Trusting the repository alone would let any workflow in the repo mint deploy credentials, including scheduled jobs that read untrusted web pages and never go near the production environment. "Only this repo" is not the same statement as "only this deploy job." So GCP's attribute condition requires two claims: the repository, and the full subject naming the production environment. The page shows it reduced to the production subject.
 
-The IAM binding underneath names that one identity with a principal:// member instead of matching a group with principalSet://. principalSet:// matches every federated identity sharing a mapped attribute, and principal:// names exactly one subject.
+The condition in gcp/wif.tf allows two more subjects after that one, environment:qa and environment:pr-preview, each bound to its own narrower service account. For production, the IAM binding underneath names that one identity with a principal:// member instead of matching a group with principalSet://. principalSet:// matches every federated identity sharing a mapped attribute, and principal:// names exactly one subject.
 
 The attribute condition is the hard gate that rejects a bad token outright, so the member is defense in depth. The page says having both say the same thing is what makes the file honest to read.
 

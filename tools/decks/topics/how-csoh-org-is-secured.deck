@@ -57,7 +57,7 @@ The attack Content-Security-Policy stops is cross-site scripting: getting the br
 
 Every response carries a strict policy. Scripts, styles, and fonts may load only from our own origin, and there is no 'unsafe-inline' and no 'unsafe-eval'. The page publishes the policy in full, exactly as served, rather than the tidy excerpt it is tempting to publish. This slide and the next show all of it.
 
-Three directives allow anything beyond our own origin, and two are here. img-src allows YouTube's two thumbnail hosts and the analytics host, plus data: for inlined icons. connect-src allows the analytics endpoint, which is the only host this site ever talks to after load.
+Three directives allow anything beyond our own origin, and two are here. img-src allows YouTube's two thumbnail hosts and the analytics host, plus data: for inlined icons. connect-src allows the analytics endpoint and nothing else beyond our own origin. Separately from the policy, most pages carry preconnect hints for github.com and csoh.kit.com, which ask the browser to open a connection to those two hosts before any link to them is clicked.
 
 Check the whole thing yourself with curl -sI https://csoh.org/ piped into grep -i content-security-policy. If it does not match the page, the page is the thing that is out of date.
 
@@ -142,11 +142,11 @@ layout: stats
 section: headers
 stat: 25 | requests in a run | Two consecutive runs landed on Azure zero times
 stat: 40 | cache-busted requests now | Reports which origins answered; warns if Azure never did
-Three places must agree. CI checks the live site against the Cloudflare Terraform; CloudFront and nginx are kept in step by hand. GCP and AWS set the headers themselves, so only Azure-served responses exercise the Cloudflare ruleset.
+Three places must agree. CI checks the live site and CloudFront against the Cloudflare Terraform; nginx is kept in step by hand. GCP and AWS set the headers themselves, so only Azure-served responses exercise the Cloudflare ruleset.
 notes:
 The cost of that redundancy is three places that have to agree: the Cloudflare ruleset, the CloudFront response headers policy, and the nginx config. That is exactly the sort of thing that drifts quietly.
 
-The CI gate parses the header values out of the Cloudflare Terraform and asserts them against what the live site returns, so the edge cannot silently fall out of step with the repository. It does not read the CloudFront policy or the nginx config. Those two are kept in step by hand, and the page calls that the honest weak point in this arrangement.
+The CI gate parses the header values out of the Cloudflare Terraform and asserts them against what the live site returns, so the edge cannot silently fall out of step with the repository. The same job then points the checker at the CloudFront hostname, so that origin's own copy is asserted too. The nginx config has no gate of its own: it is kept in step by hand, and the page calls that the honest weak point in this arrangement.
 
 The gate has one wrinkle. The apex is a load balancer over three origins, and two of them set these headers themselves, so only an Azure-served response exercises the Cloudflare ruleset. Sampling the site a handful of times can miss Azure entirely: at 25 requests, two consecutive runs landed on it zero times.
 
@@ -186,16 +186,16 @@ row: Path, page title, referrer | Yes
 row: Screen width | Yes
 row: Browser and operating system | Derived at the far end from the User-Agent
 row: Cookie or persistent identifier | None
-row: Query string | Upstream sends it; our fork sends it empty, path only
+row: Query string | Upstream sends it, referrer too; our fork sends none
 Do Not Track or Global Privacy Control opts a visitor out before the counter loads. The fork's edits are labeled CSOH LOCAL MODIFICATION in vendor/goatcounter-count.js.
 notes:
 The counting still leaves our origin, and the page says it would be dishonest to imply otherwise. The counter posts each page view to csoh.goatcounter.com, the only host besides ourselves that the CSP's connect-src allows.
 
-GoatCounter is cookieless and assigns no persistent identifier. A page view carries the path, the page title, the referrer, the screen width, and the browser and operating system, derived at the far end from the request's own User-Agent. That is enough to count traffic, not enough to build a profile. Before the counter can even load, main.js checks for a Do Not Track or Global Privacy Control signal and opts the visitor out entirely if one is set. There are no ad networks, no tag managers and no session recorders.
+GoatCounter is cookieless and assigns no persistent identifier. A page view carries the path, the page title, the referrer, the screen width, and the browser and operating system, derived at the far end from the request's own User-Agent. That is enough to count traffic, not enough to build a profile. Before the counter can even load, theme.js, which every page loads ahead of it, checks for a Do Not Track or Global Privacy Control signal and opts the visitor out entirely if one is set. There are no ad networks, no tag managers and no session recorders.
 
-The counter is also a local fork. Upstream sends the visitor's full query string with each page view, both as its own field and appended to the recorded path. On this site /search.html?q= is a real, deep-linkable URL, so a shared or bookmarked search link would hand over whatever someone typed into the site search. Our copy sends an empty query field and records the path only, so search terms never reach the analytics host.
+The counter is also a local fork. Upstream sends the visitor's full query string with each page view, both as its own field and appended to the recorded path, and it sends the address of the referring page in full. On this site /search.html?q= is a real, deep-linkable URL, so a shared or bookmarked search link would hand over whatever someone typed into the site search, on that page view or on the next one. Our copy sends an empty query field, records the path only, and sends the referrer without its query string or fragment, so search terms never reach the analytics host.
 
-Both edits are labeled CSOH LOCAL MODIFICATION in vendor/goatcounter-count.js, and vendor/README.md warns that re-vendoring the upstream file would silently undo them. The privacy policy spells out exactly what is recorded, and stripping the query string keeps that policy true.
+The edits are labeled CSOH LOCAL MODIFICATION in vendor/goatcounter-count.js, and vendor/README.md warns that re-vendoring the upstream file would silently undo them. The privacy policy spells out exactly what is recorded, and stripping the query string keeps that policy true.
 
 == Supply chain: pinned actions and a scanned image
 layout: text
@@ -256,7 +256,7 @@ Step ordering does the rest of the work. The credential that could change this r
 
 The credential present during the research step is the Claude OAuth token, which buys model usage, grants nothing in this repository or in any cloud account, and is rotatable. The page would rather write that down than imply the research step is running with nothing worth stealing.
 
-The same job checks out the repository with persist-credentials: false, so no token is left sitting in .git/config where a later step could read it back out. And it only ever proposes: its output is a pull request against the repo, not a push to the live site.
+The same job checks out the repository with persist-credentials: false, so no token is left sitting in .git/config where a later step could read it back out. Its output is a pull request against the repo, not a push to the live site, and the page adds that this says less than it sounds like. When the diff touches only the resource category pages, a stored token approves the pull request and it merges without a person reading it, so what stands between the model's output and the live site is that file check, the required status checks and the tool allowlist. A diff that touches anything else waits for a human.
 
 == Keyless deploys: no stored cloud secrets
 layout: table
@@ -264,7 +264,7 @@ section: deploy
 row: Cloud | Trusts this repository in | Enforced by
 row: AWS | The production environment only | StringEquals condition on the OIDC role's trust policy
 row: Azure | The production environment only | The federated credential's subject
-row: GCP | production and qa, on separate service accounts | Pool attribute condition and two IAM members
+row: GCP | production, qa, pr-preview: separate service accounts | Pool attribute condition and three IAM members
 Each cloud trusts a short-lived, signed OIDC token from GitHub for a narrowly scoped role. No access keys, service-account JSON or client secrets sit in the repo or CI.
 notes:
 The attack this stops is theft of long-lived cloud credentials from the repo or CI, the root cause of a long line of real breaches.
@@ -273,20 +273,20 @@ csoh.org is served active/active from AWS, GCP, and Azure, and the pipeline depl
 
 What each cloud trusts is pinned to the token's sub claim rather than to the repository. AWS and Azure each trust exactly one string: this repository, running in the production GitHub environment. AWS enforces it with a StringEquals condition on the OIDC role's trust policy, and Azure with the federated credential's subject.
 
-GCP trusts two subjects, because it is the only one of the three that the staging site also deploys to: production and qa, named both in the workload identity pool's attribute condition and in two separate IAM members. Those members point at different service accounts with different grants, and the QA one's roles stop at the QA Cloud Run service, so a token minted by the staging pipeline can deploy staging and cannot touch production.
+GCP trusts three subjects, because it is the only one of the three clouds that the staging site and the pull request previews also deploy to: production, qa and pr-preview, all named in the workload identity pool's attribute condition, each with its own IAM member. Those members point at different service accounts with different grants. The QA one's roles stop at the QA Cloud Run service and the preview one's at the preview service, so a token minted by the staging or the preview pipeline cannot touch production.
 
 == Why trusting the repository is not enough
 layout: compare
 section: deploy
 col: Trust the repository | Every workflow, on any branch, can obtain deploy credentials | Including scheduled jobs that read untrusted web pages
-col: Pin the environment | No environment declared: nothing | qa declared: only what QA may do | Each environment restricted to one branch
+col: Pin the environment | No environment declared: nothing | qa declared: only what QA may do | Publishing environments restricted to one branch
 production deploys only from main, and qa only from qa.
 notes:
 The page calls the difference the interesting part. A repo-wide trust means every workflow in the repo, on any branch, can obtain deploy credentials, including scheduled jobs that read untrusted web pages and have no business anywhere near a cloud account.
 
 Pinning the environment inverts that. A workflow that declares no environment at all gets nothing, no matter what it asks for, and one that declares qa gets only what QA is allowed to do.
 
-Branch enforcement then comes along for free, because each environment is itself restricted to one branch: production to main, qa to qa.
+For the two environments that publish the site, branch enforcement then comes along for free, because each is restricted to one branch: production to main, qa to qa. pr-preview has no branch restriction, because pull request branches are arbitrary, so any branch in the repository can enter it. What bounds that environment is its service account, which can deploy only to the preview service and write only to the preview image repository.
 
 The full architecture has its own write-up on the site, How We Deploy Across AWS, GCP and Azure.
 
@@ -294,33 +294,33 @@ The full architecture has its own write-up on the site, How We Deploy Across AWS
 layout: table
 section: ci
 row: Gate | What it catches
-row: No inline scripts | Any executable inline <script>, keeping the strict CSP enforceable
-row: URL safety | Links to a hijacked or malicious domain
+row: Nothing the CSP would block | Inline <script>/<style>, style and on* attributes, unlisted sources
+row: URL safety | Shorteners, throwaway TLDs, lookalike hosts
 row: HTML validation | W3C validator, JSON-LD validity and image dimensions
 row: Workflow, YAML and Python lint | actionlint with shellcheck, yamllint and ruff
 row: Mobile layout | Overflow at phone width, tap targets under 40px, spilling hero headings
 Six required checks hard-block a merge on main: ruff, actionlint, yamllint, validate-html, check-urls and check-mobile-layout.
 notes:
-Several checks run on every change, so the guarantees above can't quietly erode. Six of them are required status checks on main and hard-block a merge: ruff, actionlint, yamllint, validate-html, check-urls, and check-mobile-layout. The rest run on the pull request and report there, and two live checks run after publish and fail the deploy itself.
+Several checks run on every change, so the guarantees above can't quietly erode. Six of them are required status checks on main and hard-block a merge: ruff, actionlint, yamllint, validate-html, check-urls, and check-mobile-layout. The rest run on the pull request and report there, and three live checks run after publish and fail the deploy itself.
 
-The no-inline-scripts gate keeps the strict CSP enforceable. URL safety checks every outbound link so the site doesn't ship a link to a hijacked or malicious domain. HTML validation is the W3C validator plus checks for structured-data validity and image dimensions. actionlint with shellcheck, yamllint and ruff catch mistakes in the automation itself before it runs. The mobile layout gate renders a sample of pages at phone width and fails the pull request on horizontal overflow, tap targets under 40px, or a hero heading that spills past the viewport.
+The gate for anything the CSP would block rejects inline script and style blocks, style attributes, on* event handlers, javascript: URLs, and any script, stylesheet, image or frame source the policy does not list, keeping the strict CSP enforceable. URL safety runs every outbound link through static checks for link shorteners, throwaway top-level domains, lookalike hosts and similar red flags, with redirects followed so the final destination is what gets judged. The page says it is not a reputation lookup, and it will not catch a legitimate domain that has just been compromised. HTML validation is the W3C validator plus checks for structured-data validity and image dimensions. actionlint with shellcheck, yamllint and ruff catch mistakes in the automation itself before it runs. The mobile layout gate renders a sample of pages at phone width and fails the pull request on horizontal overflow, tap targets under 40px, or a hero heading that spills past the viewport.
 
 You do not have to take the list on faith. The ruleset is public and readable without a token: curl https://api.github.com/repos/CloudSecurityOfficeHours/csoh.org/rulesets/12819332 lists all six contexts under required_status_checks. The anonymous view omits bypass_actors, which the deployment page writes out in full instead.
 
-All of these are read-only. They inspect the source and the published site, and none of them can modify the site or post on our behalf.
+None of these can modify the site: they inspect the source and the published site. Two of them, HTML validation and URL safety, hold permission to comment on the pull request they are checking, and use it to post their results there.
 
-== Two live checks fail the deploy itself
+== Live checks fail the deploy itself
 layout: compare
 section: ci
-col: Security-header drift | Cloudflare Terraform values against what csoh.org serves | 40 cache-busted requests, so it lands on every origin | Scope: the edge, not CloudFront or nginx
-col: Asset integrity | Re-derives the SHA-384 of every ?v= asset from the edge | Compares it with the page's integrity attribute | Scope: four shared assets plus noscript.css
+col: Security-header drift | Cloudflare Terraform values against what csoh.org serves | 40 cache-busted requests, so it lands on every origin | Scope: the edge and CloudFront, not nginx
+col: Asset integrity | Re-derives the SHA-384 of every ?v= asset, edge and origins | Compares it with the page's integrity attribute | Scope: four shared assets plus noscript.css
 A control declared in Git but not present at the edge is worth nothing.
 notes:
-After each publish, a checker reads the header values out of the Cloudflare Terraform in the repo and compares them against what csoh.org serves, over 40 cache-busted requests so it lands on every origin behind the load balancer. A control declared in Git but not present at the edge is worth nothing, so any missing or altered header fails the deploy rather than sitting there unnoticed. Its scope is the edge: the CloudFront policy and the nginx config are not read by CI.
+After each publish, a checker reads the header values out of the Cloudflare Terraform in the repo and compares them against what csoh.org serves, over 40 cache-busted requests so it lands on every origin behind the load balancer. A control declared in Git but not present at the edge is worth nothing, so any missing or altered header fails the deploy rather than sitting there unnoticed. Its scope is the edge, and a second run of the same checker against the CloudFront hostname covers that origin's own copy. The nginx config is not checked by CI.
 
-The same job fetches the published home page, re-derives the SHA-384 hash of every versioned asset it references, meaning anything carrying a ?v= cache-bust key, from what the edge returns, and compares it with the integrity attribute the page declares. A stale cache or a bad publish is caught in CI instead of in someone's browser.
+The same job fetches the published home page through the edge and then from each origin by name, re-derives the SHA-384 hash of every versioned asset it references, meaning anything carrying a ?v= cache-bust key, from what that host returns, and compares it with the integrity attribute the page declares. A stale cache or a bad publish is caught in CI instead of in someone's browser.
 
-Its scope is the four assets every page shares (style.css, theme.js, main.js and the analytics loader) plus noscript.css. It does not cover the per-page scripts or the un-versioned MiniSearch bundle. Those are covered by the same SRI mechanism in the browser, just not by this gate.
+Its scope is the four assets every page shares (style.css, theme.js, main.js and the analytics loader) plus noscript.css. It does not cover the per-page scripts or the un-versioned MiniSearch bundle. Those are covered by the same SRI mechanism in the browser, just not by this gate. The same job also runs a third live check, robots.txt parity: it compares robots.txt at the edge and on each origin with the copy in the repo, because a Cloudflare dashboard setting can rewrite that file on the way out and Terraform would not report it.
 
 == A required check that never starts never reports
 layout: text
@@ -341,11 +341,11 @@ section: disclosure
 link: security.txt, machine-readable | https://csoh.org/.well-known/security.txt
 link: RFC 9116, which security.txt follows | https://www.rfc-editor.org/info/rfc9116/
 link: Security Policy, human-readable | https://csoh.org/security-policy.html
-Found a vulnerability on csoh.org? Report it by email, or raise it at a Friday session.
+Found a vulnerability on csoh.org? Email it, or ask an organizer at a Friday session for a private way to send it.
 notes:
 The site publishes a machine-readable security.txt, per RFC 9116, and a human-readable Security Policy.
 
-If you find a vulnerability on csoh.org, email it in or raise it at a Friday session. The page says reports are taken seriously, and that it would be a strange thing for a cloud-security community not to.
+If you find a vulnerability on csoh.org, email admin@csoh.org, or ask an organizer at a Friday session for a private way to send it. The page says reports are taken seriously, and that it would be a strange thing for a cloud-security community not to.
 
 == Verify all of this yourself
 layout: checklist
@@ -385,7 +385,7 @@ Two of the three origins set the headers for themselves: the GCP origin's nginx 
 
 Azure Blob static websites cannot emit custom response headers at all, so that origin depends on the edge. The page documents that gap rather than pretending it away.
 
-The cost of the redundancy is three places that have to agree. The CI gate reads the Cloudflare Terraform, not the CloudFront policy or the nginx config; those two are kept in step by hand. And because two origins set the headers themselves, only an Azure-served response exercises the Cloudflare ruleset, which is why the checker warns when it never reached Azure.
+The cost of the redundancy is three places that have to agree. The CI gate asserts the Cloudflare Terraform values against the live site and, in a second run, against the CloudFront hostname; the nginx config has no gate of its own and is kept in step by hand. And because two origins set the headers themselves, only an Azure-served response exercises the Cloudflare ruleset, which is why the checker warns when it never reached Azure.
 
 == Can a scheduled job that reads the web get deploy credentials?
 layout: question
@@ -399,8 +399,8 @@ layout: answer
 section: deploy
 Each cloud pins the token's sub claim to a GitHub environment. A workflow that declares none gets nothing, whatever it asks for; one that declares qa gets only what QA may do.
 notes:
-What each cloud trusts is pinned to the token's sub claim rather than to the repository. AWS and Azure trust only this repository running in the production environment, and GCP trusts production and qa on separate service accounts.
+What each cloud trusts is pinned to the token's sub claim rather than to the repository. AWS and Azure trust only this repository running in the production environment, and GCP trusts production, qa and pr-preview on separate service accounts.
 
-A workflow that declares no environment at all gets nothing, no matter what it asks for, and one that declares qa gets only what QA is allowed to do. Each environment is itself restricted to one branch, production to main and qa to qa, so branch enforcement comes along for free.
+A workflow that declares no environment at all gets nothing, no matter what it asks for, and one that declares qa gets only what QA is allowed to do. The two environments that publish the site are each restricted to one branch, production to main and qa to qa, so branch enforcement comes along for free for them. pr-preview has no branch restriction; what bounds it is its service account, which can deploy only to the preview service and write only to the preview image repository.
 
 A repo-wide trust would have given every workflow in the repo, on any branch, deploy credentials, including the scheduled jobs that read untrusted web pages.
