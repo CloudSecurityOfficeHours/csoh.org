@@ -90,6 +90,11 @@ FEED_OVERRIDES = {
     # cisoseries.com Cloudflare-403s every non-browser client; read the flagship
     # CISO Series Podcast from its (open) Libsyn host feed instead.
     "https://cisoseries.com/": "https://rss.libsyn.com/shows/24425/destinations/37324.xml",
+    # sentinelone.com rate-limits the /labs/ page for non-browser clients
+    # (HTTP 429) while leaving the feed open. This is the SentinelLABS feed,
+    # not the site-wide /feed/ the page's <head> advertises, which carries the
+    # company blog as well.
+    "https://www.sentinelone.com/labs/": "https://www.sentinelone.com/labs/feed/",
     # cloudsecuritypodcast.tv is a JS-rendered SPA with no feed link in its HTML;
     # this is its audio feed (anchor.fm, links back to the site, author TechRiot.io).
     "https://www.cloudsecuritypodcast.tv/": "https://anchor.fm/s/10fb9928/podcast/rss",
