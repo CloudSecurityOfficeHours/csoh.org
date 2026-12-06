@@ -53,7 +53,7 @@ A community-maintained library of **step-by-step cloud breach reconstructions**,
 
 ### Current incidents covered
 
-All <!--count:breaches-->71<!--/count--> reconstructions, one row each. Techniques are the first four steps of that page's own kill chain, in order.
+All <!--count:breaches-->72<!--/count--> reconstructions, one row each. Techniques are the first four steps of that page's own kill chain, in order.
 
 | Incident | Year | Provider | Key Techniques |
 |---|---|---|---|
@@ -128,6 +128,7 @@ All <!--count:breaches-->71<!--/count--> reconstructions, one row each. Techniqu
 | [Rackspace Spot](https://csoh.org/breaches/rackspace-spot.html) | 2026 | Managed Kubernetes | T1078, T1078.004, T1613, T1610 |
 | [1Password](https://csoh.org/breaches/1password-github-backend.html) | 2026 | GitHub / CI/CD / SaaS Backend | T1078.004, T1213.003, T1213 |
 | [Hex.pm](https://csoh.org/breaches/hexpm-registry-rce.html) | 2026 | Package Registry / GCP / AWS | T1190, T1059 |
+| [Cursor / Tampered Claude Code Extension](https://csoh.org/breaches/cursor-marketplace-claude-code.html) | 2026 | Developer Tools / Extension Marketplace | T1199, T1195.002, T1098.004, T1572 |
 
 The recurring root causes across all of these are synthesized in **[breach-lessons.html](https://csoh.org/breach-lessons.html)**, and the incidents that defined each year are collected in the **[Cloud Breach Year in Review](https://csoh.org/cloud-breach-year-in-review.html)** series ([2021-2022](https://csoh.org/cloud-breach-year-in-review-2021-2022.html), [2023](https://csoh.org/cloud-breach-year-in-review-2023.html), [2024](https://csoh.org/cloud-breach-year-in-review-2024.html), [2025](https://csoh.org/cloud-breach-year-in-review-2025.html), [2026 so far](https://csoh.org/cloud-breach-year-in-review-2026-h1.html)). Kill chains that have a slide deck, to read alone or present, are listed on **[breach-kill-chain-decks.html](https://csoh.org/breach-kill-chain-decks.html)**.
 
