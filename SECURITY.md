@@ -446,8 +446,13 @@ is a direct push to `main`, workflow files included, not just a PR.
 **What reaches production without a person.** The pull request
 `update-resources.yml` opens is approved by `CSOH_PAT` and auto-merged when its
 diff is confined to the `resources-*.html` category pages. On that path the
-controls are the tool allowlist, the file check and the required status checks,
-not a human review. A diff that touches anything else is left for a human.
+controls are the tool allowlist, `tools/vet_new_resources.py`, the file check
+and the required status checks, not a human review. The vetter drops a new
+card whose link is not a public web address, does not answer with a 2xx
+status, or matches `tools/removed_resources.json`. It fetches those links from
+the runner in a step that holds no credential, to public addresses only at
+every redirect hop, and it does not judge what a page that loads contains. A
+diff that touches anything else is left for a human.
 
 ### Why a GitHub App rather than PATs
 

@@ -28,7 +28,7 @@ Three habits keep generators safe:
 - **Look at `git status` afterwards.** Some generators touch every page. `crosslink_pages.py` with no arguments rewrites the glossary links on every target page, and `update_sri.py` re-stamps every page that loads a shared asset. Keep the files you meant to change.
 - **Leave the pipeline's files to the pipeline.** A pull request should not carry a regenerated `search-index.json`, `meetings-search-index.json`, sitemap dates, or SRI stamps on pages you did not edit. The deploy and the housekeeping workflow rebuild all of them on `main`.
 
-Some tools fetch from the network when they run, among them `check_all_site_urls.py` (unless `--no-resolve` is given), `normalize_urls.py`, `update_news.py`, `sync_calendar.py`, `check_pagespeed.py`, `check_edge_headers.py` and the Zoom tools. Their docstrings say what they contact.
+Some tools fetch from the network when they run, among them `check_all_site_urls.py` (unless `--no-resolve` is given), `normalize_urls.py`, `vet_new_resources.py`, `update_news.py`, `sync_calendar.py`, `check_pagespeed.py`, `check_edge_headers.py` and the Zoom tools. Their docstrings say what they contact.
 
 ## Every script
 
@@ -42,6 +42,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](ADD_MEETING_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](BACKFILL_ZOOM_SUMMARIES_README.md) |
+| `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
 
 ### Generators that stamp pages (run after content changes)
 
@@ -141,6 +142,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `prepare_s3_sync.py` | Before `aws s3 sync`, rewinds the mtime of each staged file whose MD5 matches the object's ETag, so unchanged files are not re-uploaded. A same-size edit still uploads. Refuses a `dist/` that is far smaller than the bucket, because the HTML pass deletes missing keys |
 | `site-publish.filter` | The rsync filter `stage_site.sh` applies: the one definition of which files are public. It is a deny-list, so anything no rule names is published |
 | `url_resolution_cache.json` | CI-seeded redirect cache for `normalize_urls.py` (never commit a local copy) |
+| `removed_resources.json` | Resources taken out of the catalog on purpose, each with its reason. `vet_new_resources.py` drops a new card that matches an entry, and the weekly refresh reads the list before it proposes anything. Add an entry when you remove a card for good |
 | `awesome-list-submissions.md` | Tracking notes for awesome-list outreach |
 | `rotate_secrets.py` | Inventories, audits, and rolls the short tail of long-lived credentials that cannot federate. Everything else in the deploy path is OIDC or App tokens that expire in ~1h; this tail is the part with no forcing function, because nothing breaks and nothing warns as those tokens age | docstring |
 

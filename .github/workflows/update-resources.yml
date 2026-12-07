@@ -3,9 +3,12 @@
 # -----------------------------------------------------------------------------
 # Once a week, asks Claude Code to research and add 2-3 new resources to each
 # resources-<category>.html page (CTF, Labs, Tools, Certifications, AI
-# Security, Job Search, Newsletters). Opens a PR that auto-approves and
-# auto-merges when ONLY those category pages changed; if Claude touched any
-# other file the PR stays open for a human to review before it goes live.
+# Security, Job Search, Newsletters). tools/vet_new_resources.py then fetches
+# every new card's link and drops the card when the link does not load or the
+# resource is listed in tools/removed_resources.json. Opens a PR that
+# auto-approves and auto-merges when ONLY those category pages changed; if
+# Claude touched any other file the PR stays open for a human to review
+# before it goes live.
 #
 # Requires repo secret: CLAUDE_CODE_OAUTH_TOKEN. Generate locally with
 # `claude setup-token` (one-time) - it mints a long-lived OAuth token tied
@@ -232,29 +235,41 @@ jobs:
                  resources-*.html pages for its URL and name. A resource
                  already filed under another category is still a duplicate.
                  If either already appears, pick a different resource.
-              2. Use legitimate, well-known, independent sources. No
+              2. LOAD IT FIRST. Fetch the exact URL you intend to link
+                 with WebFetch. Add the resource only if the page loads
+                 and is the resource you mean. If the fetch fails or is
+                 refused, or the page is an error, a "suspended" notice,
+                 a parked domain or something unrelated, pick a different
+                 resource. If the URL redirects, link the address it ends
+                 on. A step after you fetches every new link again and
+                 drops any card whose link does not answer.
+              3. NEVER RE-ADD A REMOVED RESOURCE. Read
+                 tools/removed_resources.json before you choose anything.
+                 Every entry was taken out of the catalog on purpose. Do
+                 not add it back under any URL or name.
+              4. Use legitimate, well-known, independent sources. No
                  affiliate links. No obscure or sketchy sites. Prefer
                  official URLs (vendor sites, GitHub orgs, .gov/.edu).
-              3. Match the existing resource-card HTML structure exactly.
+              5. Match the existing resource-card HTML structure exactly.
                  Look at a recent card in the same section to copy the
                  format: `<a class="card-link">` wrapping a
                  `<div class="resource-card" data-tooltip="...">` with an
                  `<img class="resource-preview">`, an `<h3>`, a `<p>`, and
                  a `<div class="resource-tags">` of `<span class="tag">`.
-              4. Insert each new card just before the closing `</div>` of
+              6. Insert each new card just before the closing `</div>` of
                  that section's resource-grid (the last `</a>` followed by
                  the grid's `</div>`).
-              5. Preview image filenames follow this convention:
+              7. Preview image filenames follow this convention:
                  slashes in the URL path become underscores, dots are
                  preserved. Example:
                    https://github.com/foo/bar →
                      img/previews/github.com_foo_bar.jpg
                  You do NOT need to create the image. CI will generate it
                  from the URL after the PR is opened.
-              6. Tooltip text (data-tooltip attribute) should be 2-3
+              8. Tooltip text (data-tooltip attribute) should be 2-3
                  sentences explaining what makes the resource useful and
                  distinct. Card description (<p>) is 1-2 short sentences.
-              7. After adding all cards, update the resource counter in
+              9. After adding all cards, update the resource counter in
                  the filter bar: find the `<span id="visibleCount">N</span>`
                  line and bump N by the exact number of new cards you added.
 
@@ -282,8 +297,9 @@ jobs:
               1. Skim each resources-*.html page to learn the structure and
                  the entries already there.
               2. For each category, brainstorm 4-6 candidate resources,
-                 verify they're not already present, then pick the best
-                 2-3 to add.
+                 verify they're not already present, not listed in
+                 tools/removed_resources.json, and that each one loads,
+                 then pick the best 2-3 to add.
               3. Make all edits inside the resource-grid of the matching
                  resources-*.html page.
               4. Do not hand-edit any count, heading total or JSON-LD block:
@@ -300,33 +316,53 @@ jobs:
       #
       # The Claude Code step above has an unrestricted `Edit` tool, so every
       # file in the working tree is something a prompt injection could have
-      # rewritten or created, including tools/stamp_card_ids.py and the
-      # modules it imports. Running the stamper is therefore running whatever
-      # the model step left behind, and code that runs here can reach the
-      # later steps that hold the App token and CSOH_PAT (through GITHUB_PATH,
-      # GITHUB_ENV or a background process).
+      # rewritten or created, including tools/vet_new_resources.py,
+      # tools/stamp_card_ids.py and the modules they import. Running either
+      # tool is therefore running whatever the model step left behind, and
+      # code that runs here can reach the later steps that hold the App token
+      # and CSOH_PAT (through GITHUB_PATH, GITHUB_ENV or a background process).
       #
-      # So the stamper runs only when the working tree differs from HEAD in
-      # the eight category pages and nothing else, which proves the Python it
-      # executes is byte-for-byte what was checked out. Untracked files are
-      # listed WITHOUT --exclude-standard: a git-ignored file is still on
-      # Python's import path. `-B` stops the stamper leaving bytecode behind.
+      # So both run only when the working tree differs from HEAD in the eight
+      # category pages and nothing else, which proves the Python they execute
+      # is byte-for-byte what was checked out. Untracked files are listed
+      # WITHOUT --exclude-standard: a git-ignored file is still on Python's
+      # import path. `-B` stops either tool leaving bytecode behind.
       #
-      # When anything else changed, the cards stay unstamped. The "Detect
-      # changed files" step below then keeps auto-merge off, and the card-id
-      # gate in validate-html.yml fails the PR until a human has looked.
-      - name: Stamp resource card IDs
+      # The vetter runs first. The model's choices are proposals: it can name
+      # a site that is gone, and it has no memory of what was taken out of the
+      # catalog on purpose. vet_new_resources.py fetches every new card's link
+      # and drops the card when the link does not answer with a 2xx status or
+      # matches tools/removed_resources.json. It never removes a card that was
+      # on the page before this run. It contacts public web addresses only,
+      # reads nothing but the status, and this step holds no credential.
+      #
+      # The vetter fails the step, and with it the job, when it cannot do its
+      # work: an unreadable page or removed list, or a failed control fetch.
+      # No pull request is opened that week. Leave it that way: a refresh
+      # that merges unvetted cards is the failure this step exists to stop.
+      #
+      # When anything other than the category pages changed, the cards stay
+      # unvetted and unstamped. The "Detect changed files" step below then
+      # keeps auto-merge off, the pull request says the links were not
+      # checked, and the card-id gate in validate-html.yml fails the PR until
+      # a human has looked.
+      - name: Vet new cards and stamp card IDs
+        # `id:` lets the pull request body below read this step's outputs
+        # (`vetted`, `kept`, `dropped`), which the vetter writes.
+        id: vet
         run: |
           set -euo pipefail
           changed="$(git diff --name-only HEAD; git ls-files --others)"
           if [ -z "$changed" ]; then
-            echo "No changes - nothing to stamp."
+            echo "No changes: nothing to vet or stamp."
             exit 0
           fi
           if printf '%s\n' "$changed" | grep -vE '^resources-(ctf-challenges|labs-training|security-tools|certifications|ai-security|job-search|newsletters|github-projects)\.html$'; then
-            echo "::warning::Files other than the category pages changed (listed above). Not running the stamper."
+            echo "::warning::Files other than the category pages changed (listed above). Not running the vetter or the stamper."
             exit 0
           fi
+          python3 -s -E -B tools/vet_new_resources.py --self-test
+          python3 -s -E -B tools/vet_new_resources.py --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT"
           python3 -s -E -B tools/stamp_card_ids.py
           python3 -s -E -B tools/stamp_card_ids.py --check
 
@@ -457,6 +493,8 @@ jobs:
 
             Preview images will be auto-generated by `site-update-deploy`
             after merge.
+
+            ${{ steps.vet.outputs.vetted == 'true' && format('Every new link was fetched and checked against `tools/removed_resources.json` before this pull request was opened: {0} cards kept, {1} dropped. The [run summary]({2}/{3}/actions/runs/{4}) lists what was dropped and why.', steps.vet.outputs.kept, steps.vet.outputs.dropped, github.server_url, github.repository, github.run_id) || '⚠️  **The new links were NOT fetched or checked against `tools/removed_resources.json` in this run.** Open each one before merging.' }}
 
             ${{ steps.changes.outputs.unexpected_files == 'true' && '⚠️  **Heads up:** Claude touched files other than the `resources-*.html` category pages. Auto-merge is disabled on this PR - please review the diff carefully before merging.' || 'Auto-merge enabled - only the `resources-*.html` category pages changed.' }}
           # Always reuse this fixed branch name for the PR. Reusing one branch

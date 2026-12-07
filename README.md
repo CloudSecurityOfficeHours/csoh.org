@@ -966,6 +966,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](tools/ADD_MEETING_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](tools/FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](tools/BACKFILL_ZOOM_SUMMARIES_README.md) |
+| `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
 
 **Generators that stamp pages (run after content changes)**
 
@@ -1065,6 +1066,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `prepare_s3_sync.py` | Before `aws s3 sync`, rewinds the mtime of each staged file whose MD5 matches the object's ETag, so unchanged files are not re-uploaded. A same-size edit still uploads. Refuses a `dist/` that is far smaller than the bucket, because the HTML pass deletes missing keys |
 | `site-publish.filter` | The rsync filter `stage_site.sh` applies: the one definition of which files are public. It is a deny-list, so anything no rule names is published |
 | `url_resolution_cache.json` | CI-seeded redirect cache for `normalize_urls.py` (never commit a local copy) |
+| `removed_resources.json` | Resources taken out of the catalog on purpose, each with its reason. `vet_new_resources.py` drops a new card that matches an entry, and the weekly refresh reads the list before it proposes anything. Add an entry when you remove a card for good |
 | `awesome-list-submissions.md` | Tracking notes for awesome-list outreach |
 | `rotate_secrets.py` | Inventories, audits, and rolls the short tail of long-lived credentials that cannot federate. Everything else in the deploy path is OIDC or App tokens that expire in ~1h; this tail is the part with no forcing function, because nothing breaks and nothing warns as those tokens age | docstring |
 
@@ -1170,7 +1172,7 @@ The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five
 |---|---|---|
 | [`update-news.yml`](.github/workflows/update-news.yml) | every 3h | Pulls <!--count:feeds-->63<!--/count--> RSS/Atom feeds, rewrites `news.html`, `feed.xml`, sitemap lastmod; opens a PR that auto-merges if the diff is news files only |
 | [`update-calendar.yml`](.github/workflows/update-calendar.yml) | every 6h | Renders the CSOH Google Calendar's public feed into the cards on `calendar.html`; opens a PR that auto-merges if the diff is that page only |
-| [`update-resources.yml`](.github/workflows/update-resources.yml) | Mon 14:00 | `claude-code-action` adds 2-3 fresh entries to each of the eight `resources-*.html` category pages; auto-merges only if the diff is those pages |
+| [`update-resources.yml`](.github/workflows/update-resources.yml) | Mon 14:00 | `claude-code-action` adds 2-3 fresh entries to each of the eight `resources-*.html` category pages. `tools/vet_new_resources.py` then drops any new card whose link does not load or is on `tools/removed_resources.json`; auto-merges only if the diff is those pages |
 | [`update-counts.yml`](.github/workflows/update-counts.yml) | Mon 07:30, and push to `main` on the files it counts | Recomputes every count on the site from the real cards and refreshes the count share-cards |
 | [`normalize-urls.yml`](.github/workflows/normalize-urls.yml) | 1st of month, 08:00 | Deep URL-normalization pass; opens a PR for a human to approve and merge |
 | [`site-update-deploy.yml`](.github/workflows/site-update-deploy.yml) | push to `main` on site files | Chained housekeeping commits: SRI, URL safety, normalization, schema, sitemap, previews |

@@ -40,6 +40,7 @@ Durable rules learned from Shawn's past agent sessions. They add to CLAUDE.md an
 - **Edit nav and footer only through `tools/sync_chrome.py`.** `mark_active()` needs bare `<a href>` tags, so put classes on the `<li>`.
 - **Never cite page counts or other counts from memory.** Derive them with `git ls-files`, because worktrees hold full copies of the site.
 - **`resources.html` is a generated hub.** Cards go only in the `resources-<category>.html` pages.
+- **A resource card removed for good gets an entry in `tools/removed_resources.json`.** The weekly refresh has no memory of removals, and the list is what stops it proposing the same resource again. Leave a resource off the list when the removal is temporary, such as a site that is down and expected back.
 - **Glossary links:** don't run the whole of `crosslink_pages.py` for one page. Import it and call `crosslink_page()` on that page, or revert every other file the script touched.
 - **Digest pages (`what-practitioners-think-*`) hand-write their session count in about 12 places,** plus the hub card and the OG tuple. To extend one, sweep every recap since its cutoff.
 - **The `howto/` pages are search-indexed and cross-linked; `homelab/` and `portfolio/` are search-indexed but not cross-linked.** Shell blocks readers will paste must not contain `#` comments, because zsh errors on them.
