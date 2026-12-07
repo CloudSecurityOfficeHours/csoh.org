@@ -1062,6 +1062,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | File | What it does |
 |---|---|
 | `stage_site.sh` | Produces `dist/`, the public file set. The deploy build runs it for the S3 and Azure origins, and the first stage of the `Dockerfile` runs it for the GCP image |
+| `prepare_s3_sync.py` | Before `aws s3 sync`, rewinds the mtime of each staged file whose MD5 matches the object's ETag, so unchanged files are not re-uploaded. A same-size edit still uploads. Refuses a `dist/` that is far smaller than the bucket, because the HTML pass deletes missing keys |
 | `site-publish.filter` | The rsync filter `stage_site.sh` applies: the one definition of which files are public. It is a deny-list, so anything no rule names is published |
 | `url_resolution_cache.json` | CI-seeded redirect cache for `normalize_urls.py` (never commit a local copy) |
 | `awesome-list-submissions.md` | Tracking notes for awesome-list outreach |
@@ -1291,10 +1292,10 @@ build job regenerates it from site content on every run, so a commit is never
 the reason it needs to ship.
 
 **What it does: validate, build once, fan out, then verify:**
-- **validate:** runs the correctness gates before anything is published, so a
-  bad commit fails here and not on one origin out of three.
+- **validate** and **build** run side by side. The publish jobs wait for both, so a
+  bad commit still fails before anything is published, and the gate's runtime overlaps the staging.
 - **build:** stamps the next session date, regenerates the search index, re-stamps SRI, and runs `tools/stage_site.sh` to produce `dist/` (the public file set, as `tools/site-publish.filter` defines it), uploaded as an artifact with `include-hidden-files: true`. **Only AWS and Azure consume that artifact.** GCP builds its container from a fresh checkout instead. The Dockerfile's first stage runs the same `tools/stage_site.sh`, so one filter decides what is public on all three origins.
-- **publish-aws:** assumes an IAM role via OIDC, `aws s3 sync --delete` to the private bucket, invalidates CloudFront.
+- **publish-aws:** assumes an IAM role via OIDC, skips objects whose MD5 already matches the S3 ETag (`tools/prepare_s3_sync.py`), then `aws s3 sync --delete` to the private bucket, and invalidates CloudFront. Assets still upload before HTML.
 - **publish-azure:** logs in via an Entra federated credential (OIDC), `az storage blob sync` into the `$web` static-website container.
 - **publish-gcp:** builds the `Dockerfile` (a digest-pinned nginx alpine-slim image + `apk upgrade`), Trivy-scans (fails on fixable HIGH/CRITICAL), pushes the image to Artifact Registry, and deploys a Cloud Run revision pinned to the image digest. The scan runs **before** the push and the deploy, so a failing image is never published. Auth is Workload Identity Federation, with no stored key.
 - **purge-cloudflare:** runs only after all three origins are updated, clears the edge cache, then asserts the live site back against the repo. It re-derives every versioned asset's SRI hash from what the edge actually serves, runs [`tools/check_edge_headers.py`](tools/check_edge_headers.py) to compare the security headers against `infra/terraform/cloudflare/rules.tf`, and checks the live `robots.txt` against the repo. Any mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` cleanly and ship nothing.

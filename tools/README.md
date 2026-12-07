@@ -138,6 +138,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | File | What it does |
 |---|---|
 | `stage_site.sh` | Produces `dist/`, the public file set. The deploy build runs it for the S3 and Azure origins, and the first stage of the `Dockerfile` runs it for the GCP image |
+| `prepare_s3_sync.py` | Before `aws s3 sync`, rewinds the mtime of each staged file whose MD5 matches the object's ETag, so unchanged files are not re-uploaded. A same-size edit still uploads. Refuses a `dist/` that is far smaller than the bucket, because the HTML pass deletes missing keys |
 | `site-publish.filter` | The rsync filter `stage_site.sh` applies: the one definition of which files are public. It is a deny-list, so anything no rule names is published |
 | `url_resolution_cache.json` | CI-seeded redirect cache for `normalize_urls.py` (never commit a local copy) |
 | `awesome-list-submissions.md` | Tracking notes for awesome-list outreach |
