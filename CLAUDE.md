@@ -1101,9 +1101,11 @@ growth.
 - Never prune versions with a delete script. Deleting a delete marker while
   versions sit under it resurrects the removed page on the AWS origin. Let the
   lifecycle rule do it.
-- `aws s3 sync` re-uploads every file each deploy (fresh checkout mtimes).
-  `--size-only` is not a fix: re-stamping `?v=` and `integrity=` changes pages
-  without changing their size, so AWS would serve stale HTML against new assets.
+- `tools/prepare_s3_sync.py` rewinds a staged file's mtime when its MD5
+  matches the object's ETag, and `aws s3 sync` then skips it. A same-size
+  edit still uploads, because the hash differs. `--size-only` stays unused:
+  a restamp changes page bytes without changing length, and skipping those
+  pages would serve stale HTML against new assets.
 - `days = 0` beside `expired_object_delete_marker = true` is correct: the
   provider sends zero as null.
 
@@ -1157,8 +1159,11 @@ bq query --nouse_legacy_sql "SELECT service.description, c.name, c.type,
   about whether the window is representative.** Divide by deploys, not days,
   when you want a figure that survives the next quiet fortnight: `gh run list
   --workflow=deploy.yml --json createdAt,conclusion,headBranch` gives the
-  denominator, and ~3,584 PUTs per deploy against ~3,817 objects in the bucket
-  is the control that the "every deploy re-uploads everything" model is right.
+  denominator. The old control was ~3,584 PUTs per deploy against ~3,817
+  objects, which showed every deploy re-uploading the bucket. After the ETag
+  skip, a content-only deploy should PUT far fewer objects than the bucket
+  holds. A PUT count that again matches the object count means the skip
+  stopped matching.
 - **Cost Explorer's recent days are provisional.** Leave a margin before
   querying. Each call is $0.01 and lands on the next day's bill as an
   `AWS Cost Explorer` line, so measuring shows up in what you measure.

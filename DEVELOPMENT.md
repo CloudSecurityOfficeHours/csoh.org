@@ -348,9 +348,9 @@ QA run and is therefore unpromotable.
 
 **What the deploy does, job by job.**
 
-- `validate` runs the correctness gates before anything is published, so a bad commit fails here and not on one origin out of three.
+- `validate` runs the correctness gates. It runs side by side with `build`. The publish jobs wait for both, so a bad commit fails here and not on one origin out of three.
 - `build` regenerates the search index and runs `tools/stage_site.sh` to produce `dist/`, the public file set that `tools/site-publish.filter` defines. `dist/` is uploaded as an artifact with `include-hidden-files: true`.
-- `publish-aws` assumes an IAM role through OIDC, runs `aws s3 sync --delete` into the private bucket and invalidates CloudFront.
+- `publish-aws` assumes an IAM role through OIDC. `tools/prepare_s3_sync.py` rewinds the mtime of files whose MD5 matches the object already in the bucket, then `aws s3 sync --delete` uploads what changed and invalidates CloudFront. Assets still go up before HTML.
 - `publish-azure` logs in with an Entra federated credential (OIDC) and runs `az storage blob sync` into the `$web` static-website container.
 - `publish-gcp` builds the `Dockerfile` from a fresh checkout. Its first stage runs the same `tools/stage_site.sh`. The job scans the image with Trivy and fails on a fixable HIGH or CRITICAL finding, pushes the image to Artifact Registry and deploys a Cloud Run revision. The scan runs before the push and the deploy, so a failing image is never published. Authentication is Workload Identity Federation, with no stored key.
 - `purge-cloudflare` runs only after all three origins are updated. It clears the edge cache, then checks the live site against the repo: it re-derives every versioned asset's SRI hash from what the edge serves, and runs `tools/check_edge_headers.py` to compare the security headers with `infra/terraform/cloudflare/rules.tf`. Either mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` and change nothing.

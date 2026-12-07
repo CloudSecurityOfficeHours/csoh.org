@@ -675,17 +675,18 @@ repository. Read the inventory instead: on 24 November `csoh-previews` held
 30 days, so the Artifact Registry row above will rise at the next re-measure.
 
 **What drives it.** Beyond the Cloudflare subscription, nearly all of the rest
-is write and PUT operations: every deploy re-uploads the whole site to two
-object stores, so cost tracks deploy frequency and nothing else. Measured over
-this window that is **3.8 cents per deploy** ($0.0185 on Azure and $0.0193 on
-AWS, which price it almost identically), or about $6.70 a month at the current
-5.9 deploys a day, of which only the Azure half is billed while AWS credits
-last. The per-deploy figure is the stable one: it held while the monthly
-figures moved with the deploy rate. The control that proves it: 856,177 Tier1
-PUTs over 228 deploys is 3,755 per deploy, against roughly 3,800 current
-objects in the bucket. Storage, by contrast,
-is one cent a month. So the next real lever is the sync, not a retention
-setting, and `aws/s3.tf` explains why `--size-only` is not it.
+is write and PUT operations. Over this window every deploy re-uploaded the
+whole site to both object stores, so cost tracked deploy frequency and nothing
+else. Measured here that is **3.8 cents per deploy** ($0.0185 on Azure and
+$0.0193 on AWS, which price it almost identically), or about $6.70 a month at
+the then-current 5.9 deploys a day, of which only the Azure half is billed
+while AWS credits last. The per-deploy figure is the stable one: it held while
+the monthly figures moved with the deploy rate. The control that proved the
+re-upload: 856,177 Tier1 PUTs over 228 deploys is 3,755 per deploy, against
+roughly 3,800 current objects in the bucket. Storage, by contrast, is one cent
+a month. AWS now skips an object whose ETag matches the staged file
+(`tools/prepare_s3_sync.py`), so that half of the PUT count should fall.
+`--size-only` is still the wrong way to get there: `aws/s3.tf` says why.
 
 The levers that keep the remainder near zero each live in a `.tf` file, with
 the reasoning in its comments:

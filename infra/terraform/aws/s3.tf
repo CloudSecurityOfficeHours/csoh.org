@@ -18,17 +18,17 @@ resource "aws_s3_bucket" "site" {
   bucket = var.bucket_name
 }
 
-# Versioning is SUSPENDED, on purpose; do not re-enable it. Versioning makes
-# S3 keep every past copy of a file, and the deploy re-uploads the whole site
-# on every run (a fresh CI checkout gives every file a new timestamp, so
-# `aws s3 sync` treats all of them as changed). So each deploy would store one
-# more full copy of the site, and with nothing set to expire them the old
-# versions grow without bound: hundreds of GB behind a ~255 MB site.
+# Versioning is SUSPENDED, on purpose; do not re-enable it. This bucket does
+# not need a rollback trail of its own, because every deploy rebuilds it from
+# git: to roll back, revert the commit and let the deploy run.
 #
-# This bucket does not need a rollback trail of its own, because every deploy
-# rebuilds it from git: to roll back, revert the commit and let the deploy run.
-# (Versioning with a short expiry would also bound the growth, but it buys a
-# rollback window that git already provides.)
+# It also used to grow without a bound. While every deploy re-uploaded the
+# whole site, versioning kept the previous copy of every file: hundreds of GB
+# behind a ~255 MB site. The sync now skips an object whose ETag matches the
+# file's MD5, so a quiet deploy no longer rewrites every key. Versioning stays
+# off anyway. HTML changes on most deploys, and a bucket that keeps every past
+# copy of those pages grows without a bound again. A short expiry would cap
+# that, and it would buy a rollback window git already provides.
 #
 # In Terraform, the many settings of an S3 bucket are split across several
 # small, separate resources (versioning, encryption, public-access, etc.),

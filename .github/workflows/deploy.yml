@@ -5,10 +5,14 @@
 # Balancer. This workflow builds the site a single time, then fans out to
 # publish the identical content to each origin in parallel:
 #
-#   build ─┬─► publish-aws    (S3 sync + CloudFront invalidation) ─┐
-#          ├─► publish-azure  (Blob $web sync)                     ├─► purge-cloudflare
-#          └─► publish-gcp    (build + Trivy scan + Cloud Run)     ┘   (purge + verify SRI
-#                                                                       against the live edge)
+#   validate ──┬─► publish-aws    (S3 sync + CloudFront invalidation) ─┐
+#   build ─────┼─► publish-azure  (Blob $web sync)                     ├─► purge-cloudflare
+#              └─► publish-gcp    (build + Trivy scan + Cloud Run)     ┘   (purge + verify SRI
+#                                                                           against the live edge)
+#
+# validate and build run side by side. Every publish job waits for both, so a
+# failed gate still publishes nothing, and the gate's runtime overlaps the
+# staging instead of sitting in front of it.
 #
 # The final job is not optional bookkeeping: it purges the Cloudflare edge only
 # after all three origins are serving the new bytes, then re-derives every
@@ -215,8 +219,8 @@ concurrency:
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
-# A `validate` gate runs first, then `build` stages the site, then three publish
-# jobs (`needs: build`) fan out to AWS, Azure, and GCP in parallel.
+# `validate` and `build` run side by side. The three publish jobs
+# (`needs: [validate, build]`) fan out to AWS, Azure, and GCP in parallel.
 # -----------------------------------------------------------------------------
 # `jobs:` holds the units of work. A "job" runs on its own fresh virtual
 # machine ("runner"). By default jobs run in PARALLEL; the `needs:` key (used
@@ -296,14 +300,13 @@ jobs:
   # set of files that should be public (mirrors nginx.conf blocks + Dockerfile
   # strip list). dist/ is uploaded as an artifact for the object-storage jobs.
   # ---------------------------------------------------------------------------
-  # `build` is this job's internal id (referenced later by `needs: build`).
+  # `build` is this job's internal id (referenced later by `needs: [validate, build]`).
   build:
-    # Wait for the correctness gate above. This is the whole point of that job:
-    # a failing check must stop the deploy, not merely report on it afterwards.
-    # If `validate` fails, `build` never starts, so the three publish jobs and
-    # the Cloudflare purge never start either, and the previously-deployed site
-    # stays live and intact.
-    needs: validate
+    # This does not wait for `validate`. The two run together, and every
+    # publish job waits for both. A failing gate still publishes nothing: the
+    # publishers never start, so the previously-deployed site stays live. What
+    # changes is the clock. The gate takes about as long as the staging, and
+    # running it first added that whole stretch to every deploy.
     # `runs-on:` picks the runner type. `ubuntu-latest` is a GitHub-hosted
     # Linux VM, created clean for this job and thrown away when it finishes.
     runs-on: ubuntu-latest
@@ -466,11 +469,11 @@ jobs:
   # AWS: sync dist/ to the private S3 origin, then invalidate CloudFront.
   # ---------------------------------------------------------------------------
   publish-aws:
-    # `needs: build` makes this job WAIT until `build` finishes successfully.
-    # That's also how it gets access to the dist/ artifact build uploaded. The
-    # three publish jobs all `needs: build` but not each other, so they run in
-    # parallel once build is done.
-    needs: build
+    # Wait until BOTH the gate and the build have succeeded. The artifact
+    # comes from `build`. `validate` is in the list so a failed gate still
+    # blocks this job even though `build` no longer waits for it. The three
+    # publish jobs do not wait for each other, so they run in parallel.
+    needs: [validate, build]
     runs-on: ubuntu-latest
     # See the note on the build job: caps how long a hung sync can hold the
     # deploy lock.
@@ -486,6 +489,14 @@ jobs:
       contents: read
       id-token: write   # required for the OIDC token exchange
     steps:
+      # The checksum step below lives in the repo, and this job otherwise has
+      # no checkout. Checkout FIRST. It cleans the workspace, so a dist/
+      # downloaded before it would be deleted.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
       # Pull down the dist/ bundle the build job uploaded, into a local dist
       # folder on this fresh VM.
       - name: Download dist artifact
@@ -512,6 +523,21 @@ jobs:
           # operations are handled via us-east-1.
           aws-region: us-east-1
 
+      # A fresh dist/ has today's mtime on every file, and `aws s3 sync`
+      # treats a newer mtime as a change, so without this step both passes
+      # below re-upload the whole site. Rewind a file's mtime only when its
+      # MD5 matches the object's ETag. A changed file, including a restamp
+      # that keeps the same length, keeps a fresh mtime and is uploaded.
+      # The self-test runs first: a comparator that skipped the wrong files
+      # would publish stale bytes and this job would stay green.
+      - name: Skip S3 objects whose bytes already match
+        env:
+          BUCKET: ${{ vars.AWS_BUCKET_NAME }}
+        run: |
+          set -euo pipefail
+          python3 tools/prepare_s3_sync.py --self-test
+          python3 tools/prepare_s3_sync.py dist --bucket "$BUCKET"
+
       # Mirror dist/ up to the S3 bucket that backs the AWS origin, ASSETS
       # FIRST, then the HTML that references them.
       #
@@ -536,9 +562,11 @@ jobs:
 
       - name: Sync HTML to S3 (and prune deleted files)
         run: |
-          # Full sync: uploads the HTML held back above (the asset re-check is a
-          # no-op), and --delete removes objects that no longer exist locally so
-          # the bucket exactly matches dist/.
+          # Full sync: uploads the HTML held back above. Assets whose bytes
+          # matched were rewound by the prepare step, and assets pass 1 just
+          # uploaded are no longer newer than the bucket, so the asset
+          # re-check is a no-op. --delete removes objects that no longer exist
+          # locally so the bucket exactly matches dist/.
           aws s3 sync dist "s3://${{ vars.AWS_BUCKET_NAME }}" \
             --delete --no-progress
 
@@ -558,7 +586,7 @@ jobs:
   # mirrors the directory, including deletions of removed files.
   # ---------------------------------------------------------------------------
   publish-azure:
-    needs: build
+    needs: [validate, build]
     runs-on: ubuntu-latest
     # See the note on the build job: caps how long a hung sync can hold the
     # deploy lock.
@@ -680,7 +708,7 @@ jobs:
   # origin (ingress=all, no GCLB / Cloud CDN - so no cache invalidation step).
   # ---------------------------------------------------------------------------
   publish-gcp:
-    needs: build
+    needs: [validate, build]
     runs-on: ubuntu-latest
     # Longest cap of the publish jobs: docker build + Trivy DB download + scan
     # + registry push + Cloud Run rollout. See the note on the build job.
