@@ -548,6 +548,27 @@ def sync_html_prose(text: str, disp: dict, name: str = "") -> str:
 MD_PROSE_RULES = [
     # A heading, where a marker would change GitHub's anchor for it.
     (r"## News Sources \(\d+ feeds\)", "## News Sources ({feeds} feeds)"),
+    # The project tree in README.md is a code fence, which shows a marker as
+    # literal text. Each pattern is anchored to the words of one tree comment,
+    # so rewording that comment means rewording its rule.
+    (r"# \d+\+ cloud-security vendors across \d+ categories",
+     "# {vendors_floor} cloud-security vendors across {vendor_categories} categories"),
+    (r"# \d+ cloud security terms with live search",
+     "# {glossary_terms} cloud security terms with live search"),
+    (r"cloud CTF directory \(\d+ challenges\)",
+     "cloud CTF directory ({ctfs} challenges)"),
+    (r"root causes across the \d+ chains",
+     "root causes across the {breaches} chains"),
+    (r"recaps \(\d+ entries, topic-by-topic\)",
+     "recaps ({meetings} entries, topic-by-topic)"),
+    (r"# \d+ per-breach kill chain pages",
+     "# {breaches} per-breach kill chain pages"),
+    (r"# \d+ per-meeting recap pages",
+     "# {meetings} per-meeting recap pages"),
+    (r"# \d+ how-to guides", "# {howto_guides} how-to guides"),
+    (r"\(\d+ RSS feeds, runs every 3 hours\)",
+     "({feeds} RSS feeds, runs every 3 hours)"),
+    (r"# \d+ CI/CD workflows", "# {workflows} CI/CD workflows"),
 ]
 
 

@@ -169,7 +169,7 @@ python3 tools/check_crosslink_coverage.py            # every root page is cross-
 python3 tools/check_glossary_coverage.py             # glossary ids, aliases and anchors
 python3 tools/check_docs_consistency.py --check      # visible dates against JSON-LD
 python3 tools/check_faq_jsonld_parity.py --check     # FAQ and glossary JSON-LD match the page
-python3 tools/check_readme_coverage.py --check       # doc links, the repo map, the tools index
+python3 tools/check_readme_coverage.py --check       # doc links, the repo map and README tree, the tool tables
 python3 tools/stamp_code_langs.py --check            # every code block is labelled
 python3 tools/stamp_card_ids.py --check              # every resource card has its id
 python3 tools/sync_recap_videos.py --check           # recording links on recaps
@@ -517,7 +517,7 @@ When you add a new HTML page, do all of the following. The gates catch some omis
     python3 tools/sync_counts.py     # numberOfItems, count markers, OG subtitles
     ```
     `sync_chrome.py --check` is a gate in `validate-html.yml`. No workflow runs `sync_counts.py --check`: `update-counts.yml` runs the fixer weekly, so run it yourself when your page adds or removes cards.
-14. Add the page to the repo map in `ARCHITECTURE.md`. `tools/check_readme_coverage.py` fails the pull request until the page is named there. If readers will visit the page, also describe it in `README.md`: a row in the matching Featured Guides table and an entry under Website Pages. No gate checks that part.
+14. Add the page to the repo map in `ARCHITECTURE.md` and to the project tree in `README.md`. `tools/check_readme_coverage.py` fails the pull request until the page is named in both. If readers will visit the page, also describe it in `README.md`: a row in the matching Featured Guides table and an entry under Website Pages. No gate checks that part.
 15. Leave SRI stamps to the deploy, which re-stamps every page. Run `python3 update_sri.py` only when your local preview needs it, and keep the restamped pages out of the pull request.
 16. **Run the gates** listed under [Automated Checks](#automated-checks-run-by-ci-on-your-pr) before you push.
 17. **Verify structural SEO**: run `python3 tools/run_seo_audit.py --dry-run` and check the new page doesn't introduce critical issues or warnings. The weekly cron will catch any regression on Monday and open a tracking issue, but local verification on your PR is faster.

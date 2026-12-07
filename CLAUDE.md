@@ -131,8 +131,9 @@ say so rather than implying nginx checked it.
 `tools/sync_chrome.py` (`active_href_for()`: which nav item its pages
 highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) · `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
-(`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md`
-(`check_readme_coverage.py` fails without it). The search, cross-link and sitemap entries
+(`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md` and the
+project tree in `README.md` (`check_readme_coverage.py` fails without either).
+The search, cross-link and sitemap entries
 are judgement calls: `homelab/` and `portfolio/` are search-indexed as `guide`
 but deliberately excluded from glossary cross-linking. The SEO audit averages
 over what it audits, so an unregistered directory never lowers the score.
@@ -730,14 +731,15 @@ tools/check_readme_coverage.py --check` (in `validate-html.yml`) asserts:
 
 - every in-repo Markdown link in every tracked doc resolves, relative to the
   linking document;
-- every root page is named in each doc in `CATALOGS`. That is
-  ARCHITECTURE.md alone: its repo map is the one list of the whole
-  repository. README.md describes what the reader-facing pages cover and
-  leaves out the utility pages, so it is not held to this contract, and a
-  new page needs its description added there by hand;
-- every Python script in `tools/` and at the repo root is named in
-  `tools/README.md`, or is in `NOT_IN_TOOLS_INDEX` with a reason. A new tool
-  needs its row there;
+- every root page is named in each doc in `CATALOGS`: the repo map in
+  ARCHITECTURE.md and the project tree in README.md. A new page needs a
+  line in both. The gate checks only that the page is named, so README.md's
+  description of the page (a Featured Guides row, an entry under Website
+  Pages) is still added by hand;
+- every Python script in `tools/` and at the repo root is named in each doc
+  in `TOOLS_INDEXES` (`tools/README.md` and the tools tables in README.md),
+  or is in `NOT_IN_TOOLS_INDEX` with a reason. A new tool needs its row in
+  both;
 - every published subdirectory (derived by globbing for `*.html`) is
   documented and is in `check-broken-links.yml`'s inputs;
 - every link from a published page or `.tf` file into this repo on GitHub

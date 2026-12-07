@@ -2,7 +2,7 @@
 
 Every script in this directory, and the two kept at the repo root, with one line on what each does. A script with a `_README.md` beside it has long-form notes there. The rest are documented by the docstring at the top of the file.
 
-`tools/check_readme_coverage.py` fails a pull request when a script is missing from this page.
+`tools/check_readme_coverage.py` fails a pull request when a script is missing from this page, or from the copy of these tables in [README.md](../README.md#the-tools-directory).
 
 ## Running the tools
 
@@ -114,7 +114,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `check_crosslink_coverage.py` | Every root page is either cross-linked or explicitly opted out. `crosslink_pages.py` skips an unlisted page silently, so without this gate an omission never surfaces | docstring |
 | `check_glossary_coverage.py` | Glossary invariants: unique `<dt>` ids, no alias claimed by two entries, anchors resolve, no unreachable entry added by accident | docstring |
 | `check_docs_consistency.py` | The mechanical half of the weekly documentation review: visible dates vs JSON-LD, social-card assets, false count claims, glossary orphans. Fixes what is derivable, reports the rest, deletes nothing | [README](DOCS_CONSISTENCY_README.md) |
-| `check_readme_coverage.py` | Every in-repo Markdown link in every tracked doc resolves (lychee reads no Markdown); every root page and page directory is named in ARCHITECTURE.md; every page directory is crawled by the link checker; every link from a published page or `.tf` file into this repo on GitHub names a path that exists; no count marker sits inside a code fence; every script is named in this file. Self-tests before reporting, so a broken detector fails loudly | docstring |
+| `check_readme_coverage.py` | Every in-repo Markdown link in every tracked doc resolves (lychee reads no Markdown); every root page and page directory is named in ARCHITECTURE.md and README.md; every page directory is crawled by the link checker; every link from a published page or `.tf` file into this repo on GitHub names a path that exists; no count marker sits inside a code fence; every script is named in tools/README.md and README.md. Self-tests before reporting, so a broken detector fails loudly | docstring |
 | `check_faq_jsonld_parity.py` | FAQPage answers and glossary DefinedTerm names and descriptions must match the visible text they copy, word for word, and every visible glossary term must have a DefinedTerm. The JSON-LD copy is the text a search engine shows, so a correction made only to the visible text never reaches search results. `--fix` regenerates every copy from its page; `--check` for CI. Self-tests before reporting | docstring |
 | `check_news_banners.py` | Every news source has an on-disk banner image | docstring |
 | `check_news_dates.py` | No publish date in `news.html` or `feed.xml` lies in the future. A future date taken from a feed pins its card to the top slot and re-stamps itself on every news run; `update_news.py` clamps these at ingest, and this gate covers hand edits and restored backups | docstring |
@@ -149,4 +149,4 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 - **Leave page-level SEO fields alone.** A tool that edits pages changes its own region (cards, a recap, a JSON-LD block, glossary links) and never the `<title>`, the meta description or the `<h1>`.
 - **Mean "every page" by importing `site_pages.py`.** A tool with its own list of page directories passes a new directory without reading it, and a clean result from a directory that was never opened looks the same as a real one.
 - **Give a check a planted case.** A `--self-test` that feeds the check a known defect, and fails if the check stays silent, is what makes a clean result worth believing.
-- **Add the script to this page**, in the group it belongs to. The coverage gate fails until it is listed.
+- **Add the script to this page and to the same table in README.md**, in the group it belongs to. The coverage gate fails until it is listed in both.

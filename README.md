@@ -672,13 +672,717 @@ Edit `threat-research.html` directly. Each link is a standard `.resource-card` i
 
 ## Features
 
-- Static HTML: no database, no server-side code. Published active/active to AWS, GCP & Azure behind a single Cloudflare edge via keyless OIDC (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+- Static HTML: no database, no server-side code. Published active/active to AWS, GCP & Azure behind a single Cloudflare edge via keyless OIDC (see [How Automation Works](#-how-automation-works)).
 - URL-safety gate: every PR is scanned for unsafe URLs before merge (`check_all_site_urls.py`).
 - RSS feed: `feed.xml` regenerated with each news update. See [RSS_FEED_README.md](RSS_FEED_README.md).
 - Dark mode: toggle plus `prefers-color-scheme` detection, persisted in `localStorage`.
 - Schema markup: NewsArticle, FAQPage, Organization, Event, CollectionPage.
 - Accessibility: semantic HTML5, ARIA labels, WCAG AA contrast in both themes.
 - Search + tag filtering on news and resources pages.
+
+## 📁 Project Structure
+
+```
+csoh.org/
+│
+│  ── Entry points ──
+├── index.html                  # Homepage: three front doors + next session
+├── search.html                 # Site-wide MiniSearch full-text search
+├── 403.html                    # Custom 403 (Forbidden) error page
+├── 404.html                    # Custom 404 (Not Found) error page
+│
+│  ── Foundations ──
+├── what-is-cloud-security.html # Pillar: cloud security overview (FAQ schema)
+├── shared-responsibility-model.html # Provider vs. customer security split
+├── cloud-security-best-practices.html # Practitioner's controls checklist
+├── vendor-landscape.html       # 320+ cloud-security vendors across 32 categories
+├── glossary.html               # 331 cloud security terms with live search & cross-links
+├── topics.html                 # Topic map: the curriculum pages, grouped by section
+├── faq.html                    # Frequently asked questions (FAQPage schema)
+│
+│  ── Tool-category comparisons ──
+├── cspm-vs-cnapp.html          # CSPM vs CNAPP vs CWPP vs CIEM vs DSPM
+├── cspm-vs-cwpp.html           # Posture vs workload protection, head to head
+├── cnapp-vs-xdr.html           # CNAPP vs XDR (and CDR)
+├── cnapp-to-ai-app.html        # Case study: Wiz from CNAPP to AI-APP (author's employer, disclosed)
+│
+│  ── Platform topics ──
+├── containers.html             # Container security: boundary, escapes, IMDS, supply chain
+├── kubernetes.html             # Kubernetes & managed K8s (EKS / AKS / GKE) security
+├── serverless.html             # Lambda / Functions security: event injection, IAM, denial of wallet
+├── service-mesh-security.html  # Istio / Linkerd / Cilium / Consul, mTLS, SPIFFE/SPIRE
+├── ci-cd.html                  # CI/CD pipelines for cloud, OIDC federation, deploy strategies
+├── landing-zones.html          # Cloud foundations (AWS / Azure / GCP reference designs)
+│
+│  ── Security domains ──
+├── iam.html                    # IAM & cloud identity, RBAC/ABAC, workload identity, priv-esc
+├── cloud-logging.html          # Which logs, which plane, retention cost, first events
+├── working-a-finding.html      # Reachability, ownership, smallest fix, stayed fixed
+├── non-human-identity.html     # Non-human identity (NHI): service accounts, keys, agents
+├── human-risk.html             # Human risk: social engineering, BEC, vishing, behaviour data
+├── zero-trust.html             # NIST SP 800-207, BeyondCorp, CISA Maturity Model, ZTNA
+├── network-security.html       # VPC design, private endpoints, egress, WAF, DDoS, SASE/ZTNA
+├── data-security.html          # Envelope encryption, BYOK/HSM, secrets management, rotation
+├── vulnerability-management.html # CVSS/EPSS/KEV, reachability, SAST/SCA/DAST, SBOM/VEX, ASPM
+├── api-security.html           # OWASP API Top 10, BOLA, JWT pitfalls, GraphQL/gRPC
+├── saas-security.html          # SSPM, OAuth app risk, M365 / Workspace / Salesforce / GitHub
+├── backup-dr.html              # 3-2-1-1-0, immutability per cloud, ransomware kill chain
+├── threat-modeling.html        # STRIDE/PASTA/LINDDUN, attack trees, ATT&CK Cloud
+│
+│  ── Detection / response / offense ──
+├── cloud-soc.html              # Cloud threat monitoring, SIEM, detection engineering, IR
+├── detection-engineering.html  # Sigma, ATT&CK Cloud Matrix, detection-as-code, SIEM/lake/XDR
+├── incident-response.html      # IR lifecycle, EC2/EKS/Lambda evidence, memory forensics
+├── cloud-pentesting.html       # AWS/Azure/GCP attack paths, Pacu/ROADtools/BloodHound
+├── threat-research.html        # Curated cloud threat research directory
+├── ctfs.html                   # Dedicated cloud CTF directory (49 challenges)
+│
+│  ── Breach kill chains ──
+├── breach-timeline.html        # Index of breach kill chains (per-breach pages in breaches/)
+├── breach-lessons.html         # Cross-incident synthesis: recurring root causes across the 72 chains
+├── breach-kill-chain-decks.html # Slide decks made from the kill chains (list generated from tools/decks/breaches/published.json)
+├── cloud-breach-year-in-review.html       # Every-year hub for the reviews below
+├── cloud-breach-year-in-review-2021-2022.html # 2021-2022 review
+├── cloud-breach-year-in-review-2023.html  # 2023 review
+├── cloud-breach-year-in-review-2024.html  # 2024 review
+├── cloud-breach-year-in-review-2025.html  # The cloud/SaaS/supply-chain breaches that defined 2025
+├── cloud-breach-year-in-review-2026-h1.html  # 2026 review, the year so far
+├── kevin-mitnick.html          # Kevin Mitnick tribute page (In Memoriam, 1963-2023)
+│
+│  ── Governance + AI ──
+├── grc.html                    # Governance, Risk, Compliance: frameworks, policy-as-code
+├── compliance-frameworks.html  # SOC 2, ISO 27001, PCI DSS, HIPAA, FedRAMP, CMMC, NIST CSF, GDPR
+├── ai-learning.html            # Using AI assistants to LEARN cloud security faster
+├── ai-ml-security.html         # Securing AI workloads: OWASP LLM Top 10, agentic AI, ATLAS
+├── mcp-security.html           # Securing the Model Context Protocol
+│
+│  ── Per-cloud hubs ──
+├── aws-security.html           # AWS security hub
+├── azure-security.html         # Azure security hub
+├── gcp-security.html           # GCP security hub
+├── cloud-security-comparison.html # AWS vs Azure vs GCP: 10 tables + a 20-row scorecard
+│
+│  ── Careers ──
+├── cloud-security-careers.html # Roles, salaries, interviews, portfolio (FAQ schema)
+├── learning-path.html          # Beginner→advanced roadmap (HowTo schema)
+├── breaking-into-cloud-security.html # The realistic transition from IT support
+├── what-breaking-into-cloud-security-really-takes.html # Session digest: the unvarnished version
+├── cloud-security-degree-programs.html # Academic paths and university programs (FAQ schema)
+├── cloud-security-certifications.html # CCSK / CCSP / AWS / Azure / GCP / CKS comparison
+├── cloud-security-home-lab.html # Free-tier setups, budget guardrails, kill-switches
+├── cloud-security-how-to.html  # How-to guides hub (guides in howto/)
+├── cloud-security-interview-questions.html # Interview questions with model answers
+├── cloud-security-resume-guide.html # Resume structure, phrasing, and what hiring managers scan for
+├── cloud-security-reading-list.html # Curated reading list (staleness-checked monthly)
+├── cloud-security-portfolio-projects.html # Portfolio projects hub (walkthroughs in portfolio/)
+├── cloud-security-<role>.html  # Career role-in-depth series: engineer, architect,
+│                               #   iam-architect, appsec-engineer, cnapp-analyst,
+│                               #   detection-engineer, incident-responder, penetration-tester,
+│                               #   platform-engineer, grc-engineer, sales-engineer,
+│                               #   customer-success-engineer (FAQ schema)
+│
+│  ── Community ──
+├── sessions.html               # Weekly Zoom session information
+├── calendar.html               # Upcoming sessions, rendered from the Google Calendar feed (generated cards)
+├── countdown.html              # Stand-alone countdown to the Friday session (not linked from the site)
+├── speakers.html               # Guest speaker archive
+├── present.html                # How to pitch a talk for a Friday session
+├── community.html              # Community & Signal chat
+├── mentorship.html             # Community mentorship program
+├── conferences.html            # Security & hacker conferences directory with pros/cons
+├── presentations.html          # Archive of recorded presentations
+├── meetings.html               # Weekly meeting recaps (124 entries, topic-by-topic)
+├── chat-resources.html         # Community-shared URLs from Zoom sessions
+├── what-practitioners-think.html # Hub for the session-digest series below
+├── what-practitioners-think-about-ai-security.html
+├── what-practitioners-think-about-security-regulation.html
+├── what-practitioners-think-about-supply-chain-security.html
+├── what-practitioners-think-about-vulnerability-management.html
+├── what-practitioners-think-about-security-conferences.html
+├── what-practitioners-think-about-human-risk.html
+├── what-practitioners-think-about-identity.html
+│
+│  ── Catalogs & feeds ──
+├── resources.html              # Resource hub: search + the category pages below
+├── resources-ctf-challenges.html # CTF Challenges & Vulnerable Environments
+├── resources-labs-training.html # Hands-On Labs & Training Platforms
+├── resources-security-tools.html # Security Tools & Platforms
+├── resources-certifications.html # Certifications & Professional Development
+├── resources-ai-security.html # AI Security & LLM Protection
+├── resources-job-search.html # Job Search & Career Development
+├── resources-newsletters.html # Cloud Security Newsletters
+├── resources-github-projects.html # Cloud Security GitHub Projects
+├── news.html                   # Cloud security news (the 120 most recent articles)
+├── rss.html                    # Landing page explaining the RSS feeds to subscribers
+│
+│  ── Behind the scenes (the dogfooded stack) ──
+├── cloud-deployment.html       # Multi-cloud deploy architecture
+├── github-actions.html         # Learn GitHub Actions via our heavily-commented workflows
+├── terraform.html              # Learn Terraform via our own multi-cloud IaC
+├── version-control.html        # Git & version-control fundamentals via this repo
+├── how-csoh-org-is-secured.html # The site's own security model, end to end
+├── contribute.html             # General contributions guide
+├── contribute-resources.html   # Resource submission web form / guide
+│
+│  ── About & policy ──
+├── about.html                  # About CSOH: mission and ethos
+├── about-shawn-nunley.html     # Founder bio (Person / ProfilePage schema, E-E-A-T)
+├── code-of-conduct.html        # Community Code of Conduct
+├── privacy.html                # Privacy Policy (no cookies, no cross-site trackers, no on-site ads)
+├── security-policy.html        # Security disclosure policy page
+├── google66d489593949bd4c.html # Google Search Console verification token
+│
+│  ── Subdirectory page sets ──
+├── breaches/                   # 72 per-breach kill chain pages (Capital One, SolarWinds, etc.)
+├── meetings/                   # 124 per-meeting recap pages (split from meetings.html)
+├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
+├── homelab/                    # Deep command-line home-lab walkthroughs
+├── howto/                      # 24 how-to guides: policy, query and SIEM detection languages
+│
+│  ── Shared assets ──
+├── style.css                   # Main stylesheet (responsive design + dark mode)
+├── main.js                     # Shared interactive features: search, filter, sort, dark-mode
+│                               #   toggle, card icons, tooltips, code-block copy buttons and
+│                               #   highlighting, heading anchors, TOC scroll-spy, back-to-top
+├── theme.js                    # First script in <head>, deferred: applies a stored theme
+│                               #   and honours Do Not Track and Global Privacy Control
+│                               #   for the page-view counter. Stamped by
+│                               #   tools/add_theme_script.py and gated in CI
+├── chat-resources.js           # chat-resources.html-specific filtering/search
+├── meetings.js                 # meetings.html-specific index + filters + speaker filter
+├── glossary.js                 # glossary.html-specific search/filter
+├── card-finder.js              # search field + index above the cards (deck list, breach timeline)
+├── page-finder.js              # "Find on this page" in long guides and kill chains
+├── breach-timeline.css         # breach-timeline.html-specific styles
+├── countdown.css               # countdown.html styles (dark clock face, self-hosted fonts)
+├── countdown.js                # countdown.html split-flap clock logic
+├── 404.js                      # 404-page "did you mean" suggestions
+├── resources-hub.js            # resources.html: search across every category page
+├── noscript.css                # Loaded inside <noscript>: keeps the nav reachable with JavaScript off
+├── search.css                  # search.html styles (external, for the strict CSP)
+├── search-init.js              # search.html: index load, MiniSearch wiring, result render
+├── search-index.json           # Site-wide search index (auto-generated at deploy time)
+├── search-synonyms.json        # Acronym ↔ expansion map fed into the search index
+├── meetings-search-index.json  # Search index for meeting recaps (auto-generated)
+├── resources-index.json        # One compact row per resource card, read by resources-hub.js (auto-generated)
+├── vendor/                     # Self-hosted third-party JS (SRI-pinned, first-party origin)
+│   ├── README.md               # What each file is, and the local patches applied to it
+│   ├── minisearch-7.1.2.min.js # Search library used by search-init.js
+│   └── goatcounter-count.js    # Cookieless page-view counter loader
+├── fonts/                      # Self-hosted web fonts (see fonts/README.md)
+│
+│  ── Feeds & machine-readable files ──
+├── feed.xml                    # News RSS feed (auto-generated by update_news.py)
+├── recaps.xml                  # Meeting-recap RSS feed (tools/generate_recaps_rss.py)
+├── sitemap.xml                 # XML sitemap for search engines
+├── robots.txt                  # Crawling rules (all major crawlers, with the AI/LLM crawlers allowed by name)
+├── llms.txt                    # Site summary for LLM crawlers
+├── humans.txt                  # Human-readable credits, linked via <link rel="author">
+├── manifest.json               # PWA manifest (Add to Home Screen)
+├── csoh.ics                    # Calendar file for the recurring Friday session
+├── security.txt                # Security contact (root mirror)
+├── .well-known/                # Well-known endpoints (carved out of the dotfile deny)
+│   ├── security.txt            # Security.txt at the RFC 9116 canonical location
+│   └── mta-sts.txt             # MTA-STS policy (served via mta-sts.csoh.org)
+│
+│  ── Images ──
+├── img/                        # Images and preview thumbnails
+│   ├── og/                     # 1200×630 social cards (+ breaches/, portfolio/, meetings/)
+│   ├── previews/               # Resource preview screenshots
+│   ├── thumbs/                 # 3:2 glyph tiles for the compact card grids
+│   ├── kevin-mitnick/          # Images for kevin-mitnick.html
+│   ├── news-banners/           # Per-source banner images for news.html
+│   ├── authors/                # Author / speaker photos
+│   ├── icons/                  # Favicons and PWA icons
+│   └── photos/                 # Miscellaneous site photography
+├── chat-screenshots/           # Per-URL screenshots shown in chat-resources.html
+├── email-screenshots/          # Newsletter screenshots referenced from community pages
+├── favicon.png, banner.png, banner.webp, apple-touch-icon.png, apple-touch-icon-precomposed.png  # The five images kept at the repo root
+│
+├── tools/                      # Automation and maintenance scripts (see table below)
+│
+├── update_news.py              # News aggregation script (63 RSS feeds, runs every 3 hours)
+├── update_sri.py               # Updates SRI hashes & cache-bust params across HTML files
+│
+├── .github/workflows/          # 23 CI/CD workflows (see "How Automation Works" below)
+│
+├── seo-audits/                 # SEO audit reports + SCORECARD.md (excluded from deploy filters)
+├── preview-mapping.json        # Metadata for resource previews
+├── dist/                       # Build output from tools/stage_site.sh (gitignored)
+│
+│  ── Server & container config ──
+├── nginx.conf                  # Nginx server config (Docker / Cloud Run deployments)
+├── nginx-security-headers.conf # Security-header snippet included by nginx.conf
+├── Dockerfile                  # Container build for the GCP Cloud Run origin
+├── docker-compose.yml          # Compose config for running the site locally in Docker
+├── .dockerignore               # Files excluded from the Docker build context
+│
+│  ── Tooling config ──
+├── .lychee.toml                # Config for the broken-link-checker workflow
+├── .yamllint.yml               # Config for the yamllint job in lint.yml
+├── pyproject.toml              # Config for the ruff job in lint.yml (Python lint)
+├── .trivyignore.yaml           # Time-boxed Trivy CVE suppressions for the Cloud Run image
+├── .editorconfig               # Editor consistency rules
+│
+├── infra/                      # Infrastructure-as-code for the multi-cloud deploy
+│   ├── README.md               # Architecture, cost, and cutover runbook
+│   ├── MANUAL_SECURITY_STEPS.md   # Steps needing a dashboard/registrar login
+│   ├── AWS_IDENTITY_MIGRATION.md  # Root-account → Identity Center runbook
+│   └── terraform/              # Terraform for AWS, GCP, Azure & Cloudflare. Every .tf file is
+│       │                       #   commented line by line so a newcomer can read it
+│       ├── aws/                # S3 + CloudFront origin, OIDC deploy role
+│       ├── gcp/                # Cloud Run origin, Workload Identity Federation, Artifact Registry
+│       ├── azure/              # Blob static-website origin, federated identity
+│       └── cloudflare/         # Edge: zone, rules, active/active load balancer + health checks
+│
+├── docs/                       # EDITORIAL_STANDARDS.md (the writing standard), agent-lessons.md (rules for agent sessions),
+│                               #   superpowers/ (plans and specs from past build-outs)
+├── CLAUDE.md                   # Repo gotchas for humans and agents working here
+├── AGENTS.md                   # Short pointer: read and follow CLAUDE.md
+├── CONTRIBUTING.md             # Umbrella contributing guide
+├── CONTRIBUTING_RESOURCES.md   # Contributing resources specifically
+├── CONTRIBUTING_CTFS.md        # Contributing CTFs specifically
+├── CONTRIBUTING_KILL_CHAINS.md # Contributing breach kill chains specifically
+├── ARCHITECTURE.md             # How the parts fit together, and a short repo map
+├── DEVELOPMENT.md              # Local development, the workflows and the deploy pipeline
+├── SECURITY.md                 # Security reporting policy
+├── RSS_FEED_README.md          # RSS feed usage guide for subscribers
+├── .gitignore                  # Git exclusion rules
+├── README.md                   # This file
+└── LICENSE                     # The three licenses: code, editorial content, slide decks
+```
+
+### The `tools/` directory
+
+Every script is stdlib-first, idempotent, and only writes when content actually changes (see [tools/README.md, Writing or changing a tool](tools/README.md#writing-or-changing-a-tool)). Scripts with a `_README.md` beside them have long-form docs; the rest are documented by their module docstring. [tools/README.md](tools/README.md) carries the same tables, with notes on running the tools and on what a run changes. `tools/check_readme_coverage.py` fails a pull request when a script is missing from either list.
+
+**Content ingest (interactive or credentialed)**
+
+| Script | What it does | Docs |
+|---|---|---|
+| `submit_resource.py` | Interactive resource submission with URL validation + PR creation | [README](tools/SUBMIT_RESOURCE_README.md) |
+| `submit_news_source.py` | Interactive news-source (RSS/Atom feed) submission | [README](tools/SUBMIT_NEWS_SOURCE_README.md) |
+| `submit_ctf.py` | Interactive cloud-CTF submission for `ctfs.html` | [README](tools/SUBMIT_CTF_README.md) |
+| `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](tools/ADD_MEETING_README.md) |
+| `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](tools/FETCH_ZOOM_TRANSCRIPT_README.md) |
+| `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](tools/BACKFILL_ZOOM_SUMMARIES_README.md) |
+
+**Generators that stamp pages (run after content changes)**
+
+| Script | What it does | Docs |
+|---|---|---|
+| `sync_chrome.py` | Stamps one canonical nav, header buttons and footer onto every page. `--check` is a gate in CI | [README](tools/SYNC_CHROME_README.md) |
+| `sync_counts.py` | Recomputes every count on the site (JSON-LD `numberOfItems`, count markers, OG subtitles) from the real cards. `--check` reports drift and writes nothing; no workflow runs it, so run it yourself | [README](tools/SYNC_COUNTS_README.md) |
+| `crosslink_glossary.py` | Adds `id="term-…"` to glossary `<dt>`s and links every term mention inside `<dd>`s | [README](tools/CROSSLINK_GLOSSARY_README.md) |
+| `crosslink_pages.py` | Links the first occurrence of each glossary term across the rest of the site | [README](tools/CROSSLINK_PAGES_README.md) |
+| `sync_glossary_usage.py` | Lists, under each glossary entry, every page that links to it ("Used on N pages") | docstring |
+| `sync_breach_timeline_index.py` | Renders the search field, industry buttons and kill chain index on `breach-timeline.html` from its breach cards | docstring |
+| `breach_industries.py` | The industries a kill chain can be tagged with, their synonyms, and the exact "Industries hit" line on a card | docstring |
+| `register_kill_chain.py` | Writes the timeline ItemList, breach pagers and sitemap entries from the card order, and checks every kill chain is registered everywhere | docstring |
+| `check_card_finder_js.py` | Runs `card-finder.js` in a browser against a fixture page; run by hand after changing the search script | docstring |
+| `sync_breach_deck_index.py` | Renders the deck index, search field and cards on `breach-kill-chain-decks.html` from the published breach decks | docstring |
+| `sync_page_finder.py` | Stamps the "Find on this page" field into the contents box of the long guides it lists and above every kill chain | docstring |
+| `card_finder.py` | Shared markup for a card finder (search field plus a year-grouped index of a page's cards), used by both index generators above; `card-finder.js` reads everything it needs from this markup | docstring |
+| `glossary_terms.py` | Shared headword parsing behind both cross-linkers, so there is one answer to "what strings link to this `<dt>`?" and no second copy to drift | docstring |
+| `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `check_all_site_urls.py`, `sync_chrome.py`, `sync_counts.py`, `sync_glossary_usage.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
+| `jsonld_safe.py` | Writes JSON so it is safe inside `<script type="application/ld+json">`: every `<` becomes the escape `\u003c`, so text that reached a title cannot close the script element or open a comment. Every tool that writes a JSON-LD block uses it | docstring |
+| `commit_markers.py` | Finds a CI-skip marker in text that is about to become a commit message. The three submit tools import it and refuse a name that holds one, because GitHub runs no workflow for such a commit and nothing reports it | docstring |
+| `local_server.py` | A throwaway static file server on 127.0.0.1, started by the tools that drive a browser (`check_mobile_layout.py` and the image generators) | docstring |
+| `inject_meeting_topic_links.py` | Injects contextual topic-page links into recap bodies | [README](tools/INJECT_MEETING_TOPIC_LINKS_README.md) |
+| `inject_session_blocks.py` | Stamps a "From the Friday sessions" block onto topic pages | [README](tools/INJECT_SESSION_BLOCKS_README.md) |
+| `update_presentations_schema.py` | Regenerates the `VideoObject` JSON-LD on `presentations.html` | [README](tools/UPDATE_PRESENTATIONS_SCHEMA_README.md) |
+| `sync_recap_videos.py` | Carries each recorded session's link and `VideoObject` from its `presentations.html` card onto its recap in `meetings/` | [README](tools/SYNC_RECAP_VIDEOS_README.md) |
+| `sync_latest_recap.py` | Points the "Latest recap" link on `sessions.html` (`data-latest-recap`) at the newest recap in `meetings/`; `add_meeting.py` runs it, and `--check` gates it in CI | docstring |
+| `sync_next_session.py` | Stamps the next Friday session's date into the visible banner on `index.html` / `sessions.html` and into `sessions.html`'s `Event` JSON-LD, read from `csoh.ics` | docstring |
+| `sync_calendar.py` | Renders the next twelve occurrences from the CSOH Google Calendar's public feed into the cards on `calendar.html`, scrubbing join links | [README](tools/SYNC_CALENDAR_README.md) |
+| `update_sitemap.py` | Refreshes `<lastmod>` in `sitemap.xml` (does **not** discover new pages) | [README](tools/UPDATE_SITEMAP_README.md) |
+| `normalize_urls.py` | Strips tracking parameters, upgrades `http` to `https`, resolves redirects | docstring |
+| `update_sri.py` (repo root) | Recomputes SRI hashes + `?v=` cache-bust keys for every shared asset | [README](tools/UPDATE_SRI_README.md) |
+| `update_news.py` (repo root) | Pulls <!--count:feeds-->63<!--/count--> RSS feeds into `news.html`, `feed.xml` and the sitemap dates | [README](tools/UPDATE_NEWS_README.md) |
+
+**Generators that build indexes, feeds and images**
+
+| Script | What it does | Docs |
+|---|---|---|
+| `build_search_index.py` | Builds `search-index.json` (one entry per `<section id>` + glossary term) | docstring |
+| `stamp_card_ids.py` | Stamps a deep-link `id` on every resource card, so a search result lands on the card and not at the top of its category page | docstring |
+| `stamp_code_langs.py` | Stamps `data-lang` on every `<div class="code-block"><pre>` block, which drives the language label (rendered from CSS, so it survives JavaScript being off) and the syntax highlighting in `main.js` | docstring |
+| `build_meetings_search_index.py` | Builds `meetings-search-index.json` over full recap text | docstring |
+| `generate_recaps_rss.py` | Builds `recaps.xml`, the meeting-recap RSS feed | docstring |
+| `generate_og_images.py` | 1200×630 social cards for top-level pages | docstring |
+| `generate_meeting_og_images.py` | 1200×630 social cards for meeting recaps | [README](tools/GENERATE_MEETING_OG_IMAGES_README.md) |
+| `generate_thumbnails.py` | 3:2 glyph tiles for the compact card grids (`img/thumbs/`) | docstring |
+| `generate_news_banners.py` | Banner images for news sources | docstring |
+| `generate_preview.py` | Screenshot previews for resource cards | [README](tools/GENERATE_PREVIEW_README.md) |
+| `generate_webp.py` | `.webp` siblings for every raster image | docstring |
+| `wrap_img_webp.py` | Wraps `<img>` in `<picture>` with a WebP `<source>` | docstring |
+
+**Slide decks and editorial passes**
+
+| Script | What it does | Docs |
+|---|---|---|
+| `build_howto_decks.py` | Parses the how-to deck outlines in `tools/decks/`, enforces the deck style limits (`--check` in CI), builds `.pptx` files and stamps each guide's deck links from `tools/decks/published.json`. Rendering lives in `howto_deck_render.py` | [README](tools/DECKS_README.md) |
+| `build_breach_decks.py` | The same for the breach kill chain decks in `tools/decks/breaches/`, with each outline gated against its breach page. Rendering lives in `breach_deck_render.py` | [README](tools/DECKS_README.md#breach-kill-chain-decks) |
+| `build_topic_decks.py` | The same for the topic decks in `tools/decks/topics/`, built on the breach deck builder. Rendering lives in `topic_deck_render.py` | [README](tools/DECKS_README.md#topic-outline-format) |
+| `deai_segments.py` | Extracts prose segments for a style-only rewrite and applies a rewrite only when a mechanical check proves it changed no markup, link, number, hedge or quote ([EDITORIAL_STANDARDS.md](docs/EDITORIAL_STANDARDS.md) section 9) | [README](tools/DEAI_SEGMENTS_README.md) |
+
+**Gates and audits (report or fail, never edit content)**
+
+| Script | What it does | Docs |
+|---|---|---|
+| `check_all_site_urls.py` | Site-wide URL safety scan (phishing patterns, suspicious TLDs, shorteners) | [README](tools/CHECK_URL_SAFETY_README.md) |
+| `check_url_safety.py` | The single-URL validator `check_all_site_urls.py` is built on | [README](tools/CHECK_URL_SAFETY_README.md) |
+| `check_jsonld.py` | Every JSON-LD block must be valid JSON, and every breadcrumb trail must end at its own page and name the same pages as the visible breadcrumb | docstring |
+| `check_csp.py` | Nothing in a page that production's Content-Security-Policy would drop: inline script or style, `style=` and `on*=` attributes, `javascript:` URLs, and sources the policy does not list. Reads the policy from `nginx-security-headers.conf` | docstring |
+| `check_svg_dimensions.py` | `width`/`height` on every `<svg>` that has a `viewBox` | docstring |
+| `check_crosslink_coverage.py` | Every root page is either cross-linked or explicitly opted out. `crosslink_pages.py` skips an unlisted page silently, so without this gate an omission never surfaces | docstring |
+| `check_glossary_coverage.py` | Glossary invariants: unique `<dt>` ids, no alias claimed by two entries, anchors resolve, no unreachable entry added by accident | docstring |
+| `check_docs_consistency.py` | The mechanical half of the weekly documentation review: visible dates vs JSON-LD, social-card assets, false count claims, glossary orphans. Fixes what is derivable, reports the rest, deletes nothing | [README](tools/DOCS_CONSISTENCY_README.md) |
+| `check_readme_coverage.py` | Every in-repo Markdown link in every tracked doc resolves (lychee reads no Markdown); every root page and page directory is named in ARCHITECTURE.md and README.md; every page directory is crawled by the link checker; every link from a published page or `.tf` file into this repo on GitHub names a path that exists; no count marker sits inside a code fence; every script is named in tools/README.md and README.md. Self-tests before reporting, so a broken detector fails loudly | docstring |
+| `check_faq_jsonld_parity.py` | FAQPage answers and glossary DefinedTerm names and descriptions must match the visible text they copy, word for word, and every visible glossary term must have a DefinedTerm. The JSON-LD copy is the text a search engine shows, so a correction made only to the visible text never reaches search results. `--fix` regenerates every copy from its page; `--check` for CI. Self-tests before reporting | docstring |
+| `check_news_banners.py` | Every news source has an on-disk banner image | docstring |
+| `check_news_dates.py` | No publish date in `news.html` or `feed.xml` lies in the future. A future date taken from a feed pins its card to the top slot and re-stamps itself on every news run; `update_news.py` clamps these at ingest, and this gate covers hand edits and restored backups | docstring |
+| `check_private_invites.py` | No private join link (Signal group or contact links, private Telegram and WhatsApp invites) in anything published. Public Discord invites and public `t.me/<name>` channels are allowed. Runs in `validate-html.yml` and both deploy workflows | docstring |
+| `add_theme_script.py` | Stamps the deferred `theme.js` tag into every page's `<head>`, above the stylesheet and ahead of every other script. A page that misses it ignores a visitor's stored theme and their Do Not Track or Global Privacy Control signal. `--check` for CI also fails a page that loads the analytics counter without `theme.js` ahead of it, or that hides the nav behind scripts without linking `noscript.css` | docstring |
+| `sync_dark_branch.py` | Keeps `style.css`'s two dark branches in step: the `[data-theme="dark"]` toggle branch and the `prefers-color-scheme` system branch, which is what a dark-OS visitor renders through before `main.js` runs (and permanently, with JS off). `--check` for CI | docstring |
+| `check_mobile_layout.py` | Mobile layout regression check | docstring |
+| `pr_security_triage.py` | Deterministic security triage of an untrusted PR diff, behind `security-impact-review.yml` | docstring |
+| `pr_files_to_diff.py` | Rebuilds a unified diff from the paginated pull request files API, with file modes from the git trees API, for PRs too large for GitHub's whole-PR diff. `--self-test` reads its output back through the triage parser | docstring |
+| `run_seo_audit.py` | Deterministic structural SEO audit. Writes a report under `seo-audits/` and a scorecard row | [README](tools/RUN_SEO_AUDIT_README.md) |
+| `check_pagespeed.py` | Google PageSpeed Insights, mobile and desktop. Writes a scorecard row | [README](tools/CHECK_PAGESPEED_README.md) |
+| `check_lighthouse.py` | Lighthouse SEO / a11y / perf threshold check | [README](tools/CHECK_LIGHTHOUSE_README.md) |
+| `check_edge_headers.py` | Asserts the live security headers match `rules.tf`. The Cloudflare ruleset ignores changes to its rules after creation, so Terraform cannot catch drift | [README](tools/CHECK_EDGE_HEADERS_README.md) |
+| `check_robots_parity.py` | Asserts the live `robots.txt` matches the repo, catching an edge-injected managed `robots.txt` | [README](tools/CHECK_ROBOTS_PARITY_README.md) |
+| `check_reading_list_staleness.py` | Flags reading-list sources that stopped publishing | [README](tools/CHECK_READING_LIST_STALENESS_README.md) |
+| `check_meeting_staleness.py` | Flags a stalled meeting-recap cadence | docstring |
+| `check_conference_staleness.py` | Flags conference "Next:" dates that have gone stale | docstring |
+
+**Build, packaging and other files**
+
+| File | What it does |
+|---|---|
+| `stage_site.sh` | Produces `dist/`, the public file set. The deploy build runs it for the S3 and Azure origins, and the first stage of the `Dockerfile` runs it for the GCP image |
+| `site-publish.filter` | The rsync filter `stage_site.sh` applies: the one definition of which files are public. It is a deny-list, so anything no rule names is published |
+| `url_resolution_cache.json` | CI-seeded redirect cache for `normalize_urls.py` (never commit a local copy) |
+| `awesome-list-submissions.md` | Tracking notes for awesome-list outreach |
+| `rotate_secrets.py` | Inventories, audits, and rolls the short tail of long-lived credentials that cannot federate. Everything else in the deploy path is OIDC or App tokens that expire in ~1h; this tail is the part with no forcing function, because nothing breaks and nothing warns as those tokens age | docstring |
+
+## 🛠️ Managing Content
+
+### Adding a New Resource
+
+**Fastest option:** Run `python3 tools/submit_resource.py` to add a resource interactively.
+**Script guide:** [tools/SUBMIT_RESOURCE_README.md](tools/SUBMIT_RESOURCE_README.md). The full contribution guide is [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md).
+
+1. **Open the page for the resource's category** in your editor: `resources-ctf-challenges.html`, `resources-labs-training.html`, `resources-security-tools.html`, `resources-certifications.html`, `resources-ai-security.html`, `resources-job-search.html`, `resources-newsletters.html` or `resources-github-projects.html`. `resources.html` is a generated hub and holds no resource cards
+2. **Find the card grid**, `<div class="resource-grid">`
+3. **Add a new resource card** inside it:
+
+```html
+<a href="https://resource-url.com" class="card-link" target="_blank" rel="noopener noreferrer">
+    <div class="resource-card" data-tooltip="Extended 2-3 sentence description shown on hover. Cover what makes it unique, who benefits most, and prerequisites or cost.">
+        <h3>Resource Name</h3>
+        <p>Brief description of what this resource offers and why it's valuable for cloud security professionals.</p>
+        <div class="resource-tags">
+            <span class="tag">AWS</span>
+            <span class="tag">Security</span>
+        </div>
+    </div>
+</a>
+```
+
+**Counts and ids:** leave them alone. `tools/sync_counts.py` recalculates every count from the cards, and `tools/stamp_card_ids.py` gives the new card the `id` that site search links to.
+
+**Preview images:** leave the `<img>` out. After the pull request is merged, the housekeeping workflow captures a screenshot and records it in `preview-mapping.json`, and the card shows it.
+
+4. **Open a pull request.** The site deploys when it is merged
+
+### Adding a New Article to News
+
+News articles are **updated automatically**, so you don't need to add them by hand. A GitHub Actions workflow runs every 3 hours, pulls articles from <!--count:feeds-->63<!--/count--> cloud security RSS feeds, and creates a pull request with the new content. See the [How Automation Works](#-how-automation-works) section below for details, or read the full docs in [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md).
+
+To **add a new news source**, either:
+
+1. Run `python3 tools/submit_news_source.py` (interactive, recommended)
+2. Or edit the `FEEDS` list at the top of `update_news.py` manually
+
+**Script guide:** [tools/SUBMIT_NEWS_SOURCE_README.md](tools/SUBMIT_NEWS_SOURCE_README.md)
+
+### Adding a New Zoom Session or Presentation
+
+1. **For Sessions:** Edit `sessions.html` to add session details. The next-session date and its `Event` markup are stamped from `csoh.ics` by `tools/sync_next_session.py`, so do not edit those by hand
+
+2. **For Presentations:** Edit `presentations.html` and add a new card with:
+   - Date and title
+   - Speaker name
+   - Description
+   - Topic tags
+   - Video/presentation link
+
+   Housekeeping then regenerates the `VideoObject` schema and carries the recording link onto that session's recap.
+
+### Adding a New Meeting Recap
+
+Meeting recaps are one page each under `meetings/`, with a card on `meetings.html`. They are ingested from Zoom, not written by hand. Every Saturday `publish-recaps.yml` pulls the Zoom AI Companion summary for any Friday session that is not yet on the site and opens a pull request, which a human reviews and merges. The same tools run by hand:
+
+- **One recap from a saved note:** `python3 tools/add_meeting.py path/to/note` writes the recap page `meetings/YYYY-MM-DD.html` and adds its card to `meetings.html`. The note can be an Apple Notes HTML export, Markdown or plain text. When the note has to be written from the recording, `python3 tools/fetch_zoom_transcript.py` pulls the VTT transcript from the Zoom cloud recording. See [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) and [tools/FETCH_ZOOM_TRANSCRIPT_README.md](tools/FETCH_ZOOM_TRANSCRIPT_README.md).
+- **Bulk backfill from Zoom AI Companion summaries:** `python3 tools/backfill_zoom_summaries.py` imports every AI Companion summary on the account in one pass. See [tools/BACKFILL_ZOOM_SUMMARIES_README.md](tools/BACKFILL_ZOOM_SUMMARIES_README.md).
+
+The two Zoom tools require Zoom Server-to-Server OAuth credentials in a local `.env` (the variable names are in the READMEs linked above).
+
+### Adding a New CTF
+
+Run `python3 tools/submit_ctf.py` to add a challenge to `ctfs.html` interactively. See [tools/SUBMIT_CTF_README.md](tools/SUBMIT_CTF_README.md) for the script, or [CONTRIBUTING_CTFS.md](CONTRIBUTING_CTFS.md) for the full contribution guide.
+
+### Adding a Glossary Term
+
+1. Open `glossary.html` and locate the right `<h2 id="...">` section (cloud models, compute/containers, IAM, network, data, detection, posture, vuln, compliance, attack, AI, ops, standards bodies).
+2. Add a new `<dt>...</dt>` + `<dd>...</dd>` pair anywhere inside that section's `<dl class="glossary-list">`. Write an acronym as `ABBR (Long Form)`, or just `Term Name`; separate alternative names with a spaced slash. Do not write an `id`, a glossary link or any JSON-LD by hand.
+3. Run `python3 tools/crosslink_glossary.py`. It will:
+   - Add an `id="term-..."` to your new `<dt>`.
+   - Hyperlink your new term wherever it appears in other definitions.
+   - Hyperlink any existing terms that appear in your new definition.
+4. Run `python3 tools/check_faq_jsonld_parity.py --fix`. It adds the `DefinedTerm` for the new entry to the glossary's JSON-LD, copied from the visible text.
+5. Run `python3 tools/sync_counts.py`. It owns every place the glossary states its size (the search-bar placeholder, the descriptions, the visible count), so do not edit those numbers by hand.
+6. Link the term from other pages and rebuild the "Used on N pages" lists. A bare run of `tools/crosslink_pages.py` rewrites the glossary links on every page, so follow the steps in the guide below to touch only the pages you mean to.
+
+The scripts are idempotent and safe to re-run. [tools/CROSSLINK_GLOSSARY_README.md](tools/CROSSLINK_GLOSSARY_README.md#adding-a-new-glossary-term) is the full recipe, with the gate that checks each step.
+
+### Customizing the Homepage
+
+The homepage opens with three doors and the next-session strip. There is no resource-category grid. Edit `index.html`:
+- Hero copy (`.hero--home`): the heading, the one-line lede, and one button that goes to the mailing list sign-up, where the Zoom link is sent
+- The three `#doors` cards (learning path / topics / sessions)
+- The next-session strip (`.next-session`) and its buttons. The stamped date is owned by `tools/sync_next_session.py`, so do not hand-edit it
+- The stat strip. Its resource and deck counts sit in count markers owned by `tools/sync_counts.py`; the attendance and community figures are typed by hand
+- The community, testimonials and about sections below it
+
+## 🤖 How Automation Works
+
+This site uses **GitHub Actions workflows** to automate all major site updates. Every workflow file is commented line by line. They double as the teaching material behind [github-actions.html](https://csoh.org/github-actions.html), so read them if you want the full story.
+
+The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `weekly-docs-review` (rotating accuracy review, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->23<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
+
+**Content automation (writes to the site)**
+
+| Workflow | When | What it does |
+|---|---|---|
+| [`update-news.yml`](.github/workflows/update-news.yml) | every 3h | Pulls <!--count:feeds-->63<!--/count--> RSS/Atom feeds, rewrites `news.html`, `feed.xml`, sitemap lastmod; opens a PR that auto-merges if the diff is news files only |
+| [`update-calendar.yml`](.github/workflows/update-calendar.yml) | every 6h | Renders the CSOH Google Calendar's public feed into the cards on `calendar.html`; opens a PR that auto-merges if the diff is that page only |
+| [`update-resources.yml`](.github/workflows/update-resources.yml) | Mon 14:00 | `claude-code-action` adds 2-3 fresh entries to each of the eight `resources-*.html` category pages; auto-merges only if the diff is those pages |
+| [`update-counts.yml`](.github/workflows/update-counts.yml) | Mon 07:30, and push to `main` on the files it counts | Recomputes every count on the site from the real cards and refreshes the count share-cards |
+| [`normalize-urls.yml`](.github/workflows/normalize-urls.yml) | 1st of month, 08:00 | Deep URL-normalization pass; opens a PR for a human to approve and merge |
+| [`site-update-deploy.yml`](.github/workflows/site-update-deploy.yml) | push to `main` on site files | Chained housekeeping commits: SRI, URL safety, normalization, schema, sitemap, previews |
+
+**Deploy**
+
+| Workflow | When | What it does |
+|---|---|---|
+| [`deploy.yml`](.github/workflows/deploy.yml) | push to `main` on site files | Builds once, publishes active/active to AWS + GCP + Azure behind Cloudflare, keyless OIDC per cloud |
+| [`pr-preview.yml`](.github/workflows/pr-preview.yml) | PR opened or updated from a branch in this repo (not forks); approval, changes requested or close; daily sweep | Builds the PR head into its own preview URL on the `csoh-site-preview` Cloud Run service and posts the link as a PR comment; removes it on approval, changes requested or close. Preview images never go to the production image repository |
+
+**PR quality gates**
+
+| Workflow | When | Blocks the PR? |
+|---|---|---|
+| [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | Yes. Six jobs: `actionlint`, `ruff`, `yamllint`, the workflow-secret audit, the dark-mode mirror check, and the self-tests of the tools that handle text from outside the repository |
+| [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Yes, with a PR comment. W3C HTML5 validator plus the repo gates listed in the workflow file |
+| [`check-url-safety.yml`](.github/workflows/check-url-safety.yml) | every PR (the scan runs when HTML changed); Mon 06:30 | Yes: phishing patterns, suspicious TLDs, shortener domains |
+| [`check-broken-links.yml`](.github/workflows/check-broken-links.yml) | PRs that touch `**.html` or `**.tf`, and Mon 06:00 | No. lychee crawl; findings go to the weekly tracking issue and nothing is posted on the PR |
+| [`security-impact-review.yml`](.github/workflows/security-impact-review.yml) | PRs from anyone who is not the repo owner or `csoh-ci` | No. Deterministic triage via [`tools/pr_security_triage.py`](tools/pr_security_triage.py) sets the verdict, an advisory review layer cannot change it, and both are posted as one PR comment. The run goes red, but it is not a required check |
+
+**Periodic audits (report-only, never edit the site)**
+
+| Workflow | When | Where the report lands |
+|---|---|---|
+| [`check-pagespeed.yml`](.github/workflows/check-pagespeed.yml) | Mon 14:00 | Row in `seo-audits/SCORECARD.md`; issue on regression |
+| [`run-seo-audit.yml`](.github/workflows/run-seo-audit.yml) | Mon 14:15 | Row in `seo-audits/SCORECARD.md` + `seo-audits/YYYY-MM-DD.md`; issue on regression |
+| [`check-meeting-staleness.yml`](.github/workflows/check-meeting-staleness.yml) | Mon 15:00 | Sticky issue labeled `meeting-staleness` |
+| [`check-reading-list-staleness.yml`](.github/workflows/check-reading-list-staleness.yml) | 1st of month, 07:00 | Sticky issue labeled `reading-list-staleness` |
+| [`check-conference-staleness.yml`](.github/workflows/check-conference-staleness.yml) | 1st of month, 14:00 | Sticky issue labeled `conference-staleness` for stale "Next:" dates on `conferences.html` |
+
+### Site Housekeeping Workflow
+
+**Workflow file:** `.github/workflows/site-update-deploy.yml`
+
+**Triggers on pushes to `main` when these files change:**
+- `**.html`. Note the double `*`: GitHub's `*` does not match `/`, so `'*.html'`
+  would mean *root-level pages only* and a commit touching just `breaches/`,
+  `meetings/`, `portfolio/`, `homelab/` or `howto/` would never trigger the
+  workflow. That failure is silent: nothing errors, the push looks fine, and the
+  change waits for the next unrelated commit.
+- `style.css`, `search.css`, `breach-timeline.css`, `noscript.css`, `countdown.css`
+- `main.js`, `theme.js`, `chat-resources.js`, `meetings.js`, `glossary.js`, `card-finder.js`, `page-finder.js`, `404.js`, `resources-hub.js`, `search-init.js`, `countdown.js`
+- `resources-index.json`, `vendor/**`, `fonts/**`, `chat-screenshots/**`, `img/**`
+- `update_sri.py`, `csoh.ics`, `tools/sync_next_session.py`
+- Manual trigger via the GitHub Actions tab
+
+Re-derive the published set with `./tools/stage_site.sh /tmp/dist && find /tmp/dist -maxdepth 1`
+when you add a file, and add it to `deploy.yml`'s filter, and to this one when a
+housekeeping step acts on it. Widening a filter is always the safe direction: a
+superfluous pattern costs one redundant deploy of identical bytes, a missing one
+costs a change that never goes live.
+
+**What it does (housekeeping only; the actual deploy is `deploy.yml`):**
+- Updates SRI hashes and cache-busting tags if CSS/JS changed (using `update_sri.py`)
+- Checks URL safety, and stops before normalization if unsafe URLs are detected (using `check_all_site_urls.py`)
+- Normalizes URLs: strips tracking parameters, upgrades HTTP to HTTPS, resolves redirects (using `normalize_urls.py`)
+- Regenerates the `VideoObject` JSON-LD on `presentations.html` (using `update_presentations_schema.py`)
+- Syncs each recorded session's link and video schema onto its recap (using `sync_recap_videos.py`)
+- Stamps the next session date (using `sync_next_session.py`)
+- Rebuilds the meetings.html search index
+- Refreshes `<lastmod>` dates in `sitemap.xml` from git history (using `update_sitemap.py`)
+- Checks that every news source has an on-disk banner image (using `check_news_banners.py`)
+- Generates preview images for new cards on the card pages (using `generate_preview.py`)
+- Optimizes generated images, generates their WebP siblings, and syncs the HTML preview paths back into `preview-mapping.json`
+- Each step that mutates files commits the change back to `main` with a CI-skip marker, so the next workflow run sees fresh state
+
+**Why this is separate from the deploy:** these housekeeping commits carry a CI-skip marker, so they do NOT trigger `deploy.yml` (that would loop). `deploy.yml` runs independently from the original content push that started this workflow; the housekeeping commits land in `main` and ship with the next deploy. Splitting them keeps each workflow's responsibility narrow. New preview images are the one exception, because the deploy cannot regenerate them: when housekeeping pushes previews, its `redeploy-for-previews` job starts `deploy.yml`.
+
+**The two workflows run at the same time, and the deploy re-derives what it
+can so that nothing is lost.** Both start on the same push, in different
+concurrency groups. Housekeeping then commits with a CI-skip marker, so anything
+it generated missed the publish that triggered it. The deploy therefore derives
+what it can for itself: its build re-stamps SRI, regenerates the meetings search
+index and the presentations `VideoObject` schema, and stamps the next session
+date before staging, so `dist/` is self-consistent whichever workflow finishes
+first. `update_sitemap.py` is deliberately **not** run in the deploy: it reads
+commit dates from `git log`, and on the deploy's shallow checkout every path
+would resolve to the same commit and every date would come back identical, a
+plausible wrong answer and not an error. It stays in housekeeping, where the
+clone is already deep, and its output ships with the next deploy.
+
+**News updates** are handled by a separate scheduled workflow (`update-news.yml`) that runs every 3 hours and creates a PR with new articles. Once merged, the housekeeping workflow runs against the new content, and `deploy.yml` ships it.
+
+### Standalone URL Normalization Workflow
+
+**Workflow file:** `.github/workflows/normalize-urls.yml`
+
+In addition to the URL normalization that housekeeping runs after every push, a **standalone monthly workflow** performs a deeper pass across all HTML files:
+
+- **Schedule:** Monthly on the 1st at 08:00 UTC (also available via manual trigger)
+- **What it does:**
+  - Checks URL safety first, and stops if unsafe URLs are found
+  - Strips tracking parameters (`utm_*`, `fbclid`, `gclid`, `msclkid`, etc.)
+  - Upgrades HTTP links to HTTPS
+  - Resolves redirecting URLs to their final destinations
+- **Output:** Creates a PR with a detailed report of all changes, left un-approved for a human to review and merge
+
+**Full docs:** See [tools/UPDATE_SRI_README.md](tools/UPDATE_SRI_README.md), [tools/GENERATE_PREVIEW_README.md](tools/GENERATE_PREVIEW_README.md), [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md), and [tools/CHECK_URL_SAFETY_README.md](tools/CHECK_URL_SAFETY_README.md)
+
+### Multi-Cloud Deploy Workflow
+
+**Workflow file:** `.github/workflows/deploy.yml`
+
+Builds the site once, then publishes it active/active to three cloud origins behind Cloudflare. This is the workflow that actually publishes csoh.org to production.
+
+**Triggers on pushes to `main` when these files change:** everything that is
+published, plus what the build reads:
+- The pages and assets `site-update-deploy.yml` watches (`**.html`, CSS, JS, `resources-index.json`, `vendor/**`, `fonts/**`, images, screenshots, `csoh.ics`)
+- `feed.xml`, `recaps.xml`, `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json`, `security.txt`, `.well-known/**`
+- `meetings-search-index.json`, `preview-mapping.json`, `email-screenshots/**`, and `search-synonyms.json` (a build *input* to the search index and not a published file, but an edit to it still has to reach production)
+- The five images that live at the repo root and not under `img/`: `favicon.png`, `banner.png`, `banner.webp`, `apple-touch-icon.png`, `apple-touch-icon-precomposed.png`. `img/**` does not reach them, so they are listed by name
+- `Dockerfile`, `nginx.conf`, `nginx-security-headers.conf`, `infra/**`, `tools/stage_site.sh`, `tools/site-publish.filter`, and `.github/workflows/deploy.yml` itself
+- The tools the build runs: `tools/build_search_index.py`, `tools/build_meetings_search_index.py`, `tools/sync_next_session.py`, `tools/sync_recap_videos.py`, `tools/update_presentations_schema.py`, `tools/jsonld_safe.py`
+- Manual trigger via the GitHub Actions tab
+
+**Deliberately not a trigger:** `search-index.json`. It is published, but the
+build job regenerates it from site content on every run, so a commit is never
+the reason it needs to ship.
+
+**What it does: validate, build once, fan out, then verify:**
+- **validate:** runs the correctness gates before anything is published, so a
+  bad commit fails here and not on one origin out of three.
+- **build:** stamps the next session date, regenerates the search index, re-stamps SRI, and runs `tools/stage_site.sh` to produce `dist/` (the public file set, as `tools/site-publish.filter` defines it), uploaded as an artifact with `include-hidden-files: true`. **Only AWS and Azure consume that artifact.** GCP builds its container from a fresh checkout instead. The Dockerfile's first stage runs the same `tools/stage_site.sh`, so one filter decides what is public on all three origins.
+- **publish-aws:** assumes an IAM role via OIDC, `aws s3 sync --delete` to the private bucket, invalidates CloudFront.
+- **publish-azure:** logs in via an Entra federated credential (OIDC), `az storage blob sync` into the `$web` static-website container.
+- **publish-gcp:** builds the `Dockerfile` (a digest-pinned nginx alpine-slim image + `apk upgrade`), Trivy-scans (fails on fixable HIGH/CRITICAL), pushes the image to Artifact Registry, and deploys a Cloud Run revision pinned to the image digest. The scan runs **before** the push and the deploy, so a failing image is never published. Auth is Workload Identity Federation, with no stored key.
+- **purge-cloudflare:** runs only after all three origins are updated, clears the edge cache, then asserts the live site back against the repo. It re-derives every versioned asset's SRI hash from what the edge actually serves, runs [`tools/check_edge_headers.py`](tools/check_edge_headers.py) to compare the security headers against `infra/terraform/cloudflare/rules.tf`, and checks the live `robots.txt` against the repo. Any mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` cleanly and ship nothing.
+
+Every cloud uses **keyless OIDC**: there are no long-lived cloud credentials in the repo, and each cloud's trust is pinned to an exact `sub` claim naming a GitHub environment, so a job without `environment: production` cannot authenticate at all. Non-secret resource IDs come from repo Variables (see [infra/README.md](infra/README.md)).
+
+**Edge in front of all three origins:** Cloudflare (Free plan + Load Balancing add-on) terminates TLS, caches, runs the WAF (free managed ruleset), sets security headers, applies legacy redirects, and load-balances active/active across the origins with health-check failover.
+
+**Full architecture, cost, and cutover runbook:** [infra/README.md](infra/README.md). The full security walkthrough is the public teaching page [cloud-deployment.html](https://csoh.org/cloud-deployment.html). Security model and rotation: [SECURITY.md, Deployment Security](SECURITY.md#deployment-security).
+
+### QA Staging Site
+
+`qa.csoh.org` is a staging copy of the site, deployed from the **`qa` branch** to a
+second Cloud Run service by `deploy-qa.yml`. `main` means production and
+deploys the moment anything lands on it. QA is an addition, not a
+redirection. Promotion is **Actions → Promote QA to production**
+(`promote-qa.yml`), which fast-forwards `main`.
+
+Work on QA in the `../csoh-qa` worktree, which stays permanently on `qa` (create
+it once with `git worktree add ../csoh-qa qa`). Do not `git switch qa` in the
+main checkout: several sessions share it, and switching moves all of them
+mid-task.
+
+Four things here are deliberate and look like mistakes:
+
+- **`deploy-qa.yml` has no `paths:` filter, on purpose.** A third filter to keep
+  in step with the other two is a third chance to repeat the `'*.html'` bug
+  described above. `promote-qa.yml`'s "was this commit actually QA-tested?" gate
+  also depends on every push to `qa` producing a run, so a filter would make
+  filtered-out commits unpromotable.
+- **The QA container config must stay identical to production's.** Promotion
+  reuses the image QA built, from the shared Artifact Registry repo. A QA-only
+  container setting silently turns promotion back into a rebuild. Anything
+  QA-specific belongs at the Cloudflare edge.
+- **QA is deliberately outside the load-balancer pool.** Pool membership means
+  being health-checked around the clock, and a service that is always being
+  probed never scales to zero.
+- **The Host rewrite is a Worker, not an Origin Rule.** Cloud Run picks a service
+  by `Host`, and Host Header Override is a paid-plan feature this zone does not
+  have. The entitlement is checked at apply and not at plan, so the config
+  validates and plans cleanly and then fails.
+
+`qa.csoh.org` sits behind Cloudflare Access, but its origin's `*.run.app`
+hostname is publicly reachable exactly as production's is. Access is not a
+secrecy boundary, so do not stage anything there that would harm you if read early.
+
+**Full docs**, including the ten Cloudflare token permission groups and the
+registry race between the two deploy workflows:
+[.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md).
+
+### Setup Note
+
+Workflows authenticate to GitHub via a **GitHub App** (`csoh-ci`) that mints short-lived (~1h) installation tokens at job start, plus a small fine-grained PAT (`CSOH_PAT`) used only to approve App-opened PRs (GitHub blocks self-approval). The full model (App config, ruleset bypass, why one PAT remains) is documented in [SECURITY.md, CI/CD Authentication](SECURITY.md#cicd-authentication). Setup / rotation steps for the PAT are in [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md#setup-requirements).
+
+`deploy.yml` does *not* use the GitHub App. It authenticates to each cloud via keyless OIDC (GCP Workload Identity Federation, an AWS IAM role, an Azure Entra federated credential) and only needs the auto-injected `GITHUB_TOKEN` (with `id-token: write` for the OIDC exchanges). There is no cloud-side credential to set up or rotate for any of the three.
+
+### Weekly SEO Monitoring Workflows
+
+Two complementary workflows run every Monday around 14:00 UTC to keep `seo-audits/SCORECARD.md` current without manual cadence. Both follow the same csoh-ci App + `CSOH_PAT` pattern as `update-news.yml`: PR-based update, auto-approved, auto-merged. The deploy and site-housekeeping workflows have path filters that do not match `seo-audits/`, so SCORECARD-only changes don't trigger a redeploy. Both file a tracking issue (label `regression`) if the overall score dropped vs the previous row.
+
+**`check-pagespeed.yml`, Mondays 14:00 UTC**
+
+Runs `tools/check_pagespeed.py` against `https://csoh.org/`, mobile + desktop in parallel, using Google's PageSpeed Insights v5 API. Captures the four Lighthouse category scores (Performance / Accessibility / Best Practices / SEO), lab Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index), and for any category < 100 the specific failing audit IDs plus the failing DOM nodes' CSS selectors. Appends a row to the PageSpeed Insights table in SCORECARD.md. Requires `PSI_API_KEY` repo secret (free key from [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials), restricted to "PageSpeed Insights API").
+
+**`run-seo-audit.yml`, Mondays 14:15 UTC**
+
+Runs `tools/run_seo_audit.py`, a deterministic structural SEO audit across every indexable HTML page (top-level + `breaches/` + `portfolio/` + `meetings/` + `homelab/` + `howto/`; the script counts them at runtime via `AUDITED_SUBDIRS`). Mirrors the mechanical checks the `/seo-audit` skill does: canonical, title 30-65 chars, meta description 100-165 chars, og:image ≠ banner.png, full Twitter Card, single H1, robots meta, JSON-LD presence, image alt coverage, `<html lang>`. Writes a per-day report under `seo-audits/YYYY-MM-DD.md` and appends a row to the Internal SEO audit table. Stdlib-only, no API costs, no LLM calls.
+
+For qualitative depth (internal-linking strategy, content depth, AI visibility, topical authority) that the deterministic script can't reason about, invoke `/seo-audit` from Claude Code manually and add a row off-cycle.
+
+**Full docs:** [tools/CHECK_PAGESPEED_README.md](tools/CHECK_PAGESPEED_README.md), [tools/RUN_SEO_AUDIT_README.md](tools/RUN_SEO_AUDIT_README.md).
+
+### Monthly Reading-List Staleness Check
+
+**Workflow file:** `.github/workflows/check-reading-list-staleness.yml`
+
+Once a month, `tools/check_reading_list_staleness.py` walks every podcast / blog / newsletter / YouTube channel on `cloud-security-reading-list.html`, discovers its RSS/Atom feed, and flags anything whose newest post is older than the threshold. The reading list is hand-curated and opinionated, so this workflow **never edits the page**. It only opens (or updates) a single tracking issue with the report for a human to act on.
+
+**Full docs:** [tools/CHECK_READING_LIST_STALENESS_README.md](tools/CHECK_READING_LIST_STALENESS_README.md).
+
+### The other two staleness checks
+
+Same shape, different content, and neither one edits the site either. Each opens or refreshes exactly one sticky issue:
+
+- **`check-meeting-staleness.yml`** (Mondays 15:00 UTC) runs `tools/check_meeting_staleness.py` and files an issue labeled `meeting-staleness` when the newest recap on `meetings.html` is older than the expected weekly cadence. It catches an ingest that quietly stopped working, which no other check would notice.
+- **`check-conference-staleness.yml`** (1st of the month, 14:00 UTC) runs `tools/check_conference_staleness.py` over the "Next:" dates on `conferences.html` and files an issue labeled `conference-staleness` for any that have passed. Conference dates rot in place: the link still resolves, so lychee stays quiet, but the page is advertising an event that already happened. It also scans the *visible text* of cards marked `ongoing` or `TBA`, whose `data-next-date` is deliberately never compared against today, so a past date in the visible text is still caught.
+
+Both are deliberately `paths:`-filtered so that editing the content they watch does *not* re-trigger them. Only the script and the workflow file do.
 
 ## 🔍 SEO & Search Optimization
 

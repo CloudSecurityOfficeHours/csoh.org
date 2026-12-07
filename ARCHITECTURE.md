@@ -89,7 +89,7 @@ To change something, go to [DEVELOPMENT.md](DEVELOPMENT.md). To suggest content,
 
 ## Repo map
 
-This is the one catalogue of the repository. `tools/check_readme_coverage.py` fails a pull request if a root page or a page directory is missing from it. What each page covers is described in [README.md](README.md#-website-pages), so it is not repeated here.
+This is the short catalogue of the repository. [README.md](README.md#-project-structure) holds the same files as a tree with a line on each, and `tools/check_readme_coverage.py` fails a pull request if a root page or a page directory is missing from either. What each page covers is described in [README.md](README.md#-website-pages), so it is not repeated here.
 
 ### Pages at the repo root
 
@@ -162,7 +162,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 
 | Document | What it owns |
 |---|---|
-| [README.md](README.md) | What the project is, where to go next, and the guide to the site: the featured guides, a description of each page, the breach kill chain table, and the site's features and SEO. |
+| [README.md](README.md) | What the project is, where to go next, and the guide to the site: the featured guides, a description of each page, the breach kill chain table, and the site's features and SEO. Then the developer reference: the project tree, the tool tables, the content recipes and the automation walk-through. |
 | ARCHITECTURE.md | This page: how the parts fit, and the repo map. |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Running the site locally, changing a page or a shared asset, adding a page, the workflows, the deploy pipeline. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Choosing a way to contribute, and the pull request basics. |

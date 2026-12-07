@@ -4,7 +4,7 @@ Read [CLAUDE.md](CLAUDE.md) and [docs/agent-lessons.md](docs/agent-lessons.md) a
 
 Other docs, depending on the task:
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit together, and the repo map (the one catalogue of pages and files).
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit together, and the repo map (the short catalogue of pages and files; [README.md](README.md#-project-structure) has the annotated tree).
 - [DEVELOPMENT.md](DEVELOPMENT.md): local setup, changing pages and shared assets, the workflows and the deploy pipeline.
 - [CONTRIBUTING.md](CONTRIBUTING.md): umbrella contributing guide.
 - [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md): adding a resource.
