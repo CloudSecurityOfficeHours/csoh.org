@@ -200,7 +200,7 @@ Cross-cutting entry points that sit outside the topic menus (everything else liv
 
 | Resource | What it is |
 |---|---|
-| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->800+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
+| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->820+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
 | 🔍 [Site-wide Search](https://csoh.org/search.html) | MiniSearch full-text index across every page, with section-anchor results and synonym expansion |
 
 ## 🎓 Getting Started
@@ -403,9 +403,9 @@ Version-control fundamentals (branching, commits, pull requests, and history hyg
 The site's own security model as a worked example: the strict CSP and the rest of the security-header set, SRI on every shared asset, analytics without tracking, the dependency and build supply chain, keyless OIDC deploys with no long-lived cloud credentials, the CI security gates, and how to verify each claim yourself. It is the fourth "Behind the Scenes" page, the security counterpart to the deploy, Actions, and Terraform explainers.
 
 ### 📚 Resources ([`resources.html`](https://csoh.org/resources.html))
-Comprehensive catalog of **<!--count:resources_floor-->800+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
+Comprehensive catalog of **<!--count:resources_floor-->820+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
 
-#### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->80+<!--/count--> entries)
+#### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->90+<!--/count--> entries)
 - **CloudGoat**: Open-source, AWS vulnerable environments by Rhino Security Labs
 - **AWSGoat**: Vulnerable AWS stack from INE (formerly AppSecEngineer)
 - **Kubernetes Goat**: K8s containerized application with intentional vulnerabilities
@@ -430,7 +430,7 @@ Comprehensive catalog of **<!--count:resources_floor-->800+<!--/count--> cloud s
 - **Compliance & Config Management**: Cloud Custodian, Checkov, Open Policy Agent (OPA), Kyverno
 - **Vulnerability Management**: Trivy, Grype, OSV-Scanner, Nuclei
 
-#### 🎓 Certifications & Professional Development (<!--count:cat_certs_floor-->90+<!--/count--> entries)
+#### 🎓 Certifications & Professional Development (<!--count:cat_certs_floor-->100+<!--/count--> entries)
 - **AWS**: Security Specialty, Solutions Architect, Cloud Practitioner
 - **Microsoft**: SC-500, SC-100, SC-200, SC-300
 - **Google Cloud**: Professional Cloud Security Engineer
@@ -450,7 +450,7 @@ Comprehensive catalog of **<!--count:resources_floor-->800+<!--/count--> cloud s
 - **Interview Prep**: Technical interview guides
 - **Career Development**: Mentorship, networking resources
 
-#### 📬 Cloud Security Newsletters (<!--count:cat_news-->56<!--/count--> entries)
+#### 📬 Cloud Security Newsletters (<!--count:cat_news-->59<!--/count--> entries)
 - **Cloud & AppSec**: tl;dr sec, CloudSecList, AWS Security Digest, Cloud Security Newsletter, Resilient Cyber
 - **AI security**: Agentic Security Newsletter, Unsupervised Learning
 - **Specialist**: Detection Engineering Weekly, This Week in 4n6, Latio Pulse, The Cloud Security Guy (careers)
@@ -459,7 +459,7 @@ Comprehensive catalog of **<!--count:resources_floor-->800+<!--/count--> cloud s
 - **Identity & supply chain**: Identity Jedi, The Non-Human & AI Identity Journal, OpenSSF Newsletter, Reasonable Application Security
 - **Careers, GRC & leadership**: Simply Cyber, The Career Compass, Becoming Cyber, The GRC Engineer, CISO Series, Risk and Cyber
 
-#### 🐙 Cloud Security GitHub Projects (<!--count:cat_github-->111<!--/count--> entries)
+#### 🐙 Cloud Security GitHub Projects (<!--count:cat_github-->114<!--/count--> entries)
 - **Posture & audit**: Prowler, ScoutSuite, Cloud Custodian, Steampipe, Cartography
 - **IaC, images & policy as code**: Trivy, Checkov, OPA, Conftest, Kyverno
 - **Kubernetes, runtime & supply chain**: Kubescape, Falco, Cosign, in-toto, Harden-Runner
