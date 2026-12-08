@@ -172,6 +172,7 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 | 2026-11-29 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.81s · CLS 0.009 · TBT 0ms · FCP 0.81s |
 | 2026-11-30 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.81s · CLS 0.009 · TBT 3ms · FCP 0.81s |
 | 2026-12-01 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.77s · CLS 0.010 · TBT 0ms · FCP 0.77s |
+| 2026-12-08 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.82s · CLS 0.001 · TBT 2ms · FCP 0.82s |
 
 ## How to use
 
