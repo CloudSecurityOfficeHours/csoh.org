@@ -1057,6 +1057,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `check_reading_list_staleness.py` | Flags reading-list sources that stopped publishing | [README](tools/CHECK_READING_LIST_STALENESS_README.md) |
 | `check_meeting_staleness.py` | Flags a stalled meeting-recap cadence | docstring |
 | `check_conference_staleness.py` | Flags conference "Next:" dates that have gone stale | docstring |
+| `check_workflow_startup.py` | Reports workflow runs that GitHub rejected before any job started (conclusion `startup_failure`). Such a run has no log and posts nothing, so the workflow cannot report it. Covers every workflow; the daily `watch-startup` job in `pr-preview.yml` keeps the tracking issue. `--check` exits 1 when something needs attention | docstring |
 
 **Build, packaging and other files**
 
@@ -1182,7 +1183,7 @@ The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five
 | Workflow | When | What it does |
 |---|---|---|
 | [`deploy.yml`](.github/workflows/deploy.yml) | push to `main` on site files | Builds once, publishes active/active to AWS + GCP + Azure behind Cloudflare, keyless OIDC per cloud |
-| [`pr-preview.yml`](.github/workflows/pr-preview.yml) | PR opened or updated from a branch in this repo (not forks); approval, changes requested or close; daily sweep | Builds the PR head into its own preview URL on the `csoh-site-preview` Cloud Run service and posts the link as a PR comment; removes it on approval, changes requested or close. Preview images never go to the production image repository |
+| [`pr-preview.yml`](.github/workflows/pr-preview.yml) | PR opened or updated from a branch in this repo (not forks); approval, changes requested or close; daily sweep | Builds the PR head into its own preview URL on the `csoh-site-preview` Cloud Run service and posts the link as a PR comment; removes it on approval, changes requested or close. Preview images never go to the production image repository. The daily run also carries the `watch-startup` job, which is not about previews: it reports workflow runs that GitHub rejected at startup (see below) |
 
 **PR quality gates**
 
@@ -1386,6 +1387,10 @@ Same shape, different content, and neither one edits the site either. Each opens
 - **`check-conference-staleness.yml`** (1st of the month, 14:00 UTC) runs `tools/check_conference_staleness.py` over the "Next:" dates on `conferences.html` and files an issue labeled `conference-staleness` for any that have passed. Conference dates rot in place: the link still resolves, so lychee stays quiet, but the page is advertising an event that already happened. It also scans the *visible text* of cards marked `ongoing` or `TBA`, whose `data-next-date` is deliberately never compared against today, so a past date in the visible text is still caught.
 
 Both are deliberately `paths:`-filtered so that editing the content they watch does *not* re-trigger them. Only the script and the workflow file do.
+
+### Workflow runs rejected at startup
+
+GitHub can refuse a workflow before any job starts, for example when an Actions policy does not allow its trigger. The run ends as `startup_failure` with no jobs, no log and no comment, so the workflow cannot report it. The `watch-startup` job in `pr-preview.yml` (daily) runs `tools/check_workflow_startup.py` over the run list of every workflow and keeps one sticky issue labeled `workflow-startup`. The issue lists each rejected run with a link to its page, where the reason is, and closes itself when the report reads OK. It matters most for `security-impact-review.yml`: a run rejected there is a pull request that got no security review.
 
 ## 🔍 SEO & Search Optimization
 

@@ -378,7 +378,7 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 | `security-impact-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the review job; `pull-requests: write` in the separate comment job | n/a | no |
 | `deploy.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` for OIDC, in the three publish jobs only) | keyless OIDC under `environment: production` (GCP WIF, AWS IAM role, Azure federated credential), plus the stored Cloudflare purge token | no |
 | `deploy-qa.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` in the publish job only) | keyless OIDC under `environment: qa`, GCP only | no |
-| `pr-preview.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` and `pull-requests: write` in the deploy and remove jobs only) | keyless OIDC under `environment: pr-preview`, the GCP preview service only | no |
+| `pr-preview.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` and `pull-requests: write` in the deploy and remove jobs only; `actions: read` and `issues: write` in the `watch-startup` job only, which declares no environment) | keyless OIDC under `environment: pr-preview`, the GCP preview service only | no |
 | `lint.yml`, `validate-html.yml`, `check-broken-links.yml`, `check-url-safety.yml`, `check-mobile-layout.yml` | auto-injected `GITHUB_TOKEN` | n/a | no |
 | `check-reading-list-staleness.yml`, `check-meeting-staleness.yml`, `check-conference-staleness.yml` | auto-injected `GITHUB_TOKEN` with `issues: write` | n/a | no |
 
@@ -845,7 +845,7 @@ been done, not something the rest of this document quietly covers.
 | Two-factor authentication on the GitHub organization | Not required by the organization (`gh api orgs/CloudSecurityOfficeHours --jq .two_factor_requirement_enabled` prints `false`). |
 | The CI App's Workflows permission | `csoh-ci` holds `workflows: write` and bypasses the `Main` ruleset, so its installation token can change the deploy workflow on `main`. |
 | Auto-approved pull requests | Several scheduled workflows, one of them model-written from web pages, open pull requests that `CSOH_PAT` approves and GitHub auto-merges. No person reads those diffs before they deploy. |
-| A blocked security review raises no alert | `security-impact-review.yml` runs on `pull_request_target`, which GitHub allows on a public repository only while an Actions policy permits it. If that policy is missing or changed, each run ends as `startup_failure` with no job and no pull request comment, and nothing here watches for that. The check is in CLAUDE.md, "The security review needs an Actions policy". |
+| A blocked security review is reported at the next daily run, not at once | `security-impact-review.yml` runs on `pull_request_target`, which GitHub allows on a public repository only while an Actions policy permits it. If that policy is missing or changed, each run ends as `startup_failure` with no job and no pull request comment. The `watch-startup` job in `pr-preview.yml` reads the run list once a day and keeps a tracking issue labeled `workflow-startup`, so a pull request opened before that run has no review and no alert yet. Nothing reports if `pr-preview.yml` is itself rejected or its schedule stops. The check is in CLAUDE.md, "The security review needs an Actions policy". |
 | Private vulnerability reporting | GitHub's private reporting is off for this repository. Email is the private channel. |
 | DMARC | Still `p=quarantine`, not `p=reject`. |
 | MTA-STS | Still `mode: testing`, which reports and does not enforce. |

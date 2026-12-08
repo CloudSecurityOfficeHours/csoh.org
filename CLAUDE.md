@@ -871,6 +871,24 @@ block, re-run the review by hand for each pull request from anyone else that
 was opened or updated in the gap (Actions → Security Impact Review → Run
 workflow, with the PR number).
 
+`tools/check_workflow_startup.py` makes the same check for every workflow. The
+`watch-startup` job in `pr-preview.yml` runs it once a day and keeps one
+tracking issue, labeled `workflow-startup`, that lists each rejected run and
+closes itself when the report reads OK. A finding is an issue, not a red run:
+the job fails only when the run list could not be read. It reports at its
+next daily run, not at once, and it cannot see `pr-preview.yml` itself being
+rejected.
+
+```sh
+python3 tools/check_workflow_startup.py --check; echo "want 0: $?"
+```
+
+List runs without a filter. `created=`, `status=` and `gh run list --status`
+are searches, and the search leaves out some rejected runs, so a filtered
+listing can come back clean during a block. The tool pages the unfiltered
+list, and its self-test fails if a filter is added. To check a count, compare
+it with the per-workflow listing above, which is also unfiltered.
+
 ### `vendor/` files carry local patches
 
 `vendor/goatcounter-count.js` carries four local patches. Three keep a

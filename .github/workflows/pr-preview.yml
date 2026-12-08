@@ -9,6 +9,8 @@
 #   PR opened / pushed ─► build (no credentials) ─► deploy (pr-preview env)
 #   approved / changes requested / closed ─► remove (pr-preview env)
 #   daily ─► remove (sweep previews whose PR is closed, delete dead revisions)
+#   daily ─► watch-startup (report runs of any workflow that GitHub rejected
+#            before a job started; not about previews, it shares the daily timer)
 #
 # HOW A PREVIEW EXISTS. One Cloud Run service, csoh-site-preview, holds every
 # preview as a revision with zero traffic and a revision tag named pr-<n>. The
@@ -48,6 +50,7 @@ on:
     types: [submitted]
   # Safety net for close events this workflow never saw (a PR opened before
   # this file existed, a failed run). Also deletes unreferenced revisions.
+  # The watch-startup job runs on this timer too.
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
@@ -443,3 +446,72 @@ jobs:
             echo "**Preview removed.** Push a new commit to bring it back while the PR is open."
           } > comment.md
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${id}" -F body=@comment.md >/dev/null
+
+  # ---------------------------------------------------------------------------
+  # Report workflow runs that GitHub rejected before any job started.
+  #
+  # This job is not about previews. It lives here because this file already
+  # runs every day, and a rejected run (conclusion `startup_failure`) has no
+  # job, no log and no comment, so the workflow it belongs to cannot report it.
+  # The watch covers every workflow in the repo. The one it exists for is
+  # security-impact-review.yml, which GitHub starts only while an Actions
+  # policy allows its trigger: CLAUDE.md, "The security review needs an
+  # Actions policy".
+  #
+  # tools/check_workflow_startup.py reads the run list and writes the report.
+  # A finding does not fail the job: it opens or refreshes one tracking issue,
+  # and the issue closes itself when the report reads OK again. The job fails
+  # only when the run list could not be read, so a check that did not happen
+  # is red and a check that found something is an issue.
+  #
+  # No `environment:` and no id-token, so this job reaches no cloud. It cannot
+  # see this workflow being rejected: nothing watches the watcher.
+  # ---------------------------------------------------------------------------
+  watch-startup:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, queued and not cancelled: two runs editing the same
+    # tracking issue would interleave, and a cancelled one could stop halfway.
+    concurrency:
+      group: workflow-startup-watch
+      cancel-in-progress: false
+    permissions:
+      contents: read   # check out the script and the sticky-issue action
+      actions: read    # list the repository's workflow runs
+      issues: write    # open, update or close the tracking issue
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Exit 0 with a report whether or not anything was rejected; exit 2 when
+      # the run list could not be read or was not whole, which fails the job
+      # before the issue step can call a missing report healthy.
+      - name: List runs rejected at startup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -s -B tools/check_workflow_startup.py \
+            --repo "$GITHUB_REPOSITORY" --output workflow-startup.md
+          cat workflow-startup.md >> "$GITHUB_STEP_SUMMARY"
+
+      # `stale-marker` is the literal the script writes when something needs
+      # attention (ACTION_MARKER in the script). The script's self-test fails
+      # when the two differ, because a marker that stops matching reads every
+      # report as healthy.
+      - name: Open, update, or close tracking issue
+        uses: ./.github/actions/sticky-issue
+        with:
+          token: ${{ github.token }}
+          title: "Workflow runs rejected at startup"
+          label: workflow-startup
+          label-description: Auto-generated reports from the watch-startup job in pr-preview.yml
+          report-file: workflow-startup.md
+          stale-marker: 'Status:** ACTION NEEDED'
+          footer: >-
+            _Written by the `watch-startup` job in `pr-preview.yml`, which runs
+            every day. This issue closes itself once the report above reads OK._
+          close-comment: The report reads OK again.

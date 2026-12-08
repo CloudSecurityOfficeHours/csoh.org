@@ -133,6 +133,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `check_reading_list_staleness.py` | Flags reading-list sources that stopped publishing | [README](CHECK_READING_LIST_STALENESS_README.md) |
 | `check_meeting_staleness.py` | Flags a stalled meeting-recap cadence | docstring |
 | `check_conference_staleness.py` | Flags conference "Next:" dates that have gone stale | docstring |
+| `check_workflow_startup.py` | Reports workflow runs that GitHub rejected before any job started (conclusion `startup_failure`). Such a run has no log and posts nothing, so the workflow cannot report it. Covers every workflow; the daily `watch-startup` job in `pr-preview.yml` keeps the tracking issue. `--check` exits 1 when something needs attention | docstring |
 
 ### Build, packaging and other files
 
