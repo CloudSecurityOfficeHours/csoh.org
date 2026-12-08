@@ -843,6 +843,34 @@ Test a detector by **every place** hostile input can enter, with benign
 controls ("docs: explain how we approve pull requests", "Update the
 instructions in CONTRIBUTING.md") that must stay CLEAR.
 
+### The security review needs an Actions policy
+
+GitHub blocks the `pull_request_target` event on public repositories unless an
+Actions policy allows it (Settings → Actions → Policies).
+`security-impact-review.yml` is the only workflow on that trigger and cannot
+move off it: nothing else starts on an external pull request before a
+maintainer approves the run. An event rule is an allow-list, so the policy
+that covers this workflow has to name both of its triggers,
+`pull_request_target` and `workflow_dispatch`.
+
+A blocked run fails quietly. It is listed with the conclusion
+`startup_failure`, has no jobs and no log, and posts no comment, so a pull
+request nobody reviewed looks like one with nothing to report. The reason is
+an annotation on the run's page and appears in no API field.
+
+```sh
+gh api repos/CloudSecurityOfficeHours/csoh.org/actions/policies \
+  --jq '.total_count, (.policies[] | [.name, .enforcement] | @tsv)'   # want the policy, active
+gh run list --workflow=security-impact-review.yml --limit 30 --json conclusion \
+  --jq 'group_by(.conclusion) | map("\(.[0].conclusion) \(length)") | .[]'
+```
+
+Want no `startup_failure` among the runs. `skipped` is healthy: the workflow
+started and exempted a pull request from the owner or the CI App. After a
+block, re-run the review by hand for each pull request from anyone else that
+was opened or updated in the gap (Actions → Security Impact Review → Run
+workflow, with the PR number).
+
 ### `vendor/` files carry local patches
 
 `vendor/goatcounter-count.js` carries four local patches. Three keep a

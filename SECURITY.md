@@ -845,6 +845,7 @@ been done, not something the rest of this document quietly covers.
 | Two-factor authentication on the GitHub organization | Not required by the organization (`gh api orgs/CloudSecurityOfficeHours --jq .two_factor_requirement_enabled` prints `false`). |
 | The CI App's Workflows permission | `csoh-ci` holds `workflows: write` and bypasses the `Main` ruleset, so its installation token can change the deploy workflow on `main`. |
 | Auto-approved pull requests | Several scheduled workflows, one of them model-written from web pages, open pull requests that `CSOH_PAT` approves and GitHub auto-merges. No person reads those diffs before they deploy. |
+| A blocked security review raises no alert | `security-impact-review.yml` runs on `pull_request_target`, which GitHub allows on a public repository only while an Actions policy permits it. If that policy is missing or changed, each run ends as `startup_failure` with no job and no pull request comment, and nothing here watches for that. The check is in CLAUDE.md, "The security review needs an Actions policy". |
 | Private vulnerability reporting | GitHub's private reporting is off for this repository. Email is the private channel. |
 | DMARC | Still `p=quarantine`, not `p=reject`. |
 | MTA-STS | Still `mode: testing`, which reports and does not enforce. |
