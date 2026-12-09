@@ -116,6 +116,11 @@ OVERRIDES: dict[str, str] = {
     'a1e1b86b058c': 'condition',   # howto/azure-policy.html, role assignment condition
     '909ac6363402': 'cloud siem',  # howto/sumo-logic-queries.html, step 11 rule
     '5cf39382fc0b': 'text',        # howto/elastic-esql-eql.html, the bulk load's reply
+    # howto/yara-l-advanced.html: single YARA-L lines to put into a rule,
+    # shown without the rule around them, so the yara-l rule (which wants
+    # `rule name {` and `events:`) cannot see them.
+    'e5c90bbfffda': 'yara-l',      # the `not ... in cidr` allowlist line
+    '50226928baae': 'yara-l',      # the anchored re.regex() line
     # A GCP IAM condition: CEL, but with none of the macros the CEL rule keys on.
     '36e4e24eba33': 'cel',
     # howto/cel-policy-expressions.html: cel.py and kubectl output, which the

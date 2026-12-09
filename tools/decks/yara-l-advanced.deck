@@ -1,0 +1,156 @@
+title: Advanced YARA-L 2.0, hands-on
+guide: howto/yara-l-advanced.html
+promise: Take YARA-L 2.0 further on CloudTrail data: allowlists in data tables, regular expressions and functions, rules for missing events, and composite rules.
+
+== Who it is for and what you need
+section: How to use this guide
+It assumes YARA-L basics, from the first guide or your own rules, and reuses that guide's lab file and rules D2 and D3. Running them needs a Google SecOps tenant.
+
+Disclosure: the site's author works at Wiz, which Google owns.
+
+== How the guide was checked
+section: How to use this guide
+Nothing was executed. Every rule was checked against Google's YARA-L documentation, its CloudTrail field-mapping reference and its published rules, and every command against the secops CLI's own help. Expected results were worked out from the lab file.
+
+== Four features past the basics
+section: Four features past the basics
+- Allowlists kept in a data table, not in the rule.
+- Regular expressions, nocase and functions such as if().
+- A rule that fires when an expected event never arrives.
+- A composite rule that reads other rules' detections.
+
+== include: _cloudtrail-lab.deck
+
+== Set up: the lab file, D2 and D3
+section: 1. The lab file, and the two rules this page builds on
+Write the first guide's lab file and send it in, then save D2, lab_denied_call_burst, and D3, lab_new_user_given_access_key, from that guide. Expect the search to return 24 events.
+```bash
+secops log ingest --type AWS_CLOUDTRAIL --file cloudtrail-lab.jsonl
+secops search --query 'metadata.product_name = "AWS CloudTrail"' \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+```
+
+== An allowlist in a data table
+section: 2. Allowlists in a data table (D2)
+A data table has typed columns. This one holds the continuous integration (CI) identity build-bot and the address range its runners use, so the allowlist lives outside the rule.
+```bash
+secops data-table create --name lab_ci_identities \
+  --description "CI identities and the address range their runners use" \
+  --header '{"caller":"STRING","runner_range":"CIDR"}' \
+  --rows '[["build-bot","192.0.2.0/28"]]'
+```
+
+== Allowing the caller hides the attack
+section: 2. Allowlists in a data table (D2)
+Excluding the table's callers silences D2: all seven refusals from 203.0.113.50 used build-bot's key. Excluding the runners' range instead keeps the detection, seven refusals in 51 seconds.
+```yara-l
+    $denied.principal.ip = $ip
+    not $denied.principal.user.user_display_name in %lab_ci_identities.caller
+```
+
+== One row: the key away from its runners
+section: 2. Allowlists in a data table (D2)
+The caller must have a row, and the address must be outside that same row's range. Expected: build-bot, 12 calls from 203.0.113.50, the first 26 seconds before D2's first refusal.
+```yara-l
+    $call.principal.user.user_display_name = $caller
+    // the caller must have a row in the table...
+    %lab_ci_identities.caller = $caller
+    // ...and the address must be outside that same row's range
+    not net.ip_in_range_cidr($call.principal.ip, %lab_ci_identities.runner_range)
+```
+
+== A regular expression matches anywhere
+section: 3. Regular expressions, nocase and functions (D2)
+YARA-L regular expressions match anywhere in the value. This one keeps EC2's Client.UnauthorizedOperation. The tidier ^(AccessDenied|UnauthorizedOperation)$ leaves four refusals, and the rule goes silent.
+```yara-l
+    $denied.security_result.summary = /^AccessDenied|UnauthorizedOperation$/
+```
+
+== if() in the outcome section
+section: 3. Regular expressions, nocase and functions (D2)
+if() gives each event one of two values; max() keeps the highest and sum() adds them up. Expected on the lab: $risk_score 85, because ListSecrets was refused at 10:03:22, and $ec2_refusals 3.
+```yara-l
+    $risk_score = max(65 + if($denied.metadata.product_event_type = "ListSecrets", 20, 0))
+    $ec2_refusals = sum(if($denied.security_result.summary = "Client.UnauthorizedOperation", 1, 0))
+```
+
+== Anchor D5's policy ARN at both ends
+section: 3. Regular expressions, nocase and functions (D2)
+Without the final $, this also matches AdministratorAccess-Amplify and AdministratorAccess-AWSElasticBeanstalk. aws[a-z-]* admits the other AWS partitions' prefixes.
+```yara-l
+    re.regex($attach.target.resource.name, `^arn:aws[a-z-]*:iam::aws:policy/AdministratorAccess$`)
+```
+
+== A rule for an event that never came
+section: 4. A rule for an event that never came
+The condition $stop and !$start holds when no StartLogging joins a stop within 30 minutes after it. This naive rule joins on the name, but StopLogging named the trail by its ARN.
+```yara-l
+    $stop.target.resource.name = $trail
+    $start.metadata.product_name = "AWS CloudTrail"
+    $start.metadata.product_event_type = "StartLogging"
+    $start.target.resource.name = $trail
+  match:
+    $trail over 30m after $stop
+```
+
+== Join on the part both events share
+section: 4. A rule for an event that never came
+re.capture keeps the text after the last slash, so the ARN and the short name both give org-trail. Once alice restarts the trail at 10:12:40, this rule is silent and the naive one still fires.
+```yara-l
+    $trail = re.capture($stop.target.resource.name, "[^/]+$")
+    $start.metadata.product_name = "AWS CloudTrail"
+    $start.metadata.product_event_type = "StartLogging"
+    $trail = re.capture($start.target.resource.name, "[^/]+$")
+    // a placeholder set by a function keeps empty values, so drop them
+    $trail != ""
+  match:
+    $trail over 30m after $stop
+```
+
+== A composite rule reads detections
+section: 5. A composite rule over D2 and D3
+Its inputs are D2's and D3's detections. D2's $ip match variable meets the address on D3's events. Expected: 203.0.113.50 with backup-svc, D3's events starting 2 minutes 50 seconds after D2's last refusal.
+```yara-l
+    $burst.detection.detection.rule_name = "lab_denied_call_burst"
+    $ip = $burst.detection.detection.variables["ip"].string_val
+    $persist.detection.detection.rule_name = "lab_new_user_given_access_key"
+    $persist.detection.collection_elements.references.event.principal.ip = $ip
+```
+
+== Inputs first, in order
+section: 5. A composite rule over D2 and D3
+A composite rule sees only detections that already exist, so run D2's retrohunt, wait for it, then D3's, then the composite's.
+```bash
+secops rule-retrohunt create --rule-id ru_D2_RULE_ID \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+secops rule-retrohunt get --rule-id ru_D2_RULE_ID --operation-id YOUR_OPERATION_ID
+secops rule-retrohunt create --rule-id ru_D3_RULE_ID \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+```
+
+== Test every rule both ways
+section: 6. Every rule, both directions
+This runs secops rule test on the six rules from steps 2 to 4. Check each against its "Expected on the lab" line, and the table in step 6 for what changes once a planted event is in.
+```bash
+for r in lab_denied_burst_allow_caller lab_denied_burst_allow_runners lab_ci_identity_off_runners \
+         lab_denied_burst_regex lab_trail_not_restarted_naive lab_trail_not_restarted; do
+  echo "== $r"
+  secops rule test --file "$r.yaral" \
+    --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+done
+```
+
+== Exercise: two columns are not one row
+section: Hands-on exercises
+A second row adds deploy-bot, runners in 192.0.2.64/28. A colleague gives D2 two lines: the caller not in the caller column, and the address not in the range column. build-bot is refused from 192.0.2.70: what fires?
+
+== Answer: each column test searches every row
+section: Hands-on exercises
+D2 stays silent: a refusal must pass both lines, and build-bot is in the caller column. lab_ci_identity_off_runners reports it, because it checks the address against build-bot's own row.
+
+== Common mistakes
+section: Common mistakes
+- Allowlisting an identity also allowlists whoever stole its key.
+- A regular expression matches anywhere: anchor it, then check what it excludes.
+- In an absence rule, a failed join is an alert.
+- Select composite inputs by rule_id, which survives a rename.

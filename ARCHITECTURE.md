@@ -116,7 +116,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 |---|---|
 | `breaches/` | <!--count:breaches-->72<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
 | `meetings/` | <!--count:meetings-->124<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
-| `howto/` | <!--count:howto_guides-->24<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
+| `howto/` | <!--count:howto_guides-->25<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |
 | `homelab/` | Command-line home lab walk-throughs. `cloud-security-home-lab.html` is the overview. |
 

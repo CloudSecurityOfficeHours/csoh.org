@@ -110,6 +110,7 @@ PAGES = [
     "howto/sql-for-security-data-lakes.html",
     "howto/sumo-logic-queries.html",
     "howto/yara-l.html",
+    "howto/yara-l-advanced.html",
     "iam.html",
     "incident-response.html",
     "kubernetes.html",

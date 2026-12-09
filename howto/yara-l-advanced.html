@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Take YARA-L 2.0 further on CloudTrail data: allowlists in data tables, regular expressions and functions, rules for missing events, and composite rules.">
+    <meta name="author" content="Shawn Nunley">
+    <meta name="keywords" content="advanced yara-l 2.0, google secops data tables, yara-l allowlist, yara-l regular expression, yara-l re.capture, yara-l non-existence rule, yara-l sliding window, yara-l composite detection">
+    <title>Advanced YARA-L 2.0 for Google SecOps: a hands-on how-to - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/howto/yara-l-advanced.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/howto/yara-l-advanced.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/howto/yara-l-advanced.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="author" type="text/plain" href="/humans.txt">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Advanced YARA-L 2.0, hands-on - CSOH">
+    <meta property="og:description" content="Take YARA-L 2.0 further on CloudTrail data: allowlists in data tables, regular expressions and functions, rules for missing events, and composite rules.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-09">
+    <meta property="article:modified_time" content="2026-12-09">
+    <meta property="article:author" content="Shawn Nunley">
+    <meta property="article:section" content="How-To">
+    <meta property="article:tag" content="yara-l">
+    <meta property="article:tag" content="google secops">
+    <meta property="article:tag" content="cloudtrail">
+    <meta property="article:tag" content="detection engineering">
+    <meta property="article:tag" content="data tables">
+    <meta property="article:tag" content="composite detections">
+    <meta property="og:url" content="https://csoh.org/howto/yara-l-advanced.html">
+    <meta property="og:image" content="https://csoh.org/img/og/howto/yara-l-advanced.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Advanced YARA-L 2.0, hands-on">
+    <meta name="twitter:description" content="Take YARA-L 2.0 further on CloudTrail data: allowlists in data tables, regular expressions and functions, rules for missing events, and composite rules.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/howto/yara-l-advanced.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HowTo",
+      "name": "Advanced YARA-L 2.0, hands-on",
+      "description": "Take YARA-L 2.0 further on CloudTrail data: allowlists in data tables, regular expressions and functions, rules for missing events, and composite rules.",
+      "totalTime": "PT1H30M",
+      "image": "https://csoh.org/banner.png",
+      "datePublished": "2026-12-09",
+      "dateModified": "2026-12-09",
+      "author": {
+        "@type": "Person",
+        "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
+        "name": "Shawn Nunley",
+        "url": "https://csoh.org/about-shawn-nunley.html"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Load the lab and the first guide's rules",
+          "text": "Create the 24-event lab file, ingest it into a test tenant, and save D2 and D3 from the first guide, which later steps build on."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Keep an allowlist in a data table",
+          "text": "Create a two-column data table, see an allowlist by identity silence the attack, allowlist by address range instead, then join the table row by row to detect a CI identity used outside its runners."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Use regular expressions and functions",
+          "text": "Match D2's error codes with one regular expression, score detections with if() in the outcome section, and see why a fully anchored group makes the rule silent."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Detect an event that never arrived",
+          "text": "Write a rule for a trail stopped and not restarted within 30 minutes using a sliding window, then fix the join that a restart by short name breaks, using re.capture."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 5,
+          "name": "Correlate two detections",
+          "text": "Join D2's and D3's detections on the source address in a composite rule, order them by timestamp, and run retrohunts in order so it has inputs."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 6,
+          "name": "Test every rule both ways",
+          "text": "Run each rule over the lab and confirm both its positive and negative case, including the lines this page plants."
+        }
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "How-To Guides",
+          "item": "https://csoh.org/cloud-security-how-to.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Advanced YARA-L 2.0, hands-on",
+          "item": "https://csoh.org/howto/yara-l-advanced.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html" aria-current="page">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../cloud-security-how-to.html">How-To Guides</a></li>
+            <li><span aria-current="page">Advanced YARA-L 2.0</span></li>
+        </ol>
+    </nav>
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Advanced YARA-L 2.0, hands-on</h1>
+        <p>The first <a class="glossary-link" href="../glossary.html#term-detection-query-languages">YARA-L</a> guide built five detections from single events, counts and joins. Google's documentation goes further: exceptions kept in data tables, regular expressions and functions, rules that fire when an expected event never arrives, and composite rules that read other rules' detections. This guide covers those four on the same <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> lab file, each with the mistake that breaks it.</p>
+        <div class="cta-buttons">
+            <a href="#walkthrough" class="btn btn-primary">Jump to the walk-through</a>
+            <a href="../cloud-security-how-to.html" class="btn btn-secondary">All how-to guides</a>
+        </div>
+    </section>
+    <main class="container contribute-article" id="main-content">
+        <p class="page-meta"><time datetime="2026-12-09">Last updated <strong>2026-12-09</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+<div class="info-box--blue">
+    <p><strong>Time:</strong> ~90 minutes &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Advanced &nbsp;&middot;&nbsp; <strong>You need:</strong> <a href="yara-l.html">YARA-L 2.0, hands-on</a> first, since this page reuses its lab file and its rules, and a text editor to read the rules against the lab file. To run them: a Google SecOps <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a> you may put test data in (not production), and the <code>secops</code> command-line interface (CLI) from Google's Python software development kit (SDK).</p>
+    <p class="u-mt-075"><strong>How this page was checked:</strong> as with the first guide, nothing on this page has been executed. Google publishes no YARA-L engine you can run locally, and even a syntax check is a call to the Google SecOps application programming interface (API), so the rules, the data table and the <code>secops</code> commands have not been run. Every rule was checked against Google's YARA-L, data table and composite detection documentation as published on 9 December 2026, Google's field-mapping reference for its CloudTrail parser (updated 3 December 2026) and Google's published rules in <a href="https://github.com/chronicle/detection-rules" target="_blank" rel="noopener noreferrer">chronicle/detection-rules</a>; where a feature is in the documentation but in none of Google's published rules, the page says so. Expected results are worked out from the lab file and the lines this page adds, not captured from Google SecOps. The <code>secops</code> commands and flags were checked against the CLI's own <code>--help</code> (SDK 0.44.1).</p>
+    <p class="u-mt-075"><strong>Disclosure:</strong> the site's author works at Wiz, which Google owns (the acquisition completed on 11 March 2026). This page teaches the language; it does not compare Google SecOps with other <a class="glossary-link" href="../glossary.html#term-siem">security information and event management</a> (SIEM) platforms.</p>
+</div>
+
+<section id="intro">
+    <h2>Four features past the basics</h2>
+    <p>The first guide's rules each stand alone: one rule, its own events, its own logic. Detection content in production leans on four more features, all documented by Google and most used in Google's published rules:</p>
+    <ul>
+        <li><strong>Data tables:</strong> named, typed tables of values kept in the tenant, so an allowlist or a list of known systems changes without editing the rule.</li>
+        <li><strong>Regular expressions and functions:</strong> matching a family of values, cutting a field down to the part you need, computing a score.</li>
+        <li><strong>Absence:</strong> a rule that fires because an event did <em>not</em> happen, such as a trail that was stopped and never restarted.</li>
+        <li><strong>Composite rules:</strong> rules whose inputs are other rules' detections, which join two findings into one detection.</li>
+    </ul>
+    <p>Each has a version that compiles, runs and gives the wrong answer on the lab data. The walk-through shows that version and the fix side by side, because the wrong version is the easy one to write.</p>
+    <div class="highlight-box"><p><strong>A rule that returns nothing and a rule that cannot work return the same thing.</strong> On this page the silent ones are an allowlist that also excludes the attacker and a tidier regular expression; the naive absence rule fails the other way, and fires when it should be silent. Every rule here comes with a case that must fire and one that must not, so a quiet result can be told apart from a broken rule.</p></div>
+</section>
+
+<div class="toc">
+    <h2>On this page</h2>
+    <!-- page-finder -->
+    <div class="page-finder" role="search">
+        <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+        <div class="search-wrapper">
+            <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        </div>
+        <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+    </div>
+    <!-- /page-finder -->
+    <ol>
+        <li><a href="#how-to-use">How to use this guide</a></li>
+        <li><a href="#walkthrough">Walk-through: four features on one lab file</a></li>
+        <li><a href="#exercises">Hands-on exercises</a></li>
+        <li><a href="#mistakes">Common mistakes</a></li>
+        <li><a href="#next">Where next</a></li>
+    </ol>
+</div>
+
+<section id="how-to-use">
+    <h2>How to use this guide</h2>
+    <p>Advanced here means the page assumes you have worked through <a href="yara-l.html">YARA-L 2.0, hands-on</a> or written YARA-L rules of your own: it does not explain the rule sections, UDM field names, placeholders or match windows again. It reuses that guide's lab file and its rules D2 and D3 by name. If YARA-L is new to you, start there.</p>
+    <p>Read it in order. Step 1 gets the lab file and the two rules in place. Steps 2 to 5 each cover one feature: <a href="#step-allowlist">data tables</a>, <a href="#step-regex">regular expressions and functions</a>, <a href="#step-absence">absence</a> and <a href="#step-composite">composite rules</a>. Each shows a version that is wrong without any error, then the fix, and each rule is followed by "Expected on the lab", the events it should and should not catch. Step 2's table and step 4's restart feed later answers, so do steps 2 to 4 in order. Step 5 needs D2 and D3 created in your tenant. <a href="#step-both-ways">Step 6</a> lists every rule's positive and negative case and tests them together. The <a href="#exercises">exercises</a> hide each answer until you open "Show the answer".</p>
+    <p>Each code block has a label in its header and a copy button. A block labelled YARA-L that starts with <code>rule</code> is a whole rule: save it in a file named after the rule, with <code>.yaral</code> on the end, which step 6's commands expect. Two short YARA-L blocks are a single line to put into a rule, as the text before each says. A block labelled BASH goes into your terminal; replace placeholders such as <code>ru_D2_RULE_ID</code> and <code>YOUR_OPERATION_ID</code> with your own values first. This page has no blocks of output: what a rule or command should give is in the text after it. Blocks that start <code>cat &gt; ... &lt;&lt;'EOF'</code> write every line down to the one that says only <code>EOF</code> into a file, then send that file to your tenant, so paste each one whole, the <code>EOF</code> line included. Each planted file adds one event to your tenant for good, which is why step 6's table says which answers change once it is in.</p>
+    <p>Treat each "Expected on the lab" line as what should happen, not as a captured result: as the box at the top says, nothing on this page has been executed. If a rule finds less than the page expects, first check that all 24 lab events arrived and that you kept the lab's time range, 08:00 to 12:00 UTC on 15 September 2026. Then run the first guide's <code>secops parser run</code> and error-code control, which show where your tenant's parser puts each field. For the rules that read <code>%lab_ci_identities</code>, check that the table exists in the same tenant with the column names the rules use.</p>
+</section>
+
+<section id="walkthrough">
+    <h2>Walk-through: four features on one lab file</h2>
+    <p>The lab file is the first guide's: 24 Amazon Web Services (AWS) CloudTrail events from one morning, in which a <a class="glossary-link" href="../glossary.html#term-ci-cd">continuous integration</a> (CI) user, <code>build-bot</code>, has leaked its access key. From 203.0.113.50 someone checks whose key it is, is refused seven times between 10:02:31 and 10:03:22 while probing Identity and Access Management (<a class="glossary-link" href="../glossary.html#term-iam">IAM</a>), Amazon <a class="glossary-link" href="../glossary.html#term-ec2">Elastic Compute Cloud</a> (EC2) and <a class="glossary-link" href="../glossary.html#term-secrets-manager">Secrets Manager</a>, creates a user <code>backup-svc</code>, attaches <code>AdministratorAccess</code> to it, gives it an access key at 10:06:51 and uses that key to stop the CloudTrail trail at 10:09:03. Ordinary work runs around it, including a <code>reports-app</code> role refused three times from 192.0.2.20 and alice creating <code>svc-reporting</code>, whose key comes hours later.</p>
+    <p>The first guide built five detections on this file. This page reuses two of them, D2 and D3, under the names that guide gave them:</p>
+    <ul>
+        <li><strong>D1, trail tampering:</strong> CloudTrail logging stopped, deleted or changed.</li>
+        <li><strong>D2, denied-call burst:</strong> one source address refused five or more times.</li>
+        <li><strong>D3, new user given a key:</strong> a user created and handed an access key within 10 minutes.</li>
+        <li><strong>D4, console login without <a class="glossary-link" href="../glossary.html#term-mfa">MFA</a>:</strong> a successful console sign-in without multi-factor authentication.</li>
+        <li><strong>D5, administrator policy attached:</strong> <code>AdministratorAccess</code> attached to a user.</li>
+    </ul>
+
+    <h3>1. The lab file, and the two rules this page builds on</h3>
+    <p>If you followed the first guide, <code>cd ~/yaral-lab</code>: the file is there and its events are already in your tenant. Otherwise create the file exactly as shown, then send it in and check the count, with the SDK installed and configured as the first guide's <a href="yara-l.html#walkthrough">step 1</a> shows. The search must return all 24 events:</p>
+    <details>
+        <summary>Create the lab file (24 events)</summary>
+<div class="code-block" data-lang="bash"><pre>mkdir -p ~/yaral-lab &amp;&amp; cd ~/yaral-lab
+
+cat &gt; cloudtrail-lab.jsonl &lt;&lt;'EOF'
+{"eventTime":"2026-09-15T08:55:12Z","eventSource":"signin.amazonaws.com","eventName":"ConsoleLogin","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.20","userAgent":"Mozilla/5.0","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"responseElements":{"ConsoleLogin":"Success"},"additionalEventData":{"MFAUsed":"Yes"}}
+{"eventTime":"2026-09-15T09:02:40Z","eventSource":"iam.amazonaws.com","eventName":"CreateUser","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.20","userAgent":"AWS Internal","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"requestParameters":{"userName":"svc-reporting"},"readOnly":false}
+{"eventTime":"2026-09-15T09:03:05Z","eventSource":"s3.amazonaws.com","eventName":"ListBuckets","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.20","userAgent":"AWS Internal","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"readOnly":true}
+{"eventTime":"2026-09-15T09:10:22Z","eventSource":"ec2.amazonaws.com","eventName":"DescribeInstances","awsRegion":"us-east-1","sourceIPAddress":"192.0.2.10","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"AssumedRole","arn":"arn:aws:sts::111122223333:assumed-role/ci-deploy/runner-4821"},"readOnly":true}
+{"eventTime":"2026-09-15T09:15:47Z","eventSource":"signin.amazonaws.com","eventName":"ConsoleLogin","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.21","userAgent":"Mozilla/5.0","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/bob","userName":"bob"},"responseElements":{"ConsoleLogin":"Success"},"additionalEventData":{"MFAUsed":"No"}}
+{"eventTime":"2026-09-15T09:20:03Z","eventSource":"signin.amazonaws.com","eventName":"ConsoleLogin","awsRegion":"us-east-1","sourceIPAddress":"192.0.2.77","userAgent":"Mozilla/5.0","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"errorMessage":"Failed authentication","responseElements":{"ConsoleLogin":"Failure"},"additionalEventData":{"MFAUsed":"No"}}
+{"eventTime":"2026-09-15T09:31:10Z","eventSource":"s3.amazonaws.com","eventName":"GetObject","awsRegion":"us-east-1","sourceIPAddress":"192.0.2.20","userAgent":"Boto3/1.35.10","userIdentity":{"type":"AssumedRole","arn":"arn:aws:sts::111122223333:assumed-role/reports-app/i-0a12b34c56d78e90f"},"errorCode":"AccessDenied","requestParameters":{"bucketName":"finance-reports","key":"2026/09/summary.csv"},"readOnly":true}
+{"eventTime":"2026-09-15T09:47:55Z","eventSource":"s3.amazonaws.com","eventName":"GetObject","awsRegion":"us-east-1","sourceIPAddress":"192.0.2.20","userAgent":"Boto3/1.35.10","userIdentity":{"type":"AssumedRole","arn":"arn:aws:sts::111122223333:assumed-role/reports-app/i-0a12b34c56d78e90f"},"errorCode":"AccessDenied","requestParameters":{"bucketName":"finance-reports","key":"2026/09/summary.csv"},"readOnly":true}
+{"eventTime":"2026-09-15T10:01:30Z","eventSource":"s3.amazonaws.com","eventName":"GetObject","awsRegion":"us-east-1","sourceIPAddress":"192.0.2.20","userAgent":"Boto3/1.35.10","userIdentity":{"type":"AssumedRole","arn":"arn:aws:sts::111122223333:assumed-role/reports-app/i-0a12b34c56d78e90f"},"errorCode":"AccessDenied","requestParameters":{"bucketName":"finance-reports","key":"2026/09/summary.csv"},"readOnly":true}
+{"eventTime":"2026-09-15T10:02:05Z","eventSource":"sts.amazonaws.com","eventName":"GetCallerIdentity","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"readOnly":true}
+{"eventTime":"2026-09-15T10:02:31Z","eventSource":"iam.amazonaws.com","eventName":"ListUsers","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"errorCode":"AccessDenied","readOnly":true}
+{"eventTime":"2026-09-15T10:02:38Z","eventSource":"iam.amazonaws.com","eventName":"ListRoles","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"errorCode":"AccessDenied","readOnly":true}
+{"eventTime":"2026-09-15T10:02:52Z","eventSource":"iam.amazonaws.com","eventName":"GetAccountAuthorizationDetails","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"errorCode":"AccessDenied","readOnly":true}
+{"eventTime":"2026-09-15T10:03:05Z","eventSource":"ec2.amazonaws.com","eventName":"DescribeInstances","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"errorCode":"Client.UnauthorizedOperation","readOnly":true}
+{"eventTime":"2026-09-15T10:03:09Z","eventSource":"ec2.amazonaws.com","eventName":"DescribeVpcs","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"errorCode":"Client.UnauthorizedOperation","readOnly":true}
+{"eventTime":"2026-09-15T10:03:14Z","eventSource":"ec2.amazonaws.com","eventName":"DescribeSecurityGroups","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"errorCode":"Client.UnauthorizedOperation","readOnly":true}
+{"eventTime":"2026-09-15T10:03:22Z","eventSource":"secretsmanager.amazonaws.com","eventName":"ListSecrets","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"errorCode":"AccessDenied","readOnly":true}
+{"eventTime":"2026-09-15T10:03:40Z","eventSource":"s3.amazonaws.com","eventName":"ListBuckets","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"readOnly":true}
+{"eventTime":"2026-09-15T10:06:12Z","eventSource":"iam.amazonaws.com","eventName":"CreateUser","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"requestParameters":{"userName":"backup-svc"},"readOnly":false}
+{"eventTime":"2026-09-15T10:06:30Z","eventSource":"iam.amazonaws.com","eventName":"AttachUserPolicy","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"requestParameters":{"userName":"backup-svc","policyArn":"arn:aws:iam::aws:policy/AdministratorAccess"},"readOnly":false}
+{"eventTime":"2026-09-15T10:06:51Z","eventSource":"iam.amazonaws.com","eventName":"CreateAccessKey","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"requestParameters":{"userName":"backup-svc"},"responseElements":{"accessKey":{"userName":"backup-svc","accessKeyId":"AKIAIOSFODNN7EXAMPLE","status":"Active"}},"readOnly":false}
+{"eventTime":"2026-09-15T10:09:03Z","eventSource":"cloudtrail.amazonaws.com","eventName":"StopLogging","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/backup-svc","userName":"backup-svc"},"requestParameters":{"name":"arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail"},"readOnly":false}
+{"eventTime":"2026-09-15T10:40:18Z","eventSource":"ec2.amazonaws.com","eventName":"DescribeInstances","awsRegion":"us-east-1","sourceIPAddress":"192.0.2.10","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"AssumedRole","arn":"arn:aws:sts::111122223333:assumed-role/ci-deploy/runner-4821"},"readOnly":true}
+{"eventTime":"2026-09-15T11:40:26Z","eventSource":"iam.amazonaws.com","eventName":"CreateAccessKey","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.20","userAgent":"AWS Internal","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"requestParameters":{"userName":"svc-reporting"},"responseElements":{"accessKey":{"userName":"svc-reporting","accessKeyId":"AKIAI44QH8DHBEXAMPLE","status":"Active"}},"readOnly":false}
+EOF</pre></div>
+    </details>
+<div class="code-block" data-lang="bash"><pre>secops log ingest --type AWS_CLOUDTRAIL --file cloudtrail-lab.jsonl
+secops search --query 'metadata.product_name = "AWS CloudTrail"' \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z</pre></div>
+    <p>Two of the first guide's rules come back here: D2, <code>lab_denied_call_burst</code> (five or more refused calls from one address in 10 minutes, the first guide's step 4), and D3, <code>lab_new_user_given_access_key</code> (a user created and given a key within 10 minutes, its step 5). Save both as <code>.yaral</code> files under those names. Steps 2 and 3 change D2, and step 5 reads the detections of both.</p>
+
+    <h3 id="step-allowlist">2. Allowlists in a data table (D2)</h3>
+    <p>Every detection gathers exceptions, and an exception written into the rule text means editing and redeploying the rule each time it changes. A data table keeps them in the tenant instead: a named table with typed columns (string, regular expression, Classless Inter-Domain Routing (CIDR) range, number) that rules read by name as <code>%table.column</code>. Google is retiring the older single-column store, the reference list, in July 2027 and migrating every list into a data table, so new work belongs in tables. You will still meet the older form, <code>%name</code> with no column, in existing rules.</p>
+    <p>The scenario: <code>build-bot</code> runs a nightly pipeline that keeps tripping permissions it does not have, and the team is tired of D2 firing for it. Its runners use addresses in 192.0.2.0/28. One table records both facts:</p>
+<div class="code-block" data-lang="bash"><pre>secops data-table create --name lab_ci_identities \
+  --description "CI identities and the address range their runners use" \
+  --header '{"caller":"STRING","runner_range":"CIDR"}' \
+  --rows '[["build-bot","192.0.2.0/28"]]'</pre></div>
+    <p>The obvious allowlist excludes the identity. This is D2 with one line added, the form Google's own SAP rules use for their allowlists:</p>
+<div class="code-block" data-lang="yara-l"><pre>rule lab_denied_burst_allow_caller {
+  meta:
+    description = "D2, ignoring refusals by CI identities"
+    severity = "Medium"
+    tactic = "TA0007"
+    technique = "T1087.004, T1580"
+  events:
+    $denied.metadata.product_name = "AWS CloudTrail"
+    (
+      $denied.security_result.summary = "AccessDenied" or
+      $denied.security_result.summary = "AccessDeniedException" or
+      $denied.security_result.summary = "Client.UnauthorizedOperation" or
+      $denied.security_result.summary = "UnauthorizedOperation"
+    )
+    $denied.principal.ip = $ip
+    not $denied.principal.user.user_display_name in %lab_ci_identities.caller
+  match:
+    $ip over 10m
+  outcome:
+    $risk_score = max(65)
+    $denied_calls = count_distinct($denied.metadata.id)
+    $error_codes = array_distinct($denied.security_result.summary)
+  condition:
+    #denied &gt;= 5
+}</pre></div>
+    <p><strong>Expected on the lab:</strong> nothing. All seven refusals from 203.0.113.50 were made with <code>build-bot</code>'s key, so every one is excluded and the attack goes unreported. An allowlist entry for an identity trusts whoever holds that identity's credentials, and a leaked key is exactly the case D2 exists to catch.</p>
+    <p>Allowlist where the pipeline runs, not who it says it is. Save a copy as <code>lab_denied_burst_allow_runners.yaral</code>, rename the rule to match, and replace the added line with a test on the range column. The <code>cidr</code> keyword makes the comparison treat the column's values as ranges; Google's data tables page says it is optional for a CIDR column, and it makes the intent plain to the next reader:</p>
+<div class="code-block" data-lang="yara-l"><pre>    not $denied.principal.ip in cidr %lab_ci_identities.runner_range</pre></div>
+    <p><strong>Expected on the lab:</strong> the same detection as D2, seven refusals from 203.0.113.50 within 51 seconds. 203.0.113.50 is outside 192.0.2.0/28, so nothing is excluded, while refusals from the runners themselves would be. <code>reports-app</code>'s address, 192.0.2.20, is outside the range too, and its three refusals stay under the threshold as before.</p>
+    <p>The table holds more than an allowlist: it says where each CI identity is expected to be. Joined to the events row by row, it becomes a detection of its own, for a CI identity used from anywhere else:</p>
+<div class="code-block" data-lang="yara-l"><pre>rule lab_ci_identity_off_runners {
+  meta:
+    description = "A CI identity used from outside its runners' address range"
+    severity = "High"
+    tactic = "TA0001"
+    technique = "T1078.004"
+  events:
+    $call.metadata.product_name = "AWS CloudTrail"
+    $call.principal.user.user_display_name = $caller
+    // the caller must have a row in the table...
+    %lab_ci_identities.caller = $caller
+    // ...and the address must be outside that same row's range
+    not net.ip_in_range_cidr($call.principal.ip, %lab_ci_identities.runner_range)
+  match:
+    $caller over 30m
+  outcome:
+    $risk_score = max(80)
+    $calls = count_distinct($call.metadata.id)
+    $source_ips = array_distinct($call.principal.ip)
+  condition:
+    $call
+}</pre></div>
+    <p>Comparisons written with <code>=</code> or a function against a table's columns are row-based: they must all hold on the same row, where an <code>in</code> test searches one column of the whole table. Google treats any rule with a row-based join as a multi-event rule, so it needs a <code>match</code> section even though one event is enough, and rules that use data tables cannot run in real time: with a window under an hour, this one runs every 10 minutes by default. Row by row has a catch. Google's data tables page warns that an inequality test (<code>!=</code>) on joined rows passes whenever <em>any</em> joined row differs, and a negated function is checked row by row in the same way. Give an identity two rows, one per range, and an address inside one range is still outside the other row's, so the rule fires. Keep one row per identity. None of Google's published rules passes a data table column to <code>net.ip_in_range_cidr</code>: all of them give it a fixed range, so this form rests on the data tables page alone.</p>
+    <p><strong>Expected on the lab:</strong> one detection, for <code>build-bot</code>: 12 calls, all from 203.0.113.50, from GetCallerIdentity at 10:02:05 to CreateAccessKey at 10:06:51. Its first event is 26 seconds older than D2's first refusal, because this rule needs no refusal: the first call made with the leaked key already comes from outside the runners. <code>backup-svc</code> has no row, so its StopLogging is not reported here. For the negative case, give <code>build-bot</code> an ordinary call from a runner and confirm the rule ignores it:</p>
+<div class="code-block" data-lang="bash"><pre>cat &gt; runner.jsonl &lt;&lt;'EOF'
+{"eventTime":"2026-09-15T08:30:00Z","eventSource":"sts.amazonaws.com","eventName":"GetCallerIdentity","awsRegion":"us-east-1","sourceIPAddress":"192.0.2.11","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/build-bot","userName":"build-bot"},"readOnly":true}
+EOF
+secops log ingest --type AWS_CLOUDTRAIL --file runner.jsonl</pre></div>
+    <p>The 08:30 call comes from 192.0.2.11, inside the row's range, so it must not appear in any detection, while the detection for 203.0.113.50 stays as it was.</p>
+
+    <h3 id="step-regex">3. Regular expressions, nocase and functions (D2)</h3>
+    <p>A regular expression tests a family of values in one line. YARA-L takes them in two forms, <code>$e.field = /regex/</code> and <code>re.regex($e.field, `regex`)</code>, and runs them on Google's RE2 engine, which leaves out lookahead and lookbehind. The rule to remember is on Google's functions page: an expression matches if it is found <em>anywhere</em> in the value, so <code>/full/</code> matches <code>joyfully</code>. To match the whole value, anchor it with <code>^</code> and <code>$</code>.</p>
+    <p>D2's either-or group listed four codes to cover the two families in AWS's alarm for unauthorized calls: codes starting with <code>AccessDenied</code> and codes ending in <code>UnauthorizedOperation</code>. One expression says exactly that:</p>
+<div class="code-block" data-lang="yara-l"><pre>rule lab_denied_burst_regex {
+  meta:
+    description = "Five or more denied API calls from one address in 10 minutes"
+    severity = "Medium"
+    tactic = "TA0007"
+    technique = "T1087.004, T1580"
+  events:
+    $denied.metadata.product_name = "AWS CloudTrail"
+    $denied.security_result.summary = /^AccessDenied|UnauthorizedOperation$/
+    $denied.principal.ip = $ip
+  match:
+    $ip over 10m
+  outcome:
+    $risk_score = max(65 + if($denied.metadata.product_event_type = "ListSecrets", 20, 0))
+    $ec2_refusals = sum(if($denied.security_result.summary = "Client.UnauthorizedOperation", 1, 0))
+    $denied_calls = count_distinct($denied.metadata.id)
+    $error_codes = array_distinct($denied.security_result.summary)
+  condition:
+    #denied &gt;= 5
+}</pre></div>
+    <p>Read the expression with care. <code>|</code> splits the whole pattern in two, so <code>^</code> belongs to the first half and <code>$</code> to the second: "starts with AccessDenied, or ends with UnauthorizedOperation", the two families exactly. The tidier-looking <code>/^(AccessDenied|UnauthorizedOperation)$/</code> means something else: the whole value must be one of those two words, and <code>Client.UnauthorizedOperation</code>, the EC2 code the first guide showed D2 depends on, no longer matches.</p>
+    <p>The outcome section uses <code>if(condition, then, else)</code>, which is worked out for each event inside the aggregation. The score starts at 65 and becomes 85 if any refusal in the group was ListSecrets, since a caller hunting for secrets is the one to read first. <code>sum(if(...))</code> counts the EC2 refusals, the form Google's Microsoft Graph rule uses to count response codes. <strong>Expected on the lab:</strong> one detection, for 203.0.113.50, with the same seven refusals as D2, <code>$risk_score</code> 85 (ListSecrets was refused at 10:03:22) and <code>$ec2_refusals</code> 3. With the tidier pattern, only the four <code>AccessDenied</code> refusals pass, four is under the threshold of five, and the rule is silent.</p>
+    <p>Anchoring cuts both ways. To catch <code>AdministratorAccess</code> attached in any AWS partition (outside the main one, the policy's Amazon Resource Name (ARN) starts <code>arn:aws-cn:</code> or <code>arn:aws-us-gov:</code>), the first guide's D5 could test:</p>
+<div class="code-block" data-lang="yara-l"><pre>    re.regex($attach.target.resource.name, `^arn:aws[a-z-]*:iam::aws:policy/AdministratorAccess$`)</pre></div>
+    <p>Drop the final <code>$</code> and it also matches <code>AdministratorAccess-Amplify</code> and <code>AdministratorAccess-AWSElasticBeanstalk</code>, service-specific AWS managed policies whose names start the same way. Exercise 1 plants one.</p>
+    <p><code>nocase</code> after a comparison ignores capitals: <code>$call.principal.user.user_display_name = "Build-Bot" nocase</code> matches <code>build-bot</code>. It works on strings, regular expressions and string or regular expression lists, and cannot be used on enumerated fields such as <code>metadata.event_type</code>, which hold one of a fixed set of values.</p>
+    <p>Functions do the rest. Google groups them by prefix: <code>strings.</code>, <code>re.</code>, <code>net.</code> (step 2 used <code>net.ip_in_range_cidr</code>), <code>timestamp.</code>, <code>arrays.</code>, <code>math.</code> and others. A function's result can be assigned to a placeholder, and two rules on Google's expressions page decide whether that compiles: every placeholder must be assigned an expression containing an event field, and each function call may read only one event. The next step needs both.</p>
+
+    <h3 id="step-absence">4. A rule for an event that never came</h3>
+    <p>The first guide's D1 reports the moment logging stops. Whether anyone switched it back on matters as much, and a rule that asks fires on an absence. YARA-L calls this a non-existence condition: <code>!$start</code> in the condition means "no <code>$start</code> event", the same as <code>#start = 0</code>. Google's condition syntax page sets the terms: at least one event must be required to exist (here <code>$stop</code>), a placeholder shared with the missing event must also belong to one that is required, <code>or</code> cannot be combined with an absence, and the detection engine waits an extra hour before deciding, so late logs have time to arrive.</p>
+    <p>The window matters as much. A hop window, <code>over 30m</code>, is not tied to the stop: one that holds the stop but closes before the restart sees a stop and no start. A sliding window is tied to a chosen event and, written with <code>after</code>, runs forward from it, which is what "within 30 minutes after the stop" means. Google's windowing page lists absence after a start event as a use for sliding windows, and requires the event they start from to be one that must exist. A first attempt:</p>
+<div class="code-block" data-lang="yara-l"><pre>rule lab_trail_not_restarted_naive {
+  meta:
+    description = "CloudTrail logging stopped and not restarted within 30 minutes"
+    severity = "High"
+    tactic = "TA0112"
+    technique = "T1685.002"
+  events:
+    $stop.metadata.product_name = "AWS CloudTrail"
+    $stop.metadata.product_event_type = "StopLogging"
+    $stop.target.resource.name = $trail
+    $start.metadata.product_name = "AWS CloudTrail"
+    $start.metadata.product_event_type = "StartLogging"
+    $start.target.resource.name = $trail
+  match:
+    $trail over 30m after $stop
+  outcome:
+    $risk_score = max(90)
+    $stopped_by = array_distinct($stop.principal.user.user_display_name)
+  condition:
+    $stop and !$start
+}</pre></div>
+    <p><strong>Expected on the lab:</strong> one detection, for the trail <code>arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail</code>, stopped by <code>backup-svc</code> at 10:09:03, with no StartLogging after it. Running live, it would report no sooner than the 30-minute window plus Google's extra hour.</p>
+    <p>The rule has a flaw the lab does not show yet. AWS's StartLogging and StopLogging accept a trail's name or its ARN, and the parser copies whichever was sent into <code>target.resource.name</code>. The attacker's call used the ARN; a person restoring logging at a terminal types the short name. The two values never join, and in most rules a failed join means silence, but in an absence rule it means an alert. The fix compares what both forms share, the part after the last slash. <code>re.capture</code> returns the first match of a pattern (or of its one capture group), so each name is cut down before the join:</p>
+<div class="code-block" data-lang="yara-l"><pre>rule lab_trail_not_restarted {
+  meta:
+    description = "CloudTrail logging stopped and not restarted within 30 minutes"
+    severity = "High"
+    tactic = "TA0112"
+    technique = "T1685.002"
+  events:
+    $stop.metadata.product_name = "AWS CloudTrail"
+    $stop.metadata.product_event_type = "StopLogging"
+    $trail = re.capture($stop.target.resource.name, "[^/]+$")
+    $start.metadata.product_name = "AWS CloudTrail"
+    $start.metadata.product_event_type = "StartLogging"
+    $trail = re.capture($start.target.resource.name, "[^/]+$")
+    // a placeholder set by a function keeps empty values, so drop them
+    $trail != ""
+  match:
+    $trail over 30m after $stop
+  outcome:
+    $risk_score = max(90)
+    $stopped_by = array_distinct($stop.principal.user.user_display_name)
+    $trail_names = array_distinct($stop.target.resource.name)
+  condition:
+    $stop and !$start
+}</pre></div>
+    <p>Each function call reads one event, as step 3 requires. The <code>$trail != ""</code> line is there because of a rule on Google's match syntax page: match variables normally drop empty values, but not when the placeholder is set by a function. <strong>Expected on the lab:</strong> one detection, for <code>org-trail</code>, stopped by <code>backup-svc</code>. Now restore logging the way a person would, by short name, and send that one event in:</p>
+<div class="code-block" data-lang="bash"><pre>cat &gt; restart.jsonl &lt;&lt;'EOF'
+{"eventTime":"2026-09-15T10:12:40Z","eventSource":"cloudtrail.amazonaws.com","eventName":"StartLogging","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.20","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"requestParameters":{"name":"org-trail"},"readOnly":false}
+EOF
+secops log ingest --type AWS_CLOUDTRAIL --file restart.jsonl</pre></div>
+    <p><strong>Expected after the restart:</strong> the naive rule still reports the trail as never restarted, though alice restarted it 3 minutes 37 seconds after the stop. <code>lab_trail_not_restarted</code> reports nothing: both names cut down to <code>org-trail</code>, the restart joins, and <code>!$start</code> is false. Keying on the short name has a cost: a trail of the same name in another account or Region now shares a group, so add the account to the match if you watch several. Google's documentation describes absence after a start event with a sliding window, but none of Google's published rules combines the two yet, and the same page lists a sliding window with a count of zero among the causes of a Variable Not Bounded error. Run both cases in your tenant before you rely on it; if it rejects the rule with that error, the window is the cause.</p>
+
+    <h3 id="step-composite">5. A composite rule over D2 and D3</h3>
+    <p>Every detection Google SecOps records can be the input of another rule. A composite rule reads detections as well as, or instead of, events, through the <code>detection</code> field: <code>detection.detection.rule_name</code> or <code>.rule_id</code> picks the input rule, <code>detection.detection.variables["name"]</code> reads one of its match or outcome variables, and <code>detection.collection_elements.references.event</code> reaches the UDM events behind it. On the lab, D2 and D3 each report a medium-severity finding. Together they say more: both came from one address, the refusals first.</p>
+<div class="code-block" data-lang="yara-l"><pre>rule lab_refused_then_new_key {
+  meta:
+    description = "An address refused five or more times, then used to create a user and give it a key"
+    severity = "High"
+    tactic = "TA0007, TA0003"
+    technique = "T1087.004, T1580, T1136.003, T1098.001"
+  events:
+    $burst.detection.detection.rule_name = "lab_denied_call_burst"
+    $ip = $burst.detection.detection.variables["ip"].string_val
+    $persist.detection.detection.rule_name = "lab_new_user_given_access_key"
+    $persist.detection.collection_elements.references.event.principal.ip = $ip
+    // D2's events before D3's, as in Google's sequence example
+    $burst.detection.collection_elements.references.event.metadata.event_timestamp.seconds &lt; $persist.detection.collection_elements.references.event.metadata.event_timestamp.seconds
+  match:
+    $ip over 1h
+  outcome:
+    $risk_score = max(90)
+    $new_users = array_distinct($persist.detection.detection.variables["new_user"].string_val)
+  condition:
+    $burst and $persist
+  options:
+    suppression_window = 24h
+}</pre></div>
+    <p>D2's address is its match variable <code>$ip</code>, one string per detection, so the rule reads it as <code>variables["ip"].string_val</code>. D3 has no single address to read, only an array in its outcome section, so the rule takes the address from the events D3's detection points to. Google calls these event samples the less reliable route and prefers match variables, outcome variables and meta labels, because only 10 events are stored for each event variable; D3's two events and D2's seven refusals fit. The timestamp comparison puts the two in order, a form Google's composite documentation uses for sequences. D3's match variable <code>$new_user</code> supplies the name in the outcome.</p>
+    <p>Two details come from how composite rules match. An input detection belongs to every composite hop window its own time span overlaps, so one D2 detection that straddles two windows can produce two composite detections; Google suggests a <code>suppression_window</code>, which must be longer than the match window and keeps one detection per <code>$ip</code> for its length. It is applied after detections are written, so Google's Run test feature does not show it. None of Google's published rules uses <code>suppression_window</code>, so that advice comes from the composite and options pages only. And names change where IDs do not: Google recommends selecting inputs by <code>rule_id</code>, the <code>ru_</code> value that <code>rule create</code> returns, because a rename can break the composite rule: detections D2 makes under a new name no longer match <code>rule_name</code>. Names keep the page readable; swap in the IDs once the rules exist. None of the rules in Google's chronicle/detection-rules repository is a composite rule, so this one follows the examples in Google's composite documentation.</p>
+    <p>A composite rule can be tested only against detections that already exist. Google's documentation says Test rule does not run the input rules for you, and recommends a retrohunt of each rule in the chain in order. Create whichever of the three rules you have not created yet, then run a retrohunt of D2 and wait for it to finish, then D3, then the composite rule, and list what it found:</p>
+<div class="code-block" data-lang="bash"><pre>secops rule create --file lab_denied_call_burst.yaral
+secops rule create --file lab_new_user_given_access_key.yaral
+secops rule create --file lab_refused_then_new_key.yaral
+secops rule-retrohunt create --rule-id ru_D2_RULE_ID \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+secops rule-retrohunt get --rule-id ru_D2_RULE_ID --operation-id YOUR_OPERATION_ID
+secops rule-retrohunt create --rule-id ru_D3_RULE_ID \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+secops rule-retrohunt create --rule-id ru_COMPOSITE_RULE_ID \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+secops rule detections --rule-id ru_COMPOSITE_RULE_ID \
+  --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z</pre></div>
+    <p>Each <code>retrohunt create</code> response names its operation, which <code>retrohunt get</code> reports on; run it for D3 as well before you start the composite retrohunt. <strong>Expected on the lab:</strong> one composite detection, for 203.0.113.50, with <code>$new_users</code> <code>backup-svc</code>: D2's refusals end at 10:03:22 and D3's events begin at 10:06:12, 2 minutes 50 seconds later, all from the same address. The negative cases are the addresses with only one half: 192.0.2.20 and 198.51.100.20 never produce a D2 detection, so nothing joins with them. Exercise 4 gives 198.51.100.20 a D3 detection and checks that the composite rule stays silent. Google allows inputs up to 10 rules deep and at most 20 outcome variables per rule. Its pages differ on the longest match window: 48 hours on the composite rules page, 14 days for a rule that reads only detections, as this one does, on the composite detections page.</p>
+
+    <h3 id="step-both-ways">6. Every rule, both directions</h3>
+    <p>Each rule on this page has a case that must fire and a case that must not, and two of them are mistakes kept on purpose, whose wrong answer is the result to see. The planted files change some answers, so note which you have sent in:</p>
+    <div class="table-scroll"><table class="comparison-table">
+        <thead><tr><th scope="col">Rule</th><th scope="col">Expected on the lab</th><th scope="col">Negative case</th></tr></thead>
+        <tbody>
+            <tr><td><code>lab_denied_burst_<wbr>allow_caller</code></td><td>silent: the attack is allowlisted (the mistake)</td><td>none</td></tr>
+            <tr><td><code>lab_denied_burst_<wbr>allow_runners</code></td><td>203.0.113.50, seven refusals</td><td>192.0.2.20, three refusals: silent</td></tr>
+            <tr><td><code>lab_ci_identity_<wbr>off_runners</code></td><td><code>build-bot</code>, 12 calls from 203.0.113.50</td><td>the 08:30 call from 192.0.2.11 in <code>runner.jsonl</code>: not reported</td></tr>
+            <tr><td><code>lab_denied_burst_<wbr>regex</code></td><td>203.0.113.50, score 85, three EC2 refusals</td><td>192.0.2.20: silent; with the tidier pattern, 203.0.113.50 is silent too (the mistake)</td></tr>
+            <tr><td><code>lab_trail_not_<wbr>restarted_naive</code></td><td><code>org-trail</code>, by its ARN</td><td>after <code>restart.jsonl</code>: still reported (the mistake)</td></tr>
+            <tr><td><code>lab_trail_not_<wbr>restarted</code></td><td><code>org-trail</code></td><td>after <code>restart.jsonl</code>: silent</td></tr>
+            <tr><td><code>lab_refused_then_<wbr>new_key</code></td><td>203.0.113.50, <code>backup-svc</code></td><td>198.51.100.20, with D3 widened to 24 hours: silent (exercise 4)</td></tr>
+        </tbody>
+    </table></div>
+    <p>The composite rule needs the retrohunts in step 5. The others run directly over the lab's morning:</p>
+<div class="code-block" data-lang="bash"><pre>for r in lab_denied_burst_allow_caller lab_denied_burst_allow_runners lab_ci_identity_off_runners \
+         lab_denied_burst_regex lab_trail_not_restarted_naive lab_trail_not_restarted; do
+  echo "== $r"
+  secops rule test --file "$r.yaral" \
+    --start-time 2026-09-15T08:00:00Z --end-time 2026-09-15T12:00:00Z
+done</pre></div>
+</section>
+
+<section id="exercises">
+    <h2>Hands-on exercises</h2>
+
+    <div class="exercise">
+        <span class="exercise__label">Exercise 1</span>
+        <p>Send in an attachment of a service-specific administrator policy. Then take the first guide's D5, replace its exact comparison with the <code>re.regex</code> line from step 3, and test it twice: as shown, and without the final <code>$</code>. Which events does each version report?</p>
+<div class="code-block" data-lang="bash"><pre>cat &gt; amplify.jsonl &lt;&lt;'EOF'
+{"eventTime":"2026-09-15T10:08:15Z","eventSource":"iam.amazonaws.com","eventName":"AttachUserPolicy","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.50","userAgent":"aws-cli/2.17.40","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/backup-svc","userName":"backup-svc"},"requestParameters":{"userName":"backup-svc","policyArn":"arn:aws:iam::aws:policy/AdministratorAccess-Amplify"},"readOnly":false}
+EOF
+secops log ingest --type AWS_CLOUDTRAIL --file amplify.jsonl</pre></div>
+        <details>
+            <summary>Show the answer</summary>
+            <p>The anchored version reports one event, the 10:06:30 attachment of <code>AdministratorAccess</code> to <code>backup-svc</code>. The unanchored version reports that one and the 10:08:15 plant, because <code>arn:aws:iam::aws:policy/AdministratorAccess-Amplify</code> contains the whole pattern and YARA-L's regular expressions match anywhere in the value. The first guide's exact string comparison, <code>= "arn:aws:iam::aws:policy/AdministratorAccess"</code>, behaves like the anchored version: only an expression needs anchors to mean "the whole value". The plant is by <code>backup-svc</code>, which has no row in <code>lab_ci_identities</code>, so it changes no other rule's answer.</p>
+        </details>
+    </div>
+
+    <div class="exercise">
+        <span class="exercise__label">Exercise 2</span>
+        <p>The team adds a second row to <code>lab_ci_identities</code>, <code>deploy-bot</code> with runners in 192.0.2.64/28, and wants D2 to skip refusals only when a CI identity calls from its own runners. A colleague keeps the caller line from step 2 and adds the range line under it, so D2 has both <code>not $denied.principal.user.user_display_name in %lab_ci_identities.caller</code> and <code>not $denied.principal.ip in cidr %lab_ci_identities.runner_range</code>. Then <code>build-bot</code> is refused five times in a minute from 192.0.2.70. Does D2 report it, and does <code>lab_ci_identity_off_runners</code>?</p>
+        <details>
+            <summary>Show the answer</summary>
+            <p>D2 does not. Each <code>in</code> test searches one column of the whole table on its own, and a refusal counts only if it passes both lines, so a match on either one drops it. <code>build-bot</code> is in the caller column, so its refusals are dropped from any address, as in step 2, and 192.0.2.70 is inside <code>deploy-bot</code>'s range, so anyone refused from there is dropped too. Google's data tables page names this mistake. The pair cannot go in one bracket either: YARA-L accepts <code>or</code> between two table lookups but not <code>and</code>. <code>lab_ci_identity_off_runners</code> does report it: its <code>=</code> test picks <code>build-bot</code>'s row first, and only then checks the address against that row's range, which 192.0.2.70 is outside. A pair of values belongs in row-based comparisons.</p>
+        </details>
+    </div>
+
+    <div class="exercise">
+        <span class="exercise__label">Exercise 3</span>
+        <p>Change <code>lab_trail_not_restarted</code>'s match section from <code>$trail over 30m after $stop</code> to <code>$trail over 30m</code>. With <code>restart.jsonl</code> sent in, what can go wrong, and why does Google's windowing page recommend a different window again, <code>by</code>, for a log source that goes quiet?</p>
+        <details>
+            <summary>Show the answer</summary>
+            <p>A hop window can hold the stop at 10:09:03 and close before the restart at 10:12:40. That window has a stop and no start, so the rule can report a trail that was back on within four minutes. The engine places hop windows itself, so whether such a window exists depends on spacing you do not control. A sliding window starts at the stop and always looks a full 30 minutes past it.</p>
+            <p>A source that goes quiet is a different absence: there is no stop event to start a window from, only an expected event that does not come. A tumbling window, <code>by</code>, divides time into fixed blocks whether or not anything arrives, so an empty block can be detected. Google's windowing page recommends it for missing heartbeats; tumbling windows are a preview feature, which may not be enabled in your tenant.</p>
+        </details>
+    </div>
+
+    <div class="exercise">
+        <span class="exercise__label">Exercise 4</span>
+        <p>The first guide suggested widening D3's window to <code>over 24h</code>. Do that, run the retrohunts again in order, and say what D3 and the composite rule report.</p>
+        <details>
+            <summary>Show the answer</summary>
+            <p>D3 now reports <code>svc-reporting</code> as well: alice created it at 09:02:40 and gave it a key at 11:40:26, both from 198.51.100.20. The composite rule still reports only 203.0.113.50, because no D2 detection exists for 198.51.100.20 and the join has nothing to meet. This is the composite's negative case: a real D3 detection that must not be promoted.</p>
+            <p>The second run also reads the detections the first run stored, which are still there. On the lab that changes nothing, because the old D3 detection for <code>backup-svc</code> joins the same D2 detection, but in a longer test it can. Google suggests giving each rule in a chain under test its own <code>meta</code> label, so you can tell which run a detection came from.</p>
+        </details>
+    </div>
+</section>
+
+<section id="mistakes">
+    <h2>Common mistakes</h2>
+    <ul>
+        <li><strong>Allowlisting an identity.</strong> It excludes whoever holds the identity's credentials, including whoever stole them. Allowlist where the activity comes from, or better, detect the identity anywhere else.</li>
+        <li><strong>Reading two <code>in</code> tests on one table as a pair.</strong> Each searches its own column across every row. A pair of values needs a row-based comparison.</li>
+        <li><strong>Giving one identity two rows in a row-based negative test.</strong> The test passes when any joined row differs, so an address inside one row's range still fires against the other.</li>
+        <li><strong>Forgetting that a regular expression matches anywhere.</strong> <code>/AdministratorAccess/</code> also matches <code>AdministratorAccess-Amplify</code>. Anchor with <code>^</code> and <code>$</code>.</li>
+        <li><strong>Anchoring a group without checking what it now excludes.</strong> <code>/^AccessDenied|UnauthorizedOperation$/</code> and <code>/^(AccessDenied|UnauthorizedOperation)$/</code> look alike; only the first matches <code>Client.UnauthorizedOperation</code>.</li>
+        <li><strong>Joining an absence rule on a value two events write differently.</strong> A failed join in an absence rule is an alert, not silence.</li>
+        <li><strong>Using a hop window for "not within N minutes after".</strong> Hop windows are not tied to the first event; a sliding window is.</li>
+        <li><strong>Testing a composite rule before its inputs have detections.</strong> Run the input rules' retrohunts first, in order.</li>
+        <li><strong>Selecting composite inputs by name.</strong> Detections a renamed rule makes no longer match its old name; use <code>rule_id</code>.</li>
+    </ul>
+</section>
+
+<section id="next" class="cta-section">
+    <h2>Where next</h2>
+    <ul>
+        <li><a href="yara-l.html">YARA-L 2.0, hands-on</a>, if you arrived here first: UDM field mapping, match windows, joins and the parser change that silences rules copied from Google's library.</li>
+        <li>Google's pages on <a href="https://docs.cloud.google.com/chronicle/docs/investigation/data-tables" target="_blank" rel="noopener noreferrer">data tables</a>, <a href="https://docs.cloud.google.com/chronicle/docs/yara-l/functions" target="_blank" rel="noopener noreferrer">functions</a>, <a href="https://docs.cloud.google.com/chronicle/docs/yara-l/windowing-logic" target="_blank" rel="noopener noreferrer">windowing logic</a> and <a href="https://docs.cloud.google.com/chronicle/docs/detection/composite-detections" target="_blank" rel="noopener noreferrer">composite detections</a>, for the parts of each feature this page did not need.</li>
+        <li>The SAP rules in <a href="https://github.com/chronicle/detection-rules" target="_blank" rel="noopener noreferrer">Google's chronicle/detection-rules repository</a>, which use data table allowlists, sliding windows and an absence rule on real log sources.</li>
+        <li><a href="../detection-engineering.html">Detection engineering</a>, for the lifecycle around rules like these, and <a href="sigma-and-yara.html">Sigma and YARA</a> for vendor-neutral rules.</li>
+    </ul>
+</section>
+
+        <aside class="author-card"><picture><source srcset="/img/authors/shawn-nunley.webp" type="image/webp"><img class="author-card__avatar" src="/img/authors/shawn-nunley.jpg" alt="Shawn Nunley" width="80" height="80" loading="lazy" decoding="async"></picture><div class="author-card__body"><p class="author-card__kicker">About the author</p><p class="author-card__name"><a href="/about-shawn-nunley.html" rel="author">Shawn Nunley</a></p><p class="author-card__bio">Founder of Cloud Security Office Hours and Solutions Architect at Wiz. In technology since 1983 and in cloud since the early colocation era at Exodus Communications (1999), now specializing in cloud security across AWS, Azure, and Google Cloud. <a href="/about-shawn-nunley.html">Read more &rarr;</a></p></div></aside>
+    </main>
+
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
