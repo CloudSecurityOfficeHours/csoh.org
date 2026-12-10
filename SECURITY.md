@@ -372,7 +372,7 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 | `site-update-deploy.yml`, `update-counts.yml` | `csoh-ci` App | n/a (housekeeping; the deploy is `deploy.yml`) | direct push (the App is on the ruleset bypass list) |
 | `promote-qa.yml` | `csoh-ci` App | n/a | direct push: fast-forwards `main` to `qa` |
 | `update-news.yml`, `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
-| `update-resources.yml` | the job's read-only token for the model step, then `csoh-ci` App + `CSOH_PAT`; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR, approved by the stored token and auto-merged only if the diff is the `resources-*.html` category pages |
+| `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
 | `normalize-urls.yml`, `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
 | `weekly-docs-review.yml` | `csoh-ci` App for the mechanical fixes; the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` for the model job; `issues: write` for the tracking issue | n/a | PR that a human reviews and merges |
 | `security-impact-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the review job; `pull-requests: write` in the separate comment job | n/a | no |
@@ -396,7 +396,7 @@ Three workflows run a model over input nobody here controls:
 
 | Workflow | Untrusted input | Tools the model may use | Credentials in the model's job | How a result can reach the repo |
 |---|---|---|---|---|
-| `update-resources.yml` | pages fetched from the open web | `Read,Edit,Glob,Grep,WebSearch,WebFetch` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | a later step mints the `csoh-ci` token and opens a PR, auto-merged if only the category pages changed |
+| `update-resources.yml` (`research` job) | pages fetched from the open web | `Read,Edit,Glob,Grep,WebSearch,WebFetch` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | the eight category pages are handed to a second job as an artifact; that job mints the `csoh-ci` token and opens a PR, auto-merged unless the model also changed other files |
 | `weekly-docs-review.yml` (`judgment` job) | pages fetched from the open web | `Read,Glob,Grep,WebSearch,WebFetch,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | none: a later step asserts the review changed nothing, and a separate job posts its report to the tracking issue |
 | `security-impact-review.yml` (`review` job) | a contributor's pull request title, body and diff, fetched as data | `Read,Glob,Grep,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | none: a separate job with `pull-requests: write` posts the report as a comment |
 
@@ -424,11 +424,17 @@ credential path, and **none may be relaxed**:
    cloud's trust condition matches on. To confirm a run, read the step log: it
    should say `Using provided GITHUB_TOKEN for authentication` and must not say
    `Exchanging OIDC token for app token`.
-3. **In `update-resources.yml`, the `csoh-ci` App token is minted after the
-   model step, not before.** The mint step sits immediately above the create-PR
-   step that consumes it, so the credential that can write to this repo does
-   not exist on the runner while the model is reading the open web. Moving it
-   to the top of the job, where mint steps conventionally go, silently undoes
+3. **In `update-resources.yml`, the `csoh-ci` App token is minted in a
+   different job from the model.** The `research` job runs the model and holds
+   nothing that can write to this repo. The `open-pr` job runs on a fresh
+   machine, copies the eight category pages out of the first job's artifact by
+   name, and only then mints the token. So the credential never exists on a
+   machine where the model read the open web, and no file the model wrote,
+   other than those eight pages, reaches the machine that holds it. A later
+   step on the same machine would not be out of the model's reach: its `Edit`
+   rule has no path, and a rule with no path covers creating files outside the
+   checkout, including the downloaded code of the actions that later steps
+   run. Merging the two jobs, or copying anything else across, silently undoes
    this. What is reachable during the research pass is
    `CLAUDE_CODE_OAUTH_TOKEN`, which buys model usage and grants nothing in this
    repo or in any cloud account, and the job's read-only token.
@@ -441,18 +447,23 @@ credential path, and **none may be relaxed**:
 Property 3 matters more than it looks because `csoh-ci` is on the `Main`
 ruleset's bypass list with mode "Always" and holds the Workflows permission
 (see [App configuration](#app-configuration)), so a leaked installation token
-is a direct push to `main`, workflow files included, not just a PR.
+is a direct push to `main`, workflow files included, not just a PR. The token
+`open-pr` mints asks for `contents` and `pull_requests` only, so that one can
+push but cannot carry a change to a workflow file.
 
 **What reaches production without a person.** The pull request
-`update-resources.yml` opens is approved by `CSOH_PAT` and auto-merged when its
-diff is confined to the `resources-*.html` category pages. On that path the
-controls are the tool allowlist, `tools/vet_new_resources.py`, the file check
-and the required status checks, not a human review. The vetter drops a new
-card whose link is not a public web address, does not answer with a 2xx
-status, or matches `tools/removed_resources.json`. It fetches those links from
-the runner in a step that holds no credential, to public addresses only at
-every redirect hop, and it does not judge what a page that loads contains. A
-diff that touches anything else is left for a human.
+`update-resources.yml` opens can contain only the `resources-*.html` category
+pages: the second job takes those eight files by name and commits no other
+path. It is approved by `CSOH_PAT` and auto-merged. On that path the controls
+are the job split, `tools/vet_new_resources.py` and the required status
+checks, not a human review. The vetter drops a new card whose link is not a
+public web address, does not answer with a 2xx status, or matches
+`tools/removed_resources.json`. It fetches those links from the runner in a
+step that holds no credential, to public addresses only at every redirect hop,
+and it does not judge what a page that loads contains. When the model also
+changed some other file in its own job, those changes are discarded and the
+pull request is opened without the approval or auto-merge, so a person reads
+it.
 
 ### Why a GitHub App rather than PATs
 
@@ -487,7 +498,7 @@ In numbers: a leaked installation token is good for about an hour, on what the A
 
 ### Token retrieval pattern
 
-Every workflow that needs write access mints the token with the same step. It is placed first, except in `update-resources.yml`, where it is deliberately late:
+Every workflow that needs write access mints the token with the same step. It is placed first, except in `update-resources.yml`, where it is minted in a second job that starts after the model's job has finished:
 
 ```yaml
 - name: Mint installation token
@@ -767,10 +778,11 @@ so start there before changing any of them.
 3. **`persist-credentials: false` on those jobs' checkouts stays.** Otherwise
    the token checkout used sits in `.git/config` as an `http.extraheader` for
    the rest of the job, readable by a plain file read from any later step.
-4. **In `update-resources.yml` the App token is minted after the model step.**
-   `csoh-ci` is on the `Main` ruleset bypass list and can change workflow
-   files, so that token is a direct push to `main`. It must not exist on the
-   runner while the model reads the web.
+4. **In `update-resources.yml` the model and the App token live in different
+   jobs.** `csoh-ci` is on the `Main` ruleset bypass list and can change
+   workflow files, so its token is a direct push to `main`. It must not exist
+   on a machine where the model read the web, and the job that holds it takes
+   nothing from the model's job except the eight category pages, by name.
 5. **The WIF subject pin stays.** GCP must require `assertion.sub` to name an
    environment (`environment:production`, `environment:qa` or
    `environment:pr-preview`, each bound to its own service account), not just

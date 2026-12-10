@@ -138,7 +138,12 @@ ENV_FILE = REPO_ROOT / ".env"
 OWNER = "CloudSecurityOfficeHours"
 REPO_NAME = "csoh.org"
 NWO = f"{OWNER}/{REPO_NAME}"
-APP_SLUG = "csoh-ci"
+# The App's slug as GitHub reports it, not the short name the docs use for it.
+# It is part of the App's settings URL, and the verify step compares it with
+# the slug that `GET /app` returns for a key, so a wrong value here sends the
+# operator to a missing page and rejects a good key. To read the real one:
+#   gh api apps/<slug> --jq .slug     (answers 404 for a slug that is wrong)
+APP_SLUG = "csoh-github-ci"
 
 # `${{ secrets.GITHUB_TOKEN }}` is minted per run by Actions itself - there is
 # nothing to rotate and nothing to store. Anything else appearing in a workflow
@@ -552,17 +557,26 @@ def confirm_write_landed(
     This does not prove the value is good - that was the verify step, before
     the write. It proves the write happened at all, which `gh secret set`'s
     exit code alone does not distinguish from a no-op against the wrong scope.
+
+    An org secret pasted in by hand is checked the same way. Its saved time is
+    readable without `admin:org`, through the listing of org secrets shared
+    with this repo, so the operator's "yes, I saved it" is never the evidence.
+    The old credential is revoked only after this passes, and a "yes" that was
+    early would otherwise leave CI holding a key that no longer exists.
     """
     if dry_run:
         return Check(POSITIVE, "secret write confirmed", True, "skipped in dry-run")
-    if scope == ORG_SCOPE and "admin:org" not in gh_scopes():
-        return Check(
-            POSITIVE, "secret write confirmed", True,
-            "org scope not readable from here; confirmed interactively instead",
-        )
     listing = list_repo_secrets() if scope == REPO_SCOPE else list_org_secrets()
-    if listing is None or cred.name not in listing:
-        return Check(POSITIVE, "secret write confirmed", False, "secret not present after write")
+    if listing is None:
+        return Check(
+            POSITIVE, "secret write confirmed", False,
+            "could not read the secret listing, so the write is not confirmed",
+        )
+    if cred.name not in listing:
+        return Check(
+            POSITIVE, "secret write confirmed", False,
+            "this repo cannot see the secret after the write",
+        )
     after = listing[cred.name]
     if before is not None and after <= before:
         return Check(
@@ -954,21 +968,62 @@ def app_jwt(pem_path: Path, client_id: str) -> str:
         os.unlink(tmp)
 
 
+# How many times appkey_mint asks for the key file before it gives up.
+APP_KEY_PROMPT_TRIES = 5
+
+
+def newest_downloaded_app_key() -> Path | None:
+    """The newest App key file in ~/Downloads from the last day, if there is one.
+
+    GitHub names the download `<app slug>.<date>.private-key.pem`. Offering it
+    saves typing a path. A file older than a day is left out: it is more
+    likely a key from an earlier rotation than the one just generated.
+    """
+    cutoff = time.time() - 86400
+    found = [
+        p for p in (Path.home() / "Downloads").glob(f"{APP_SLUG}.*.private-key.pem")
+        if p.is_file() and p.stat().st_mtime >= cutoff
+    ]
+    return max(found, key=lambda p: p.stat().st_mtime, default=None)
+
+
 def appkey_mint(ctx: "Ctx") -> str:
     open_url_note(
-        f"https://github.com/organizations/{OWNER}/settings/apps/{APP_SLUG}",
+        f"https://github.com/organizations/{OWNER}/settings/apps/{APP_SLUG}/key_pairs",
         [
-            "Scroll to 'Private keys' -> 'Generate a private key'",
+            "That is the App's Credentials tab -> Key pairs. Click 'New key'",
             "GitHub downloads a .pem - it is the only time you can get it",
             "Do NOT delete the old key yet; this script revokes after verifying",
         ],
     )
     if not sys.stdin.isatty():
         raise RollAborted("needs a terminal to accept the .pem path")
-    raw = input("  Path to the downloaded .pem: ").strip().strip("'\"")
-    path = Path(raw).expanduser()
-    if not path.is_file():
-        raise RollAborted(f"no such file: {path}")
+    # What this step needs is the location of a FILE: the new key GitHub
+    # downloads when 'New key' is clicked. The stored secret
+    # cannot be read back from GitHub and the old key is not needed. The
+    # easy mistake is to answer before the download exists, so the file is
+    # looked for in ~/Downloads and a wrong answer asks again.
+    path = None
+    for _ in range(APP_KEY_PROMPT_TRIES):
+        found = newest_downloaded_app_key()
+        if found:
+            print(f"  Found {found}")
+            raw = input("  Press Enter to use it, or type another path: ")
+        else:
+            print(f"  No {APP_SLUG}.<date>.private-key.pem from the last day in ~/Downloads.")
+            print("  Generate the key on the page above, then come back here.")
+            raw = input("  Press Enter once it has downloaded, or type the file's path: ")
+        raw = raw.strip().strip("'\"")
+        if not raw and not found:
+            continue
+        candidate = Path(raw).expanduser() if raw else found
+        if candidate.is_file():
+            path = candidate
+            break
+        print(f"  {yellow('not a file')}: {candidate}")
+        print("  This wants where the downloaded .pem is saved, not the secret's name.")
+    if path is None:
+        raise RollAborted("no key file given; generate one on the App page and run this again")
     pem = path.read_text()
     if "PRIVATE KEY" not in pem:
         raise RollAborted(f"{path} does not look like a PEM private key")
@@ -1048,10 +1103,31 @@ def appkey_verify(ctx: "Ctx", pem: str) -> list[Check]:
     return checks
 
 
-def appkey_revoke(ctx: "Ctx", _v: str) -> None:
+def app_key_fingerprint(pem: str) -> str | None:
+    """The fingerprint GitHub lists beside a key on the App's Key pairs page.
+
+    It is the SHA-256 of the key's public half in DER form, base64-encoded.
+    It identifies a key without revealing it, so it is safe to print. Returns
+    None when openssl cannot read the key.
+    """
+    p = subprocess.run(
+        ["openssl", "rsa", "-pubout", "-outform", "DER"],
+        input=pem.encode(), capture_output=True,
+    )
+    if p.returncode != 0 or not p.stdout:
+        return None
+    return "SHA256:" + base64.b64encode(hashlib.sha256(p.stdout).digest()).decode()
+
+
+def appkey_revoke(ctx: "Ctx", value: str) -> None:
     print(f"  {yellow('manual step')} the new key is live; now delete the OLD one:")
-    print(f"    https://github.com/organizations/{OWNER}/settings/apps/{APP_SLUG}"
-          " -> Private keys -> Delete (the one you did NOT just create)")
+    print(f"    https://github.com/organizations/{OWNER}/settings/apps/{APP_SLUG}/key_pairs")
+    fingerprint = app_key_fingerprint(value)
+    if fingerprint:
+        print(f"    KEEP the key listed as {fingerprint}")
+        print("    Delete every other key on that page.")
+    else:
+        print("    Delete the key you did NOT just create (the older 'Added' date).")
     pem = ctx.scratch.get("app_pem_path")
     if pem:
         print(f"  {yellow('also')} shred the downloaded file: {pem}")

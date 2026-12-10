@@ -314,17 +314,17 @@ layout: checklist
 section: pipeline
 One scheduled job drafts resource links from pages written by strangers: untrusted input meeting a job that holds credentials.
 check: No shell or interpreter on the tool allowlist
-check: Mint the repo-write token after the model runs
+check: Mint the repo-write token in a different job
 check: Set persist-credentials: false on the checkout
 check: Open a PR; only resource pages auto-merge
 notes:
 The job's allowlist is exactly Read, Edit, Glob, Grep, WebSearch and WebFetch, all in-process tools, with no Bash pattern at all. An allowlist that contains a shell or an interpreter is not an allowlist, because python3 -c executes anything. A harmless-looking utility is no better. grep takes a path, so allowlisting Bash(grep:*) grants a general read primitive over the runner's filesystem, including that step's own environment and secrets. The built-in Grep tool on the list is different: it searches the checked-out workspace and is not a shell. An entry naming a command that accepts a path is a file-read capability. If the job ever needs Python, it gets a checked-in script allowlisted by its exact path.
 
-The csoh-ci App token could change the repository, and the App sits on the bypass list, so it is a production credential. It is issued in a step below the model step, right before the create-PR step that uses it, so during the research pass it does not exist on the runner. What is reachable then is the model's own OAuth token, which buys inference and nothing else, and the job's read-only GitHub token. That is the residual risk, priced deliberately: WebFetch is unqualified and Read takes absolute paths, because researching the open web is the job. Step order is the control that keeps a successful injection cheap.
+The csoh-ci App token could change the repository, and the App sits on the bypass list, so it is a production credential. It is issued in a second job, on another machine, and only the eight category pages cross, so it never exists where the model read the web. What is reachable during research is the model's own OAuth token, which buys inference and nothing else, and the job's read-only GitHub token. That is the residual risk, priced deliberately: WebFetch is unqualified and Read takes absolute paths, because researching the open web is the job. The job boundary keeps a successful injection cheap.
 
 actions/checkout writes its token into .git/config by default and leaves it there for the job. In a job that processes web pages, that's a gift you don't want to give, so it is turned off. A credential should live as briefly and in as few places as the work allows.
 
-It opens a pull request; a stored token approves one touching only the resource category pages, which merges unread. Anything else waits for a human.
+It opens a pull request holding only the resource category pages; a stored token approves it and it merges unread. If the model changed another file, it waits for a human.
 
 == Layer 8: logs kept for 400 days
 layout: code
