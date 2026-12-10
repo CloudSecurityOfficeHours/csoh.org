@@ -210,17 +210,17 @@ section: workflows-tour
 check: No shell in the tool allowlist, only in-process tools
 check: No interpreter: Bash(python3:*) matches python3 -c and anything after it
 check: No command that takes a path: grep . /proc/self/environ reads secrets
-check: Mint the repo-write token after the model step
+check: Mint the repo-write token in a second job, on another VM
 check: Set persist-credentials: false so no token lands on disk
-An agent researches the open web and opens a PR. Treat the runner's filesystem and environment as readable by that input, and keep credentials elsewhere.
+An agent researches the open web and opens a PR. Treat the runner's filesystem as readable and writable by that input, and keep credentials on another machine.
 notes:
 Every Monday, claude-code-action researches candidate entries for the resources category pages and opens a PR. The step fetches pages from the open web, so it processes input that nobody in the repo controls. These properties do most of the work.
 
 The tool allowlist contains no shell: it is exactly Read, Edit, Glob, Grep, WebSearch and WebFetch. Bash(python3:*) reads as "it may run Python", but it matches python3 -c with anything, which is arbitrary code execution and voids every other restriction. The same trapdoor sits in node, perl, sh and bash. Bash(grep:*) and Bash(wc:*) had to go too: grep takes a path, so grep . /proc/self/environ hands back the step's own environment, secrets included. An allowlist entry for a command that accepts a path is a file-read capability wearing a narrow name. If a job needs Python, check the script into the repo and allowlist that exact path.
 
-The csoh-ci App token that can write to the repo is minted in a step after the Claude Code step, right before the create-PR step that uses it. During research, the environment holds the Claude OAuth token, which buys model usage and grants nothing in the repo or any cloud, and the job's read-only GitHub token, passed to the step by name so the action does not swap in a write-capable Claude App token. The page states the residual risk: Read still accepts absolute paths and WebFetch is unqualified, so a prompt injection can still reach that OAuth token. Moving the mint back to the top of the job would silently undo the control, so the workflow carries a comment saying so.
+The csoh-ci App token that can write to the repo is minted in a second job, on a fresh VM, after the model's job has finished. Only the eight category pages cross, copied by name. During research, the environment holds the Claude OAuth token, which buys model usage and grants nothing in the repo or any cloud, and the job's read-only GitHub token, passed to the step by name so the action does not swap in a write-capable Claude App token. The page states the residual risk: Read still accepts absolute paths and WebFetch is unqualified, so a prompt injection can still reach that OAuth token. Merging the two jobs back into one would silently undo the control, so the workflow carries a comment saying so.
 
-By default, checkout writes its token into .git/config for the rest of the job. The create-PR step is passed the App token explicitly, so the job sets persist-credentials: false.
+By default, checkout writes its token into .git/config for the rest of the job. Nothing after the clone needs it, so the job sets persist-credentials: false.
 
 == security-impact-review.yml: review before anything runs
 layout: table

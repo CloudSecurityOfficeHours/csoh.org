@@ -272,7 +272,7 @@ Every workflow has its own header banner. If you just want to know "what runs wh
 | --- | --- | --- | --- |
 | [`update-news.yml`](.github/workflows/update-news.yml) | every 3h | Pulls <!--count:feeds-->63<!--/count--> RSS/Atom feeds, rewrites `news.html`, `feed.xml`, `sitemap.xml`; opens a PR | Yes, if diff is news files only |
 | [`update-calendar.yml`](.github/workflows/update-calendar.yml) | every 6h | Renders the CSOH Google Calendar's public iCalendar feed into the event cards on `calendar.html` (`tools/sync_calendar.py`); opens a PR | Yes, if diff is `calendar.html` only |
-| [`update-resources.yml`](.github/workflows/update-resources.yml) | Mon 14:00 | `claude-code-action` adds 2-3 fresh entries to each `resources-*.html` category page, `tools/vet_new_resources.py` drops any new card whose link does not load or is on `tools/removed_resources.json`, and the workflow opens a PR. The model runs on a tool allowlist with no interpreter on it | Yes, if diff is those pages only |
+| [`update-resources.yml`](.github/workflows/update-resources.yml) | Mon 14:00 | `claude-code-action` adds 2-3 fresh entries to each `resources-*.html` category page, `tools/vet_new_resources.py` drops any new card whose link does not load or is on `tools/removed_resources.json`, and a second job, which holds the write token and takes only those pages from the first, opens a PR. The model runs on a tool allowlist with no interpreter on it | Yes, unless the model also changed other files |
 | [`normalize-urls.yml`](.github/workflows/normalize-urls.yml) | 1st of month, 08:00 | Strips tracking params, upgrades `http` to `https`, follows redirects; opens a PR | No. A human approves and merges |
 | [`site-update-deploy.yml`](.github/workflows/site-update-deploy.yml) | push to `main` on site files | Chained housekeeping commits: SRI hashes, URL safety, normalization, sitemap, OG previews | N/A (commits directly) |
 | [`update-counts.yml`](.github/workflows/update-counts.yml) | Mon 07:30 | Recomputes every site count (JSON-LD `numberOfItems`, OG-card subtitles) from the real cards and refreshes the count share-cards | N/A (commits directly) |
@@ -442,7 +442,7 @@ Content that arrives on a timer is documented beside the tool that fetches it:
 - News: [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md)
 - The session calendar: [tools/SYNC_CALENDAR_README.md](tools/SYNC_CALENDAR_README.md)
 - Meeting recaps: [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) and [tools/BACKFILL_ZOOM_SUMMARIES_README.md](tools/BACKFILL_ZOOM_SUMMARIES_README.md)
-- The weekly resources bot: the header of `.github/workflows/update-resources.yml`. It adds cards to the `resources-<category>.html` pages only, and auto-merges only when the diff is those pages. `tools/vet_new_resources.py` drops a new card whose link does not load or that matches `tools/removed_resources.json`, so a resource you remove for good needs an entry there
+- The weekly resources bot: the header of `.github/workflows/update-resources.yml`. It adds cards to the `resources-<category>.html` pages only: nothing else the model writes reaches the pull request, and auto-merge is off when it wrote anything else. `tools/vet_new_resources.py` drops a new card whose link does not load or that matches `tools/removed_resources.json`, so a resource you remove for good needs an entry there
 - Reading list staleness: [tools/CHECK_READING_LIST_STALENESS_README.md](tools/CHECK_READING_LIST_STALENESS_README.md)
 
 ---
