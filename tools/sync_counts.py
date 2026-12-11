@@ -479,8 +479,8 @@ HTML_PROSE_RULES = [
     # rewrite another page's "N+ terms".
     (r"Cloud Security Glossary: \d+\+ Terms in Plain English",
      "Cloud Security Glossary: {glossary_terms_floor} Terms in Plain English"),
-    (r"zero trust, SBOM and \d+\+ terms - searchable",
-     "zero trust, SBOM and {glossary_terms_floor} terms - searchable"),
+    (r"zero trust, SBOM and \d+\+ more terms, searchable",
+     "zero trust, SBOM and {glossary_terms_floor} more terms, searchable"),
     (r"glossary of cloud security terms - \d+\+ definitions covering",
      "glossary of cloud security terms - {glossary_terms_floor} definitions covering"),
     (r'placeholder="Search \d+\+ terms - try', 'placeholder="Search {glossary_terms_floor} terms - try'),
