@@ -114,6 +114,7 @@ Track audit scores over time. Add a new row each time `/seo-audit` is run. Lower
 | 2026-12-07 | **99** | 100 | 97 | 99 | 100 | 100 | 0 | 7 | [report](2026-12-07.md) |
 | 2026-12-08 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-12-08.md) |
 | 2026-12-14 | **99** | 100 | 99 | 100 | 100 | 100 | 0 | 1 | [report](2026-12-14.md) |
+| 2026-12-15 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-12-15.md) |
 
 ## PageSpeed Insights - homepage (https://csoh.org/)
 
