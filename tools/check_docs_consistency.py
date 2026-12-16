@@ -85,6 +85,12 @@ COUNT_EXCEPTIONS = {
     # A recap records what was said, so the number is not ours to correct, and
     # rewriting it to the site's vendor floor would falsify the record.
     ("meetings/2026-08-21.html", "562"): "a participant's market statistic in a recap, not a CSOH inventory count",
+    # "GigaOm scored 27 vendors" in a news card and its JSON-LD copy. That is
+    # the report's vendor count, not the site's vendor landscape. Rewriting it
+    # to the site floor would falsify the blurb. The card is replaced on the
+    # next news run; the exception stays so the same figure is not "fixed" if
+    # it comes back.
+    ("news.html", "27"): "a scored-vendor count inside a news blurb, not the CSOH vendor landscape",
 }
 
 # Glossary entries nothing links to are usually a signal, but these are the
