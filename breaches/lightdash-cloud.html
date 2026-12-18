@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Lightdash says one of three flaws used on December 6, 2026 sent its servers' identity tokens to an attacker, who downloaded export files of 47 organizations.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Lightdash Cloud 2026, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, Lightdash, BigQuery, DuckDB, headless browser, server-side request forgery, CWE-918, CWE-184, CWE-653, GHSA-xrw9-27fh-f28w, GHSA-r366-33mp-92px, GHSA-mv92-wghg-v962, identity token, shared storage, multi-tenant, dbt, self-hosted, AI agents, Google Cloud, incident response">
+    <title>Lightdash Cloud 2026 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/lightdash-cloud.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/lightdash-cloud.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/lightdash-cloud.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Lightdash Cloud 2026 Breach Kill Chain">
+    <meta property="og:description" content="Lightdash says that on December 6, 2026 an attacker signed up to Lightdash Cloud and used three vulnerabilities. A BigQuery connection test sent the server's own Google identity token to the attacker, who used it from outside Lightdash's network to download export files of 47 organizations from shared EU storage. A DuckDB SQL check bypass read files on the application server, and a headless browser flaw gave an admin session on Lightdash's internal instance. Lightdash has not identified the attacker and says it found no evidence of access to its application databases, its encryption key, customers' stored credentials or customers' data warehouses. Its investigation is still ongoing.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-17">
+    <meta property="article:modified_time" content="2026-12-17">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Lightdash Cloud 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="Lightdash">
+    <meta property="article:tag" content="BigQuery">
+    <meta property="article:tag" content="DuckDB">
+    <meta property="article:tag" content="headless browser">
+    <meta property="article:tag" content="identity token">
+    <meta property="article:tag" content="shared storage">
+    <meta property="article:tag" content="Google Cloud">
+    <meta property="og:url" content="https://csoh.org/breaches/lightdash-cloud.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/lightdash-cloud.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Lightdash Cloud 2026 Breach Kill Chain">
+    <meta name="twitter:description" content="Lightdash says that on December 6, 2026 an attacker signed up to Lightdash Cloud and used three vulnerabilities. A BigQuery connection test sent the server's own Google identity token to the attacker, who used it from outside Lightdash's network to download export files of 47 organizations from shared EU storage. A DuckDB SQL check bypass read files on the application server, and a headless browser flaw gave an admin session on Lightdash's internal instance. Lightdash has not identified the attacker and says it found no evidence of access to its application databases, its encryption key, customers' stored credentials or customers' data warehouses. Its investigation is still ongoing.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/lightdash-cloud.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=e2701e6e" integrity="sha384-5HSkQfx+NgBq06VA4x5bdQhVk13h120PyawMWc5oIZR5eOTGL1jqVg7lhI06eFVQ">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Lightdash Cloud - Self-Registered Organizations → BigQuery Connection Test Sends the Server's Google Identity Token to the Attacker → Token Used From Outside the Network to Download Export Files of 47 Organizations From Shared EU Storage → DuckDB SQL Check Bypass Reads Server Files → Headless Browser Control Yields an Internal Admin Session, Time Not Given → Noticed at 22:01 UTC, Offline at 02:10",
+  "description": "Lightdash says one of three flaws used on December 6, 2026 sent its servers' identity tokens to an attacker, who downloaded export files of 47 organizations.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2026-12-17",
+  "dateModified": "2026-12-17",
+  "mainEntityOfPage": "https://csoh.org/breaches/lightdash-cloud.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Attack on Lightdash Cloud, December 6 and 7, 2026",
+    "description": "Lightdash Cloud is the hosted version of Lightdash, an open-source business intelligence tool. According to Lightdash's incident report, first published December 8, 2026 and updated December 15, an unidentified attacker signed up on the shared US instance at 09:46 UTC on December 6 and on the shared EU instance at 10:03, and then used three vulnerabilities. BigQuery connection settings accepted a custom API endpoint, so a connection test at 10:10 made the server authenticate with its own Google identity and send that identity's token to the attacker, who used it from its own addresses from 10:12. Every EU instance kept exports and other files in the same buckets and the shared EU instance's identity could read them; export files belonging to 47 organizations were downloaded, all from EU storage, and the report's timeline places downloads between 14:46 and 19:33. On three dedicated instances the same flaw exposed an older identity that could reach the management API of Lightdash's database servers; the attacker listed database metadata, opened connections and changed then reverted network settings on three database servers, while all 43 login attempts failed and attempts to create users, reset passwords or export databases were refused. A flaw in how user SQL was checked for the DuckDB engine allowed file reads on the application server and requests to internal services; cached dbt project files of a handful of organizations were read, holding code and metadata and no data rows, and a cluster credential was obtained but the cluster denied every attempt to create secrets, create workloads or run commands. A third flaw, made public in an advisory on December 11 and described in the report on December 15, let users with permission to edit charts or dashboards take control of the headless browser used for image and PDF exports, which produced an organization-admin session on Lightdash's internal instance. An on-call engineer noticed suspicious activity at 22:01 UTC; Lightdash took Lightdash Cloud offline at 02:10 on December 7 and restored it at 00:20 on December 8. Lightdash says it found no evidence of access to its application databases, its encryption key, customers' stored credentials or customers' data warehouses, that its investigation is still ongoing, and that it has not identified the attacker. It says fingerprints suggest an autonomous attack using a fleet of AI agents and that the behavior resembles the ARTEX framework, while stating that it found no direct identifier of that framework in its logs and that the resemblance does not show who operated it. The report gives no total number of affected organizations. As of December 17, 2026 this page's research found no customer saying publicly that it was affected and no independent analysis of the incident. The three flaws also affect self-hosted Lightdash, for which the report recommends version 3.551.0 or later."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Lightdash"
+    },
+    {
+      "@type": "Thing",
+      "name": "Lightdash Cloud"
+    },
+    {
+      "@type": "Thing",
+      "name": "GHSA-xrw9-27fh-f28w"
+    },
+    {
+      "@type": "Thing",
+      "name": "GHSA-r366-33mp-92px"
+    },
+    {
+      "@type": "Thing",
+      "name": "GHSA-mv92-wghg-v962"
+    },
+    {
+      "@type": "Thing",
+      "name": "BigQuery"
+    },
+    {
+      "@type": "Thing",
+      "name": "DuckDB"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Lightdash Cloud 2026",
+      "item": "https://csoh.org/breaches/lightdash-cloud.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Lightdash Cloud 2026</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Lightdash Cloud 2026</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="lightdash-cloud">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue">BI <a class="glossary-link" href="../glossary.html#term-saas">SaaS</a> / Google Cloud</span>
+    </div>
+    <h2 class="inc-title">Lightdash Cloud - Self-Registered Organizations &rarr; BigQuery Connection Test Sends the Server's Google Identity Token to the Attacker &rarr; Token Used From Outside the Network to Download Export Files of 47 Organizations From Shared EU Storage &rarr; DuckDB SQL Check Bypass Reads Server Files &rarr; Headless Browser Control Yields an Internal Admin Session, Time Not Given &rarr; Noticed at 22:01 UTC, Offline at 02:10</h2>
+    <p class="inc-summary">Lightdash Cloud is the hosted version of Lightdash, an open-source business intelligence tool. Customers keep warehouse <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a>, dbt and git tokens, and Slack and GitHub connections in it, which is why the company's advice after the attack starts with rotating them. Everything known about the attack comes from Lightdash itself: its incident report (first published on December 8, 2026 and marked as last updated on December 15), its status page, and three security advisories in its GitHub repository. By that account an attacker signed up on the shared US instance at 09:46 UTC on December 6, 2026 and on the shared EU instance at 10:03, created an organization of its own on each, and then used three separate vulnerabilities. A BigQuery connection test sent the server's own Google identity token to the attacker, who used it from outside Lightdash's network to read storage that every EU instance shared. A flaw in how user SQL was checked for the DuckDB engine let queries read files on the application server and send requests to services inside Lightdash's network. A third flaw, made public in an advisory on December 11 and described in the report on December 15, let a user with permission to edit charts or dashboards take control of the headless browser that renders image and PDF exports, and it produced an organization-admin session on Lightdash's own internal instance.</p>
+    <p class="inc-summary"><strong>What was taken, in the report's terms.</strong> Export files belonging to 47 organizations were downloaded, all of them from EU storage and all through the BigQuery flaw. The report lists the kinds of file: dashboard exports, CSV exports, query results, support bundles, data app files and usage data. The names of other export files in EU and US storage were listed, and the report says their contents were not accessed. Through the DuckDB flaw the attacker read cached dbt project files of what the report calls a handful of organizations. It gives no number, says the files hold model code and project metadata and no data rows, and says one of those organizations had no files downloaded through the BigQuery flaw. That makes at least 48 organizations with files downloaded or read, by the report's own statements (this page's arithmetic), and the report gives no total. It also says some Lightdash user data, names and emails, was accessed, without saying whose or how many, and that a small number of files the attacker read could not be matched to a customer.</p>
+    <p class="inc-summary"><strong>Five limits belong next to the headline.</strong> First, there is one source. As of December 17, 2026 this page's research found no customer saying publicly that it was affected and no statement by a regulator, and the two outside write-ups listed in the sources below, from CheckRed and VeritasChain, restate Lightdash's report and add no facts of their own. Second, Lightdash's finding on its application databases, its encryption key, customers' stored credentials and customers' data warehouses is that it found no evidence of access. That describes what an investigation has found so far, and the report says the investigation is still ongoing. It is not a statement that none of them was accessed. Third, Lightdash has not identified the attacker. Its introduction speaks of fingerprints suggesting "an autonomous attack using a fleet of <span class="no-glossary">AI</span> agents", and it says the behavior resembles ARTEX, a penetration-testing framework. In the same passage it says it found no direct identifier of that framework in its logs and that the resemblance does not tell it who operated it. Fourth, the report names no <a class="glossary-link" href="../glossary.html#term-cloud-provider">cloud provider</a>. It says BigQuery, Google identity, buckets, a cluster and database servers. The name Google Cloud comes from two other Lightdash documents: its sub-processors page, which lists Google Cloud for cloud storage and cloud infrastructure in the United States and the European Union, and the BigQuery advisory. Fifth, the report gives no times for the headless browser flaw, and Lightdash says its review of the internal session that flaw produced is continuing.</p>
+    <p class="inc-summary"><strong>If you use Lightdash, the advice here is the vendor's own, and nobody has confirmed it independently.</strong> For Lightdash Cloud customers the report says to rotate the credentials stored in the product (warehouse credentials, dbt and git tokens, Slack and GitHub connections) and to check warehouse query logs and version control logs for suspicious activity since December 6. The status page gave 09:00 UTC on December 6 as the starting point. Lightdash frames the rotation as a precaution and says it has no evidence of any access to those stored tokens. For self-hosted deployments the report says all three vulnerabilities apply and recommends version 3.551.0 or later. Earlier messages named 3.547.5 and then 3.550.7. Both were superseded, although one sentence in the report's timeline and the two advisories of December 8 still carry 3.550.7. No source reports that a self-hosted instance was exploited.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>47</strong> organizations had export files downloaded, all from EU storage and all through the BigQuery flaw; the report gives no total of affected organizations</div>
+      <div class="inc-stat"><strong>Three</strong> vulnerabilities, each with an advisory in Lightdash's repository and none with a <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>: GHSA-xrw9-27fh-f28w (<a class="glossary-link" href="../glossary.html#term-cvss">CVSS</a> 8.7), GHSA-r366-33mp-92px (8.5) and GHSA-mv92-wghg-v962 (9.6)</div>
+      <div class="inc-stat"><strong>09:46 to 02:10 UTC</strong> is the attack window as Lightdash defines it, from December 6 into December 7: 16 hours 24 minutes (this page's arithmetic)</div>
+      <div class="inc-stat"><strong>11 hours 51 minutes</strong> passed between the token being sent at 10:10 and an on-call engineer noticing suspicious activity at 22:01 (this page's arithmetic)</div>
+      <div class="inc-stat"><strong>A handful</strong> of organizations had cached dbt project files read; the report gives no number and says the files hold code and metadata and no data rows</div>
+      <div class="inc-stat"><strong>43</strong> login attempts against Lightdash's database servers, all failed; attempts to create users, reset passwords or export databases were refused. The attacker did list database metadata, open connections, and change and then revert network settings on three servers</div>
+      <div class="inc-stat"><strong>14</strong> empty single-<a class="glossary-link" href="../glossary.html#term-tenant">tenant</a> instances the attacker registered on; three still ran an older identity that could manage database servers</div>
+      <div class="inc-stat"><strong>22 hours 10 minutes</strong> offline, from 02:10 UTC on December 7 to 00:20 on December 8 (this page's arithmetic from the report's times)</div>
+      <div class="inc-stat"><strong>3.551.0 or later</strong> is the version the report now recommends for self-hosted Lightdash; 3.547.5 and 3.550.7 were earlier recommendations</div>
+      <div class="inc-stat"><strong>Not stated</strong> in any source: whose names and emails were accessed, when the headless browser flaw was used, how many organizations were affected in total, and what the cluster and the database servers run on</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not identified. Lightdash says the behavior resembles the ARTEX framework, that it found no direct identifier of ARTEX in its logs, and that it cannot be certain of the attacker's intent</div>
+    </div>
+    <a class="pm-link" href="https://www.lightdash.com/blog/incident-report-december-6" target="_blank" rel="noopener">📄 Lightdash: Incident report: December 6 attack (first published December 8, 2026; updated December 15) ↗</a>
+    <a class="pm-link" href="https://status.lightdash.com/incidents/mc8958y1wjmm" target="_blank" rel="noopener">📄 Lightdash status page: Lightdash Cloud Security Incident (December 7 to 11, 2026) ↗</a>
+    <a class="pm-link" href="https://github.com/lightdash/lightdash/security/advisories/GHSA-xrw9-27fh-f28w" target="_blank" rel="noopener">📄 Lightdash advisory GHSA-xrw9-27fh-f28w: BigQuery connections could expose the server's Google credentials ↗</a>
+    <a class="pm-link" href="https://github.com/lightdash/lightdash/security/advisories/GHSA-r366-33mp-92px" target="_blank" rel="noopener">📄 Lightdash advisory GHSA-r366-33mp-92px: DuckDB queries could read server files and credentials ↗</a>
+    <a class="pm-link" href="https://github.com/lightdash/lightdash/security/advisories/GHSA-mv92-wghg-v962" target="_blank" rel="noopener">📄 Lightdash advisory GHSA-mv92-wghg-v962: Image/PDF exports could expose user sessions and the host network ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/141CWBO3ts8UYZdBV314ynZPtJdOvCaTuk8sL6oXRQtU/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/141CWBO3ts8UYZdBV314ynZPtJdOvCaTuk8sL6oXRQtU/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔭 <a class="glossary-link" href="../glossary.html#term-reconnaissance">Reconnaissance</a>: Probes in October and November, Then a Rented Server at 02:32</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Automated probes used Lightdash's open registration endpoints on October 26 and November 23, and at 02:32 UTC on December 6 a rented server registered seven test accounts on the shared US instance and spent half an hour guessing API endpoints</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/" target="_blank" rel="noopener">T1595 - Active Scanning</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1583/" target="_blank" rel="noopener">T1583 - Acquire Infrastructure</a>
+        </div>
+        <p class="step-desc">The report's timeline starts before the attack. On October 26 and November 23, 2026 Lightdash saw automated probes that, it says, look like the same tooling as the December incident. They used open registration endpoints, and Lightdash says it found no evidence of unauthorized access to any service on either date.</p>
+        <p class="step-desc">At 02:32 UTC on December 6, about seven hours before the attack window opens, a rented server registered seven test accounts on the shared US instance and spent half an hour guessing API endpoints. By the report, nothing beyond sign-up succeeded. Sign-up on the shared instances was open, so creating the accounts needed no flaw at all, and the report names no control gap for this step.</p>
+        <p class="step-desc">This page maps the endpoint guessing to Active Scanning. Wordlist Scanning is the nearest sub-technique, and the report does not describe the method closely enough to choose it. Acquire Infrastructure covers the server, which the report describes only as rented.</p>
+        <p class="step-desc">A burst of new accounts from one server, followed by requests for endpoints that do not exist, shows up in ordinary sign-up and access logs. Lightdash's changes point the same way: it added edge protection to detect and block probes, and at 02:36 on December 8 it added alerts for accounts matching the attacker's patterns. Whether an alert on the 02:32 activity would have changed what followed is not something the report addresses.</p>
+        <div class="step-code">
+          <span class="hl">October 26 and November 23:</span> automated probes through open registration endpoints; no evidence of unauthorized access to any service (Lightdash)<br>
+          <span class="hl">02:32 UTC, December 6:</span> a rented server registers seven test accounts on the shared US instance, then guesses API endpoints for half an hour<br>
+          <span class="hl">Result:</span> nothing beyond sign-up succeeded (Lightdash)<br>
+          <span class="hl">Added afterwards:</span> edge protection against probes; alerts for accounts matching the attacker's patterns<br>
+          <span class="hl">Detect:</span> several sign-ups from one address followed by requests for API paths that do not exist (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Open Registration</span><span class="stag">Seven Test Accounts</span><span class="stag">Endpoint Guessing</span><span class="stag">Nothing Beyond Sign-Up at 02:32</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: Open Sign-Up and an Organization of the Attacker's Own</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At 09:46 UTC the attacker signed up on the shared US instance and created its own organization, and at 10:03 it did the same on the shared EU instance; nothing was stolen to get in</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1585/" target="_blank" rel="noopener">T1585 - Establish Accounts</a>
+        </div>
+        <p class="step-desc">Lightdash dates the attack from 09:46 UTC on December 6, when the attacker signed up on the US instance and created its own organization. It did the same on the EU instance at 10:03. The report's table of vectors gives a self-registered organization on a shared instance as the starting point for the first two vulnerabilities, and adds an empty dedicated instance as a second starting point for the first.</p>
+        <p class="step-desc">An account of your own on a multi-tenant product is normally harmless. Here it was enough to reach two features, the BigQuery connection settings and the engine that runs user SQL, and the flaws in those are the next steps. The advisories for those two flaws state the same precondition for self-hosted deployments: an outside attacker needs to be able to sign up and to create an organization, and creating one requires the <code>ALLOW_MULTIPLE_ORGS</code> setting to be true, which it is not by default. A signed-in user with a developer or admin role, or a custom role with the matching permission, can exploit either flaw without that setting, and the DuckDB advisory adds any signed-in user with the interactive viewer role or above where a feature flag that is off by default has been turned on. The headless browser flaw (step 12) has different preconditions.</p>
+        <p class="step-desc">No ATT&amp;CK technique fits this step cleanly. It was ordinary open sign-up, so Valid Accounts would be wrong: no account was stolen. Establish Accounts, a Resource Development technique, is the nearest fit and an imperfect one, and this page tags it on that basis. The exploitation that the accounts made possible is mapped in steps 03, 05 and 12.</p>
+        <p class="step-desc">Lightdash closed sign-up on dedicated instances at 21:45 on December 7, making them invitation only, and its release notes for that day show sign-up restrictions in versions 3.548.0 and 3.549.0. The report does not say sign-up was closed on the shared instances. For a defender the point is about <a class="glossary-link" href="../glossary.html#term-attack-surface">attack surface</a>: every feature a brand-new account can use has to be treated as exposed to the internet.</p>
+        <div class="step-code">
+          <span class="hl">09:46 UTC:</span> sign-up on the shared US instance; the attacker creates its own organization<br>
+          <span class="hl">10:03 UTC:</span> the same on the shared EU instance<br>
+          <span class="hl">Starting point for the first two vulnerabilities:</span> a self-registered organization on a shared instance (the report's table)<br>
+          <span class="hl">Self-hosted precondition for an outsider:</span> sign-up plus organization creation, which needs <code>ALLOW_MULTIPLE_ORGS=true</code>, off by default (the BigQuery and DuckDB advisories)<br>
+          <span class="hl">Changed afterwards:</span> sign-up closed on dedicated instances, December 7 at 21:45<br>
+          <span class="hl">Defend:</span> if you self-host, check whether open sign-up and multiple organizations are enabled, and turn off what you do not need (this page's suggestion, from those two advisories' precondition; it does not replace upgrading)
+        </div>
+        <div class="step-tags"><span class="stag">Self-Registration</span><span class="stag">Shared Instances</span><span class="stag">No Stolen Credential</span><span class="stag">Imperfect ATT&amp;CK Fit</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: A Connection Test That Sent the Server's Token Out</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At 10:10 UTC a BigQuery connection test from the attacker's EU organization made the server authenticate with its own Google identity and send that identity's token to an endpoint the attacker had set</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 - Steal Application Access Token</a>
+        </div>
+        <p class="step-desc">This is the first vulnerability, and by the report it accounts for every customer file that was downloaded. Lightdash's description is short. BigQuery settings accepted a custom API endpoint for connections, and when a connection was tested the server authenticated with its own Google identity and sent that identity's token to the endpoint. The timeline entry for 10:10 says a connection test from the attacker's EU organization sent a service token to the attacker. Seven minutes had passed since the EU sign-up.</p>
+        <p class="step-desc">Lightdash's texts name what made the flaw usable. The advisory says the BigQuery connection settings were not sufficiently validated, and the report says the connection test could send requests to any internet address. The advisory for it, GHSA-xrw9-27fh-f28w, classes the weakness as <a class="glossary-link" href="../glossary.html#term-ssrf">server-side request forgery</a> (<a class="glossary-link" href="../glossary.html#term-cwe">CWE</a>-918) and scores it 8.7, High, with a vector that requires high privileges and changes scope. It has no CVE. The affected versions are 2.165.0 up to but not including 3.546.1, and versions from 0.2891.0 up to 2.165.0 only where <code>AUTH_ENABLE_GCLOUD_ADC=true</code> is set. The advisory speaks of the Google identity the backend runs as and says the issue applies only where the backend has Google credentials of its own, whether it runs on Google Cloud or elsewhere.</p>
+        <p class="step-desc">This page describes the flaw at the level Lightdash published and no further. The mapping is Exploit Public-Facing Application for the flaw and Steal Application Access Token for what it yielded.</p>
+        <p class="step-desc">Lightdash's fix, in version 3.546.1, checks BigQuery settings wherever a connection is created. For self-hosted deployments the advisory says to review the recent activity of the backend's Google identity in Google Cloud audit logs and to rotate or re-scope that identity if anything unrecognized appears. The general lesson is about any feature in which a server connects to an address a customer supplies. The server should not present its own identity there, and the place it may connect to should be limited (this page's suggestion, drawn from the two conditions Lightdash names).</p>
+        <div class="step-code">
+          <span class="hl">10:10 UTC:</span> a BigQuery connection test from the attacker's EU organization sends a service token to the attacker<br>
+          <span class="hl">Flaw:</span> BigQuery settings accepted a custom API endpoint; on a test the server authenticated as its own Google identity and sent the token there<br>
+          <span class="hl">Advisory:</span> GHSA-xrw9-27fh-f28w; CWE-918, server-side request forgery; CVSS 8.7, High; no CVE<br>
+          <span class="hl">Affected:</span> 2.165.0 up to but not including 3.546.1; from 0.2891.0 only with <code>AUTH_ENABLE_GCLOUD_ADC=true</code><br>
+          <span class="hl">First fixed in:</span> 3.546.1 (settings checked wherever a connection is created); the report's upgrade target is 3.551.0 or later<br>
+          <span class="hl">Check, per the advisory:</span> the backend's Google identity in Google Cloud audit logs; rotate or re-scope it if anything is unrecognized<br>
+          <span class="hl">Defend:</span> limit where a server-side connection test may send requests, and do not let it authenticate as the server (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">BigQuery Connection Test</span><span class="stag">Custom API Endpoint</span><span class="stag">Server Identity Token</span><span class="stag">CWE-918</span><span class="stag">GHSA-xrw9-27fh-f28w</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔀 <a class="glossary-link" href="../glossary.html#term-lateral-movement">Lateral Movement</a>: A Token That Worked From Outside the Network</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">From 10:12 UTC the attacker used the stolen EU token from its own address, and from that point errors caused by the attacker reached an engineering channel as application errors and never reached the engineer on call</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 - Use Alternate Authentication Material: Application Access Token</a>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Two minutes after the connection test, at 10:12, the attacker first used the EU token from its own address. The report says the buckets were private, but that a token issued to a Lightdash identity could be used from outside Lightdash's network. Nothing tied the token to the place it was issued for, so holding it was enough.</p>
+        <p class="step-desc">A US token was stolen as well. It is used at 18:50 (step 10), and the report does not give the time it was taken.</p>
+        <p class="step-desc">The same timeline entry records the missed signal. From 10:12 Lightdash's error monitoring posted the errors that the attacker's activity caused to an engineering channel. They arrived as application errors and not as security alerts, so they did not reach the on-call engineer. Almost twelve hours passed before a person noticed (step 15).</p>
+        <p class="step-desc">Lightdash disabled the stolen identities at 01:43 on December 7 and says it now alerts when one of these identities is used from outside its network. That alert is the detection this step needed: a service identity that normally calls from a known set of addresses, suddenly calling from somewhere else. Where a provider lets you restrict the addresses from which a workload's credentials are accepted, that is the preventive version of the same idea (this page's suggestion; the report does not say whether Lightdash has done this).</p>
+        <div class="step-code">
+          <span class="hl">10:12 UTC:</span> first use of the EU token from the attacker's own address<br>
+          <span class="hl">Why it worked:</span> the buckets were private, but the token was accepted from outside Lightdash's network (the report)<br>
+          <span class="hl">US token:</span> also stolen; time not given; used at 18:50<br>
+          <span class="hl">Missed signal:</span> errors caused by the attacker went to an engineering channel as application errors, not to on-call as security alerts<br>
+          <span class="hl">Changed afterwards:</span> stolen identities disabled at 01:43 on December 7; an alert when an instance identity is used from outside the network<br>
+          <span class="hl">Detect:</span> a service identity used from an address outside your own ranges; a burst of permission errors from one identity (this page's suggestion; the report does not say what kind of errors reached the channel)
+        </div>
+        <div class="step-tags"><span class="stag">Stolen Token Reused</span><span class="stag">Outside the Network</span><span class="stag">Application Errors</span><span class="stag">On-Call Not Reached</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🧪 Exploitation: User SQL That Called Functions the Checks Were Meant to Block</div>
+    <div class="kc-step step-c">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">From 10:18 UTC the attacker used a flaw in how user SQL was checked for the DuckDB engine to read files on the application server; its attempts on the encryption key and the database passwords returned empty</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1005/" target="_blank" rel="noopener">T1005 - Data from Local System</a>
+        </div>
+        <p class="step-desc">The second vulnerability is separate from the first. Lightdash says a flaw in the way it validated user SQL allowed a query to call DuckDB functions that its checks were meant to block, and that a query which got past the checks could read files on the application server. The advisory, GHSA-r366-33mp-92px, classes the weakness as an incomplete list of disallowed inputs (CWE-184) and scores it 8.5, High, with low privileges required. It says the engine is embedded in the backend process, and it lists <a class="glossary-link" href="../glossary.html#term-service-account">service account</a> tokens and mounted secret files among the files a query could read.</p>
+        <p class="step-desc">At 10:18 the attacker began reading files. The report says every attempt to read the encryption key and the database passwords returned empty. The attacker also ran Python through the query engine, and the report says it ran in an isolated sandbox and returned only details of the sandbox. For the key and the passwords the report states its finding in the usual form: it found no evidence that the attacker obtained them. Two things the attacker did get through this flaw are the subject of later steps, a cluster credential (step 07) and cached dbt project files (step 08).</p>
+        <p class="step-desc">This page tags the flaw as Exploit Public-Facing Application and the file reads as Data from Local System. The attempts on the key and the passwords would be Unsecured Credentials: Credentials In Files had they produced anything, and the Python would be Command and Scripting Interpreter: Python had it left the sandbox. Neither is tagged here, because the report shows an empty result for the first and a contained run for the second.</p>
+        <p class="step-desc">Which release fixes this depends on which Lightdash text you read. The report's timeline says fixes for both vulnerabilities were released between 04:22 and 09:54 on December 7, and it calls 3.547.5 the DuckDB fix. The advisory says 3.550.7 is the first release with all of the fixes and that versions 3.546.1 to 3.550.6 contain only parts of them, and the report's own header for this vulnerability agrees by giving the affected range as 0.2533.0 to 3.550.6. The report's current recommendation, 3.551.0 or later, is past all of them. Lightdash says user SQL is now limited to an approved list of functions and that queries can read only the correct data files.</p>
+        <p class="step-desc">For self-hosted deployments the advisory says to review Lightdash query history, HTTP access logs, and cloud, warehouse and Git audit logs, and to look for organizations, users and projects you do not recognize. It says to treat any secret in a file the backend can read as exposed, including <code>LIGHTDASH_SECRET</code> if it is stored that way, and to follow Lightdash's rotation guide for that secret, because changing it carelessly makes stored credentials unreadable.</p>
+        <div class="step-code">
+          <span class="hl">10:18 UTC:</span> the attacker begins reading files on the application server through user SQL<br>
+          <span class="hl">Flaw:</span> a query could call DuckDB functions that the SQL checks were meant to block<br>
+          <span class="hl">Advisory:</span> GHSA-r366-33mp-92px; CWE-184, incomplete list of disallowed inputs; CVSS 8.5, High; no CVE<br>
+          <span class="hl">Encryption key and database passwords:</span> every attempt returned empty; no evidence they were obtained (Lightdash)<br>
+          <span class="hl">Python through the query engine:</span> ran in an isolated sandbox; returned only sandbox details<br>
+          <span class="hl">Affected:</span> 0.2533.0 up to but not including 3.550.7; 3.546.1 to 3.550.6 hold only parts of the fix (the advisory)<br>
+          <span class="hl">Lightdash's change:</span> an approved list of functions; queries read only the correct data files<br>
+          <span class="hl">Defend:</span> allow-list what user SQL may call, and keep secrets out of files the query engine's process can read (the second part is this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">DuckDB</span><span class="stag">SQL Check Bypass</span><span class="stag">Server File Reads</span><span class="stag">Key Reads Returned Empty</span><span class="stag">Python Sandboxed</span><span class="stag">GHSA-r366-33mp-92px</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Discovery: Fourteen Empty Instances and an Older Identity With Database Rights</div>
+    <div class="kc-step step-b">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Between 11:02 and 11:22 UTC the attacker registered on 14 empty single-tenant instances; on three of them the BigQuery flaw exposed an older identity that could manage Lightdash's database servers, and all 43 logins the attacker then tried failed</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 - Steal Application Access Token</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 - Cloud Infrastructure Discovery</a>
+        </div>
+        <p class="step-desc">An hour after the first token theft the attacker widened its footing. Between 11:02 and 11:22 it registered on 14 empty single-tenant instances. The report says none of them held customer data. At 11:12, on three of those instances, the same BigQuery technique exposed a different identity, an older one with rights to manage Lightdash's database servers. The report's explanation is short. Three instances still used an older shared identity.</p>
+        <p class="step-desc">At 11:32 the attacker used that identity against the management API of the database servers. It listed database metadata, opened connections, and changed network settings on three database servers and then reverted the changes. What it could not do is stated flatly in the report: all 43 login attempts failed, and attempts to create users, reset passwords or export databases were refused. The impact section adds the hedged finding. Lightdash found no evidence that the attacker obtained a database password or the data inside.</p>
+        <p class="step-desc">Two things in this step are tagged, the token for the older identity (Steal Application Access Token) and the listing of database metadata (Cloud Infrastructure Discovery). That second tag assumes the servers are managed through a cloud provider's API, which fits an identity with rights to manage them and which the report does not state. The rest is described and not tagged. The network settings were changed and put back, and the report does not say which settings; <span class="no-glossary">Disable or Modify System Firewall: Cloud Firewall</span> would be the nearest fit if they were the servers' network access rules, and that is not known. The 43 logins failed, and the report does not say how they were tried, so Brute Force is a possibility and no more. Creating users and resetting passwords would have been Create Account and Account Manipulation, and both were refused.</p>
+        <p class="step-desc">The control gap is the one Lightdash names: a legacy shared identity with rights beyond what those three instances needed. It says the older identity is now limited to the one component that needs it, that every instance's identity was reduced to the minimum access it needs between 06:54 and 06:56 on December 7, and that it deleted 30 unused dedicated instances on December 8, the 14 among them. The detections were all available in principle: 14 sign-ups on instances nobody uses, a database management identity called from an unfamiliar address, network settings changed and reverted within minutes, and 43 failed logins (this page's suggestion).</p>
+        <div class="step-code">
+          <span class="hl">11:02 to 11:22 UTC:</span> registration on 14 empty single-tenant instances; none held customer data<br>
+          <span class="hl">11:12 UTC:</span> on three of them the BigQuery technique exposes an older identity with rights to manage the database servers<br>
+          <span class="hl">11:32 UTC, done:</span> database metadata listed; connections opened; network settings on three database servers changed, then reverted<br>
+          <span class="hl">11:32 UTC, failed or refused:</span> all 43 login attempts; creating users; resetting passwords; exporting databases<br>
+          <span class="hl">Lightdash's finding:</span> no evidence that a database password or the data inside was obtained<br>
+          <span class="hl">Changed afterwards:</span> the older identity limited to one component; every instance identity cut to minimum access; 30 unused dedicated instances deleted<br>
+          <span class="hl">Defend:</span> retire legacy shared identities; delete instances nobody uses; alert on failed database logins and on management calls from unfamiliar addresses (this page's suggestion, following Lightdash's changes)
+        </div>
+        <div class="step-tags"><span class="stag">Single-Tenant Instances</span><span class="stag">Legacy Shared Identity</span><span class="stag">Database Management API</span><span class="stag">43 Failed Logins</span><span class="stag">Changes Reverted</span><span class="stag">Refused</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Credential Access: A Cluster Credential, Denied Each Attempt to Create Secrets, Create Workloads or Run Commands</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Through the DuckDB flaw the attacker obtained a cluster credential from the application server and used it, and the cluster denied every attempt to create secrets, create workloads or run commands</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">T1552 - Unsecured Credentials</a>
+        </div>
+        <p class="step-desc">The report gives no time for this step. It says the attacker obtained a cluster credential from the server and used it, and that the cluster denied every attempt to create secrets, create workloads, or run commands. On the attacker's attempts to get at secrets on the server, the impact section says Lightdash found no evidence that any attempt succeeded.</p>
+        <p class="step-desc">The sources stop there. The report does not say what kind of cluster this is or what the credential was allowed to do, as distinct from what it was refused. The DuckDB advisory lists service account tokens and mounted secret files among the files a query could read, which is as close as Lightdash's texts come to describing the credential. CheckRed's article talks about <a class="glossary-link" href="../glossary.html#term-kubernetes">Kubernetes</a> tooling; that word is CheckRed's, and Lightdash's report does not use it.</p>
+        <p class="step-desc">The tag covers the part that succeeded, which is obtaining a credential from the server: Unsecured Credentials. The report does not say how it was obtained. The advisory lists three routes (files the backend can read, storage credentials available to the backend and, on cloud hosts, the credentials of the machine it runs on), so this page tags the parent technique and no sub-technique. No technique is tagged for creating secrets, creating workloads or running commands, because each of those was denied.</p>
+        <p class="step-desc">Two controls show in this step, one that failed and one that held. The credential was within reach of the process running user SQL, and Lightdash says the application no longer has access to these credentials and that they have been rotated. The cluster, though, refused those requests; the report does not say why. Denied requests like these are a strong signal, because an application's own credential rarely asks to create workloads or run commands (this page's suggestion).</p>
+        <div class="step-code">
+          <span class="hl">When:</span> not given<br>
+          <span class="hl">Obtained:</span> a cluster credential, from the application server through the DuckDB flaw; the report does not say how<br>
+          <span class="hl">Attempted with it:</span> creating secrets, creating workloads, running commands<br>
+          <span class="hl">Result:</span> the cluster denied every one of those attempts (Lightdash)<br>
+          <span class="hl">Not stated:</span> what kind of cluster it is; how the credential was obtained; what it was permitted to do; why the requests were denied<br>
+          <span class="hl">Changed afterwards:</span> credentials rotated; the application can no longer read them<br>
+          <span class="hl">Detect:</span> denied create and exec requests made with an application's own cluster credential (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Cluster Credential</span><span class="stag">Obtained From the Server</span><span class="stag">Create and Exec Attempts Denied</span><span class="stag">Time Not Given</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📥 Collection: Cached dbt Project Files on the Shared EU Server</div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Between 13:18 and 15:54 UTC the attacker used the DuckDB flaw to read the cached dbt project files of a handful of organizations: model code and project metadata, and no data rows</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1005/" target="_blank" rel="noopener">T1005 - Data from Local System</a>
+        </div>
+        <p class="step-desc">A shared instance cached customers' dbt project files on the application server. Between 13:18 and 15:54 the attacker read some of them through the DuckDB flaw, and the impact section places this on the shared EU server. The report's count is a word and not a number: a handful of organizations in the impact section, several customers in the timeline. It says the files hold model code and project metadata and no data rows, and that they contain no warehouse query results. One of these organizations had no files downloaded through the BigQuery flaw, so it is counted nowhere in the figure of 47 in the next step.</p>
+        <p class="step-desc">It worked because the cache sat on the disk of the server that also ran other tenants' SQL, and the flaw let a query read files it should not have been able to reach. Lightdash's fix for that part is that queries can now read only the correct data files. Model code is not customer data in the sense of rows, but it is a customer's own code, and Lightdash says it treats every file the attacker read as exposed. This page maps the step to Data from Local System.</p>
+        <p class="step-desc">Lightdash says it contacted each affected customer individually and sent each one the complete list of its files that the attacker could see, with whether each was downloaded. For a customer the relevant items in Lightdash's advice are the dbt and git tokens stored in the product and the logs of the version control system those tokens reach.</p>
+        <div class="step-code">
+          <span class="hl">13:18 to 15:54 UTC:</span> cached dbt project files read through the DuckDB flaw, on the shared EU server<br>
+          <span class="hl">Whose:</span> a handful of organizations (the report gives no number); one of them had no files downloaded through the BigQuery flaw<br>
+          <span class="hl">Contents:</span> model code and project metadata; no data rows and no warehouse query results (Lightdash)<br>
+          <span class="hl">Lightdash's change:</span> queries read only the correct data files<br>
+          <span class="hl">Defend:</span> do not keep one tenant's cached files where a process running another tenant's queries can read them (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">dbt Project Files</span><span class="stag">Shared EU Server</span><span class="stag">A Handful, No Number</span><span class="stag">No Data Rows</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Collection: Export Files From Storage That Every EU Instance Shared</div>
+    <div class="kc-step step-o">
+      <div class="step-num">09</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Between 14:46 and 19:33 UTC, by the report's timeline, the attacker used the stolen EU token to download export files from buckets that every EU instance, the dedicated ones included, shared; the report's impact section counts 47 organizations</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1619/" target="_blank" rel="noopener">T1619 - Cloud Storage Object Discovery</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 - Data from Cloud Storage</a>
+        </div>
+        <p class="step-desc">This is the step that turned one stolen token into a multi-customer incident, and the cause is a storage design. The report says EU instances, including each dedicated instance, stored exports and other files in the same buckets, and that the shared EU instance's identity had read access to them. The token taken at 10:10 belonged to that identity. So an attacker who had only ever signed up to the shared instance could read files belonging to organizations on other instances.</p>
+        <p class="step-desc">Between 14:46 and 19:33, in what the report calls a few short bursts, the attacker downloaded export files belonging to 47 organizations, all from EU storage. The report lists the kinds of file: dashboard exports, CSV exports, query results, support bundles, data app files and usage data. It says this vulnerability accounts for every customer file that was downloaded. The names of other export files in EU and US storage were listed, and the report says no contents of those were accessed. The timeline entry for this window says several customer organizations where the impact section says 47; this page uses 47, the specific figure. The report introduces its timeline as a condensed summary and not an exhaustive list of what the attacker did.</p>
+        <p class="step-desc">What the report does not say is what was in the files. It lists types and not contents, and it does not say whether any file held personal or regulated data. It does say Lightdash will help affected customers with their own regulatory processes, that it preserved exact copies of every customer file accessed, and that it sent each affected customer its list. In the attribution section Lightdash describes the downloads as deliberate.</p>
+        <p class="step-desc">The mapping is Cloud Storage Object Discovery for the listing and Data from Cloud Storage for the downloads. The report describes direct downloads with the stolen token from the attacker's addresses and names no separate <a class="glossary-link" href="../glossary.html#term-exfiltration">exfiltration</a> channel, so none is tagged.</p>
+        <p class="step-desc">Lightdash's fix addresses the design. Between 22:50 and 23:00 on December 7 every instance was given its own storage and all access to the old shared storage was removed, and each instance's identity now reaches only its own storage. For detection, a storage identity that begins listing and downloading other tenants' objects from an address outside your own network is the event to alert on. Lightdash could tell each customer which of its files were listed and which were downloaded, which on this page's reading means object-level access records existed; no alert on them reached a person during the four hours and 47 minutes of the download window.</p>
+        <div class="step-code">
+          <span class="hl">14:46 to 19:33 UTC:</span> downloads from shared EU storage with the stolen EU token, in a few short bursts<br>
+          <span class="hl">Downloaded:</span> export files belonging to 47 organizations, all from EU storage<br>
+          <span class="hl">File types:</span> dashboard exports, CSV exports, query results, support bundles, data app files, usage data<br>
+          <span class="hl">Listed only:</span> names of other export files in EU and US storage; contents not accessed (Lightdash)<br>
+          <span class="hl">Why one token reached so many:</span> every EU instance wrote to the same buckets, and the shared EU instance's identity could read them<br>
+          <span class="hl">Changed afterwards:</span> storage per instance; each identity reaches only its own storage (December 7, 22:50 to 23:00)<br>
+          <span class="hl">Defend:</span> one <a class="glossary-link" href="../glossary.html#term-bucket">bucket</a> and one narrowly scoped identity per tenant or per instance; alert on bulk reads by a service identity from outside your network (this page's suggestion, following Lightdash's changes)
+        </div>
+        <div class="step-tags"><span class="stag">47 Organizations</span><span class="stag">Shared EU Buckets</span><span class="stag">Export Files</span><span class="stag">BigQuery Flaw Only</span><span class="stag">No Total Given</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Discovery: US Storage Listed, and a Write Test</div>
+    <div class="kc-step step-y">
+      <div class="step-num">10</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At 18:50 UTC the attacker used a stolen US token to list US storage and wrote, then deleted, a test file to check for write access; Lightdash says no contents of the US export files were accessed</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1619/" target="_blank" rel="noopener">T1619 - Cloud Storage Object Discovery</a>
+        </div>
+        <p class="step-desc">The US side of the incident is narrower than the EU side, and the difference matters to customers. At 18:50 the attacker used the stolen US token to list US storage. It then wrote a test file and deleted it, and the report gives the purpose as checking for write access. For the US files the report's statement is that names were listed and no contents were accessed.</p>
+        <p class="step-desc">By the report's wording the write went through, which means that token could write to that storage. The report says the file was written and then deleted, and says nothing more about writes. This page tags the listing as Cloud Storage Object Discovery. It tags nothing for the write test, and in particular does not call the deletion Stealth, since the report says the file was a test of access and not an attempt to hide anything.</p>
+        <p class="step-desc">A file name is not content, but names of exports can carry meaning, and Lightdash's lists to customers cover the files the attacker could see as well as the ones it downloaded. An object created and deleted moments apart by a service identity, from an address that identity has never used, is a cheap event to alert on (this page's suggestion).</p>
+        <div class="step-code">
+          <span class="hl">18:50 UTC:</span> US storage listed with the stolen US token; a test file written, then deleted<br>
+          <span class="hl">Purpose, per the report:</span> to check for write access<br>
+          <span class="hl">US export files:</span> names listed; contents not accessed (Lightdash)<br>
+          <span class="hl">Not stated:</span> when the US token was taken; anything further about writes<br>
+          <span class="hl">Detect:</span> an object written and deleted within moments by a service identity from an unfamiliar address (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">US Storage</span><span class="stag">File Names Listed</span><span class="stag">Write Test</span><span class="stag">Contents Not Accessed</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Discovery: Requests to Services Inside Lightdash's Network</div>
+    <div class="kc-step step-p">
+      <div class="step-num">11</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At 21:14 UTC the attacker used the DuckDB flaw on a shared US server to send requests to services inside Lightdash's network; Lightdash says it found no evidence that this exposed customer data</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1046/" target="_blank" rel="noopener">T1046 - Network Service Discovery</a>
+        </div>
+        <p class="step-desc">The DuckDB flaw had a second use. The report says a query could send requests from the server to other services inside Lightdash's network, and the timeline places this at 21:14 on a shared US server. Lightdash's finding is that it found no evidence that this exposed customer data. The report does not say which services were contacted or what the requests were.</p>
+        <p class="step-desc">The attribution section gives some idea of what the attacker was after across the whole intrusion. Lightdash says many attempts tried to determine which <a class="glossary-link" href="../glossary.html#term-ai">AI</a> model providers the attacker could reach and what <a class="glossary-link" href="../glossary.html#term-llm">LLM</a> services were running, and that the attacker repeatedly sought the encryption key, database passwords, cluster secrets and AI provider credentials. It does not say that any of those was obtained.</p>
+        <p class="step-desc">Network Service Discovery is the nearest fit, and it is a hedged one, because the report describes requests to internal services without saying what they asked for. Lightdash says user queries can no longer make these requests and that it is adding more network isolation as a second layer. That is the defence in both directions: the engine that runs customer SQL should have no route to internal services, and a request from it to one should raise an alert.</p>
+        <div class="step-code">
+          <span class="hl">21:14 UTC:</span> requests from a shared US server to services inside Lightdash's network, sent through user SQL<br>
+          <span class="hl">Lightdash's finding:</span> no evidence that this exposed customer data<br>
+          <span class="hl">Not stated:</span> which services; what the requests were<br>
+          <span class="hl">Sought across the intrusion, per Lightdash:</span> the encryption key, database passwords, cluster secrets, AI provider credentials, and which AI services were reachable<br>
+          <span class="hl">Lightdash's change:</span> user queries can no longer make internal requests; more network isolation being added<br>
+          <span class="hl">Defend:</span> no network route from the query engine to internal services; alert on any attempt (this page's suggestion, following Lightdash's change)
+        </div>
+        <div class="step-tags"><span class="stag">Internal Services</span><span class="stag">Shared US Server</span><span class="stag">Requests Not Described</span><span class="stag">No Evidence of Customer Data Exposure</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🧪 Exploitation: The Export Browser and an Admin Session on Lightdash's Internal Instance</div>
+    <div class="kc-step step-c">
+      <div class="step-num">12</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At a time the report does not give, the attacker used an account with chart or dashboard edit rights to take control of the headless browser that renders exports, and came away with an organization-admin session on Lightdash's internal instance</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">The third vulnerability was the last to be made public, and it sits here in the chain only because the report gives it no time. On December 8 the report listed it as still to be disclosed. Lightdash had switched the feature off in version 3.549.3 on December 7, published the advisory on December 11, and described the vulnerability in the report on December 15.</p>
+        <p class="step-desc">Lightdash renders images and PDFs in a headless browser. The report says users with permission to edit charts or dashboards could take control of that browser, which can let them impersonate other users and reach the network available to the browser, and that the flaw is not available to unauthenticated users. The result in this attack was an organization-admin session on Lightdash's own internal instance. That session reached Lightdash's internal user list and settings and the storage identity of that instance, which could list two shared US buckets. The report says no customer files were downloaded this way. It also says this vulnerability provided an additional path to exploit the BigQuery flaw.</p>
+        <p class="step-desc">Several things are missing. The report gives no time for any of this activity. It says the starting point is an account with permission to edit charts or dashboards and does not say which account or which instance the attacker started from. On December 7 at 16:47 Lightdash deleted 16 apps that the attacker had registered the day before on the sign-in server for its internal console, and the report does not say which vulnerability produced those or what they were for. Lightdash says it found no evidence that the session exposed customer data and that its review of the session is continuing. The report also says some Lightdash user data, names and emails, was accessed. It mentions employee information and the internal user list elsewhere, and does not say whether customers' users are included.</p>
+        <p class="step-desc">The advisory, GHSA-mv92-wghg-v962, classes the weakness as improper isolation (CWE-653) and scores it 9.6, Critical, with low privileges required. It affects versions before 3.549.3 and only deployments where the headless browser is configured. Rendering is off from 3.549.3 and works again from 3.551.0 once a headless browser token is set. The advisory also says to let the browser reach only the Lightdash instance and the internet, and, if misuse is suspected, to stop the browser, sign out all users, and rotate stored credentials and any credential the browser's machine could reach.</p>
+        <p class="step-desc">This page tags the flaw as Exploit Public-Facing Application, with the caveat that it needs an authenticated account with edit rights. It tags nothing for the session itself. Steal Web Session Cookie and Use Alternate Authentication Material: Web Session Cookie would be the nearest fits, but the report gives no mechanism beyond impersonating other users, so naming them would be this page's inference. Account Discovery would describe reading the user list.</p>
+        <div class="step-code">
+          <span class="hl">When:</span> not given<br>
+          <span class="hl">Flaw:</span> users who can edit charts or dashboards could take control of the headless browser used for image and PDF exports<br>
+          <span class="hl">Advisory:</span> GHSA-mv92-wghg-v962; CWE-653, improper isolation; CVSS 9.6, Critical; no CVE<br>
+          <span class="hl">Result:</span> an organization-admin session on Lightdash's internal instance; its user list and settings; a storage identity that could list two shared US buckets<br>
+          <span class="hl">Customer files through this route:</span> none downloaded (Lightdash); review of the session continuing<br>
+          <span class="hl">Not stated:</span> which account or instance the attacker started from; what the 16 apps on the sign-in server were for<br>
+          <span class="hl">Fixed in:</span> rendering off from 3.549.3; back from 3.551.0 with a headless browser token<br>
+          <span class="hl">Defend:</span> set the token; let the export browser reach only the Lightdash instance and the internet (the advisory)
+        </div>
+        <div class="step-tags"><span class="stag">Headless Browser</span><span class="stag">Edit Rights Required</span><span class="stag">Internal Admin Session</span><span class="stag">Time Not Given</span><span class="stag">Review Continuing</span><span class="stag">GHSA-mv92-wghg-v962</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 Exposure: Stored Credentials, the Encryption Key and Customers' Warehouses, No Evidence of Access</div>
+    <div class="kc-step step-b">
+      <div class="step-num">13</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Lightdash says it found no evidence of access to its application databases, its encryption key, customers' stored credentials or customers' data warehouses, and it tells customers to rotate their stored credentials anyway</div>
+        </div>
+        <p class="step-desc">The worst outcome for a customer of a business intelligence tool is that the attacker walks off with the credentials the tool holds for the customer's data warehouse. The report's statement on that is a finding of no evidence: Lightdash found no evidence of access to its application databases, its encryption key, customers' stored credentials, or customers' data warehouses. On the stored tokens specifically it says it has no evidence of any access to them, and it presents the rotation it asks for as a precaution.</p>
+        <p class="step-desc">The parts of that finding rest on different kinds of evidence, and the report keeps them apart. Some are flat statements about what happened: every attempt to read the encryption key and database passwords returned empty, all 43 database logins failed, attempts to create users, reset passwords or export databases were refused, and the cluster denied every attempt to create secrets, create workloads or run commands. The flat statements also include things that were not blocked: the attacker listed database metadata, opened connections, and changed and then reverted network settings on three database servers (step 06). The rest are statements about what the investigation has found, and the report says the investigation is still ongoing and that it will update the report as the remaining work closes. Customers who were not contacted are told that the investigation so far has found no evidence they were affected.</p>
+        <p class="step-desc">A reader should hold both halves. Nothing in any source says a stored credential was read or a customer's warehouse was touched. Nothing says the question is closed either. Lightdash's own advice follows that reading: rotate, and check the logs of the systems the credentials reach.</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step, because no access is shown. If a stored warehouse credential were shown to have been taken and used, Valid Accounts: Cloud Accounts would describe the sign-in to the warehouse.</p>
+        <div class="step-code">
+          <span class="hl">No evidence of access, per Lightdash:</span> application databases; the encryption key; customers' stored credentials; customers' data warehouses<br>
+          <span class="hl">Stated flatly, blocked:</span> key and password reads returned empty; all 43 logins failed; creating users, resetting passwords and exporting databases refused; the cluster's create and command attempts denied<br>
+          <span class="hl">Stated flatly, not blocked:</span> database metadata listed; connections opened; network settings on three database servers changed, then reverted<br>
+          <span class="hl">Still open:</span> the investigation as a whole; the internal session from the headless browser flaw; a small number of files not matched to any customer<br>
+          <span class="hl">Asked of customers anyway:</span> rotate stored credentials; check warehouse query logs and version control logs since December 6 (Lightdash)<br>
+          <span class="hl">Confirmed independently:</span> nothing; every statement here is Lightdash's
+        </div>
+        <div class="step-tags"><span class="stag">Stored Credentials</span><span class="stag">Encryption Key</span><span class="stag">Data Warehouses</span><span class="stag">No Evidence of Access</span><span class="stag">Investigation Ongoing</span><span class="stag">Not Shown</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🧰 Tooling: What Lightdash Says the Attack Looked Like, and What It Does Not Claim</div>
+    <div class="kc-step step-g">
+      <div class="step-num">14</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Lightdash has not identified the attacker; it says the fingerprints suggest an autonomous attack by a fleet of AI agents and that the behavior resembles the ARTEX framework, and it found no direct identifier of ARTEX in its logs</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1588/007/" target="_blank" rel="noopener">T1588.007 - Obtain Capabilities: Artificial Intelligence</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1090/" target="_blank" rel="noopener">T1090 - Proxy</a>
+        </div>
+        <p class="step-desc">The report says plainly that Lightdash has not identified the attacker and cannot be certain of its intent. What it offers in place of a name is a description of behavior. Requests arrived from thousands of source addresses, mostly home broadband connections used through a proxy service, often with one address per request. The tooling numbered its probes, rotated the endpoints where it collected results, and requested API paths that do not exist. Lightdash calls the attack automated and sophisticated and says it used significant AI resources.</p>
+        <p class="step-desc">On ARTEX the report makes one claim and sets two limits on it. The claim is that this behavior resembles ARTEX, which it describes as an autonomous penetration-testing framework. The limits are that Lightdash found no direct identifier of the framework in its logs, and that the resemblance does not tell it who operated the tooling. So this is a resemblance, drawn by the victim, from behavior. It is not a finding that ARTEX was used, and no second party has published an analysis of the incident.</p>
+        <p class="step-desc">The report links the comparison to a document it calls recent public reporting. The document is an FBI FLASH, number FLASH-20261113-001, dated November 13, 2026, marked TLP:CLEAR and 13 pages long. It describes ARTEX as an open-source, LLM-driven agentic platform that, in the FBI's description, threat actors have weaponized to automate intrusions. The FLASH says it was released on GitHub in July 2026 and taken down by its developer on October 8, with forks still circulating. It predates the attack on Lightdash by more than three weeks and does not mention Lightdash. The report does not call the document an FBI product and does not say the FBI has linked ARTEX to this incident.</p>
+        <p class="step-desc">Sources on five other pages of this site identify the tooling as ARTEX: <a href="vapor-panda-artex.html">VAPOR PANDA</a> and <a href="storm-0940-connectwise.html">Storm-0940</a>, two campaigns that CrowdStrike and Microsoft attribute to different actors; <a href="artex-github-secrets-azure.html">exposed secrets to Azure</a>, where Microsoft links large-scale searches of GitHub for exposed secrets to it; <a href="barracuda-44-hour-intrusion.html">Barracuda</a>, where the victim matches the tooling to it from fingerprints; and <a href="workos-escaped-research-agent.html">WorkOS</a>, which attributes its incident to a researcher's ARTEX agent. No source connects any of those incidents to the attack on Lightdash, and Lightdash's statement stays what it is: a resemblance, with no identifier of the framework and no view on who was operating it.</p>
+        <p class="step-desc">On intent the report is equally careful. It says most of the activity was aimed at Lightdash's systems and not at customer data, that the downloads were deliberate, and that none of this establishes intent. It adds that a public threat-intelligence service, which it does not name, lists one of the attacker's servers as an internet-wide scanner seen against destinations in 47 countries, and that the listing does not link that activity to this incident. That 47 has nothing to do with the 47 organizations in step 09. Lightdash says several service providers hold records that could help identify the attacker and that it is working through the appropriate channels to obtain them.</p>
+        <p class="step-desc">The two tags follow what Lightdash reports and go no further. Obtain Capabilities: Artificial Intelligence rests on Lightdash's assessment that the attack used AI resources; it is not a mapping to ARTEX. Proxy covers the proxy service, and the report does not describe it closely enough to choose a sub-technique. For defenders the practical point is the address pattern. A limit applied per source address does nothing against a client that uses a new address for almost every request, so limits and alerts have to key on the account, the organization and the behavior (this page's suggestion).</p>
+        <div class="step-code">
+          <span class="hl">Attacker:</span> not identified; intent not established (Lightdash)<br>
+          <span class="hl">Lightdash's assessment:</span> automated, sophisticated, significant AI resources; fingerprints suggesting autonomous AI agents<br>
+          <span class="hl">Behavior cited:</span> thousands of source addresses, mostly home broadband through a proxy service; numbered probes; rotating collection endpoints; requests for API paths that do not exist<br>
+          <span class="hl">ARTEX:</span> the behavior resembles it; no direct identifier in the logs; the resemblance does not show who operated the tooling<br>
+          <span class="hl">FBI FLASH-20261113-001:</span> November 13, 2026; predates the attack; does not mention Lightdash<br>
+          <span class="hl">Independent analysis:</span> none found<br>
+          <span class="hl">Defend:</span> rate limits and alerts keyed on account and behavior, since the source address changes with almost every request (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Attacker Not Identified</span><span class="stag">Resembles ARTEX</span><span class="stag">No Identifier in Logs</span><span class="stag">Lightdash's Assessment</span><span class="stag">Proxy Service</span><span class="stag">Intent Not Established</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🚨 Detection and Response: Noticed at 22:01, Offline at 02:10, Restored at 00:20</div>
+    <div class="kc-step step-r">
+      <div class="step-num">15</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">An on-call engineer noticed suspicious activity at 22:01 UTC; Lightdash declared an incident at 00:08, disabled the stolen identities at 01:43 and took Lightdash Cloud offline at 02:10 on December 7 while the attacker was still active</div>
+        </div>
+        <p class="step-desc">Detection came from a person. At 22:01 UTC on December 6 an on-call engineer noticed suspicious activity and started an investigation. The status page later worded it more strongly, saying Lightdash identified unauthorised access at 10pm on December 6; the report's wording is that an engineer noticed. By then the token had been in the attacker's hands for 11 hours 51 minutes and the last download window had closed 2 hours 28 minutes earlier (this page's arithmetic). The automated signal had been there since 10:12, in an engineering channel, filed as application errors.</p>
+        <p class="step-desc">The response ran through the night and the next day. Lightdash declared a security incident at 00:08 on December 7, disabled the stolen identities at 01:43, and took Lightdash Cloud offline at 02:10, saying the attacker was still active at that point. That is 4 hours 9 minutes from the engineer's first look to the shutdown (this page's arithmetic). Credential rotation began between 04:20 and 05:01 with GitHub, Slack, email and the EU database passwords. Every instance's identity was cut to minimum access by 06:56. At 10:13 all Cloud customers were notified and told to rotate the credentials they store in Lightdash, at 12:30 every user was signed out, and at 12:42 an urgent upgrade notice went to self-hosting customers. Between 15:16 and 21:18 the attacker's accounts, organizations, tokens and content were removed from every instance database, and all access tokens and sessions issued by Lightdash were expired. Storage was split per instance by 23:00, and database passwords were rotated and verified for every instance at 22:55.</p>
+        <p class="step-desc">Lightdash Cloud came back at 00:20 on December 8 by the report, 22 hours 10 minutes after it went down (this page's arithmetic); the status page posted that instances were back online at 00:06. Scheduled deliveries and image and PDF exports were fully working again on December 9 at 16:02, and the status page marked the incident resolved on December 11 at 11:09.</p>
+        <p class="step-desc">Disclosure came in stages, and the stages left some stale text behind. On December 7 the status page spoke of two attacks, both fixed. The report of December 8 described three vulnerabilities and held the third back; the first two advisories were published that day, the third on December 11, and the report was updated on December 15. The report's timeline still says fixes were released for both vulnerabilities and still names 3.550.7 as the recommended version, while its current recommendation is 3.551.0 or later. The two advisories of December 8 still say 3.550.7 or later as well. Lightdash says it reported the incident to the UK's ICO and to what it calls data processing authorities in the countries where its users are based, that it is seeking further guidance, and that it will report to law enforcement and cyber authorities in the UK and the US where required.</p>
+        <p class="step-desc">The status page of December 8 gives customers the fullest list of what to do. Recreate service account tokens, SCIM tokens and personal access tokens, all of which Lightdash expired. Rotate warehouse credentials, personal ones included, revoke the old ones in the warehouse, and, in the same paragraph, check each provider's audit logs for Lightdash activity from December 6 onward. Reconnect third-party integrations and revoke the old grants on the provider's side: the list names GitHub and GitLab, Slack, Live Sources, External Connections, dbt Cloud, Google Drive, Sheets and sign-in, Microsoft Teams, Jira, Linear, AI provider keys and <a class="glossary-link" href="../glossary.html#term-mcp">MCP</a> clients. All of this is Lightdash's guidance. This page's research found no advice for Lightdash customers from a regulator, a CERT or a security vendor. No ATT&amp;CK technique is mapped to this step, which records the defender's actions.</p>
+        <div class="step-code">
+          <span class="hl">22:01 UTC, December 6:</span> an on-call engineer notices suspicious activity<br>
+          <span class="hl">00:08, December 7:</span> security incident declared<br>
+          <span class="hl">01:43:</span> stolen identities disabled<br>
+          <span class="hl">02:10:</span> Lightdash Cloud taken offline; the attacker still active<br>
+          <span class="hl">04:22 to 09:54:</span> fixes released for the BigQuery flaw (3.546.1) and, in the timeline's words, the DuckDB flaw (3.547.5)<br>
+          <span class="hl">10:13:</span> all Cloud customers told to rotate the credentials stored in Lightdash<br>
+          <span class="hl">22:50 to 23:00:</span> every instance given its own storage<br>
+          <span class="hl">00:20, December 8:</span> Lightdash Cloud restored (the report); the status page says 00:06<br>
+          <span class="hl">December 8, 11 and 15:</span> report and two advisories; third advisory; report updated with the third vulnerability<br>
+          <span class="hl">Self-hosted, current recommendation:</span> 3.551.0 or later (the report)<br>
+          <span class="hl">Still open:</span> the investigation; the attacker's identity; the review of the internal session
+        </div>
+        <div class="step-tags"><span class="stag">Noticed by an On-Call Engineer</span><span class="stag">Offline 22 Hours 10 Minutes</span><span class="stag">Identities Disabled</span><span class="stag">Storage Per Instance</span><span class="stag">3.551.0 or Later</span><span class="stag">Investigation Ongoing</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>If you are a Lightdash Cloud customer, work through Lightdash's rotation list, and know that it is the vendor's own guidance.</strong> Recreate the service account, SCIM and personal access tokens that Lightdash expired. Rotate the warehouse credentials stored in Lightdash, personal ones included, and revoke the old ones in the warehouse so that the old copy stops working. Reconnect the integrations the status page lists and revoke the old grants on the provider's side. Lightdash says it has no evidence that these stored credentials were accessed and asks for the rotation as a precaution. No second source has confirmed or added to this advice.</div>
+        <div class="def-item"><strong>Check the logs of the systems those credentials reach, starting at the beginning of December 6.</strong> Lightdash's report says to check warehouse query logs and version control logs, and its status page says to check each provider's audit logs for Lightdash activity in its paragraph on warehouse credentials. Checking the audit logs of the other connected providers as well is this page's suggestion. The report says since December 6 and the status page said from 09:00 UTC that day. The report's own timeline has attacker-linked sign-ups at 02:32 UTC on December 6, so starting at midnight costs little (this page's suggestion). If Lightdash told you that files of yours were read, it says it can give you the list, the files and help with your own regulatory process.</div>
+        <div class="def-item"><strong>If you self-host, upgrade to 3.551.0 or later, then do the checks the advisories give.</strong> The report says all three vulnerabilities affect self-hosted Lightdash. After upgrading, set the headless browser token, without which image and PDF exports stay off, and let that browser reach only the Lightdash instance and the internet. Review the backend's Google identity in Google Cloud audit logs, your Lightdash query history and HTTP access logs, and look for organizations, users and projects you do not recognize. Those checks come from the BigQuery and DuckDB advisories. The headless browser advisory publishes none: it tells anyone who ran the headless browser on a version before 3.549.3 to email Lightdash's security contact for the checks for self-hosted instances. Treat any secret in a file the backend could read as exposed, and use Lightdash's guide when rotating <code>LIGHTDASH_SECRET</code>. Check whether open sign-up and <code>ALLOW_MULTIPLE_ORGS</code> are enabled, because the BigQuery and DuckDB advisories say an outsider needs both. The headless browser flaw has different preconditions, and none of this replaces upgrading.</div>
+        <div class="def-item"><strong>Give each tenant its own storage and an identity that reaches only that storage.</strong> One token reached the export files of 47 organizations because every EU instance wrote to the same buckets and one instance's identity could read them all. Lightdash's fix was storage per instance and an identity scoped to it. If you run a multi-tenant service, look for the same shape in your own design: a shared bucket, a shared cache directory, or one service identity that serves every tenant.</div>
+        <div class="def-item"><strong>Make a workload's credentials loud, or useless, outside your own network.</strong> The stolen token worked from the attacker's address, and that is what made the theft pay. Lightdash now alerts when an instance identity is used from outside its network. Restricting where such credentials are accepted, where your provider allows it, goes one step further (this page's suggestion).</div>
+        <div class="def-item"><strong>Constrain every feature in which your server connects to an address a customer supplies.</strong> Connection tests, webhooks and import-by-URL features all make the server a client. Lightdash names two conditions behind the first vulnerability: settings that were not sufficiently validated (the advisory), and a test that could reach any internet address (the report). Validate the settings on every path that creates a connection, limit where the request may go, and do not let the server present its own identity to a destination the customer chose (the last two are this page's suggestions).</div>
+        <div class="def-item"><strong>Allow-list what customer SQL may call, and put nothing valuable within reach of the engine that runs it.</strong> The advisory classes the second vulnerability as an incomplete list of disallowed inputs, and Lightdash's fix was an approved list of functions. It also stopped queries from reading other files and from making internal requests, took the cluster credential out of the application's reach, and is adding network isolation as a second layer. Each of those limits what the next bypass can reach.</div>
+        <div class="def-item"><strong>Send the errors that only an intruder would cause to the people on call.</strong> From 10:12 the attacker's activity produced errors that landed in an engineering channel as application errors, and a person noticed at 22:01. Lightdash could later count 43 failed database logins and describe the cluster's denials, so the records existed; on this page's reading, what was missing was a route from those records to a person. A service identity failing permission checks in bursts, failed logins on a database that only services use, and denied cluster actions from an application's credential are security events and should page (this page's suggestion; the report does not say what kind of errors reached the channel).</div>
+        <div class="def-item"><strong>Retire what is old and unused before someone else finds it.</strong> The identity that could manage the database servers was an older shared one that three instances still used, and the attacker found it by registering on 14 empty instances. Lightdash has since limited that identity to one component, deleted 30 unused dedicated instances and closed sign-up on dedicated instances.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.lightdash.com/blog/incident-report-december-6" target="_blank" rel="noopener">Lightdash: Incident report: December 6 attack (first published December 8, 2026; marked last updated December 15)</a>
+        <a class="src-link" href="https://web.archive.org/web/20261212153524/https://www.lightdash.com/blog/incident-report-december-6" target="_blank" rel="noopener">Internet Archive: the same report as captured on December 12, 2026, still carrying the December 8 text</a>
+        <a class="src-link" href="https://status.lightdash.com/incidents/mc8958y1wjmm" target="_blank" rel="noopener">Lightdash status page: Lightdash Cloud Security Incident (15 updates, December 7 to 11, 2026)</a>
+        <a class="src-link" href="https://github.com/lightdash/lightdash/security/advisories/GHSA-xrw9-27fh-f28w" target="_blank" rel="noopener">Lightdash on GitHub: GHSA-xrw9-27fh-f28w, BigQuery connections could expose the server's Google credentials (December 8, 2026)</a>
+        <a class="src-link" href="https://github.com/lightdash/lightdash/security/advisories/GHSA-r366-33mp-92px" target="_blank" rel="noopener">Lightdash on GitHub: GHSA-r366-33mp-92px, DuckDB queries could read server files and credentials (December 8, 2026)</a>
+        <a class="src-link" href="https://github.com/lightdash/lightdash/security/advisories/GHSA-mv92-wghg-v962" target="_blank" rel="noopener">Lightdash on GitHub: GHSA-mv92-wghg-v962, Image/PDF exports could expose user sessions and the host network (December 11, 2026)</a>
+        <a class="src-link" href="https://github.com/lightdash/lightdash/releases" target="_blank" rel="noopener">Lightdash on GitHub: release notes, versions 3.546.1 to 3.551.0 (December 7 and 8, 2026)</a>
+        <a class="src-link" href="https://www.lightdash.com/sub-processors" target="_blank" rel="noopener">Lightdash: Sub-processors (undated; lists Google Cloud for cloud storage and cloud infrastructure)</a>
+        <a class="src-link" href="https://docs.lightdash.com/self-host/customize-deployment/enable-headless-browser-for-lightdash" target="_blank" rel="noopener">Lightdash docs: Enable headless browser for Lightdash (the token setup)</a>
+        <a class="src-link" href="https://github.com/lightdash/lightdash/blob/main/docs/lightdash-secret-rotation.md" target="_blank" rel="noopener">Lightdash on GitHub: Rotating LIGHTDASH_SECRET</a>
+        <a class="src-link" href="https://www.ic3.gov/CSA/2026/261113.pdf" target="_blank" rel="noopener">FBI: FLASH-20261113-001, Threat Overview of ARTEX Autonomous Penetration Testing Framework (November 13, 2026; predates the attack and does not mention Lightdash)</a>
+        <a class="src-link" href="https://checkred.com/resources/blog/the-lightdash-breach-how-excessive-cloud-permissions-turned-a-vulnerability-into-a-multi-customer-security-incident" target="_blank" rel="noopener">CheckRed: The Lightdash Breach: How Excessive Cloud Permissions Turned a Vulnerability Into a Multi-Customer Security Incident (December 17, 2026; vendor blog; restates the report)</a>
+        <a class="src-link" href="https://dev.to/veritaschain/notes-on-lightdashs-attack-report-and-three-more-nemesiis-accounts-and-on-why-a-stated-25jl" target="_blank" rel="noopener">VeritasChain: Notes on Lightdash's attack report (posted December 13, 2026; secondary, based on the December 8 text)</a>
+        <a class="src-link" href="https://veritaschain.org/incidents/#V1206LIGHTDASH" target="_blank" rel="noopener">VeritasChain: incident register entry V1206LIGHTDASH (secondary)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1595/" target="_blank" rel="noopener">MITRE T1595</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1583/" target="_blank" rel="noopener">MITRE T1583</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1585/" target="_blank" rel="noopener">MITRE T1585</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">MITRE T1528</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">MITRE T1550.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1005/" target="_blank" rel="noopener">MITRE T1005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">MITRE T1580</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">MITRE T1552</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1619/" target="_blank" rel="noopener">MITRE T1619</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">MITRE T1530</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1046/" target="_blank" rel="noopener">MITRE T1046</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1588/007/" target="_blank" rel="noopener">MITRE T1588.007</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1090/" target="_blank" rel="noopener">MITRE T1090</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../saas-security.html">SaaS security (SSPM)</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../iam.html">IAM &amp; cloud identity</a>
+    <a class="src-link" href="../api-security.html">API &amp; web security</a>
+    <a class="src-link" href="../data-security.html">Data security &amp; KMS</a>
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../cloud-logging.html">Logging &amp; telemetry</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="hexpm-registry-rce.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
