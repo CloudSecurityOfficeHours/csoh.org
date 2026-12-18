@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="CVE-2026-142748 (NemesIIS), an unauthenticated flaw in ASP.NET on IIS, was mass-exploited from December 9, 2026 by many unrelated operators and a worm.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="NemesIIS 2026, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, NemesIIS, CVE-2026-142748, CVE-2026-105519, ASP.NET, IIS, .NET Framework, code injection, CWE-94, machine keys, ViewState, instance metadata, IMDS, web shell, ransomware, Autohunt worm, ARTEX, CISA KEV, Trend Micro, AQ Life, CLEAPSS, Etherscan, IGSS, San Diego Superior Court, Azure, AWS, incident response">
+    <title>NemesIIS 2026 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/nemesiis-iis.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/nemesiis-iis.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/nemesiis-iis.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="NemesIIS 2026 Breach Kill Chain">
+    <meta property="og:description" content="Microsoft says CVE-2026-142748, a code injection flaw in ASP.NET on IIS that its finder named NemesIIS, lets an unauthenticated attacker run code. Many unrelated operators exploited it from December 9, 2026, the day after the fix, and a self-spreading worm called Autohunt followed. Five vendors saw code on exploited servers go after cloud workload credentials, and only one reports credentials taken and sent out, from one server. Six organisations link incidents to the flaw in their own or official statements, and none describes its cloud.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-18">
+    <meta property="article:modified_time" content="2026-12-18">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="NemesIIS 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="NemesIIS">
+    <meta property="article:tag" content="CVE-2026-142748">
+    <meta property="article:tag" content="ASP.NET">
+    <meta property="article:tag" content="IIS">
+    <meta property="article:tag" content=".NET Framework">
+    <meta property="article:tag" content="machine keys">
+    <meta property="article:tag" content="instance metadata">
+    <meta property="article:tag" content="Autohunt">
+    <meta property="article:tag" content="ARTEX">
+    <meta property="article:tag" content="Trend Micro">
+    <meta property="article:tag" content="Azure">
+    <meta property="article:tag" content="AWS">
+    <meta property="og:url" content="https://csoh.org/breaches/nemesiis-iis.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/nemesiis-iis.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="NemesIIS 2026 Breach Kill Chain">
+    <meta name="twitter:description" content="Microsoft says CVE-2026-142748, a code injection flaw in ASP.NET on IIS that its finder named NemesIIS, lets an unauthenticated attacker run code. Many unrelated operators exploited it from December 9, 2026, the day after the fix, and a self-spreading worm called Autohunt followed. Five vendors saw code on exploited servers go after cloud workload credentials, and only one reports credentials taken and sent out, from one server. Six organisations link incidents to the flaw in their own or official statements, and none describes its cloud.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/nemesiis-iis.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=e2701e6e" integrity="sha384-5HSkQfx+NgBq06VA4x5bdQhVk13h120PyawMWc5oIZR5eOTGL1jqVg7lhI06eFVQ">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "NemesIIS - Unauthenticated Code Injection in ASP.NET on IIS → Mass Exploitation From December 9 by Many Unrelated Operators → Files, Machine Keys and Cloud Metadata Credentials Sought → Web Shells, Ransomware and the Autohunt Worm → Six Organisations Link Incidents to It in Their Own or Official Statements",
+  "description": "CVE-2026-142748 (NemesIIS), an unauthenticated flaw in ASP.NET on IIS, was mass-exploited from December 9, 2026 by many unrelated operators and a worm.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2026-12-18",
+  "dateModified": "2026-12-18",
+  "mainEntityOfPage": "https://csoh.org/breaches/nemesiis-iis.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Mass exploitation of CVE-2026-142748 (NemesIIS) in ASP.NET on IIS, December 2026",
+    "description": "Microsoft fixed CVE-2026-142748 on December 8, 2026: a code injection weakness (CWE-94) in the ASP.NET runtime of .NET Framework that its finder, Searchlight Cyber, named NemesIIS. Microsoft scores it 9.8 and describes request input reaching code that the runtime compiles and runs in the IIS worker process, with no authentication. Searchlight Cyber and OpenAI reported it jointly on December 2, and Microsoft lists it as not publicly disclosed before the fix. Exploitation attempts began within hours of the fix, and mass exploitation began on December 9, when Microsoft marked the flaw exploited and CISA added it to its Known Exploited Vulnerabilities catalog with a due date of December 12; the entry now marks ransomware use as Known. No vendor attributes the campaign as a whole to one actor. Wiz (disclosure: the site's author works at Wiz) describes dozens of distinct clusters and Acronis names eight, so the chain is a composite of steps that different vendors reported from different intrusions by different operators. No source follows one intrusion from the server into a cloud account. The one intrusion documented through to data theft has no cloud step: JPCERT/CC documents it at an unnamed organisation, from exploitation to database exfiltration in about four hours. Microsoft says it directly observed the ARTEX agent framework in many of the attacks; Infrawatch says one operator highly likely used it, and almost certainly used it or a fork; Field Effect says a marker it saw may come from ARTEX or imitate it. Field Effect, Huntress, Wiz and Elastic report requests from exploited servers to the AWS, Azure and Google Cloud instance metadata services, and Microsoft reports probes of a local Azure Arc identity endpoint on one server. Wiz alone reports credentials coming back: on one unnamed server, a script scraped instance role credentials and sent them out, with no victim named and no account activity listed for that server. No other vendor reports usable credentials returned. Wiz alone also reports stolen cloud keys used inside AWS and Azure accounts, with no victim, no count and no activity in the accounts described. Google acquired Wiz in March 2026. Huntress counted at least 3,722 servers impacted in its customers' environments by December 15, and Wiz found payloads on more than 6,000 of its customers' cloud VMs by December 13; the two counts measure different things and are not added together. ESET described a self-spreading worm that calls itself NemesIIS Autohunt on December 14, and Microsoft confirmed it on December 15. Trend Micro, AQ Life, CLEAPSS, Etherscan, Luxembourg's social security inspectorate IGSS and San Diego Superior Court link incidents to the flaw in their own or official statements, each at its own level of certainty, and Miyazaki Ekika Gas confirms a leak of its customers' data through AQ Life; none of them describes its cloud. AWS published a bulletin service by service, Microsoft patched the Azure App Service for Windows platform and published WAF mitigations, and Google Cloud had published no bulletin when its index was checked on December 17 and 18, 2026."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Microsoft"
+    },
+    {
+      "@type": "Organization",
+      "name": "Amazon Web Services"
+    },
+    {
+      "@type": "Organization",
+      "name": "CISA"
+    },
+    {
+      "@type": "Organization",
+      "name": "Searchlight Cyber"
+    },
+    {
+      "@type": "Organization",
+      "name": "OpenAI"
+    },
+    {
+      "@type": "Organization",
+      "name": "Trend Micro"
+    },
+    {
+      "@type": "Organization",
+      "name": "AQ Life"
+    },
+    {
+      "@type": "Organization",
+      "name": "Miyazaki Ekika Gas"
+    },
+    {
+      "@type": "Organization",
+      "name": "CLEAPSS"
+    },
+    {
+      "@type": "Organization",
+      "name": "Etherscan"
+    },
+    {
+      "@type": "Organization",
+      "name": "General Inspectorate of Social Security (IGSS), Luxembourg"
+    },
+    {
+      "@type": "Organization",
+      "name": "San Diego Superior Court"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2026-142748"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2026-105519"
+    },
+    {
+      "@type": "Thing",
+      "name": "ASP.NET"
+    },
+    {
+      "@type": "Thing",
+      "name": ".NET Framework"
+    },
+    {
+      "@type": "Thing",
+      "name": "Internet Information Services (IIS)"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "NemesIIS 2026",
+      "item": "https://csoh.org/breaches/nemesiis-iis.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">NemesIIS 2026</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>NemesIIS 2026</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="nemesiis-iis">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">IIS / ASP.NET / Cloud VMs</span>
+    </div>
+    <h2 class="inc-title">NemesIIS - Unauthenticated Code Injection in ASP.NET on IIS &rarr; Mass Exploitation From December 9 by Many Unrelated Operators &rarr; Files, Machine Keys and Cloud Metadata Credentials Sought &rarr; Web Shells, Ransomware and the Autohunt Worm &rarr; Six Organisations Link Incidents to It in Their Own or Official Statements</h2>
+    <p class="inc-summary">On December 8, 2026 Microsoft released a fix for <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2026-142748, a code injection weakness (<a class="glossary-link" href="../glossary.html#term-cwe">CWE</a>-94) in the ASP.NET runtime of .NET Framework that its finder, Searchlight Cyber, named NemesIIS. Microsoft scores it 9.8 on <a class="glossary-link" href="../glossary.html#term-cvss">CVSS</a> and describes request input reaching source code that the runtime compiles and runs, so that one unauthenticated HTTP request runs the attacker's code in the IIS worker process. Searchlight says its researcher was assisted by OpenAI models, and that Searchlight and OpenAI reported the flaw to Microsoft together on December 2. Microsoft lists it as not publicly disclosed before the fix, and no source says it was exploited before then. Attempts began within hours of the release. Mass exploitation began on December 9, the day Microsoft marked the flaw exploited and <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a> added it to its <a class="glossary-link" href="../glossary.html#term-kev">Known Exploited Vulnerabilities</a> catalog with a due date three days later; its entry now marks ransomware use as Known. Wiz (disclosure: the site's author works at Wiz) found compiled NemesIIS payloads on about 3,200 cloud VMs in 16 hours, and on more than 6,000 by December 13, by scanning its customers' disks without an agent. Huntress counted at least 3,722 servers in about 3,354 organisations impacted by exploitation in its customers' environments by December 15. Those are different vendors' customers, counted different ways, so this page does not add them together. On December 14 ESET described, in a thread on X that this page could not read, a self-spreading worm that calls itself NemesIIS Autohunt, and Microsoft confirmed the worm on December 15. No vendor attributes the campaign as a whole to one actor, and the chain below stitches together steps that different vendors reported from different intrusions by different operators.</p>
+    <p class="inc-summary"><strong>Disclosure:</strong> this page draws on Wiz research for its cloud steps and for its scale figures, and the site's author works at Wiz. The page also compares how AWS, Microsoft Azure and Google Cloud responded, and Google acquired Wiz in March 2026. Research from Field Effect, Huntress, Palo Alto Networks Unit 42, Acronis, Elastic, Datadog and Tenable is cited beside Wiz's, and where Wiz is the only source of a claim, the sentence says so. Every source is linked so you can read it directly.</p>
+    <p class="inc-summary"><strong>Read the chain as a composite of many operators, not as one intrusion.</strong> Wiz describes "dozens of distinct clusters", Acronis names eight, and Tenable wrote on December 15 that none of the vendors it cites had attributed the activity to a named <a class="glossary-link" href="../glossary.html#term-threat-actor">threat actor</a>. Each step below names the vendors that reported it, and those vendors were looking at different victims and different operators. No source follows one intrusion from the server into a cloud account. Wiz's minute-by-minute account of one unnamed server includes instance role <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> taken and sent out, and lists no action inside a cloud account. The one intrusion documented through to data theft has no cloud step: JPCERT/CC rebuilt it from files on an attacker's server, and it runs at an unnamed organisation (in Japan, by the post's context) from entry through this flaw to database data taken out, in about four hours on December 10. JPCERT/CC says it does not know whether every file on that server was used in the attack.</p>
+    <p class="inc-summary"><strong>The cloud steps rest on observed attempts, and the reports of credentials taken and of cloud keys used come from Wiz alone.</strong> Five vendors report first-hand that code on exploited servers went after cloud workload credentials: Field Effect, Huntress, Wiz and Elastic saw requests to the instance metadata services of AWS, Azure and Google Cloud, and Microsoft saw probes of a local Azure Arc identity endpoint on one server. Field Effect, Huntress, Elastic and Microsoft do not confirm that usable credentials came back: Field Effect says it "has not confirmed what data reached the threat actor", and Elastic writes: "A request alone does not prove credentials were returned." Wiz alone describes credentials coming back, from one unnamed server where a script scraped instance role credentials and sent them out; it names no victim and lists no account activity for that server. Wiz alone also reports stolen cloud keys being used inside AWS and Azure accounts, with no victim, no count and no account activity described. No named victim's own statement describes its cloud; what the named organisations report is data on or behind the server. Google Cloud had published no security bulletin for these flaws when its bulletin index was checked on December 17 and 18.</p>
+    <p class="inc-summary"><strong>Six organisations link incidents to the flaw in their own statements or an official body's.</strong> Trend Micro says data leaked from one IIS server and affected registrants of its Japanese partner portal. AQ Life, which runs a billing and customer portal for gas utilities in Japan, says files containing personal information were sent outside, and attributes the attack to this CVE on a forensic firm's preliminary analysis. CLEAPSS, a UK advisory body for school science, says one server was accessed. Etherscan says an unauthorised party had access to some web servers, and names this flaw and a second one without saying which was used. Luxembourg's crisis cell says an attacker used NemesIIS to compromise a server of the social security inspectorate (IGSS) and reach other servers. San Diego Superior Court reports disrupted services and affected servers, and no confirmed data compromise. Miyazaki Ekika Gas, a gas utility that uses AQ Life, confirms that its customers' data leaked through AQ Life and does not name the flaw. Infrawatch, reading one operator's own register, counts working web shells on 81 US government servers; the agencies have mostly not confirmed, and this page does not count them as victims. Step 14 gives each statement in its own words.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>9.8</strong> is Microsoft's CVSS base score for CVE-2026-142748 (temporal 9.1); the weakness is CWE-94, code injection, and Microsoft's record says exploited, Yes, and publicly disclosed before the fix, No</div>
+      <div class="inc-stat"><strong>December 8 and 9, 2026</strong> are the dates of the fix and the first attempts, then of mass exploitation, Microsoft's exploited flag and CISA's catalog entry, which set a due date of December 12</div>
+      <div class="inc-stat"><strong>3,722 servers</strong> in about 3,354 organisations were impacted by exploitation in Huntress's customer telemetry, as of 19:21 UTC on December 15</div>
+      <div class="inc-stat"><strong>More than 6,000 cloud VMs</strong> held compiled NemesIIS payloads on disk by December 13 in Wiz's agentless disk scans of its customers, from about 3,200 in 16 hours</div>
+      <div class="inc-stat"><strong>Five vendors</strong> report exploited servers going after cloud workload credentials; four of them do not confirm that credentials came back, and Wiz alone describes instance role credentials taken from one unnamed server and stolen cloud keys used inside AWS and Azure accounts</div>
+      <div class="inc-stat"><strong>Six</strong> organisations link incidents to the flaw in their own or an official body's statement; a seventh, Miyazaki Ekika Gas, confirms a leak through one of them</div>
+      <div class="inc-stat"><strong>11,006</strong> IP addresses sent exploit attempts, by GreyNoise's count as The Stack reported it on December 15</div>
+      <div class="inc-stat"><strong>No single actor</strong> is named for the campaign as a whole; Wiz describes dozens of distinct clusters, Acronis names eight, and Microsoft says it directly observed the ARTEX agent framework in many of the attacks</div>
+    </div>
+    <a class="pm-link" href="https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/" target="_blank" rel="noopener">📄 Microsoft Security blog: Critical ASP.NET and IIS vulnerabilities: exploitation, mitigation and Microsoft Defender guidance (December 11, 2026; worm update December 15) ↗</a>
+    <a class="pm-link" href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748" target="_blank" rel="noopener">📄 Field Effect: Mass exploitation of NemesIIS (CVE-2026-142748) against IIS servers (update 12, December 16) ↗</a>
+    <a class="pm-link" href="https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet" target="_blank" rel="noopener">📄 Huntress: Exploitation of NemesIIS targets IIS servers running ASP.NET (updated December 15) ↗</a>
+    <a class="pm-link" href="https://www.wiz.io/blog/nemesiis-aftermath-agentless-post-exploitation" target="_blank" rel="noopener">📄 Wiz: NemesIIS Aftermath, what attackers ran on 6,000 IIS servers (December 15) ↗</a>
+    <a class="pm-link" href="https://aws.amazon.com/security/security-bulletins/2026-212-aws/" target="_blank" rel="noopener">📄 AWS: Security Bulletin 2026-212-AWS (December 11, updated December 14) ↗</a>
+    <a class="pm-link" href="https://blogs.jpcert.or.jp/ja/2026/12/ai_using_nemesiis.html" target="_blank" rel="noopener">📄 JPCERT/CC Eyes: one intrusion through CVE-2026-142748, rebuilt from an attacker's server (December 14, Japanese) ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/1OYdDfBHOs9q7tK7EFfsM2vOYNgk7BTcfMCeD2SpAQ1Y/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/1OYdDfBHOs9q7tK7EFfsM2vOYNgk7BTcfMCeD2SpAQ1Y/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔭 <a class="glossary-link" href="../glossary.html#term-reconnaissance">Reconnaissance</a>: Commercial Scanners, Then Purpose-Built Tools and Target Lists</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Internet-wide scanning for IIS servers that present ASP.NET began within hours of the fix, first from commercial scanners and public templates, then from purpose-built tools and operators' own target lists</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">T1595.002 - Active Scanning: Vulnerability Scanning</a>
+        </div>
+        <p class="step-desc">Wiz saw the first attempts at 23:22 UTC on December 8, from commercial attack-surface scanners, and scanning with public exploit code and scanner templates by about 01:00 UTC on December 9. Field Effect's honeypots show how concentrated the traffic later became: from December 10 to 14, 8,215 of the 8,490 requests they received (97%) came from one tool, and 8,146 (96%) came from 16 addresses on one <a class="glossary-link" href="../glossary.html#term-cloud-provider">cloud provider</a>'s infrastructure in the Netherlands. GreyNoise counted 11,006 IP addresses sending exploit attempts, as The Stack reported on December 15; GreyNoise's own page was not read for this page.</p>
+        <p class="step-desc">Operators also worked from lists. Hudson Rock found 25,405 target entries in the scan log of one operator's exposed workspace, and says its counts are technical evidence, not confirmed victims. SOCRadar, as NeoTeo reports it, says a second operator's records listed 25,405 internet-facing IIS endpoints tested in its mass run. No source says whether the two figures count the same thing. JPCERT/CC found two target lists aimed at Japan on attackers' servers: one of 10,000 addresses, with traces of a successful attack on 3, and one of 145 servers, with traces on 2. JPCERT/CC notes that more servers may have been attacked than the traces show.</p>
+        <p class="step-desc">How many servers were exposed depends on who counted and how. Infrawatch's own scan on December 11 found about 510,000 internet-facing IIS servers running classic ASP.NET, 110,000 of them in the US. Wiz, from its own data, says 40% of cloud environments have internet-facing instances with ASP.NET active. The two measure different things and are not compared here. This page maps the step to Active Scanning: Vulnerability Scanning, which covers probing for a known flaw.</p>
+        <div class="step-code">
+          <span class="hl">First attempts seen:</span> 23:22 UTC on December 8, from commercial attack-surface scanners (Wiz)<br>
+          <span class="hl">Honeypot traffic, December 10 to 14:</span> 8,215 of 8,490 requests from one tool; 8,146 from 16 addresses on one provider's Netherlands infrastructure (Field Effect)<br>
+          <span class="hl">Addresses sending exploit attempts:</span> 11,006 (GreyNoise, as reported by The Stack)<br>
+          <span class="hl">Target lists:</span> 25,405 entries in one operator's workspace (Hudson Rock); 25,405 endpoints tested in a second operator's records (SOCRadar, via NeoTeo); two lists aimed at Japan (JPCERT/CC)<br>
+          <span class="hl">Why it worked:</span> the flaw needs no credential, so any server that answers as ASP.NET on IIS is a candidate, and a proof of concept was public on disclosure day (VulnCheck's, dated December 8 by Acronis and Tenable)<br>
+          <span class="hl">Defend:</span> know which of your internet-facing servers run ASP.NET on .NET Framework before a list like these includes them (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Vulnerability Scanning</span><span class="stag">Commercial Scanners</span><span class="stag">Target Lists</span><span class="stag">T1595.002</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: One Unauthenticated Request Runs Code in the IIS Worker Process</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Operators exploited CVE-2026-142748, which Microsoft describes as code injection in the ASP.NET runtime: request input reaches code that the runtime compiles and runs inside the IIS worker process, with the permissions of the web application</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">Microsoft's record gives the flaw as code injection (CWE-94) in .NET Framework, scored 9.8 (temporal 9.1), with exploitation marked Yes and public disclosure before the fix marked No. Microsoft's blog describes what happens on a vulnerable server: the IIS worker process runs the compiler and loads a freshly built assembly, so the attacker's code runs inside the worker. Microsoft's record says the code runs "with the permissions of the affected web application", which Unit 42, Acronis and Datadog Security Labs describe as those of the application pool's account; on Exchange servers, Unit 42 and Field Effect say, it runs as SYSTEM. This page describes the flaw only at that level. By Tenable's table of fixed builds, the affected versions are .NET Framework 3.5 and 4.6.2 to 4.8.1. Microsoft says .NET 5 and later and .NET Core are not affected, and that third-party applications that use the runtime compilation pipeline could be. CERT-EU's advisory says the researchers "confirmed exploitation on a default IIS installation with ASP.NET enabled", and Wiz and Datadog Security Labs say the same of default installations.</p>
+        <p class="step-desc">By Microsoft's record this was not a zero-day. Searchlight Cyber and OpenAI reported it privately on December 2, Microsoft shipped the fix six days later, and Microsoft dates its evidence of attacks to December 9. A proof of concept was public on disclosure day, and Searchlight's full write-up followed the next day. Wiz saw the first malicious attempt at about 23:51 UTC on December 8, against an Exchange server, and it failed. By about 07:51 UTC on December 9, Wiz says, mass exploitation had begun, with one hosted software fleet receiving about 125,000 exploit requests from about 620 sources. Acronis's earliest confirmed code execution was at 09:22 UTC that day. Huntress saw a peak of about 145 newly impacted servers an hour on the evening of December 9, and counted at least 3,722 impacted servers by December 15. Sophos, as Tenable relays it, says its managed detection and response team investigated NemesIIS activity on more than 1,600 IIS servers belonging to more than 1,200 customers from December 8 to 13; Sophos's own posts were not read first-hand for this page.</p>
+        <p class="step-desc">Two other IIS flaws arrived in the same fortnight and are easy to confuse with this one. On December 10 Microsoft shipped an out-of-band fix for CVE-2026-105519, an IIS flaw scored 8.1 that was publicly disclosed and exploited; exploiting it needs an application that uses ASP.NET Forms authentication or URL-based authorization, and Wiz saw attempts on it a day before the fix. On December 16 CISA added a third, CVE-2026-145705, known as IIS2Bleed, to its catalog. This page is about CVE-2026-142748, and names the others where a source does. It maps this step to Exploit Public-Facing Application.</p>
+        <div class="step-code">
+          <span class="hl">CVE:</span> CVE-2026-142748, .NET Framework <a class="glossary-link" href="../glossary.html#term-rce">Remote Code Execution</a> Vulnerability, fixed December 8, 2026<br>
+          <span class="hl">Weakness:</span> CWE-94, code injection, in the ASP.NET runtime compilation pipeline<br>
+          <span class="hl">Score:</span> CVSS base 9.8, temporal 9.1 (Microsoft)<br>
+          <span class="hl">Authentication needed:</span> none<br>
+          <span class="hl">Affected:</span> .NET Framework 3.5 and 4.6.2 to 4.8.1 (Tenable's table); not .NET 5 and later or .NET Core (Microsoft)<br>
+          <span class="hl">Runs as:</span> "the permissions of the affected web application" (MSRC), which is the application pool's account (Unit 42; Acronis; Datadog); SYSTEM on Exchange (Unit 42; Field Effect)<br>
+          <span class="hl">Exploited before the fix:</span> no source says so; Microsoft's evidence of attacks starts on December 9<br>
+          <span class="hl">Why it worked:</span> input from an unauthenticated request reached source code that the runtime compiled and ran<br>
+          <span class="hl">Detect:</span> alert when the IIS worker process starts a shell, PowerShell or curl.exe, and review when it runs the compiler outside a deployment (this page's suggestion, drawn from Microsoft's and Field Effect's descriptions)
+        </div>
+        <div class="step-tags"><span class="stag">Unauthenticated</span><span class="stag">CWE-94</span><span class="stag">CVSS 9.8</span><span class="stag"><a class="glossary-link" href="../glossary.html#term-cisa-kev">CISA KEV</a></span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Execution: Confirming the Code Runs, Then Looking Around, Often by Agent</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Operators confirmed execution and ran identity, host, network, process and account discovery commands, much of it automated; Microsoft says it directly observed the ARTEX agent framework in many of the attacks</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/003/" target="_blank" rel="noopener">T1059.003 - Command and Scripting Interpreter: Windows Command Shell</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/001/" target="_blank" rel="noopener">T1059.001 - Command and Scripting Interpreter: PowerShell</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">T1033 - System Owner/User Discovery</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">T1082 - System Information Discovery</a>
+        </div>
+        <p class="step-desc">Microsoft, Field Effect and Huntress each describe the first commands after exploitation: who the process runs as, what the host is, what network connections and processes it has, and which accounts exist. Microsoft lists the commands in its blog; this page does not reproduce them. Field Effect's managed detection service saw command execution at more than a dozen unrelated organisations within three hours on December 9. Huntress says that on nearly a third of impacted servers, attackers went past the initial exploit.</p>
+        <p class="step-desc">Much of this was automated, and several sources say by <a class="glossary-link" href="../glossary.html#term-ai">AI</a> agent frameworks. The sources' confidence differs, and this page keeps each source's words. Microsoft's blog of December 11 says it "directly observed" ARTEX "in many of the attacks", alongside "other unidentified frameworks", and that such tools "accelerate" exploitation and what follows it. Infrawatch's report of the same day says the operator behind its US government findings, which it calls a "Chinese-speaking actor", "highly likely" used ARTEX and "almost certainly used ARTEX or a fork". Field Effect, in posts last updated on December 15 and 16, says an ARTEX-style output prefix in what it saw "may come from the ARTEX framework or imitate it", and that attribution to a framework "remains unconfirmed". Wiz describes a Chinese-speaking criminal operator using a different AI agent tool, which verified code execution on 570 hosts in under 90 minutes on December 9 and installed a scheduled-task beacon on 508 hosts, of which Wiz says only a handful called back. JPCERT/CC found that the attacker's server in its case ran Strix, an AI penetration-testing tool, with a DeepSeek model.</p>
+        <p class="step-desc">Other kill chains on this site in which the sources identify the tooling as ARTEX are <a href="vapor-panda-artex.html">VAPOR PANDA / ARTEX</a>, <a href="artex-github-secrets-azure.html">ARTEX / Exposed Secrets to Azure</a>, <a href="storm-0940-connectwise.html">Storm-0940 / ConnectWise</a> and the <a href="barracuda-44-hour-intrusion.html">Barracuda 44-Hour Intrusion</a>. They are linked here for the framework only. No source connects any of them to NemesIIS exploitation, and the same framework in two places does not make them one actor (this page's reading). This page maps the commands to Command and Scripting Interpreter, for the Windows command shell and PowerShell, and to the discovery techniques they carried out.</p>
+        <div class="step-code">
+          <span class="hl">Commands:</span> identity, host, network, process and account discovery (Microsoft, Field Effect, Huntress)<br>
+          <span class="hl">Speed:</span> command execution at more than a dozen unrelated organisations within three hours on December 9 (Field Effect); 570 hosts verified in under 90 minutes by one operator (Wiz)<br>
+          <span class="hl">ARTEX:</span> "directly observed" (Microsoft, December 11); "highly likely" ARTEX and "almost certainly" ARTEX or a fork (Infrawatch, December 11); "may come from the ARTEX framework or imitate it" (Field Effect, updated to December 16)<br>
+          <span class="hl">Other tooling:</span> a different AI agent tool (Wiz); Strix with a DeepSeek model (JPCERT/CC)<br>
+          <span class="hl">Why it worked:</span> code running in the worker process can run any command the application pool identity can<br>
+          <span class="hl">Detect:</span> a web application should rarely start a shell; alert when the IIS worker process does, and review what ran in the minutes after (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Discovery</span><span class="stag">Automation</span><span class="stag">ARTEX, Per Microsoft</span><span class="stag">T1059.003</span><span class="stag">T1059.001</span><span class="stag">T1033</span><span class="stag">T1082</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: Connection Strings, Passwords and Cloud Keys in the Web Root</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Scripted searches of web roots and configuration looked for connection strings, passwords and cloud key identifiers, including AWS access key variables</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+        </div>
+        <p class="step-desc">Field Effect describes a sweep that "uses findstr to list files containing credential-related keywords". Huntress reports the same kind of search, including for AWS key identifiers and database URLs in web roots, and Wiz describes findstr sweeps of configuration files for passwords, connection strings and API keys within one <span class="no-glossary">credential-harvesting playbook</span> of about 47 commands per server. Microsoft describes four servers on which it watched ARTEX work, which it calls A to D; across them the searches covered configuration, machine keys, password-hash queries, HashiCorp Vault references and tokens. Elastic saw secret searches as well, and the operator Wiz describes in step 03 harvested database credentials.</p>
+        <p class="step-desc">A web server's configuration is where an application keeps what it needs to reach everything else, so this is the step where one server becomes a route to databases, vaults and cloud accounts. The next three steps follow the secrets the sources single out: machine keys, cloud workload credentials, and the cloud keys Wiz says were used. This page maps the step to Unsecured Credentials: Credentials In Files.</p>
+        <div class="step-code">
+          <span class="hl">Searched for:</span> connection strings, passwords, cloud key identifiers such as AWS access key variables, database URLs, HashiCorp Vault references and tokens<br>
+          <span class="hl">Method:</span> scripted keyword searches of web roots and configuration files (Field Effect names findstr)<br>
+          <span class="hl">Size:</span> about 47 commands in one <span class="no-glossary">credential playbook</span> (Wiz)<br>
+          <span class="hl">Reported by:</span> Field Effect, Huntress, Wiz, Microsoft, Elastic<br>
+          <span class="hl">Why it worked:</span> applications kept secrets in files that the worker process could read<br>
+          <span class="hl">Defend:</span> keep secrets out of the web root and its configuration files, let the application fetch them at run time with its own identity, and on an exploited server assume that anything the worker could read has been read (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Credentials in Files</span><span class="stag">Connection Strings</span><span class="stag">Cloud Keys</span><span class="stag">T1552.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🗝 Credential Access: ASP.NET Machine Keys, Which Outlive the Patch</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Operators took ASP.NET machine keys from configuration, from the registry and from the running process, and on Exchange exported the server's auth certificate; a stolen machine key allows forged ViewState and code execution after the patch</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/002/" target="_blank" rel="noopener">T1552.002 - Unsecured Credentials: Credentials in Registry</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">T1552.004 - Unsecured Credentials: Private Keys</a>
+        </div>
+        <p class="step-desc">Microsoft, Field Effect and Wiz describe three places the keys came from: configuration files, the registry locations that hold auto-generated keys, and the running process, read by reflection without starting a child process. Elastic saw machine-key reflection too, and Tenable relays the same theft from Rapid7 and Blackpoint. On Exchange, Microsoft describes export of the server auth certificate and maps it to Private Keys.</p>
+        <p class="step-desc">This step is why every vendor's remediation pairs the update with key rotation: stolen machine keys allow forged ViewState and code execution after the patch. That is a stated risk. No source read for this page reports a stolen key being used that way in this incident, so the use is not shown as a step. Microsoft's blog says "Patching or key rotation alone does not remove attacker <a class="glossary-link" href="../glossary.html#term-persistence">persistence</a>", and its customer guidance adds: "Rotating keys alone does not remove attacker access or replace the security update." <a href="sharepoint-toolshell.html">SharePoint ToolShell</a> on this site has the same shape from 2025: unauthenticated code execution on internet-facing Microsoft server software, then stolen machine keys that kept working after the patch. No source connects the two incidents.</p>
+        <div class="step-code">
+          <span class="hl">Taken from:</span> configuration files; registry locations for auto-generated keys; the running process, by reflection with no child process (Microsoft, Field Effect, Wiz)<br>
+          <span class="hl">On Exchange:</span> export of the server auth certificate (Microsoft, mapped to Private Keys)<br>
+          <span class="hl">What a stolen key allows:</span> forged ViewState and code execution after the patch<br>
+          <span class="hl">Why it worked:</span> the keys sat where code in the worker process could read them, and installing the update does not change them<br>
+          <span class="hl">Detect:</span> a read by reflection starts no process, so process monitoring alone will miss it; use the hunting guidance Microsoft and Elastic publish (this page's reading of Microsoft's description)<br>
+          <span class="hl">Defend:</span> replace the machine keys on every exposed server once it is patched; Acronis says every server that was internet-facing and unpatched after December 8, "whether or not you found anything"
+        </div>
+        <div class="step-tags"><span class="stag">Machine Keys</span><span class="stag">ViewState</span><span class="stag">Survives the Patch</span><span class="stag">Key Use Not Shown</span><span class="stag">T1552.001</span><span class="stag">T1552.002</span><span class="stag">T1552.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">☁️ Credential Access: Metadata Service Requests From Exploited Servers, Theft Reported by Wiz Alone</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Five vendors report first-hand that code on exploited servers asked the AWS, Azure and Google Cloud metadata services for workload credentials, or probed a local Azure Arc identity endpoint; Wiz alone reports credentials taken and sent out, from one unnamed server</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/005/" target="_blank" rel="noopener">T1552.005 - Unsecured Credentials: Cloud Instance Metadata API</a>
+        </div>
+        <p class="step-desc">The evidence for the attempt is strong. Field Effect says the sweep "used curl.exe to request credentials from the instance metadata services of Amazon Web Services, Microsoft Azure and Google Cloud, including an <a class="glossary-link" href="../glossary.html#term-imds">IMDSv2</a> token request", and that it ran "regardless of where the server was hosted". Its follow-up post says these commands ran "From approximately 16:40 UTC", in a passage about December 9 that does not restate the date. Huntress says attackers "probed AWS, Azure, and Google Cloud metadata endpoints for workload credentials". Wiz's <span class="no-glossary">credential playbook</span> includes "cloud instance-metadata credentials". Elastic reviewed 630 IIS servers from 09:40 UTC on December 9 to 09:55 UTC on December 10, found exploitation or post-exploitation activity on about 280, and saw a child of the IIS worker process call cloud metadata services on about 17 of them, in about 375 alerts. Microsoft saw probes of a local Azure Arc identity endpoint on one of its four ARTEX servers.</p>
+        <p class="step-desc">The outcome is where the hedges belong. Field Effect "has not confirmed what data reached the threat actor", and says its findings "do not prove every requested credential was returned or subsequently used". Elastic writes: "A request alone does not prove credentials were returned." Its figure of AWS, Azure and Google Cloud requests from one IIS worker says: "All were prevented." Acronis assesses at medium confidence that a cluster it calls nms steals cloud credentials and machine keys, and says the cluster's link to the earlier metadata requests is "not confirmed".</p>
+        <p class="step-desc">One report goes further, for one server, and it is Wiz's. In a post of December 11, Wiz describes an unnamed server without runtime prevention where, about 13 minutes after the exploit, a harvesting script "scraped" environment variables, about 150 files holding secrets, "AWS Instance Metadata Service (IMDS) role credentials", Windows vault entries and DPAPI keys, and "then exfiltrated the results". No victim is named, and Wiz's timeline of the case lists no action inside the cloud account.</p>
+        <p class="step-desc">Two points for defenders. Field Effect's description includes an IMDSv2 token request made by code on the server itself, so requiring IMDSv2 would not have stopped this sweep; that is this page's reading of Field Effect's description, not a vendor's statement. And a request that reached the metadata service is reason enough to review what the attached role or identity did, because instance credentials can be used away from the server; Field Effect, Wiz and Elastic all say to review that activity, and Acronis says to treat the role or identity as potentially compromised and rotate its credentials. <a href="capital-one.html">Capital One</a> on this site is the long-standing case of instance role credentials taken through the metadata service of a web-facing server; the route there was a <a class="glossary-link" href="../glossary.html#term-ssrf">server-side request forgery</a>, not code execution, and no source connects the two. This page maps the step to Unsecured Credentials: Cloud Instance Metadata API, as Field Effect does. The tag marks requests that were observed. It is not a finding that credentials were obtained.</p>
+        <div class="step-code">
+          <span class="hl">Requested:</span> credentials from the AWS, Azure and Google Cloud metadata services, including an IMDSv2 token request (Field Effect); "workload credentials" (Huntress); "cloud instance-metadata credentials" (Wiz)<br>
+          <span class="hl">Started by:</span> curl.exe beneath the IIS worker process (Field Effect); a child of the IIS worker process (Elastic)<br>
+          <span class="hl">Azure Arc:</span> probes of a local Azure Arc identity endpoint on one server (Microsoft)<br>
+          <span class="hl">Elastic's sample:</span> about 17 of 630 IIS servers, about 375 alerts; the requests in its figure were all prevented<br>
+          <span class="hl">Credentials obtained:</span> not confirmed in general; one unnamed server where instance role credentials were scraped and sent out (Wiz alone)<br>
+          <span class="hl">Why it worked:</span> code running on an instance can ask that instance's metadata service for the credentials of the role attached to it<br>
+          <span class="hl">Detect:</span> alert when the IIS worker process or its children contact the metadata service; in the cloud, review the activity of the server's role or <a class="glossary-link" href="../glossary.html#term-service-account">managed identity</a> from sources other than the server (Field Effect, Wiz, Elastic)
+        </div>
+        <div class="step-tags"><span class="stag">Instance Metadata</span><span class="stag">Five Vendors</span><span class="stag">Attempts Observed</span><span class="stag">Theft Reported by Wiz Alone</span><span class="stag">T1552.005</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">🔀 Initial Access: Stolen Cloud Keys in AWS and Azure Accounts, Reported by Wiz Alone</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Wiz alone reports stolen cloud keys being used to move into AWS and Azure accounts, as soon as 15 minutes after exploitation, and names no victim, gives no count and describes no activity in the accounts</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">This step rests on one vendor. Wiz's first post, published December 9 and updated to December 11, sorts what it saw into five kinds of activity across "dozens of distinct clusters", and one of them is a cloud pivot: stolen keys used from the compromised machine or from attacker infrastructure, "moving into AWS and Azure tenants", with replay "as quickly as 15 minutes after the initial exploitation". Its post of December 11 repeats it: "into AWS and Azure tenants in as little as 15 minutes".</p>
+        <p class="step-desc">Nobody else reports it. Field Effect, Huntress, Elastic and Microsoft describe the requests in step 06 and do not report use of the results in a cloud account, and Field Effect says it has not confirmed <a class="glossary-link" href="../glossary.html#term-lateral-movement">lateral movement</a> from an exploited server. Wiz names no victim, gives no count of accounts and does not say what was done inside them. No source reports a pivot into a Google Cloud project, and no named victim has disclosed a cloud account compromise. The nearest other report is SOCRadar's, which could not be read for this page: as The Hacker News reports it, a second operator moved into the internal networks of 23 organisations and harvested credentials, cloud keys among them; NeoTeo gives the 23 as credential or data collection or a SYSTEM-level pivot and does not mention cloud keys, and neither report says the keys were used.</p>
+        <p class="step-desc">This page maps the step to Valid Accounts: Cloud Accounts, because Wiz reports the use itself, and marks it as one vendor's report. If another source confirms it, the mapping would not change; its weight would.</p>
+        <div class="step-code">
+          <span class="hl">Reported by:</span> Wiz only (post of December 9, updated to December 11; post of December 11)<br>
+          <span class="hl">Claim:</span> stolen keys used to move "into AWS and Azure tenants", as soon as 15 minutes after exploitation<br>
+          <span class="hl">Victims, counts, actions in the accounts:</span> not disclosed<br>
+          <span class="hl">Google Cloud:</span> no source reports a pivot<br>
+          <span class="hl">Corroboration:</span> none; Field Effect has not confirmed lateral movement from an exploited server<br>
+          <span class="hl">Why it would work:</span> a key copied from a server or its metadata service works from anywhere until it expires or is revoked<br>
+          <span class="hl">Detect:</span> review cloud audit logs for activity by the server's instance role or managed identity from unfamiliar sources (Field Effect; Wiz and Elastic also say to review that activity), and for use of keys that were stored on the server
+        </div>
+        <div class="step-tags"><span class="stag">Wiz Only</span><span class="stag">Single Source</span><span class="stag">No Victim Named</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🐚 Persistence: Web Shells, Then SYSTEM</div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Operators planted password-protected .aspx web shells in web roots and used token-impersonation tools to reach SYSTEM; one operator's own register lists working shells on 81 US government servers</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 - Server Software Component: Web Shell</a>
+          <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1134/001/" target="_blank" rel="noopener">T1134.001 - Access Token Manipulation: Token Impersonation/Theft</a>
+        </div>
+        <p class="step-desc">Infrawatch read one operator's own register of its work. It lists 144 web shells on 92 servers, of which 123 working shells sat on 81 US government servers, placed in under 13 hours by the register's own times (13:24 UTC on December 9 to 02:09 UTC on December 10), and 31 servers with full SYSTEM control. Infrawatch counts 65 government entities among them (seven federal agencies, three federal courts, ten state agencies and 45 local bodies), names none, and told CISA before publishing. The register also records at least 1,386 failed attempts against US military servers. These are the attacker's records, not the victims' confirmations; step 14 covers what agencies have said.</p>
+        <p class="step-desc">Microsoft describes an attempted web shell on one of its four ARTEX servers, and on another an attempt to retrieve and use the token-impersonation tools PrintSpoofer and GodPotato, which security controls partly blocked. Infrawatch says its operator took SYSTEM on 31 servers with tools including EfsPotato and PrintSpoofer, Huntress reports web shells and GodPotato, Unit 42 saw EfsPotato used after GodPotato failed, and Elastic saw web shells as well. Infrawatch says the operator's web shell could also extract the secret keys used to encrypt user sessions, and advises rotating them after clean-up. This page maps the shells to Server Software Component: Web Shell, and the escalation to Access Token Manipulation: Token Impersonation/Theft.</p>
+        <div class="step-code">
+          <span class="hl">Shells:</span> password-protected .aspx files in web roots<br>
+          <span class="hl">One operator's register:</span> 144 shells on 92 servers; 123 working on 81 US government servers in under 13 hours; 31 with SYSTEM (Infrawatch)<br>
+          <span class="hl">Escalation tools:</span> PrintSpoofer and GodPotato (Microsoft); EfsPotato and PrintSpoofer (Infrawatch); GodPotato (Huntress); EfsPotato after GodPotato failed (Unit 42)<br>
+          <span class="hl">Confirmed by the agencies:</span> mostly not<br>
+          <span class="hl">Why it worked:</span> code running in the worker process could write files where IIS would serve them (this page's reading)<br>
+          <span class="hl">Detect:</span> alert on new .aspx files in web roots outside a deployment (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Web Shell</span><span class="stag">Potato Tools</span><span class="stag">SYSTEM</span><span class="stag">Attacker's Register</span><span class="stag">T1505.003</span><span class="stag">T1134.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">📌 Persistence: Scheduled Tasks, Hidden Administrators and Beacons</div>
+    <div class="kc-step step-o">
+      <div class="step-num">09</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Operators added SYSTEM scheduled tasks, hidden local administrator accounts with WinRM and RDP enabled, and beacons, none of which the patch removes</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">T1053.005 - Scheduled Task/Job: Scheduled Task</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1136/001/" target="_blank" rel="noopener">T1136.001 - Create Account: Local Account</a>
+        </div>
+        <p class="step-desc">Microsoft describes the worm's scheduled tasks, named WinDefUpd and WinDefUpdBoot, which run as SYSTEM every 30 minutes and at logon. The operator Wiz describes in step 03 installed a scheduled-task beacon on 508 hosts, of which Wiz says only a handful called back. Huntress and Unit 42 report hidden local administrator accounts created alongside WinRM and RDP being enabled; Unit 42 says its account was never used, because neither service was reachable from the internet. Microsoft's blog states the consequence: "Patching or key rotation alone does not remove attacker persistence." This page maps the step to Scheduled Task/Job: Scheduled Task and Create Account: Local Account.</p>
+        <div class="step-code">
+          <span class="hl">Worm tasks:</span> WinDefUpd and WinDefUpdBoot, as SYSTEM, every 30 minutes and at logon (Microsoft)<br>
+          <span class="hl">Beacon:</span> a scheduled-task beacon on 508 hosts, from one operator, of which only a handful called back (Wiz)<br>
+          <span class="hl">Accounts:</span> hidden local administrators, with WinRM and RDP enabled (Huntress; Unit 42); Unit 42's was never used, because neither service was reachable from the internet<br>
+          <span class="hl">Why it worked:</span> code running as SYSTEM can create tasks and accounts, and the update changes neither<br>
+          <span class="hl">Detect:</span> list the scheduled tasks and local administrators on every IIS server and compare them with a known-good build (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Scheduled Task</span><span class="stag">Hidden Admin</span><span class="stag">Beacon</span><span class="stag">T1053.005</span><span class="stag">T1136.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🚫 Defense Impairment: Exclusions, an <a class="glossary-link" href="../glossary.html#term-edr">EDR</a> Killer, and a Server That Stops Answering</div>
+    <div class="kc-step step-y">
+      <div class="step-num">10</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The worm's loader tries to add itself to Microsoft Defender's exclusions, one cluster side-loads an EDR killer through a signed binary, and some actors close the exploit path without patching, so a server that stops answering probes may be compromised, not fixed</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/" target="_blank" rel="noopener">T1685 - Disable or Modify Tools</a>
+        </div>
+        <p class="step-desc">Microsoft says the worm's loader tries to add its paths and processes to Microsoft Defender Antivirus exclusions. Acronis describes a cluster it calls WinWatchdog, which it groups together at high confidence, that side-loads an EDR killer through a genuine signed binary. Acronis says that under the default application pool identity the second stage is written to disk but never runs; in the cases it observed where the pool ran as a local administrator, it unloaded and deleted Microsoft Defender and removed another vendor's endpoint product within 26 seconds.</p>
+        <p class="step-desc">Field Effect and Unit 42 report something that misleads exposure scans: some actors disable the exploit path on a server they hold, without patching it. A server that no longer answers a probe may be one that an attacker has closed behind itself. Huntress says servers released from isolation before IIS was patched were compromised again within 5 to 15 minutes, sometimes several times in a row, and Field Effect relays the same interval from researchers. This page maps the step to Disable or Modify Tools, a Defense Impairment technique.</p>
+        <div class="step-code">
+          <span class="hl">Defender exclusions:</span> attempted by the worm's loader (Microsoft)<br>
+          <span class="hl">EDR killer:</span> side-loaded through a signed binary, cluster WinWatchdog, clustered at high confidence; the second stage never ran under the default pool identity (Acronis)<br>
+          <span class="hl">Exploit path closed by the intruder:</span> Field Effect; Unit 42<br>
+          <span class="hl">Exploited again after release from isolation:</span> within 5 to 15 minutes (Huntress; Field Effect relays it from researchers)<br>
+          <span class="hl">Why it matters:</span> an external scan that finds a server no longer vulnerable does not show that it was patched<br>
+          <span class="hl">Detect:</span> alert on changes to Defender exclusions on servers, and confirm patch state from the updates installed on the server, not from whether it still answers a probe (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Defender Exclusions</span><span class="stag">EDR Killer</span><span class="stag">Closed by the Attacker</span><span class="stag">T1685</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📡 Command and Control: Downloads, Implants and Commands in Request Headers</div>
+    <div class="kc-step step-p">
+      <div class="step-num">11</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Operators pulled in tools with PowerShell and certutil, ran implants and in-memory .NET assemblies, used Cloudflare tunnels, and passed commands in HTTP request headers, which IIS does not log by default</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 - Application Layer Protocol: Web Protocols</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1620/" target="_blank" rel="noopener">T1620 - Reflective Code Loading</a>
+        </div>
+        <p class="step-desc">Huntress, Unit 42, Wiz, Field Effect, Acronis, Elastic and Microsoft describe the tooling between them. Downloads came by PowerShell and certutil: Microsoft says the worm uses PowerShell with a certutil fallback, Elastic describes a miner loader that tries certutil first and falls back to PowerShell, and Unit 42 reports both. The implants named in the reports include Cobalt Strike (Wiz, Field Effect, Acronis), NukeRAT (Huntress, Field Effect) and TDGate (Unit 42, Field Effect), alongside .NET assemblies loaded only in memory (Wiz), and some operators used Cloudflare tunnels (Huntress, Wiz, Acronis). Unit 42 and Field Effect report commands passed in HTTP request headers, which Field Effect says IIS does not log by default, so a server's own web logs can show a request without showing what it carried. This page maps the step to <span class="no-glossary">Ingress Tool Transfer</span>, Application Layer Protocol: Web Protocols and Reflective Code Loading.</p>
+        <div class="step-code">
+          <span class="hl">Downloads:</span> PowerShell with a certutil fallback (Microsoft, for the worm); certutil first, then PowerShell (Elastic); PowerShell and certutil (Unit 42)<br>
+          <span class="hl">Implants:</span> Cobalt Strike, NukeRAT, TDGate, in-memory .NET assemblies (Wiz, Huntress, Unit 42, Field Effect, Acronis)<br>
+          <span class="hl">Channels:</span> HTTP, Cloudflare tunnels, commands in request headers<br>
+          <span class="hl">Why it worked:</span> IIS does not log request headers by default, so commands carried in them leave no trace in the server's own web logs; and the servers could fetch tools from the internet (this page's reading)<br>
+          <span class="hl">Detect:</span> limit outbound connections from IIS servers to what the application needs, and alert on certutil or PowerShell downloads started by the worker process (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag"><span class="no-glossary">Ingress Tool Transfer</span></span><span class="stag">In-Memory</span><span class="stag">Header Commands</span><span class="stag"><a class="glossary-link" href="../glossary.html#term-c2">C2</a></span><span class="stag">T1105</span><span class="stag">T1071.001</span><span class="stag">T1620</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🕸 Lateral Movement: From the Web Server to the Network Behind It</div>
+    <div class="kc-step step-b">
+      <div class="step-num">12</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In some intrusions the operator moved from the web server to other servers, as Luxembourg's crisis cell and JPCERT/CC document; Field Effect has not confirmed lateral movement from an exploited server, and Unit 42 did not observe it in one ransomware cluster</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/002/" target="_blank" rel="noopener">T1021.002 - Remote Services: SMB/Windows Admin Shares</a>
+        </div>
+        <p class="step-desc">Two official bodies describe it. Luxembourg's Cyber Risk Evaluation Cell (CERC) says the attacker who compromised an IGSS server on the evening of December 9 then reached other servers of the administration and a technical server on the government IT network. JPCERT/CC's case shows the same direction at an unnamed organisation (in Japan, by the post's context) on December 10: from the web server to Windows credentials, a NAS and database servers, in about four hours, with common tools such as Mimikatz and Rubeus.</p>
+        <p class="step-desc">Vendors describe pieces of it. Microsoft saw SMB and Redis probes on its ARTEX servers and SMB use from one of them. Elastic saw a credentialed network-execution tool run against an internal address. SOCRadar, as The Hacker News reports it, says a second operator moved into the internal networks of 23 organisations. Against that, Field Effect says it has not confirmed lateral movement from an exploited server, and Unit 42 says it has not observed lateral movement or <a class="glossary-link" href="../glossary.html#term-data-exfiltration">data exfiltration</a> in the ransomware cluster it describes. The sources describe different victims, so both can be true. This page maps the step to Remote Services: SMB/Windows Admin Shares, for the SMB and share access Microsoft and Elastic describe.</p>
+        <div class="step-code">
+          <span class="hl">Official accounts:</span> IGSS, Luxembourg (CERC, December 15); one unnamed organisation (JPCERT/CC, December 14)<br>
+          <span class="hl">Tools named:</span> Mimikatz and Rubeus (JPCERT/CC); a credentialed network-execution tool (Elastic)<br>
+          <span class="hl">Not confirmed or not observed:</span> Field Effect, from an exploited server; Unit 42, in one ransomware cluster<br>
+          <span class="hl">Why it worked:</span> the web servers in these cases could reach other servers, a NAS and database servers, and Windows credentials could be collected on them (this page's reading of the official accounts)<br>
+          <span class="hl">Defend:</span> place internet-facing IIS servers in a segment that reaches only the internal systems the application needs (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">SMB</span><span class="stag">Mimikatz</span><span class="stag">Official Accounts</span><span class="stag">T1021.002</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">🪱 Initial Access: The Autohunt Worm Exploits the Next Server</div>
+    <div class="kc-step step-c">
+      <div class="step-num">13</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A self-spreading worm that identifies itself as NemesIIS Autohunt scans country IP ranges for IIS and ASP.NET, exploits what answers, launches its loader there and reports the hostname to its operator</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/001/" target="_blank" rel="noopener">T1595.001 - Active Scanning: Scanning IP Blocks</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+        </div>
+        <p class="step-desc">ESET described the worm in a thread on X on December 14. That thread could not be read for this page, so ESET's findings here come through The Hacker News, The Record, Help Net Security and Field Effect. Microsoft confirmed the worm first-hand in an update to its blog on December 15.</p>
+        <p class="step-desc">Microsoft's account: exploitation makes the IIS worker process download and launch a loader, which installs itself, creates the recurring SYSTEM scheduled tasks named in step 09, downloads and launches the worm component, and tries to add its paths and processes to Defender exclusions. The worm "identifies itself as NemesIIS Autohunt". It fetches country IP ranges from the legitimate IPdeny service, scans in parallel for IIS and ASP.NET, and on a hit uses remote commands to download and launch the loader on the next server, by PowerShell with a certutil fallback. It reports hostnames to an operator server with an "autohunt/1.0" user agent. Microsoft published hashes, domains, two IP addresses and detection names, among them Worm:Win32/IISNemes.A. The loader file names it has seen are iis.exe, iisadmin.exe.exe, iisadmin.exe, dllhost.exe and dll.exe, and it says the list "is not exhaustive".</p>
+        <p class="step-desc">ESET's account, as relayed: targets are set by the operator or chosen automatically, about 70% of the time from a preferred list of 34 countries and about 30% from a list of 74; for each country the worm picks a random /16 and scans ports 80 and 443 with 512 concurrent threads. Its messages are in Simplified Chinese, so it "appears to have been written by a Chinese-speaking author". ESET told The Hacker News that the operators deployed a Monero miner "in some cases", and that this is not necessarily the only payload; Microsoft does not mention a miner. Field Effect says its honeypots "received activity matching the reported worm" and calls the worm "a further distinct toolset". No source gives a count of infected servers.</p>
+        <p class="step-desc">This page maps the worm to Exploit Public-Facing Application, because each hop exploits the next internet-facing server, with Active Scanning: Scanning IP Blocks for how it picks targets and <span class="no-glossary">Ingress Tool Transfer</span> for the loader.</p>
+        <div class="step-code">
+          <span class="hl">Name it gives itself:</span> NemesIIS Autohunt (Microsoft; ESET, relayed)<br>
+          <span class="hl">Targets:</span> country ranges from IPdeny; a random /16; ports 80 and 443; 512 threads (ESET, relayed)<br>
+          <span class="hl">Loader file names seen:</span> iis.exe, iisadmin.exe.exe, iisadmin.exe, dllhost.exe, dll.exe; "not exhaustive" (Microsoft)<br>
+          <span class="hl">Scheduled tasks:</span> WinDefUpd, WinDefUpdBoot (Microsoft)<br>
+          <span class="hl">Reporting:</span> hostnames to an operator server, user agent autohunt/1.0 (Microsoft)<br>
+          <span class="hl">Detection name:</span> Worm:Win32/IISNemes.A, among others (Microsoft)<br>
+          <span class="hl">Infections counted:</span> none published<br>
+          <span class="hl">Why it worked:</span> each unpatched internet-facing server it infected became a scanner for the next<br>
+          <span class="hl">Detect:</span> alert on outbound scanning from a web server and on the autohunt/1.0 user agent at your <a class="glossary-link" href="../glossary.html#term-ingress">egress</a> (this page's suggestion, from Microsoft's indicators)
+        </div>
+        <div class="step-tags"><span class="stag">Worm</span><span class="stag">Autohunt</span><span class="stag">ESET via Coverage</span><span class="stag">T1190</span><span class="stag">T1595.001</span><span class="stag">T1105</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">📂 Named Organisations: Six Name the Flaw, a Seventh Confirms a Leak Through One of Them</div>
+    <div class="kc-step step-g">
+      <div class="step-num">14</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Trend Micro, AQ Life, CLEAPSS, Etherscan, Luxembourg's IGSS and San Diego Superior Court link incidents to the flaw in their own or official statements, each at its own level of certainty, and none describes its cloud</div>
+        </div>
+        <p class="step-desc">Trend Micro's notice of December 15, in Japanese, says it was affected by attacks abusing the IIS vulnerability "NemesIIS". It identified more than 50,000 potentially exposed assets across the group and applied protections, but data leaked from one affected IIS server, affecting some registrants of its business partner portal: names, company names, email addresses, usernames and partner portal login passwords. It reset all affected passwords, has confirmed no unauthorised logins with the leaked data so far, says its products, services and contracts are not affected, and is reporting to the authorities. The notice was updated on December 15 and on December 17, when it was retitled from customers to partner portal registrants. Help Net Security's update of December 17 reports that Trend Micro confirmed "no customer data was affected" and that the incident was limited to its Japanese partner portal. The notice gives no CVE number, no count of people, no date of compromise and nothing on whether passwords were hashed.</p>
+        <p class="step-desc">AQ Life runs EGG-NAVI, a billing and customer portal for LP gas utilities in Japan. Its notice of December 11 says unauthorised access to the EGG-NAVI server was confirmed on December 10, that records show files containing personal information were sent outside, and that the service was suspended. Its notice of December 13 says an outside forensic firm's primary analysis judged that the attack exploited CVE-2026-142748, and stresses that the finding is preliminary. The leaked items are names, addresses, phone numbers, email addresses, customer numbers and portal login IDs and passwords, in about 810,000 rows, which AQ Life says is not a count of people. It has found no database tampering so far and has reported to Japan's Personal Information Protection Commission and the police. One of its customers, the gas utility Miyazaki Ekika Gas, said on December 14 that customer information may have leaked through its contractor, and its third report, dated December 18, says the leak is confirmed, including portal login IDs and passwords; the contractor will reset every portal password. None of Miyazaki Ekika Gas's three reports names the vulnerability.</p>
+        <p class="step-desc">CLEAPSS, a UK advisory body for school science, says in a statement updated on December 15 that it detected unauthorised access to one server on December 10, through the vulnerability "known as 'NemesIIS' or CVE-2026-142748". It locked the server down, applied patches, limited public access and is rebuilding servers. It does "not yet have confirmation" whether its user database was accessed; a profile holds a name, email address, phone number and a salted SHA-256 password hash, and CLEAPSS holds no student data. It has contacted the Information Commissioner's Office. Etherscan's status page, on December 14 and 16, says that after reviewing its infrastructure "in light of" NemesIIS and IIS2Bleed (CVE-2026-145705), it found exploitation on some servers, and that an unauthorised party had access to some web servers between December 9 and 11. It applied updates and rotated credentials and keys. It names both flaws and does not say which gave access. It is a read-only blockchain explorer and holds no user funds or keys.</p>
+        <p class="step-desc">Luxembourg's Cyber Risk Evaluation Cell said on December 15 that a malicious actor "exploited a critical vulnerability (NemesIIS)" to compromise an internet-accessible server of the General Inspectorate of Social Security (IGSS) on the evening of December 9, then reached the other servers described in step 12; the affected systems were isolated, analysed and reinstalled, and analysis continues. San Diego Superior Court said on December 14 that public-facing services were temporarily disrupted "due to the recent Microsoft web server vulnerability (Nemesiis)" and that several "affected servers" were restored, and that it "has not confirmed any compromise to sensitive or confidential data". The court's is the weakest of the six statements: it confirms impact, not a data breach.</p>
+        <p class="step-desc">Others are reported and not confirmed, and this page does not count them. Infrawatch's register in step 08 is the attacker's record, and Reuters, as carried by CNBC, reports around 80 government entities hit, from researchers' reading of attacker records. The US Patent and Trademark Office acknowledged an intrusion with "very limited" impact, and the Justice Department said an incident "impacted a legacy system that was being decommissioned"; neither names the flaw, and The Hacker News says the exact flaw in the Justice Department case "has not been publicly identified". The UK Atomic Energy Authority confirmed a "cyber security incident" on December 10, as Help Net Security reports, and France's economy ministry confirmed on December 12 an intrusion involving a flaw in a Microsoft application that it did not identify, as eSecurity Planet reports; neither statement names NemesIIS. The Czech Interior Ministry detected an attack on December 10, Reuters reports via Devdiscourse, and no flaw is named; nothing ties it to NemesIIS beyond timing. Cyberattacks on state unemployment systems, which The National Desk dates from December 4, began before the flaw was public, and no source this page relies on links them to it. JPCERT/CC says organisations in Japan have reported damage, and names none.</p>
+        <p class="step-desc">None of these statements describes a cloud account, a cloud credential or a cloud provider. What the named organisations report is data on or behind the exploited server: portal credentials, customer records, and a user database that may or may not have been read. The cloud steps above come from vendors' telemetry, not from any named victim. No ATT&amp;CK technique is mapped to this step: the victims confirm that data left or that servers were affected, and none describes how data was collected or sent.</p>
+        <div class="step-code">
+          <span class="hl">Trend Micro:</span> data leaked from one IIS server, affecting partner portal registrants; "no customer data was affected" (Help Net Security, December 17)<br>
+          <span class="hl">AQ Life:</span> files with personal information sent outside, about 810,000 rows; CVE named on a preliminary analysis (December 13)<br>
+          <span class="hl">Miyazaki Ekika Gas:</span> customers' data leaked through AQ Life, confirmed December 18; flaw not named<br>
+          <span class="hl">CLEAPSS:</span> one server accessed on December 10; access to its user database not confirmed<br>
+          <span class="hl">Etherscan:</span> some web servers accessed December 9 to 11; names two CVEs, not which one<br>
+          <span class="hl">IGSS, Luxembourg:</span> a server compromised on December 9, other servers reached (CERC)<br>
+          <span class="hl">San Diego Superior Court:</span> services disrupted and servers affected; no confirmed data compromise<br>
+          <span class="hl">Reported, not confirmed:</span> US federal, state and local bodies in attackers' records; the USPTO; the Justice Department; the UK Atomic Energy Authority; France's economy ministry; the Czech Interior Ministry<br>
+          <span class="hl">Not linked by any source:</span> state unemployment system outages from December 4<br>
+          <span class="hl">Cloud described by a named victim:</span> none
+        </div>
+        <div class="step-tags"><span class="stag">Trend Micro</span><span class="stag">AQ Life</span><span class="stag">CLEAPSS</span><span class="stag">Etherscan</span><span class="stag">IGSS</span><span class="stag">San Diego Superior Court</span><span class="stag">No Cloud Described</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Impact: Ransomware and Coin Miners on Exploited Servers</div>
+    <div class="kc-step step-r">
+      <div class="step-num">15</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Some operators ran ransomware, Weaxor and Sorry among it, in one chain launched through MSBuild as SYSTEM, and others ran coin miners</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">T1486 - Data Encrypted for Impact</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 - Resource Hijacking: Compute Hijacking</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1127/001/" target="_blank" rel="noopener">T1127.001 - Trusted Developer Utilities Proxy Execution: MSBuild</a>
+        </div>
+        <p class="step-desc">CISA's catalog now marks ransomware use for this flaw as Known. Huntress reports Sorry ransomware from December 12 on Windows Server 2012 R2 hosts: scheduled tasks ran MSBuild as SYSTEM, and files were encrypted with the .sorry extension. A Huntress manager told The Record that it had seen ransomware on 13 servers since then. Unit 42 saw NemesIIS exploited on its own unpatched honeypot Exchange server on December 12 to deploy Sorry, through a loader that starts MSBuild with a project file whose inline task loads the encryptor, and it blocked an attempt to run Mallox, which it attributes to Eery Scorpius; it has "not attributed the post-exploitation clusters to a known threat actor". Sophos's own posts were not read first-hand for this page. As Tenable relays them, Sophos says NemesIIS led to Weaxor ransomware at a software company about 22 hours after the first exploit request, on a server running Windows Server 2012 R2, and describes a second ".sorry" ransomware incident whose entry point it calls only "consistent with" NemesIIS; Tenable also relays Sophos's telemetry of the same .sorry chain on 27 servers at 25 organisations from December 10. Some sources treat Mallox and Weaxor as one lineage. ThreatDown's figure of 57 seconds from exploit to Weaxor comes through The Record and was not read first-hand.</p>
+        <p class="step-desc">Several vendors report coin miners, XMRig among them, and ESET told The Hacker News that the worm's operators deployed a Monero miner in some cases. This page maps the step to Data Encrypted for Impact and Resource Hijacking: Compute Hijacking, and to Trusted Developer Utilities Proxy Execution: MSBuild for the chain Huntress and Unit 42 describe.</p>
+        <div class="step-code">
+          <span class="hl">Ransomware:</span> Sorry (Huntress, Unit 42); Mallox, blocked (Unit 42); Weaxor, which some sources treat as Mallox's successor (Sophos and ThreatDown, as relayed)<br>
+          <span class="hl">MSBuild chain:</span> scheduled tasks running MSBuild as SYSTEM, ".sorry" extension (Huntress); MSBuild project with an inline task loading the encryptor, on an Exchange honeypot (Unit 42)<br>
+          <span class="hl">Weaxor at a software company:</span> about 22 hours from first exploit request (Sophos, as Tenable and Field Effect relay it)<br>
+          <span class="hl">Servers with ransomware in Huntress's view since December 12:</span> 13, per a Huntress manager (The Record)<br>
+          <span class="hl">CISA:</span> ransomware use Known<br>
+          <span class="hl">Miners:</span> XMRig; a Monero miner from the worm's operators in some cases (ESET, relayed)<br>
+          <span class="hl">Why it worked:</span> SYSTEM on a server is enough to encrypt it or spend its CPU<br>
+          <span class="hl">Defend:</span> keep offline backups of IIS servers and their configuration, and treat an unexplained rise in CPU on a web server as a sign of compromise (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Ransomware</span><span class="stag">Weaxor</span><span class="stag">Sorry</span><span class="stag">Coin Mining</span><span class="stag">T1486</span><span class="stag">T1496.001</span><span class="stag">T1127.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Response: What Microsoft, AWS, Google Cloud and the Authorities Published</div>
+    <div class="kc-step step-o">
+      <div class="step-num">16</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Microsoft fixed the flaw on December 8 and patched the Azure App Service for Windows platform itself; AWS published a bulletin service by service; Google Cloud had published no bulletin when checked on December 18; CISA gave federal agencies three days</div>
+        </div>
+        <p class="step-desc">Microsoft released the .NET Framework fix on December 8 and an out-of-band Windows update for CVE-2026-105519 on December 10. Its customer guidance for the out-of-band update, revised December 12, says the December 10 update "does not include" the December 8 .NET Framework update, so both are needed. Its security blog of December 11 carries the guidance and indicators, the worm update of December 15 and, from December 17, an advanced-hunting query titled "Find devices that are potentially exploitable".</p>
+        <p class="step-desc">On Azure, Microsoft published <a class="glossary-link" href="../glossary.html#term-waf">WAF</a> mitigations on December 8 for this flaw and on December 10 for CVE-2026-105519, both updated on December 17. Azure Front Door Standard and Premium have a managed rule that is disabled by default and must be switched on; Front Door Classic, Application Gateway and Application Gateway for Containers use custom rules; and the post says the rules "complement patching, not replace it". Microsoft's App Service team patched the App Service for Windows platform itself. Its post of December 8 says the rollout for this flaw was expedited, its update of December 10 says Microsoft had protections in place and was "actively monitoring for malicious activity" while the update completed, and its update of December 14 says the rollout "is complete". Its post of December 11 says the IIS update "has been applied across the App Service for Windows platform" and asks customers to restart each app and deployment slot, because an app that kept running through patching can still hold the old components. Both posts leave custom Windows containers to the customer to rebuild. The post of December 8 says App Service Environment customers can start an upgrade themselves, and that .NET Core, .NET 5 and later and App Service on Linux are not affected by this flaw. Neither post says whether any App Service application was exploited.</p>
+        <p class="step-desc">AWS's Security Bulletin 2026-212-AWS, published December 11 and updated December 14, covers all three CVEs service by service. RDS, Inspector, Directory Service and FSx are not affected. <a class="glossary-link" href="../glossary.html#term-ec2">EC2</a> Windows AMIs dated 2026.12.10 contain the fix. Elastic Beanstalk released updated .NET on Windows Server platform versions, which environments with managed platform updates get automatically in the next maintenance window. <a class="glossary-link" href="../glossary.html#term-ecs">Fargate</a> Windows tasks started after 13:45 PST on December 12 are patched, and AWS retired existing tasks itself. GameLift managed EC2 fleets created after December 11 use the updated AMIs, and those created before must be replaced with a new fleet. WorkSpaces default images do not enable IIS or ASP.NET. AWS deployed version 2.8 of AWSManagedRulesWindowsRuleSet for AWS WAF globally, and cautions that a rule keyed on the URL alone does not cover every route. It tells customers to rotate machine keys and the secrets in IIS configuration on hosts that were reachable from the internet before patching, and says patching "should be the first priority". The bulletin says nothing about instance metadata.</p>
+        <p class="step-desc">Google Cloud's security bulletins index had no entry for any of the three CVEs, NemesIIS, IIS, ASP.NET, .NET Framework or HTTP.sys when it was checked on December 17 and again on December 18; the index was last updated on December 17, and its newest entry was GCP-2026-099 of December 16. That is an absence found on those dates, not a statement by Google. No provider has said whether any of its platform-managed Windows web hosts were exploited.</p>
+        <p class="step-desc">CISA added the flaw to its Known Exploited Vulnerabilities catalog on December 9 with a due date of December 12 and forensic triage required under BOD 26-04; the entry now marks ransomware use as Known. It added CVE-2026-105519 on December 10, due December 13, and CVE-2026-145705 on December 16, due December 19. Its alert, published December 10, revised December 11 to add CVE-2026-105519 and last revised December 14, says to apply both updates and restart, then verify, and to rotate machine keys "After applying patches". CISA's directives page listed no emergency directive for NemesIIS on December 18. CERT-EU published Security Advisory 2026-024 on December 9 (version 1.1 on December 10), and JPCERT/CC an alert on December 10, updated December 11 and 15. The UK's NCSC urged organisations "to take immediate action", as Help Net Security reports it. No ATT&amp;CK technique is mapped to this step; it describes the response, not an attacker's action.</p>
+        <div class="step-code">
+          <span class="hl">December 8:</span> .NET Framework fix; Azure WAF post; App Service rollout begins (Microsoft)<br>
+          <span class="hl">December 9:</span> Microsoft marks the flaw exploited; CISA catalog entry; CERT-EU advisory<br>
+          <span class="hl">December 10:</span> out-of-band IIS update for CVE-2026-105519; CISA alert; JPCERT/CC alert<br>
+          <span class="hl">December 11:</span> Microsoft Security blog; AWS bulletin; App Service IIS update applied<br>
+          <span class="hl">December 12:</span> Fargate Windows tasks patched from 13:45 PST (AWS); CISA due date<br>
+          <span class="hl">December 14:</span> App Service .NET rollout complete; AWS bulletin and CISA alert last updated<br>
+          <span class="hl">December 15:</span> Microsoft confirms the worm<br>
+          <span class="hl">December 17:</span> hunting query added (Microsoft); both Azure WAF posts updated<br>
+          <span class="hl">Google Cloud:</span> no bulletin on December 17 or 18<br>
+          <span class="hl">Not stated by any provider:</span> whether platform-managed Windows web hosts were exploited
+        </div>
+        <div class="step-tags"><span class="stag">Microsoft</span><span class="stag">AWS</span><span class="stag">Azure App Service</span><span class="stag">No Google Cloud Bulletin</span><span class="stag">CISA KEV</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>On a server with no sign of exploitation, install both updates, reboot, and check that they took.</strong> Every source gives this order. Microsoft's first action is "Patch both CVEs", meaning the .NET Framework update of December 8 and the out-of-band update of December 10, then a reboot, because restarting IIS or recycling application pools is "not sufficient" and "a reboot is required", then verifying deployment. Field Effect notes that on most Windows versions the .NET Framework update installs separately from the cumulative update, so a server with only the cumulative update can remain vulnerable. Tenable relays a Sophos report of a server with the December build in place, restarted twice, that kept compiling attacker code until a further restart, and that was also missing one of the December packages. Then replace the machine keys on servers that were exposed. Microsoft ties that to suspected compromise; CISA, CERT-EU and AWS to servers that were reachable from untrusted networks or the internet; and Acronis to every server that was internet-facing and unpatched after December 8, "whether or not you found anything".</div>
+        <div class="def-item"><strong>On a server that shows exploitation, the sources disagree about the first move, so know who says what.</strong> Field Effect (posts updated to December 16), Huntress (updated to December 15), Elastic Security Labs (December 10) and Acronis (December 10, modified December 14) say to isolate the server and preserve evidence before patching or rebooting it. Huntress gives the reason as not wiping volatile evidence or running processes; Field Effect names IIS and HTTPERR logs; Elastic names logs, endpoint evidence, files and compilation-cache records; and Acronis says to preserve IIS logs, endpoint telemetry and forensic artifacts before removing payloads or persistence, then patch and restart. MSRC's customer guidance (December 10, revised December 12), CISA's alert (revised December 14), CERT-EU (December 10), JPCERT/CC (December 15), AWS (December 14) and Wiz start with patching. Microsoft says both: the "Immediate actions" list on its blog (December 11, unchanged on December 17) starts with patching, rebooting and verifying, while its advice for worm infections (December 15) puts isolating compromised systems and following its recovery and machine-key guidance before the updates and a full reboot. Its blog also says servers with high-fidelity evidence of exploitation need a full compromise assessment. CISA's catalog entry requires forensic triage. This page does not choose between them. Two things hold either way: Huntress says servers released from isolation before IIS was patched were compromised again within 5 to 15 minutes, so do not reconnect a server before it is patched, and if you will need evidence for an investigation, an insurer or a regulator, collect it before the reboot (this page's suggestions).</div>
+        <div class="def-item"><strong>On secrets, most sources rotate after the patch and Huntress lists rotation first.</strong> Field Effect says to install both updates and restart before rotating, "so new keys cannot be stolen" again, then rotate every secret on the server, cloud keys included, invalidate sessions, rebuild where activity went past discovery, and rotate again after any restore. Wiz says to rotate machine keys "only after it is patched". Microsoft and MSRC, AWS, CISA ("After applying patches"), CERT-EU ("after the updates are applied"), JPCERT/CC, Acronis and Elastic also put the update before rotation. Huntress's steps for an exploited server (updated to December 15) list rotating credentials and machine keys before patching. Rebuilding is part of every complete answer: Elastic says to rebuild where execution or persistence is confirmed, Field Effect where activity went past discovery, and Microsoft says "Patching or key rotation alone does not remove attacker persistence."</div>
+        <div class="def-item"><strong>Install both Microsoft updates, whichever account of them you read.</strong> Datadog Security Labs wrote on December 11 that the out-of-band update "supersedes" the .NET Framework update and "patches both CVEs". Microsoft's customer guidance, revised December 12, says the December 10 Windows update "does not include" the December 8 .NET Framework update. Microsoft's blog says the December 10 update supersedes the December 8 Windows update, if that is not yet installed, and still lists the .NET Framework update as a separate install. Installing both satisfies either account (this page's suggestion).</div>
+        <div class="def-item"><strong>If an exposed server runs in a cloud, treat its role or managed identity as possibly taken.</strong> Acronis says to treat the instance role or managed identity of any exposed cloud-hosted server as potentially compromised and rotate its credentials. Field Effect says to review the cloud audit logs for activity by that role or identity from unfamiliar sources, Wiz to review the activity of any cloud role attached to the server, and Elastic to review cloud audit logs; Elastic adds revoking exposed sessions where the provider supports it and restricting or replacing the identity's permissions. Field Effect and Elastic say to rotate cloud keys stored on the server. Requiring IMDSv2 would not have stopped the sweep Field Effect describes, because the sweep made the IMDSv2 token request from the server itself (this page's reading). Keeping the attached role to what the application needs limits what any request could have returned (this page's suggestion, on <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a>). On AWS, move to the patched AMIs and platform versions and replace GameLift managed EC2 fleets created before December 11, as the bulletin says. On Azure App Service, restart each app and deployment slot and rebuild custom Windows containers.</div>
+        <div class="def-item"><strong>If you cannot patch at once, restrict access and treat WAF rules as a stopgap.</strong> Microsoft's temporary <a class="glossary-link" href="../glossary.html#term-hardening">hardening</a> is to restrict access, turn off legacy path handling in .NET Framework 4.x applications (or raise the application's target framework to 4.6.2 or later), and turn off URL line pragmas where they are enabled; legacy path handling cannot be turned off in 2.0 to 3.5 applications. Bitdefender found, as Tenable relays it, that the setting had no effect on a site that declares no target framework. Azure's WAF rules "complement patching, not replace it", and the Front Door managed rule is off until you switch it on. AWS cautions that its managed rule keyed on the URL alone does not cover every route.</div>
+        <div class="def-item"><strong>Plan for Windows Server 2012 and 2012 R2 to get no fix.</strong> CERT-EU says "no fix is listed for Windows Server 2012 and 2012 R2", and Field Effect, Huntress and Acronis read Microsoft's update guide the same way. Microsoft's blog says out-of-support .NET Framework and Windows configurations "do not receive standard servicing", and points to its lifecycle pages, the Extended Security Updates programme and its temporary controls. Huntress says about 8% of the servers it saw impacted run 2012 R2, and that no patch is available "and none is expected". CERT-EU and Field Effect say to isolate, migrate or decommission those servers. No Microsoft sentence says outright that these versions will get nothing.</div>
+        <div class="def-item"><strong>Hunt on the server itself, and do not trust a quiet probe.</strong> Microsoft's blog carries advanced-hunting queries, one of them added on December 17 to find potentially exploitable devices. Wiz says to look for and read the build records that exploitation leaves, and Elastic to preserve compilation-cache records. Check web roots for new .aspx files, scheduled tasks such as WinDefUpd and WinDefUpdBoot, local administrator accounts and Defender exclusions (steps 08 to 10), and the indicators Microsoft lists for the worm (step 13). A server that stopped answering an exposure probe may have been closed by an intruder (Field Effect, Unit 42), so confirm patch state from the installed updates. IIS does not log request headers by default, and some operators carried commands in them; if you want that record, capture headers at a reverse proxy or in your WAF logs (this page's suggestion).</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/CVE-2026-142748" target="_blank" rel="noopener">Microsoft MSRC: CVE-2026-142748, .NET Framework Remote Code Execution Vulnerability, Security Update Guide record (December 8, 2026; revision 2.1 on December 9)</a>
+        <a class="src-link" href="https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/CVE-2026-105519" target="_blank" rel="noopener">Microsoft MSRC: CVE-2026-105519, Security Update Guide record (December 10, 2026; revision 2.2 on December 14)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/" target="_blank" rel="noopener">Microsoft Security blog: Critical ASP.NET and IIS vulnerabilities: exploitation, mitigation and Microsoft Defender guidance (December 11, 2026; update banner December 15; modified December 17)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519" target="_blank" rel="noopener">MSRC blog: Customer guidance for the out-of-band IIS security update CVE-2026-105519 (December 10, 2026; revised December 12)</a>
+        <a class="src-link" href="https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-nemesiis-cve-2026-142748-upgrade-guidance-and-azure-waf-mitigations/4580359" target="_blank" rel="noopener">Microsoft Tech Community: Addressing NemesIIS (CVE-2026-142748): upgrade guidance and Azure WAF mitigations (December 8, 2026; updated December 10 and 17)</a>
+        <a class="src-link" href="https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-cve-2026-105519-upgrade-guidance-and-azure-waf-mitigations/4581166" target="_blank" rel="noopener">Microsoft Tech Community: Addressing CVE-2026-105519: Upgrade guidance and Azure WAF mitigations (December 10, 2026; updated December 17)</a>
+        <a class="src-link" href="https://azure.github.io/AppService/2026/12/08/dotnet-framework-security-update-app-service-windows.html" target="_blank" rel="noopener">Azure App Service team: .NET Framework Security Updates on Azure App Service for Windows (December 8, 2026; updated December 10 and 14)</a>
+        <a class="src-link" href="https://azure.github.io/AppService/2026/12/11/iis-security-update-app-service-windows.html" target="_blank" rel="noopener">Azure App Service team: IIS Security Updates on Azure App Service for Windows (December 11, 2026)</a>
+        <a class="src-link" href="https://aws.amazon.com/security/security-bulletins/2026-212-aws/" target="_blank" rel="noopener">AWS: Security Bulletin 2026-212-AWS (December 11, 2026; updated December 14)</a>
+        <a class="src-link" href="https://docs.cloud.google.com/support/bulletins" target="_blank" rel="noopener">Google Cloud: security bulletins index (no entry for these flaws when checked on December 17 and 18, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities catalog, JSON feed (version 2026.12.17; entry added December 9, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2026/12/10/critical-vulnerabilities-impacting-aspnet-and-net-framework-require-immediate-patching" target="_blank" rel="noopener">CISA: Critical Vulnerabilities Impacting ASP.NET and .NET Framework Require Immediate Patching (December 10, 2026; revised December 11 and 14)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/directives" target="_blank" rel="noopener">CISA: Cybersecurity directives (no emergency directive for NemesIIS on December 18, 2026)</a>
+        <a class="src-link" href="https://www.cert.europa.eu/publications/security-advisories/2026-024/" target="_blank" rel="noopener">CERT-EU: Security Advisory 2026-024, Critical Vulnerabilities in Microsoft IIS, .NET Framework and HTTP.sys (December 9, 2026; version 1.1 on December 10)</a>
+        <a class="src-link" href="https://www.jpcert.or.jp/at/2026/at260039.html" target="_blank" rel="noopener">JPCERT/CC: alert JPCERT-AT-2026-0039 on CVE-2026-142748 (December 10, 2026; updated December 11 and 15; Japanese)</a>
+        <a class="src-link" href="https://blogs.jpcert.or.jp/ja/2026/12/ai_using_nemesiis.html" target="_blank" rel="noopener">JPCERT/CC Eyes: a case of an AI agent exploiting the .NET Framework vulnerability CVE-2026-142748 (December 14, 2026; Japanese)</a>
+        <a class="src-link" href="https://infocrise.public.lu/en/actualites/2026/la-cerc-salue-la-reactivite-face-aux-vulnerabilites-php1.html" target="_blank" rel="noopener">Government of Luxembourg, infocrise: Meeting of the Cyber Risk Evaluation Cell (CERC) (December 15, 2026)</a>
+        <a class="src-link" href="https://www.slcyber.io/research/nemesiis" target="_blank" rel="noopener">Searchlight Cyber: NemesIIS announcement (December 8, 2026)</a>
+        <a class="src-link" href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748" target="_blank" rel="noopener">Field Effect: Mass exploitation of NemesIIS (CVE-2026-142748) against IIS servers (December 9, 2026; update 12 on December 16)</a>
+        <a class="src-link" href="https://fieldeffect.com/blog/nemesiis-how-the-campaign-evolved" target="_blank" rel="noopener">Field Effect: NemesIIS, how the campaign evolved (December 10, 2026; modified December 15)</a>
+        <a class="src-link" href="https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet" target="_blank" rel="noopener">Huntress: Exploitation of NemesIIS (CVE-2026-142748) targets IIS servers running ASP.NET (December 9, 2026; update 9 on December 15)</a>
+        <a class="src-link" href="https://www.wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability" target="_blank" rel="noopener">Wiz: CVE-2026-142748, ASP.NET Framework remote code execution vulnerability (December 9, 2026; updated to December 11)</a>
+        <a class="src-link" href="https://www.wiz.io/blog/nemesiis-aftermath-agentless-post-exploitation" target="_blank" rel="noopener">Wiz: NemesIIS Aftermath: What Attackers Ran on 6,000 IIS Servers, Seen Without an Agent (December 15, 2026)</a>
+        <a class="src-link" href="https://www.wiz.io/blog/blocking-active-nemesiis-exploitation-with-the-wiz-sensor" target="_blank" rel="noopener">Wiz: Preventing Active NemesIIS (CVE-2026-142748) Exploitation with the Wiz Runtime Sensor (December 11, 2026)</a>
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/nemesiis-cve-2026-142748/" target="_blank" rel="noopener">Palo Alto Networks Unit 42: NemesIIS, critical unauthenticated vulnerabilities in Microsoft IIS and ASP.NET actively exploited (December 11, 2026; updated to December 17)</a>
+        <a class="src-link" href="https://www.acronis.com/en/tru/posts/nemesiis-48-hours-in-who-is-exploiting-cve-2026-142748-and-what-they-want/" target="_blank" rel="noopener">Acronis TRU: NemesIIS, 48 hours in (December 10, 2026; modified December 14)</a>
+        <a class="src-link" href="https://www.elastic.co/security-labs/threat-command/nemesiis-post-exploitation-hunting-iis" target="_blank" rel="noopener">Elastic Security Labs: NemesIIS (CVE-2026-142748): Hunts, IOCs, and remediation (December 10, 2026)</a>
+        <a class="src-link" href="https://securitylabs.datadoghq.com/articles/nemesiis-exploitation-and-detection/" target="_blank" rel="noopener">Datadog Security Labs: NemesIIS (CVE-2026-142748): Remote code execution in IIS (December 11, 2026)</a>
+        <a class="src-link" href="https://www.tenable.com/blog/cve-2026-142748-nemesiis-faq-remote-code-execution-in-microsoft-iis-asp-net-framework" target="_blank" rel="noopener">Tenable: CVE-2026-142748 NemesIIS FAQ (December 9, 2026; updated to December 15; relays Sophos, whose own posts were not read first-hand)</a>
+        <a class="src-link" href="https://infrawatch.com/blog/artex-us-government-servers-nemesiis" target="_blank" rel="noopener">Infrawatch: Chinese-speaking ARTEX actor gains access to over 80 U.S. government servers (December 11, 2026; from the actor's own records)</a>
+        <a class="src-link" href="https://www.hudsonrock.com/blog/inside-a-second-nemesiis-attack-operation-527-compromised-hosts-across-273-organizations" target="_blank" rel="noopener">Hudson Rock: Inside a second NemesIIS attack operation (December 12, 2026; counts are not confirmed victims)</a>
+        <a class="src-link" href="https://www.trendmicro.com/ja_jp/about/announce/announces-20261215-01.html" target="_blank" rel="noopener">Trend Micro: notice on the leak of partner portal registrant information (December 15, 2026; updated December 15 and 17; Japanese)</a>
+        <a class="src-link" href="https://aqlife.co.jp/post20261211/" target="_blank" rel="noopener">AQ Life: notice on unauthorised access to EGG-NAVI (December 11, 2026; Japanese)</a>
+        <a class="src-link" href="https://aqlife.co.jp/post20261213-2/" target="_blank" rel="noopener">AQ Life: second notice, naming CVE-2026-142748 on a preliminary analysis (December 13, 2026; Japanese)</a>
+        <a class="src-link" href="https://aqlife.co.jp/post20261213/" target="_blank" rel="noopener">AQ Life: further notice of December 13, 2026 (Japanese)</a>
+        <a class="src-link" href="https://www.miyazaki-ekikagas.jp/topics/1463.html" target="_blank" rel="noopener">Miyazaki Ekika Gas: possible leak of customer information at a contractor (December 14, 2026; Japanese)</a>
+        <a class="src-link" href="https://www.miyazaki-ekikagas.jp/topics/1468.html" target="_blank" rel="noopener">Miyazaki Ekika Gas: second report (December 15, 2026; Japanese)</a>
+        <a class="src-link" href="https://www.miyazaki-ekikagas.jp/topics/1470.html" target="_blank" rel="noopener">Miyazaki Ekika Gas: third report, leak confirmed (December 18, 2026; Japanese)</a>
+        <a class="src-link" href="https://www.cleapss.org.uk/Update.pdf" target="_blank" rel="noopener">CLEAPSS: update statement (December 15, 2026)</a>
+        <a class="src-link" href="https://status.etherscan.io/incidents/q6ybsk24b2rw" target="_blank" rel="noopener">Etherscan status page: Security Incident Disclosure: NemesIIS and IIS2Bleed (December 14 and 16, 2026)</a>
+        <a class="src-link" href="https://sdcourt.ca.gov/news/san-diego-superior-court-computer-systems-affected-global-cybersecurity-incident" target="_blank" rel="noopener">San Diego Superior Court: computer systems affected by global cybersecurity incident (December 14, 2026)</a>
+        <a class="src-link" href="https://www.helpnetsecurity.com/2026/12/16/nemesiis-trend-micro-breach-autohunt-worm/" target="_blank" rel="noopener">Help Net Security: Trend Micro breach and the Autohunt worm (December 16, 2026; updated December 17)</a>
+        <a class="src-link" href="https://www.helpnetsecurity.com/2026/12/14/uk-atomic-energy-authority-cyber-incident-microsoft-services/" target="_blank" rel="noopener">Help Net Security: Cyber incident disrupts Microsoft services at UK's nuclear fusion research agency (December 14, 2026)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/self-spreading-worm-exploits-critical.html" target="_blank" rel="noopener">The Hacker News: Self-spreading worm exploits critical flaw (December 15, 2026; relays ESET, whose own thread on X could not be read)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/hackers-breach-us-justice-department.html" target="_blank" rel="noopener">The Hacker News: Hackers breach U.S. Justice Department emergency alert system (December 17, 2026)</a>
+        <a class="src-link" href="https://therecord.media/nemesiis-autohunt" target="_blank" rel="noopener">The Record: the Autohunt worm (December 16, 2026)</a>
+        <a class="src-link" href="https://therecord.media/cisa-researchers-warn-of-ransomware-gangs-exploiting-nemesIIS" target="_blank" rel="noopener">The Record: CISA and researchers warn of ransomware use (December 16, 2026)</a>
+        <a class="src-link" href="https://therecord.media/trend-micro-nemesiis-breach" target="_blank" rel="noopener">The Record: Trend Micro breach (December 16, 2026)</a>
+        <a class="src-link" href="https://www.cnbc.com/2026/12/16/justice-department-breached-as-part-of-ai-powered-hacking-wave.html" target="_blank" rel="noopener">CNBC (Reuters): Justice Department breached as part of AI-powered hacking wave (December 16, 2026)</a>
+        <a class="src-link" href="https://www.cybersecuritydive.com/news/cyberattacks-government-agencies-nemesiis-cisa-congress/886031/" target="_blank" rel="noopener">Cybersecurity Dive: cyberattacks on government agencies (December 16, 2026)</a>
+        <a class="src-link" href="https://www.thestack.technology/11-006-ips-seen-sending-nemesiis-exploit-attempts-amid-worm-reports/" target="_blank" rel="noopener">The Stack: 11,006 IPs seen sending NemesIIS exploit attempts (December 15, 2026; relays GreyNoise)</a>
+        <a class="src-link" href="https://www.govinfosecurity.com/hackers-exploit-nemesiis-to-breach-us-government-servers-a-33710" target="_blank" rel="noopener">GovInfoSecurity: Hackers Exploit NemesIIS to Breach US Government Servers (relays SOCRadar)</a>
+        <a class="src-link" href="https://www.neoteo.com/en/socradar-reports-a-second-operator-exploiting-nemesiis" target="_blank" rel="noopener">NeoTeo: NemesIIS second operator: what SOCRadar reported (December 2026; relays SOCRadar, whose own reports could not be read)</a>
+        <a class="src-link" href="https://www.esecurityplanet.com/cybersecurity-threats/news-french-treasury-cyberattack-microsoft-flaw/" target="_blank" rel="noopener">eSecurity Planet: France's Treasury Hacked, but Microsoft Flaw Remains Unidentified (December 14, 2026)</a>
+        <a class="src-link" href="https://thenationaldesk.com/news/americas-news-now/cyberattacks-hit-at-least-17-state-unemployment-systems-forcing-portals-offline" target="_blank" rel="noopener">The National Desk (citing an official who spoke to AP): Cyberattacks hit at least 17 state unemployment systems (December 10, 2026; not linked to NemesIIS)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">MITRE T1595.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/003/" target="_blank" rel="noopener">MITRE T1059.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/001/" target="_blank" rel="noopener">MITRE T1059.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">MITRE T1033</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">MITRE T1082</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/002/" target="_blank" rel="noopener">MITRE T1552.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">MITRE T1552.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/005/" target="_blank" rel="noopener">MITRE T1552.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">MITRE T1505.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1134/001/" target="_blank" rel="noopener">MITRE T1134.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">MITRE T1053.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1136/001/" target="_blank" rel="noopener">MITRE T1136.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1685/" target="_blank" rel="noopener">MITRE T1685</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">MITRE T1071.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1620/" target="_blank" rel="noopener">MITRE T1620</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1021/002/" target="_blank" rel="noopener">MITRE T1021.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1595/001/" target="_blank" rel="noopener">MITRE T1595.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">MITRE T1486</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">MITRE T1496.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1127/001/" target="_blank" rel="noopener">MITRE T1127.001</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../shared-responsibility-model.html">Shared responsibility model</a>
+    <a class="src-link" href="../cloud-logging.html">Logging &amp; telemetry</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="redis-ci-backups.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="lightdash-cloud.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
