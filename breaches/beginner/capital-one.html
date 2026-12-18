@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2019 Capital One breach explained for beginners: how a tricked firewall gave up cloud keys that opened 106 million records. Diagrams, no jargon.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Capital One 2019, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2019">
+    <title>Capital One 2019 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/capital-one.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/capital-one.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/capital-one.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Capital One 2019 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2019 Capital One breach explained for beginners: how a tricked firewall gave up cloud keys that opened 106 million records. Diagrams, no jargon.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-17">
+    <meta property="article:modified_time" content="2026-12-17">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Capital One 2019">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2019">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/capital-one.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/capital-one.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Capital One 2019 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2019 Capital One breach explained for beginners: how a tricked firewall gave up cloud keys that opened 106 million records. Diagrams, no jargon.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/capital-one.jpg">
+    <!-- Resource hints: warm up TCP+TLS to high-traffic external origins
+         (the Zoom signup, GitHub, sponsor link, and YouTube image CDN
+         that hosts the presentation card thumbnails). Saves 100-300ms
+         on the first navigation/hover-to-fetch to each. -->
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=e2701e6e" integrity="sha384-5HSkQfx+NgBq06VA4x5bdQhVk13h120PyawMWc5oIZR5eOTGL1jqVg7lhI06eFVQ">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Capital One 2019: Tricked Firewall → Stolen Keys → Too Much Access → 106M Records Copied Out",
+      "description": "The 2019 Capital One breach explained for beginners: how a tricked firewall gave up cloud keys that opened 106 million records. Diagrams, no jargon.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-17",
+      "dateModified": "2026-12-17",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/capital-one.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/capital-one.html",
+      "about": {
+        "@type": "Event",
+        "name": "Capital One Data Breach",
+        "startDate": "2019-03",
+        "description": "A tricked firewall server, stolen cloud keys and an over-privileged role led to 106 million records being copied out of cloud storage."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Capital One 2019",
+          "item": "https://csoh.org/breaches/capital-one.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/capital-one.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../capital-one.html">Capital One 2019</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Capital One 2019: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="capital-one-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">March-July 2019</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="capital-one.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../capital-one.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the commands and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Capital One: Tricked Firewall → Stolen Keys → Too Much Access → 106M Records Copied Out</h2>
+    <p class="inc-summary">In 2019 an attacker copied about 106 million customer records out of Capital One's cloud storage. The attack needed no password. She sent the bank's misconfigured firewall a web request that got it to fetch its own secret keys and hand them over, and those keys opened far more than a firewall should be able to reach. Nobody at the bank noticed for 117 days.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>106M</strong> records exposed</div>
+      <div class="inc-stat"><strong>117 days</strong> before anyone noticed</div>
+      <div class="inc-stat"><strong>$80M</strong> fine (a civil penalty)</div>
+      <div class="inc-stat"><strong>Who did it:</strong> Paige Thompson, a former AWS employee</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took six. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🌐</span>Cloud provider</p>
+        <p class="primer-def">A company that rents out computers and storage over the internet, so its customers do not have to buy and run their own. Capital One rented from Amazon Web Services (AWS).</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-cloud-provider">cloud provider</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🖥️</span>Server</p>
+        <p class="primer-def">A computer that runs software for others to use, such as a website. A cloud server is a virtual machine: a computer made of software, which can be created in minutes and rented by the hour.</p>
+        <p class="primer-aka">AWS calls one an <a class="glossary-link" href="../../glossary.html#term-ec2">EC2</a> instance. Glossary: <a class="glossary-link" href="../../glossary.html#term-vm">VM</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪣</span>Bucket</p>
+        <p class="primer-def">A named container for files in cloud storage. A company can have hundreds of them. Capital One kept customer records in buckets.</p>
+        <p class="primer-aka">AWS's storage service is <a class="glossary-link" href="../../glossary.html#term-s3">S3</a>. Glossary: <a class="glossary-link" href="../../glossary.html#term-bucket">bucket</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪪</span>Role and keys</p>
+        <p class="primer-def">A role is a list of things a server is allowed to do in the cloud account, such as read a bucket. To act on its role, the server is given secret keys that expire after a short time. Anyone holding the keys can do what the role allows.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-iam-role">IAM role</a>, <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☎️</span>Metadata service</p>
+        <p class="primer-def">An information desk built into every AWS server. The server's own software asks it questions about itself, including "what are my keys right now?" It can be reached only from the server itself, never straight from the internet.</p>
+        <p class="primer-aka">Short name: <a class="glossary-link" href="../../glossary.html#term-imds">IMDS</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🛡️</span>Firewall</p>
+        <p class="primer-def">A filter that sits in front of something and decides which traffic gets through. The one in this story screened visitors to a Capital One website. It ran on a cloud server, and that server had a role of its own.</p>
+        <p class="primer-aka">The web kind is a <a class="glossary-link" href="../../glossary.html#term-waf">WAF</a>. Glossary: <a class="glossary-link" href="../../glossary.html#term-firewall">firewall</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to Capital One. The attacker starts outside it and never goes in: she gets the firewall server to fetch the keys for her, then uses them herself from outside.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Capital One attack</title>
+        <desc id="pl-map-desc">An attacker on the internet sends a trick request to a firewall server inside Capital One's AWS account. The firewall server asks the metadata service for its keys, and the keys travel back out to the attacker. She then uses the keys herself to reach cloud storage directly and copies the data to her own storage.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Capital One's AWS account</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Firewall server</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">screens web traffic</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Metadata service</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">holds the server's keys</text>
+
+        <rect class="pl-n pl-n--data" x="372" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Cloud storage</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">700+ buckets of data</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="338" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Her own storage</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the copies land here</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M290 138 L290 201" marker-end="url(#pl-ah)"/>
+          <path d="M334 206 L334 143" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M60 138 L60 300 L420 300 L420 333" marker-end="url(#pl-ah)"/>
+          <path d="M372 376 L161 376" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="290" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="290" y="174.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="334" cy="174" r="11" fill="#dc2626"/><text class="pl-badge-n" x="334" y="178.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="197" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="124.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="132" cy="300" r="11" fill="#dc2626"/><text class="pl-badge-n" x="132" y="304.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="266" cy="376" r="11" fill="#dc2626"/><text class="pl-badge-n" x="266" y="380.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker sends the firewall server a trick request.</li>
+          <li>The server is fooled into asking the metadata service for its own keys.</li>
+          <li>The keys come back to the server, which passes them out to her.</li>
+          <li>She uses the keys herself, from outside the account, to list and open Capital One's storage buckets.</li>
+          <li>She copies the records to storage of her own.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔍 Step 1: Looking for a Target</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">She scanned the internet for servers that pass messages along</div>
+        </div>
+        <p class="step-desc">Paige Thompson, a former AWS engineer, built a tool that automatically checked websites running on AWS servers for one specific weakness: a server that would pass a request along to its own metadata service. The scan covered multiple organizations. A firewall server belonging to Capital One was one of the servers it found.</p>
+        <p class="step-desc">A later indictment alleges she also took data from other organizations, among them a US state agency, a telecommunications conglomerate outside the US, a public research university and four technology companies.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Someone walks down a street trying every door handle. Nothing is stolen yet. They are making a list of the doors that open.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Anyone can scan the public internet, and the weakness she was looking for is not one that the firewall software blocked unless someone had set it up to.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-reconnaissance">Reconnaissance</a>:</dt> <dd>the looking around an attacker does before breaking in. Often shortened to recon.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group carrying out an attack. Here it was one person.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Reconnaissance</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/" target="_blank" rel="noopener">T1595 Active Scanning</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 2: Getting In</div>
+    <div class="kc-step step-r">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">She tricked the server into asking a question for her</div>
+        </div>
+        <p class="step-desc">The metadata service answers only the server it belongs to, so Thompson could not reach it from the internet. She sent the server a web request with the metadata service's address tucked inside it. The server fetched that address as though the request were its own, and sent whatever came back to her.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same server, two requests</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Visitor</li>
+                <li class="trick-msg">"Show me the credit card page"</li>
+                <li class="trick-node">Firewall server</li>
+                <li class="trick-msg">checks it and passes it on</li>
+                <li class="trick-node">Website</li>
+                <li class="trick-end">The visitor gets a web page.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">"Fetch this address for me" (it is the metadata service's)</li>
+                <li class="trick-node">Firewall server</li>
+                <li class="trick-msg">fetches it as its own request</li>
+                <li class="trick-node trick-node--key">Metadata service</li>
+                <li class="trick-end">The answer goes back out to the attacker.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">One detail is still argued over. The Justice Department's complaint says only that a firewall misconfiguration let her commands reach the server. KrebsOnSecurity's source and a later academic analysis say the firewall itself was tricked into passing the request along. Appsecco, a security firm, suggests an application behind the firewall did, and that the firewall was bypassed or was not set to block attacks. Either way, a request from outside ended up being carried to the metadata service.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A visitor at a bank's front door cannot use the staff intercom. So she says to the guard, "Could you ask the key office something for me, and tell me what they say?" The guard does it.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The firewall software did not block this kind of request by default. A rule against it had to be added by hand, and this request was not blocked.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ssrf">SSRF</a> (server-side request forgery):</dt> <dd>getting a server to fetch an address the attacker chose. The server makes the request, so anything that trusts the server trusts the request.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-misconfiguration">Misconfiguration</a>:</dt> <dd>a setting left in an unsafe state. The software works as designed, and the way it was set up is what lets the attacker in.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold in someone else's system.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 3: Stealing the Keys</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The server handed over its own keys</div>
+        </div>
+        <p class="step-desc">The question Thompson had the server ask was, in effect, "what are the keys for your role?" In 2019 the metadata service answered that for any request coming from the server, with no password or other proof. It replied with a working set of temporary keys for the firewall server's role, and the server passed them out to her.</p>
+        <p class="step-desc">From this point she no longer needed the firewall. She could use the keys herself, and AWS would treat her requests as coming from the firewall server's role.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The guard repeats the key office's answer out loud: today's codes for his own set of keys. The visitor writes them down and leaves.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The metadata service trusted every request that came from the server. That is safe only as long as nothing can trick the server into asking. AWS built a second version of the service because of this breach, and it asks for proof first.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a>:</dt> <dd>the secret values that prove identity to a system: a password for a person, keys for a program.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ephemeral-credentials">Temporary credentials</a>:</dt> <dd>keys that expire after a short time, so a stolen set does not work forever.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/005/" target="_blank" rel="noopener">T1552.005 Cloud Instance Metadata API</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔼 Step 4: Finding Out What the Keys Open</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The firewall's keys opened more than 700 storage buckets</div>
+        </div>
+        <p class="step-desc">Stolen keys are only as useful as the permissions behind them. Thompson used the keys to ask AWS which storage buckets the firewall's role could reach. The answer was more than 700, and they included the buckets holding Capital One's customer data.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The firewall's role: what the job needs, and what it was given</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What a firewall's job needs</p>
+              <ul class="perm-list" role="list">
+                <li>Write its own firewall logs</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What this role could also do</p>
+              <ul class="perm-list" role="list">
+                <li>List the storage buckets in the account (700+)</li>
+                <li>Read the files inside them</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The visitor tries the guard's keys around the building. They open the front door, as a guard's keys should. They also open more than 700 file rooms.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The firewall's role had been given permission to list and read storage, far beyond anything a firewall needs. Nobody had compared what the role was allowed to do with what its job required.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each person, server or program only the permissions its job needs. This role broke that rule.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-iam">IAM</a> (identity and access management):</dt> <dd>the part of a cloud account that decides who and what may do which things. Roles are set up here.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Privilege Abuse</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1619/" target="_blank" rel="noopener">T1619 Cloud Storage Object Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Step 5: Taking the Data</div>
+    <div class="kc-step step-c">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">She copied 106 million records to storage of her own</div>
+        </div>
+        <p class="step-desc">With the same keys, Thompson copied the contents of the buckets out of Capital One's account. It came to about 30 gigabytes over several sessions: 100 million US and 6 million Canadian credit card application records, with 140,000 Social Security numbers, 80,000 bank account numbers, credit scores and fragments of transaction history.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>She goes from file room to file room photocopying, and carries the copies out. The originals stay on the shelves, so nothing looks missing.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Nothing was watching. AWS has a threat detection service, <a class="glossary-link" href="../../glossary.html#term-guardduty">GuardDuty</a>, that can raise an alert when a server's keys are used from outside AWS. It was not turned on, and access to the storage was not being monitored for unusual volume.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pii">PII</a> (personally identifiable information):</dt> <dd>data that points to a specific person, such as a name with a Social Security number.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Exfiltration</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 Data from Cloud Storage</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🚨 Step 6: How It Was Found</div>
+    <div class="kc-step step-g">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">She bragged about it, and a stranger told the bank</div>
+        </div>
+        <p class="step-desc">Capital One's own monitoring never caught the breach. Thompson bragged about it on GitHub, and on Slack and Twitter. On July 17, 2019, a GitHub user who had seen her post emailed the address Capital One publishes for reporting security problems. That was 117 days after the break-in. She was arrested on July 29.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">117 days</p>
+          <ol class="days" role="list">
+            <li><strong>March 2019</strong><span>The break-in</span></li>
+            <li class="days-gap"><strong>117 days</strong><span>No alarm goes off</span></li>
+            <li><strong>July 17</strong><span>A stranger emails the bank</span></li>
+            <li><strong>July 29</strong><span>Arrest</span></li>
+          </ol>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>No camera or alarm notices anything. Months later, a stranger writes to the bank to say that someone online is boasting about having its files.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dwell-time">Dwell time</a>:</dt> <dd>how long an attacker has access before anyone notices. Here it was 117 days.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-responsible-disclosure">Responsible disclosure</a>:</dt> <dd>reporting a security problem privately to the organization that can fix it. Many companies publish an email address for this.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">The attacker needed every step to work. Each defense below blocks, limits or catches one of them.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Have the firewall refuse requests for the metadata address.</strong> A rule that blocks any request containing 169.254.169.254, the metadata service's address, turns the trick request away. Web firewalls do not include this rule by default, so it has to be added.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Make the metadata service ask for proof.</strong> The version AWS built after this breach, IMDSv2, answers only a request that carries a short-lived token. Fetching the token takes a different kind of request, and an attack that can only get a server to make simple fetches cannot send it. Set every server to accept version 2 only.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Give each role only what its job needs.</strong> A firewall's role should be able to write its own logs, and should have no access to customer storage. AWS reports the permissions a role holds and never uses, which shows what to remove.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Turn on the alarm for stolen keys.</strong> GuardDuty raises an alert when keys issued to a server are used from an address outside AWS.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Watch how much data is being read.</strong> An alert on storage being read in unusual volume, or from an unexpected place, can flag copying like this while it is happening.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same six steps with the details this page leaves out: the request path the attacker used, the commands, the name of the role, the exact alert names, and a slide deck you can download.</p>
+      <p><a href="../capital-one.html">Read the technical kill chain for Capital One 2019</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://krebsonsecurity.com/2019/08/what-we-can-learn-from-the-capital-one-hack/" target="_blank" rel="noopener">KrebsOnSecurity</a>
+        <a class="src-link" href="https://web.archive.org/web/20251220173147/https://blog.appsecco.com/an-ssrf-privileged-aws-keys-and-the-capital-one-breach-4c3c2cded3af" target="_blank" rel="noopener">Appsecco</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/security/defense-in-depth-open-firewalls-reverse-proxies-ssrf-vulnerabilities-ec2-instance-metadata-service/" target="_blank" rel="noopener">AWS IMDSv2 Blog</a>
+        <a class="src-link" href="https://dl.acm.org/doi/full/10.1145/3546068" target="_blank" rel="noopener">ACM Systematic Analysis</a>
+        <a class="src-link" href="https://www.justice.gov/usao-wdwa/page/file/1405446/dl?inline" target="_blank" rel="noopener">Superseding indictment, US v. Thompson (PDF)</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../capital-one.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

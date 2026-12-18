@@ -49,6 +49,10 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from site_pages import site_pages as repo_pages  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GLOSSARY = "glossary.html"
 
@@ -122,11 +126,22 @@ def label_for(rel: str, page: str) -> str:
 
 
 def site_pages(root: Path) -> list[Path]:
-    nested = (
-        p for p in root.glob("*/*.html")
-        if p.parent.name not in SKIP_DIRS and not p.parent.name.startswith(".")
-    )
-    return [p for p in sorted(root.glob("*.html")) if p.name != GLOSSARY] + sorted(nested)
+    """Every page under root at any depth, the glossary excepted.
+
+    The repo is read through tools/site_pages.py, the list every gate shares,
+    so a page in a new or nested directory is counted the day it appears and
+    the site copies in git worktrees are not. Any other root (the self-test's
+    temporary tree) is walked, without entering hidden directories or
+    SKIP_DIRS.
+    """
+    if root == REPO_ROOT:
+        pages = repo_pages()
+    else:
+        pages = [
+            p for p in sorted(root.rglob("*.html"))
+            if not any(part in SKIP_DIRS or part.startswith(".") for part in p.relative_to(root).parts[:-1])
+        ]
+    return [p for p in pages if p.relative_to(root).as_posix() != GLOSSARY]
 
 
 def collect(root: Path) -> tuple[dict[str, set[str]], dict[str, str]]:
@@ -252,6 +267,8 @@ _GLOSSARY = """<dl class="glossary-list">
                 <dd>Third term.</dd>
                 <dt id="term-delta">Delta</dt>
                 <dd>Fourth term.</dd>
+                <dt id="term-epsilon">Epsilon</dt>
+                <dd>Fifth term.</dd>
 </dl>
 """
 _PAGES = {
@@ -270,6 +287,9 @@ _PAGES = {
     "meetings/2026-11-06.html": '<h2><time datetime="2026-11-06">Friday, November 6, 2026</time>'
                                 ' - Secrets - and Keys</h2>'
                                 '<a class="glossary-link" href="../glossary.html#term-alpha">A</a>',
+    "breaches/beginner/acme.html": '<h1>Acme 2024: Beginner Version</h1>'
+                                   '<a class="glossary-link" href="../../glossary.html#term-epsilon">E</a>',
+    ".claude/worktrees/x/copy.html": '<h1>Copy</h1><a href="../../../glossary.html#term-beta">B</a>',
     "howto/h.html": '<h1>H</h1><a data-href="glossary.html#term-beta">not a link</a>'
                     '<a href="glossary.html#term-missing">dangling</a>',
     "tools/og/t.html": '<h1>Template</h1><a href="../../glossary.html#term-beta">B</a>',
@@ -305,7 +325,12 @@ def self_test() -> int:
         alpha, beta, gamma = (block(once, t) for t in ("term-alpha", "term-beta", "term-gamma"))
 
         expect("alpha lists its four pages", alpha.count("<li>") == 4 and "Used on 4 pages" in alpha)
-        expect("links in comments, data-href, tools/ and dangling ids do not count", beta == "")
+        expect("links in comments, data-href, tools/, hidden directories and dangling ids do not count",
+               beta == "")
+        epsilon = block(once, "term-epsilon")
+        expect("a page two directories down counts, under its top directory's group",
+               '<a href="breaches/beginner/acme.html">Acme 2024: Beginner Version</a>' in epsilon
+               and "Breaches (1)" in epsilon)
         expect("gamma lists the breach and the recap", gamma.count("<li>") == 2)
         expect("attribute order does not matter",
                '<a href="breaches/acme.html">Acme 2024</a>' in gamma)
