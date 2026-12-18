@@ -45,7 +45,7 @@ Usage:
     python3 tools/generate_preview.py <url> [output_filename]  # one URL
     python3 tools/generate_preview.py --check   # report missing
     python3 tools/generate_preview.py --batch-auto             # fill all gaps
-    python3 tools/generate_preview.py --fix-html               # repair <img> src paths
+    python3 tools/generate_preview.py --fix-html               # make card <img> tags follow the mapping
     python3 tools/generate_preview.py --self-test              # planted cases, no network
     python3 tools/generate_preview.py --self-test-browser      # the capture browser, loopback only
 """
@@ -279,13 +279,13 @@ PREVIEW_IGNORE_URLS = {
 }
 
 
-def _placeholder_marker_path(preview_path):
+def _placeholder_marker_path(preview_path, repo_root=None):
     """Return the Path of the sidecar marker that flags a preview as a placeholder."""
-    full_path = Path(__file__).parent.parent / preview_path
+    full_path = (repo_root or Path(__file__).parent.parent) / preview_path
     return full_path.parent / '.placeholders' / (full_path.name + '.placeholder')
 
 
-def is_preview_good(preview_path):
+def is_preview_good(preview_path, repo_root=None):
     """Return True if the preview file exists and is not a generated placeholder.
 
     File size is not a usable signal: real Playwright screenshots of sparse
@@ -293,10 +293,10 @@ def is_preview_good(preview_path):
     placeholders are distinguished by a sidecar marker written at generation
     time - any file without a marker is trusted.
     """
-    full_path = Path(__file__).parent.parent / preview_path
+    full_path = (repo_root or Path(__file__).parent.parent) / preview_path
     if not full_path.exists():
         return False
-    if _placeholder_marker_path(preview_path).exists():
+    if _placeholder_marker_path(preview_path, repo_root).exists():
         return False
     return True
 
@@ -875,8 +875,54 @@ def generate_preview(url, output_filename=None, force=False):
     relative_path = f"img/previews/{output_filename}"
     return True, relative_path, "Preview generated successfully"
 
-def fix_html_image_paths():
-    """Rewrite every card's <img src> in the catalog pages to match
+# One HTML start tag, read past any ">" inside a quoted attribute value.
+_DIV_TAG_RE = re.compile(r'<div\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>')
+_QUOTED_VALUE_RE = re.compile(r'"[^"]*"|\'[^\']*\'')
+_CLASS_ATTR_RE = re.compile(r'\bclass="([^"]*)"')
+_H3_RE = re.compile(r'<h3\b[^>]*>(.*?)</h3>', re.DOTALL | re.IGNORECASE)
+_CARD_IMAGE_RE = re.compile(r'<(?:img|picture)\b', re.IGNORECASE)
+# The only shape of path --fix-html writes into a page as a new <img src>.
+# The value comes from preview-mapping.json and lands inside an attribute.
+_PREVIEW_PATH_RE = re.compile(r'img/previews/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpe?g|png)', re.IGNORECASE)
+
+
+def _card_with_preview_tag(card_html, preview_path, repo_root):
+    """Return a card-link card with a preview <img> added, or unchanged.
+
+    The <img> goes first inside the card's .resource-card, on its own line,
+    in the form the weekly refresh and submit_resource.py write. The card is
+    returned as it was when it already holds an image, opts out with
+    data-no-preview, has no title to describe the image, or when
+    `preview_path` is not a real capture under img/previews/ (a missing file,
+    a placeholder, or any other shape of path).
+    """
+    if _CARD_IMAGE_RE.search(card_html):
+        return card_html
+    if not _PREVIEW_PATH_RE.fullmatch(preview_path) or not is_preview_good(preview_path, repo_root):
+        return card_html
+    for tag in _DIV_TAG_RE.finditer(card_html):
+        classes = _CLASS_ATTR_RE.search(tag.group(0))
+        if classes and 'resource-card' in classes.group(1).split():
+            break
+    else:
+        return card_html
+    # The attribute itself, not the same words quoted inside a tooltip.
+    if re.search(r'\sdata-no-preview\b', _QUOTED_VALUE_RE.sub('""', tag.group(0))):
+        return card_html
+    title = _H3_RE.search(card_html)
+    name = ' '.join(re.sub(r'<[^>]+>', '', title.group(1)).split()) if title else ''
+    if not name:
+        return card_html
+    alt = name.replace('"', '&quot;')
+    img = (f'<img src="{preview_path}" alt="{alt} preview" class="resource-preview" '
+           f'loading="lazy" decoding="async">')
+    # Indent it like whatever follows the card's opening tag.
+    gap = re.match(r'\s*', card_html[tag.end():]).group(0)
+    return card_html[:tag.end()] + gap + img + card_html[tag.end():]
+
+
+def fix_html_image_paths(repo_root=None):
+    """Make every card's preview <img> in the catalog pages follow
     preview-mapping.json.
 
     Why this exists: contributors (including the weekly Update Resources
@@ -892,18 +938,26 @@ def fix_html_image_paths():
     yet are skipped (the screenshot step will populate them on a future
     run, which then re-runs this).
 
-    Returns the count of cards rewritten.
+    A card-link card written with no <img> gains one once its preview has
+    been captured (see _card_with_preview_tag), so a card added by hand
+    needs no image tag. The tag is bare; tools/wrap_img_webp.py wraps it
+    in <picture>.
+
+    Returns the number of paths rewritten plus the number of <img> tags added.
     """
     import re
 
-    if not PREVIEW_MAPPING.exists():
+    # `repo_root` is the site to work on. The self-test passes a scratch one.
+    mapping_path = PREVIEW_MAPPING if repo_root is None else repo_root / PREVIEW_MAPPING.name
+    repo_root = repo_root or Path(__file__).parent.parent
+
+    if not mapping_path.exists():
         print("⚠️  preview-mapping.json not found - nothing to rewrite.")
         return 0
 
-    with open(PREVIEW_MAPPING, 'r', encoding='utf-8') as f:
+    with open(mapping_path, 'r', encoding='utf-8') as f:
         mapping = json.load(f)
 
-    repo_root = Path(__file__).parent.parent
     pages = card_pages(repo_root)
 
     # Match a full resource-card block (anchor through the closing </a>)
@@ -945,16 +999,18 @@ def fix_html_image_paths():
         return picture_re.sub(lambda m: m.group('img'), html)
 
     total_rewrites = 0
+    total_adds = 0
     for page in pages:
         if not page.exists():
             continue
         original = page.read_text(encoding='utf-8')
         rewrites_this_page = 0
+        adds_this_page = 0
 
-        def rewrite_card(match, _mapping=mapping):
+        def rewrite_card(match, _mapping=mapping, add_tag=False):
             # `match` is the whole card block. We only want to touch the
             # <img src> *inside* this card, not anywhere else on the page.
-            nonlocal rewrites_this_page
+            nonlocal rewrites_this_page, adds_this_page
             full = match.group(0)
             url = match.group('url')
             correct_path = _mapping.get(url)
@@ -964,6 +1020,12 @@ def fix_html_image_paths():
             # Some entries in the wild use a leading slash. Normalize to
             # the same form the HTML uses (no leading slash, relative).
             correct_path = correct_path.lstrip('/')
+
+            if add_tag:
+                tagged = _card_with_preview_tag(full, correct_path, repo_root)
+                if tagged != full:
+                    adds_this_page += 1
+                    return tagged
 
             def swap_src(m):
                 nonlocal rewrites_this_page
@@ -1007,19 +1069,24 @@ def fix_html_image_paths():
             return full
 
         updated = original
-        for pat in card_patterns:
-            updated = pat.sub(rewrite_card, updated)
+        for layout, pat in enumerate(card_patterns):
+            # Only the card-link layout gains a missing <img>. A card whose
+            # title is the link gets its preview from main.js at page load.
+            updated = pat.sub(
+                lambda m, _add=(layout == 0): rewrite_card(m, add_tag=_add), updated)
 
         if updated != original:
             page.write_text(updated, encoding='utf-8')
-            print(f"  ✏️  {page.name}: rewrote {rewrites_this_page} <img src> path(s)")
+            print(f"  ✏️  {page.name}: rewrote {rewrites_this_page} <img src> path(s), "
+                  f"added {adds_this_page} <img> tag(s)")
             total_rewrites += rewrites_this_page
+            total_adds += adds_this_page
 
-    if total_rewrites == 0:
-        print("✅ All preview image paths already match preview-mapping.json")
+    if total_rewrites == 0 and total_adds == 0:
+        print("✅ Every card's preview image already matches preview-mapping.json")
     else:
-        print(f"\n✅ Rewrote {total_rewrites} <img src> path(s) total")
-    return total_rewrites
+        print(f"\n✅ Rewrote {total_rewrites} <img src> path(s) and added {total_adds} <img> tag(s) total")
+    return total_rewrites + total_adds
 
 
 def card_pages(repo_root):
@@ -1279,6 +1346,81 @@ def self_test():
                 check(not ok and "cannot identify image file" in message, f"bytes in {fmt} format are not opened")
         check(is_eps, "control: the planted EPS bytes are ones Pillow identifies as EPS when left unrestricted")
 
+    # --fix-html on a scratch site: one page, one mapping, the files named.
+    def synced(page_html, mapping, files=("img/previews/a.jpg",), placeholders=(), runs=1):
+        """Return (the page after `runs` runs of --fix-html, what the last run counted)."""
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(tmp)
+            (root / "img" / "previews" / ".placeholders").mkdir(parents=True)
+            for rel in files:
+                (root / rel).write_bytes(b"x")
+            for rel in placeholders:
+                _placeholder_marker_path(rel, root).write_text("", encoding="utf-8")
+            (root / "preview-mapping.json").write_text(json.dumps(mapping), encoding="utf-8")
+            page = root / "resources-test.html"
+            page.write_text(page_html, encoding="utf-8")
+            for _ in range(runs):
+                count = fix_html_image_paths(repo_root=root)
+            return page.read_text(encoding="utf-8"), count
+
+    def card(inner="<h3>Tool A</h3>", url="https://a.example/",
+             div='<div class="resource-card" data-tooltip="About A.">'):
+        return (f'<a id="card-a" href="{url}" class="card-link" target="_blank" rel="noopener noreferrer">\n'
+                f'    {div}\n'
+                f'        {inner}\n'
+                f'        <p>What it is.</p>\n'
+                f'    </div>\n'
+                f'</a>')
+
+    def img(src="img/previews/a.jpg", alt="Tool A preview"):
+        return f'<img src="{src}" alt="{alt}" class="resource-preview" loading="lazy" decoding="async">'
+
+    mapped = {"https://a.example/": "img/previews/a.jpg"}
+    bare = card()
+
+    check(synced(bare, mapped) == (card(f"{img()}\n        <h3>Tool A</h3>"), 1),
+          "fix-html: a card with a preview and no image gains its <img>, first in the card")
+    check(synced(bare, mapped, runs=2) == (card(f"{img()}\n        <h3>Tool A</h3>"), 0),
+          "fix-html: a second run adds nothing more")
+    spanning = ('<div class="resource-card"\n'
+                '        data-tooltip="Use when a > b.">')
+    check(synced(card(div=spanning), mapped)[0] == card(f"{img()}\n        <h3>Tool A</h3>", div=spanning),
+          "fix-html: the <img> goes after the end of a card tag that spans lines and has > in a value")
+    check(synced(card('<h3>Say "hi" <em>now</em></h3>'), mapped)[0]
+          == card(img(alt="Say &quot;hi&quot; now preview") + '\n        <h3>Say "hi" <em>now</em></h3>'),
+          "fix-html: the alt text is the card's title, without markup or a bare quote")
+    other = card(url="https://b.example/").replace('id="card-a"', 'id="card-b"')
+    check(synced(bare + other, mapped)[0] == card(f"{img()}\n        <h3>Tool A</h3>") + other,
+          "fix-html: a card beside it with no preview is left as it was")
+
+    for why, page, mapping, kwargs in (
+        ("its link is not in the mapping", bare, {}, {}),
+        ("the mapped file is not on disk", bare, mapped, {"files": ()}),
+        ("the mapped file is a placeholder", bare, mapped, {"placeholders": ("img/previews/a.jpg",)}),
+        ("the card opts out with data-no-preview",
+         card(div='<div class="resource-card" data-no-preview data-tooltip="About A.">'), mapped, {}),
+        ("the card has no title to describe the image", card("<h3> </h3>"), mapped, {}),
+        ("the card already has an image", card(f"{img()}\n        <h3>Tool A</h3>"), mapped, {}),
+        ("the card already has a <picture>",
+         card('<picture><source srcset="img/previews/a.webp" type="image/webp">' + img()
+              + "</picture>\n        <h3>Tool A</h3>"),
+         mapped, {"files": ("img/previews/a.jpg", "img/previews/a.webp")}),
+        ("its title is the link (the page script fills those)",
+         '<div class="resource-card">\n    <h3><a href="https://a.example/">Tool A</a></h3>\n</div>', mapped, {}),
+        ("the mapped file is outside img/previews", bare,
+         {"https://a.example/": "img/a.jpg"}, {"files": ("img/a.jpg",)}),
+        ("the mapping names another site", bare,
+         {"https://a.example/": "https://b.example/img/previews/a.jpg"}, {}),
+        ("the mapped file's name would close the attribute", bare,
+         {"https://a.example/": 'img/previews/a.jpg" onerror="x'},
+         {"files": ('img/previews/a.jpg" onerror="x',)}),
+    ):
+        check(synced(page, mapping, **kwargs) == (page, 0), f"fix-html: no <img> is added when {why}")
+
+    drifted = card(img(src="img/previews/guess.jpg") + "\n        <h3>Tool A</h3>")
+    check(synced(drifted, mapped) == (card(f"{img()}\n        <h3>Tool A</h3>"), 1),
+          "control: fix-html still re-points an existing <img> at the mapped file")
+
     print("self-test:", "FAILED" if failed else "all cases handled")
     return 1 if failed else 0
 
@@ -1429,7 +1571,7 @@ def main():
         return self_test_browser()
 
     if sys.argv[1] == '--fix-html':
-        print("🔧 Rewriting card <img src> paths to match preview-mapping.json")
+        print("🔧 Making card preview images follow preview-mapping.json")
         fix_html_image_paths()
         return 0
 

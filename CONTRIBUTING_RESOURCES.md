@@ -88,7 +88,7 @@ Some tags have their own colour. Give the `<span>` a second class: `tag ctf` (CT
 
 ### Preview images
 
-You do not need to add one. Leave the `<img>` out of the card. After your pull request is merged, the housekeeping workflow captures a screenshot of the resource and records it in `preview-mapping.json`, and the card shows it.
+You do not need to add one. Leave the `<img>` out of the card. After your pull request is merged, the housekeeping workflow captures a screenshot of the resource, records it in `preview-mapping.json` and adds the image to the card.
 
 To supply your own image, upload a JPG of about 150 KB or less to [img/previews/](img/previews/) and add one line to [preview-mapping.json](preview-mapping.json). The key is the card's address exactly as it is written in the `href`, and the value is the image path:
 

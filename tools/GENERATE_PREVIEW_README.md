@@ -16,8 +16,9 @@ The preview steps run in this order, in one job:
 2. `python3 tools/generate_preview.py --batch-auto` captures them, if the list is not empty.
 3. `jpegoptim` recompresses the JPEGs this run created or changed.
 4. `python3 tools/generate_webp.py img/previews` gives each preview a `.webp` sibling.
-5. `python3 tools/generate_preview.py --fix-html` points each card's image at the file the mapping names.
-6. The images, the mapping and any rewritten card pages are committed to `main`.
+5. `python3 tools/generate_preview.py --fix-html` points each card's image at the file the mapping names, and adds the image to a card that has a preview and no `<img>`.
+6. `python3 tools/wrap_img_webp.py` wraps each card image that has a `.webp` sibling in `<picture>`.
+7. The images, the mapping and any rewritten card pages are committed to `main`.
 
 That commit carries a CI-skip marker, so it does not start a deploy. When it has been pushed, the workflow's `redeploy-for-previews` job dispatches `deploy.yml`, and that deploy publishes the new images.
 
@@ -131,8 +132,8 @@ A JSON object at the repo root. Each key is a card URL, written exactly as it ap
 Three things read it:
 
 - the script, to decide whether a URL already has a preview;
-- `--fix-html`, to correct image paths in the card pages;
-- `main.js` in the browser, to add a preview image to a card that has none in its markup.
+- `--fix-html`, to correct image paths in the card pages and to add the image to a card that has none;
+- `main.js` in the browser, to add a preview image to a card whose title is its link and that has none in its markup.
 
 The lookup is an exact string match. If a card's URL changes, even by a trailing slash, its old entry no longer matches and the next run captures a new preview. To keep the existing image, change the key in the mapping to the new URL in the same commit.
 
@@ -143,8 +144,8 @@ The lookup is an exact string match. If a card's URL changes, even by a trailing
 | `python3 tools/generate_preview.py <url> [filename]` | Captures one URL and replaces any preview it already has. `filename` overrides the derived name, and `.jpg` is added if it is missing. | 0 when an image was written (a placeholder counts), 1 otherwise |
 | `python3 tools/generate_preview.py --check` | Lists the card URLs that have no good preview. Writes nothing. | 0 in both cases. The workflow reads the report text. |
 | `python3 tools/generate_preview.py --batch-auto` | Captures every URL that `--check` lists, with a one-second pause between URLs. | 0 |
-| `python3 tools/generate_preview.py --fix-html` | Rewrites card image paths on the card pages to match the mapping (see below). | 0 |
-| `python3 tools/generate_preview.py --self-test` | Runs the planted cases for the address check, redirects, image tags and image formats. No network, no browser. | 0, or 1 when a case fails |
+| `python3 tools/generate_preview.py --fix-html` | Makes the card images on the card pages follow the mapping: corrects a path and adds a missing `<img>` (see below). | 0 |
+| `python3 tools/generate_preview.py --self-test` | Runs the planted cases for the address check, redirects, image tags, image formats and `--fix-html`. No network, no browser. | 0, or 1 when a case fails |
 | `python3 tools/generate_preview.py --self-test-browser` | Runs real captures against a server on 127.0.0.1 (see above). Needs Playwright. | 0, or 1 when a case fails or Playwright is missing |
 | `python3 tools/generate_preview.py --help` | Prints the usage text. | 0 |
 | `python3 tools/generate_preview.py` | Prints the usage text. | 1 |
@@ -153,15 +154,18 @@ The script reads its first argument directly. A first argument that starts with 
 
 ### `--fix-html`
 
-A card can be written with any filename in its `<img src>`, and the generator derives its own. `--fix-html` makes the pages follow the mapping, so a filename typed by hand does not have to be right.
+A card can be written with any filename in its `<img src>`, or with no `<img>` at all, and the generator derives its own filename. `--fix-html` makes the pages follow the mapping, so a filename typed by hand does not have to be right and a card added by hand needs no image tag.
 
 For each card on the card pages whose URL is in the mapping, it:
 
 - rewrites the `<img src>` to the mapped path, if the `src` is a preview image (it contains `img/previews/`) and differs;
 - points the `<source srcset>` of the surrounding `<picture>` at the `.webp` sibling of the mapped path, if that file exists;
-- removes the `<picture>` wrapper and leaves the bare `<img>`, if no `.webp` sibling exists. A browser that supports WebP does not fall back to the `<img>` when the `srcset` file is missing, so a wrapper with no file behind it would be a broken image.
+- removes the `<picture>` wrapper and leaves the bare `<img>`, if no `.webp` sibling exists. A browser that supports WebP does not fall back to the `<img>` when the `srcset` file is missing, so a wrapper with no file behind it would be a broken image. This is why housekeeping generates the WebP files before it runs `--fix-html`;
+- adds `<img class="resource-preview">` as the first thing in the card, if the card has no image. The `alt` text is the card's title followed by "preview".
 
-A card whose URL is not in the mapping is left alone. This is why housekeeping generates the WebP files before it runs `--fix-html`.
+It adds an image only to a card whose link wraps the whole card (`class="card-link"`), and only when the mapped file is under `img/previews/`, exists and is not a placeholder. It leaves alone a card that carries `data-no-preview`, a card with no title, and a card whose title is its link, which `main.js` fills in the browser. The new `<img>` is bare: `tools/wrap_img_webp.py`, the next housekeeping step, wraps it in `<picture>`.
+
+A card whose URL is not in the mapping is left alone.
 
 ## Running it locally
 
