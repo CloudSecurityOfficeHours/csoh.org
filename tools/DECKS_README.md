@@ -609,7 +609,8 @@ Speaker notes, on every slide.
   `sections` (each cited section id mapped to its hash) and `published`.
 - A section's hash covers its extract text, link URLs included, and the SVG
   markup of its figures, so a redrawn diagram changes it while the
-  `page-meta` date, the deck line, the nav and a glossary link do not.
+  `page-meta` date, the deck line, the nav, a glossary link and the linker's
+  `<tspan class="no-glossary">` marker on a figure label do not.
   `--stale` names the cited sections that changed or are no longer on the
   page; a change to a section no slide cites leaves the deck current, so a
   re-review reads only the named sections. The cover's art sits outside

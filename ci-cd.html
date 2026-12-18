@@ -485,8 +485,8 @@
             <p>Strip the marketing off and CI/CD is two related practices, glued together by an automated pipeline.</p>
             <p><strong>Continuous Integration (CI)</strong> is the practice of merging code changes into a shared branch frequently (many times per day per developer) and having an automated build and test run on every merge, so that problems surface in minutes rather than at the end of a multi-week integration phase. CI is what makes "main is always green" a realistic goal.</p>
             <p><strong>Continuous Delivery (CD)</strong> extends the pipeline so every passing build is automatically packaged into a deployable artifact and shipped to a staging environment. A human still clicks "release to production." <strong>Continuous Deployment</strong> goes one step further: every passing build is automatically released to production, with the pipeline's automated checks and progressive rollout as the safety net.</p>
-            <p>In practice, the acronym "CD" stretches over both. What matters is the pipeline shape: <em>commit → build → test → scan → deploy</em>, automated end-to-end, with the cloud-side credentials short-lived and tightly scoped.</p>
-            <p>None of this is cloud-specific in principle. It became <em>essential</em> for cloud because cloud infrastructure is itself code (every account, every network, every <a class="glossary-link" href="glossary.html#term-iam">IAM</a> role), and the pipeline is the only sustainable way to keep that code in sync with reality across dozens of environments.</p>
+            <p>In practice, the acronym "CD" stretches over both. What matters is the pipeline shape: <em>commit → build → test → scan → deploy</em>, automated end-to-end, with the cloud-side <a class="glossary-link" href="glossary.html#term-credentials">credentials</a> short-lived and tightly scoped.</p>
+            <p>None of this is cloud-specific in principle. It became <em>essential</em> for cloud because cloud infrastructure is itself code (every account, every network, every <a class="glossary-link" href="glossary.html#term-iam-role">IAM role</a>), and the pipeline is the only sustainable way to keep that code in sync with reality across dozens of environments.</p>
         </section>
 
         <section id="why">
@@ -549,7 +549,7 @@
             <p>The pattern works the same way on every cloud:</p>
             <ol>
                 <li>Your CI runner (GitHub Actions, GitLab, CircleCI, Buildkite, Jenkins with a plugin) is configured as an <strong>OIDC <a class="glossary-link" href="glossary.html#term-idp">identity provider</a></strong>. Every workflow run gets a unique, short-lived signed <a class="glossary-link" href="glossary.html#term-jwt">JWT</a> describing <em>which repo, which branch, which workflow, which run, which actor</em>.</li>
-                <li>The cloud side trusts that issuer for specific subject claims. AWS IAM, Azure Entra, and Google Cloud all support this out of the box.</li>
+                <li>The cloud side trusts that issuer for specific subject claims. AWS <a class="glossary-link" href="glossary.html#term-iam">IAM</a>, Azure Entra, and Google Cloud all support this out of the box.</li>
                 <li>When the pipeline needs to deploy, it presents its OIDC token. The cloud verifies the issuer's signature, checks the subject matches a configured trust, and returns short-lived credentials (15 minutes to 1 hour) scoped to a specific role.</li>
                 <li>The pipeline uses those credentials, then they expire.</li>
             </ol>
@@ -631,7 +631,7 @@
             <h3>Self-hosted runner hygiene</h3>
             <p>Self-hosted runners are the most-abused secret-exposure surface in CI. The compromise pattern is consistent: a runner persists between jobs, a malicious PR runs <code>cat ~/.aws/credentials</code> or scans environment variables, exfiltrates whatever the previous job left behind, and the attacker reuses it indefinitely.</p>
             <ul>
-                <li><strong>Ephemeral runners only.</strong> One job per VM, destroyed after. <a href="https://github.com/actions/actions-runner-controller" target="_blank" rel="noopener noreferrer">Actions Runner Controller</a> on Kubernetes, <a href="https://github.com/philips-labs/terraform-aws-github-runner" target="_blank" rel="noopener noreferrer">Philips' AWS runner module</a>, <a href="https://docs.gitlab.com/runner/executors/kubernetes/" target="_blank" rel="noopener noreferrer">GitLab Kubernetes executor</a> all do this.</li>
+                <li><strong>Ephemeral runners only.</strong> One job per <a class="glossary-link" href="glossary.html#term-vm">VM</a>, destroyed after. <a href="https://github.com/actions/actions-runner-controller" target="_blank" rel="noopener noreferrer">Actions Runner Controller</a> on Kubernetes, <a href="https://github.com/philips-labs/terraform-aws-github-runner" target="_blank" rel="noopener noreferrer">Philips' AWS runner module</a>, <a href="https://docs.gitlab.com/runner/executors/kubernetes/" target="_blank" rel="noopener noreferrer">GitLab Kubernetes executor</a> all do this.</li>
                 <li><strong>Block fork PRs from privileged jobs.</strong> A fork's <code>pull_request</code> workflow must not have access to repo secrets or production OIDC. Use <code>pull_request_target</code> only with extreme care (and never to run untrusted code).</li>
                 <li><strong>Network <a class="glossary-link" href="glossary.html#term-ingress">egress</a> controls.</strong> The runner should not be able to reach arbitrary internet destinations during a build. Allowlist your registry, package mirrors, and cloud APIs; deny the rest. <a href="https://github.com/step-security/harden-runner" target="_blank" rel="noopener noreferrer">StepSecurity Harden-Runner</a> makes this enforceable on GitHub-hosted runners.</li>
             </ul>
@@ -742,7 +742,7 @@
                 <li><strong><a class="glossary-link" href="glossary.html#term-permission-boundary">Permission boundary</a> on the deploy role.</strong> The role can deploy your workload but can't escalate. It cannot create new IAM users, cannot change its own trust policy, cannot disable CloudTrail.</li>
                 <li><strong>CodeDeploy for canary/linear deployments</strong> on Lambda and ECS: pre-built rollout patterns with automated rollback on CloudWatch alarms.</li>
                 <li><strong>ECR + image scanning enhanced.</strong> Amazon Inspector continuous scanning on every push.</li>
-                <li><strong>State backend in S3 with S3-native locking</strong> for Terraform: versioned bucket, <code>use_lockfile = true</code> (Terraform 1.11 deprecated DynamoDB lock tables), restricted to the deploy role.</li>
+                <li><strong>State backend in S3 with S3-native locking</strong> for Terraform: versioned <a class="glossary-link" href="glossary.html#term-bucket">bucket</a>, <code>use_lockfile = true</code> (Terraform 1.11 deprecated DynamoDB lock tables), restricted to the deploy role.</li>
             </ul>
             <p>For the in-AWS-only path: CodePipeline orchestrates, CodeBuild runs the build, CodeDeploy handles progressive rollout. It's heavier to set up than GitHub Actions + OIDC but keeps the entire pipeline inside the AWS account boundary, which is useful for <a class="glossary-link" href="glossary.html#term-fedramp">FedRAMP</a> / regulated workloads.</p>
         </section>
