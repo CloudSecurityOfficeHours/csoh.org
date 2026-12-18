@@ -887,9 +887,19 @@ PAGER_RE = re.compile(
     r'<nav\b[^>]*\bclass\s*=\s*["\'][^"\']*\bincident-pager\b[^"\']*["\'][^>]*>.*?</nav\s*>', re.S | re.I)
 
 
+# The reading-level switch at the top of a chain that has a beginner version
+# in breaches/beginner/. It moves the reader between the two versions and
+# says nothing about the incident, so a deck restates none of it, and adding
+# or rewording it leaves the page hash alone.
+READING_LEVEL_RE = re.compile(
+    r'<nav\b[^>]*\bclass\s*=\s*["\'](?:[^"\']*\s)?reading-level(?:\s[^"\']*)?["\'][^>]*>.*?</nav\s*>', re.S | re.I)
+
+
 def page_sha256(html: str) -> str:
-    """Hash of the page's <main> text, without its deck line or its pager."""
-    return hashlib.sha256(main_text(PAGER_RE.sub("", html)).encode("utf-8")).hexdigest()
+    """Hash of the page's <main> text, without its deck line, its pager or
+    its reading-level switch."""
+    html = READING_LEVEL_RE.sub("", PAGER_RE.sub("", html))
+    return hashlib.sha256(main_text(html).encode("utf-8")).hexdigest()
 
 
 def _page_hash_changes(entry: dict, html: str) -> list[str]:
@@ -2868,6 +2878,32 @@ def _case_stale_outline_changed(tmp: Path) -> None:
         assert rc == 1 and "cannot be read as JSON" in out, out
 
 
+def _case_page_hash_ignores_reading_level(tmp: Path) -> None:
+    page = '<html><body><main><div class="inc-meta">2019</div>\n<h2>Title</h2><p>Body text, 2026.</p></main></body></html>'
+    switch = ('<nav class="reading-level" aria-label="Reading level">\n'
+              '      <span class="reading-level-label">Reading level</span>\n'
+              '      <a class="reading-level-opt" href="beginner/a.html">Beginner</a>\n'
+              '      <a class="reading-level-opt" href="a.html" aria-current="page">Technical</a>\n'
+              '    </nav>\n')
+    with_switch = page.replace("<h2>", switch + "<h2>")
+    assert with_switch != page, "plant did nothing"
+    assert page_sha256(with_switch) == page_sha256(page), "adding the reading-level switch must not change the page hash"
+    assert page_sha256(with_switch.replace("Beginner", "Plain")) == page_sha256(page), \
+        "rewording the switch must not change the page hash"
+    assert page_sha256(with_switch) != page_sha256(with_switch.replace("Body text", "Other text")), \
+        "control: a change to the page's text does change the hash"
+    assert "Reading level" in main_text(with_switch), "main_text keeps the switch; only the hash leaves it out"
+    # Only the switch itself is left out: a nav that merely has a class
+    # starting with the same word is ordinary page content.
+    lookalike = page.replace("<h2>", '<nav class="reading-level-notes"><a href="x.html">Notes</a></nav><h2>')
+    assert page_sha256(lookalike) != page_sha256(page), "a nav of another class stays in the hash"
+    for label, variant in (
+            ("an extra class", with_switch.replace('class="reading-level"', 'class="reading-level u-mt-1"')),
+            ("single quotes", with_switch.replace('class="reading-level"', "class='reading-level'"))):
+        assert variant != with_switch, f"plant did nothing: {label}"
+        assert page_sha256(variant) == page_sha256(page), f"a switch with {label} is left out of the hash too"
+
+
 def _case_stale_page_changed(tmp: Path) -> None:
     _tree(tmp, {"aa": _tree_outline("aa")}, {"aa": PM_PAGE}, None)
     with _rooted(tmp):
@@ -3172,6 +3208,7 @@ CASES: list = [
     ("stale_outline_changed", _case_stale_outline_changed),
     ("stale_page_changed", _case_stale_page_changed),
     ("page_hash_ignores_pager", _case_page_hash_ignores_pager),
+    ("page_hash_ignores_reading_level", _case_page_hash_ignores_reading_level),
     ("stale_exit_zero", _case_stale_exit_zero),
     ("check_empty_tree", _case_check_empty_tree),
     ("check_reports_findings", _case_check_reports_findings),

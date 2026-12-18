@@ -471,6 +471,10 @@ def active_href_for(path: Path) -> str | None:
     parent = path.parent.name
     if parent == 'breaches':
         return 'breach-timeline.html'
+    # breaches/beginner/ holds the beginner versions of kill chains. They
+    # highlight the same index as the chains they retell.
+    if path.parent.parts[-2:] == ('breaches', 'beginner'):
+        return 'breach-timeline.html'
     if parent == 'meetings':
         return 'meetings.html'
     if parent == 'portfolio':

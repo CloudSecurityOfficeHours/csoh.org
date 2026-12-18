@@ -225,6 +225,12 @@ DELIBERATELY_UNLINKED = {
 # grows as new sessions get added. Subdir pages need a "../" prefix to reach
 # glossary.html; the GLOSSARY_LINK_HREF_PREFIX is computed per-file based
 # on each path's depth (see crosslink_page below).
+#
+# breaches/beginner/ is left out on purpose. A beginner page links each term
+# by hand at the place it defines the term (its idea cards and "New words in
+# this step" boxes). This script strips every glossary link on a page it
+# visits and re-links first occurrences, which would move those links off
+# the definitions and into the surrounding prose.
 SUBDIR_PATTERNS = [
     "breaches/*.html",
     "meetings/*.html",

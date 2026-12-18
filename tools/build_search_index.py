@@ -153,6 +153,9 @@ TYPE_TAGS: dict[str, str] = {
 # recaps to the global index with their own filter chip.)
 SUBDIR_TYPES: list[tuple[str, str]] = [
     ("breaches", "breach"),
+    # Beginner versions of kill chains. Same filter chip as the chain each
+    # one retells, so a search for an incident returns both reading levels.
+    ("breaches/beginner", "breach"),
     ("meetings", "meeting"),
     ("howto", "guide"),
     # Walkthroughs. The root hubs (cloud-security-home-lab.html,
