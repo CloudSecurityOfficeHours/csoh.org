@@ -9,7 +9,7 @@ Skip zones (no linking inside any of these):
   - <code>, <pre>, <script>, <style>
   - <h1>-<h6>
   - <header>, <footer>, <nav>
-  - <div>/<span> with class code-block, tag-example or no-glossary
+  - <div>/<span>/<tspan> with class code-block, tag-example or no-glossary
   - deck lines: a <p> (or a topic deck's <details> preview) carrying
     data-breach-deck, data-howto-deck, data-topic-deck or
     data-topic-hub-deck
@@ -389,7 +389,9 @@ def mask_skip_zones(content: str) -> tuple[str, list[str]]:
     #     no-glossary marks a phrase whose words spell a glossary key in
     #     another sense ("IRS-CI", "a separate cloud run by ..."). A denylist
     #     entry would drop every page's link to that key; this drops one.
-    for tag in ("div", "span"):
+    #     <tspan> is the same mark inside an SVG <text>, where a <span>
+    #     would end the SVG.
+    for tag in ("div", "span", "tspan"):
         content = re.sub(
             rf'<{tag}\b[^>]*\bclass="[^"]*\b(?:code-block|tag-example|no-glossary)\b[^"]*"[^>]*>.*?</{tag}>',
             stash,
