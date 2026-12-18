@@ -66,9 +66,11 @@ indistinguishable from a passing repo. **Adding a detector means adding its plan
 from __future__ import annotations
 
 import argparse
+import os
 import posixpath
 import re
 import sys
+import tempfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
@@ -197,16 +199,27 @@ def published_sources() -> list[Path]:
     return out + sorted(REPO.glob("infra/terraform/*/*.tf"))
 
 
-def published_subdirs() -> list[str]:
-    """Root directories holding published pages, derived rather than listed."""
+def page_dirs(root: Path) -> list[str]:
+    """Directories under root that hold .html files, at any depth, as paths
+    relative to root. Hidden directories are not entered at any level, and
+    the root-level directories that hold no site pages are not entered at
+    all. A nested directory such as breaches/beginner counts in its own
+    right: the crawler's globs do not cross a slash, so it needs its own
+    input glob and its own line in each catalog."""
     skip = {"tools", "seo-audits", "infra", "docs", "vendor", "dist", "node_modules"}
     out = []
-    for d in sorted(p for p in REPO.iterdir() if p.is_dir()):
-        if d.name.startswith(".") or d.name in skip or d.name.startswith("__"):
-            continue
-        if any(d.glob("*.html")):
-            out.append(d.name)
-    return out
+    for here, dirs, files in os.walk(root):
+        top = Path(here) == root
+        dirs[:] = sorted(d for d in dirs
+                         if not d.startswith((".", "__")) and not (top and d in skip))
+        if not top and any(f.endswith(".html") for f in files):
+            out.append(Path(here).relative_to(root).as_posix())
+    return sorted(out)
+
+
+def published_subdirs() -> list[str]:
+    """Directories holding published pages, derived rather than listed."""
+    return page_dirs(REPO)
 
 
 def documented_globs(text: str) -> list[re.Pattern]:
@@ -350,6 +363,17 @@ def self_test() -> list[str]:
 
     if not published_subdirs():
         bad.append("no published subdirectories discovered - the glob is wrong")
+
+    # A directory of pages inside another one is found too, and the places
+    # that never hold site pages are not.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for rel in ("a/x.html", "a/b/y.html", "a/b/c/notes.txt", "tools/og/t.html",
+                    ".hidden/z.html", "a/.cache/w.html", "img/pic.png"):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text("", encoding="utf-8")
+        if page_dirs(root) != ["a", "a/b"]:
+            bad.append(f"page directory walk found {page_dirs(root)}, not ['a', 'a/b']")
 
     # A `<placeholder>` token must stand in for the family it names, and must
     # not swallow unrelated pages - a glob that matches everything would hide

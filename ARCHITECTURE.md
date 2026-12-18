@@ -17,7 +17,7 @@ Read it from the top. Each layer is used by the one below it.
 
 ```text
 Pages            the .html files at the repo root, plus the page directories:
-                 breaches/  meetings/  howto/  portfolio/  homelab/
+                 breaches/  breaches/beginner/  meetings/  howto/  portfolio/  homelab/
 Shared assets    style.css, main.js, theme.js, a few page scripts, fonts/, vendor/
       |
       |  people edit pages and assets; scripts write the parts that repeat
@@ -115,6 +115,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 | Directory | What it holds |
 |---|---|
 | `breaches/` | <!--count:breaches-->73<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
+| `breaches/beginner/` | Beginner versions of kill chains, one per chain that has one, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
 | `meetings/` | <!--count:meetings-->125<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
 | `howto/` | <!--count:howto_guides-->25<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |

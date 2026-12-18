@@ -52,7 +52,7 @@ The curriculum, written by practitioners. The site nav has five groups: **Learn*
 | 🛠️ [CSPM vs CNAPP vs CWPP vs CIEM vs DSPM](https://csoh.org/cspm-vs-cnapp.html) | The acronym soup decoded: when you need each tool |
 | ✅ [Cloud Security Best Practices](https://csoh.org/cloud-security-best-practices.html) | The controls that actually prevent breaches, ranked by real incidents |
 | 🗺️ [Vendor Landscape](https://csoh.org/vendor-landscape.html) | <!--count:vendors_floor-->320+<!--/count--> cloud-security vendors across <!--count:vendor_categories-->32<!--/count--> categories. No rankings, just orientation |
-| 📖 [Glossary](https://csoh.org/glossary.html) | <!--count:glossary_terms-->331<!--/count--> cloud-security terms, plain-English, every cross-reference hyperlinked |
+| 📖 [Glossary](https://csoh.org/glossary.html) | <!--count:glossary_terms-->344<!--/count--> cloud-security terms, plain-English, every cross-reference hyperlinked |
 | ❓ [FAQ](https://csoh.org/faq.html) | Format, mailing list, recording policy, contributing, presenter pitches (FAQ schema) |
 
 #### By Cloud
@@ -212,7 +212,7 @@ Our recommended learning sequence:
 1. **Get the Lay of the Land**: [What is Cloud Security?](https://csoh.org/what-is-cloud-security.html) (pillar overview of the field)
 2. **Follow the Roadmap**: [Cloud Security Learning Path](https://csoh.org/learning-path.html) (beginner → advanced with milestones, free labs, study targets)
 3. **Master the Fundamentals**: [Best Practices](https://csoh.org/cloud-security-best-practices.html) and the [Shared Responsibility Model](https://csoh.org/shared-responsibility-model.html)
-4. **Decode the Acronyms**: [Glossary](https://csoh.org/glossary.html) (<!--count:glossary_terms-->331<!--/count--> terms, every cross-reference hyperlinked)
+4. **Decode the Acronyms**: [Glossary](https://csoh.org/glossary.html) (<!--count:glossary_terms-->344<!--/count--> terms, every cross-reference hyperlinked)
 5. **Get Hands-On**: [CTF Challenges](https://csoh.org/ctfs.html) and [Resources](https://csoh.org/resources.html) for practice
 6. **Choose a Certification**: [Cloud Security Certifications guide](https://csoh.org/cloud-security-certifications.html) (CCSK, CCSP, AWS, Azure, GCP, CKS)
 7. **Read Real Breaches**: [Breach Kill Chains](https://csoh.org/breach-timeline.html) (see how attacks actually happen)
@@ -527,7 +527,7 @@ Plain-English landing page for both feeds: `feed.xml` (cloud-security news, refr
 
 ### 📖 Glossary ([`glossary.html`](https://csoh.org/glossary.html))
 A plain-English glossary of cloud-security acronyms and concepts:
-- **<!--count:glossary_terms-->331<!--/count--> terms** across 13 sections: cloud models, IAM, network, data, detection, the *PM family, supply-chain, ATT&CK, AI/LLM, DevOps, standards bodies
+- **<!--count:glossary_terms-->344<!--/count--> terms** across 13 sections: cloud models, IAM, network, data, detection, the *PM family, supply-chain, ATT&CK, AI/LLM, DevOps, standards bodies
 - **Live search** filters terms and definitions as you type, hiding sections with no matches
 - **Cross-linked**: every glossary term mentioned in any other definition is automatically hyperlinked to its entry (see `tools/crosslink_glossary.py`)
 - Targeted terms (arrived via `#term-...` anchor) get a yellow highlight so the reader can immediately spot them
@@ -636,6 +636,8 @@ All <!--count:breaches-->73<!--/count--> reconstructions, one row each. Techniqu
 
 The recurring root causes across all of these are synthesized in **[breach-lessons.html](https://csoh.org/breach-lessons.html)**, and the incidents that defined each year are collected in the **[Cloud Breach Year in Review](https://csoh.org/cloud-breach-year-in-review.html)** series ([2021-2022](https://csoh.org/cloud-breach-year-in-review-2021-2022.html), [2023](https://csoh.org/cloud-breach-year-in-review-2023.html), [2024](https://csoh.org/cloud-breach-year-in-review-2024.html), [2025](https://csoh.org/cloud-breach-year-in-review-2025.html), [2026 so far](https://csoh.org/cloud-breach-year-in-review-2026-h1.html)). Kill chains that have a slide deck, to read alone or present, are listed on **[breach-kill-chain-decks.html](https://csoh.org/breach-kill-chain-decks.html)**.
 
+A chain can also have a **beginner version** in `breaches/beginner/`: the same incident in plain language, with diagrams and every term defined, for readers new to cloud security. A reading-level switch at the top of both pages moves between the two. The first is [Capital One for beginners](https://csoh.org/breaches/beginner/capital-one.html).
+
 To add a kill chain or nominate an incident, see [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md).
 
 ### The standard
@@ -697,7 +699,7 @@ csoh.org/
 ├── shared-responsibility-model.html # Provider vs. customer security split
 ├── cloud-security-best-practices.html # Practitioner's controls checklist
 ├── vendor-landscape.html       # 320+ cloud-security vendors across 32 categories
-├── glossary.html               # 331 cloud security terms with live search & cross-links
+├── glossary.html               # 344 cloud security terms with live search & cross-links
 ├── topics.html                 # Topic map: the curriculum pages, grouped by section
 ├── faq.html                    # Frequently asked questions (FAQPage schema)
 │
@@ -835,6 +837,7 @@ csoh.org/
 │
 │  ── Subdirectory page sets ──
 ├── breaches/                   # 73 per-breach kill chain pages (Capital One, SolarWinds, etc.)
+│   └── beginner/               # Beginner versions of kill chains (breaches/beginner/): plain language, diagrams, every term defined
 ├── meetings/                   # 125 per-meeting recap pages (split from meetings.html)
 ├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
 ├── homelab/                    # Deep command-line home-lab walkthroughs
@@ -1366,7 +1369,7 @@ Runs `tools/check_pagespeed.py` against `https://csoh.org/`, mobile + desktop in
 
 **`run-seo-audit.yml`, Mondays 14:15 UTC**
 
-Runs `tools/run_seo_audit.py`, a deterministic structural SEO audit across every indexable HTML page (top-level + `breaches/` + `portfolio/` + `meetings/` + `homelab/` + `howto/`; the script counts them at runtime via `AUDITED_SUBDIRS`). Mirrors the mechanical checks the `/seo-audit` skill does: canonical, title 30-65 chars, meta description 100-165 chars, og:image ≠ banner.png, full Twitter Card, single H1, robots meta, JSON-LD presence, image alt coverage, `<html lang>`. Writes a per-day report under `seo-audits/YYYY-MM-DD.md` and appends a row to the Internal SEO audit table. Stdlib-only, no API costs, no LLM calls.
+Runs `tools/run_seo_audit.py`, a deterministic structural SEO audit across every indexable HTML page (top-level + `breaches/` + `breaches/beginner/` + `portfolio/` + `meetings/` + `homelab/` + `howto/`; the script counts them at runtime via `AUDITED_SUBDIRS`). Mirrors the mechanical checks the `/seo-audit` skill does: canonical, title 30-65 chars, meta description 100-165 chars, og:image ≠ banner.png, full Twitter Card, single H1, robots meta, JSON-LD presence, image alt coverage, `<html lang>`. Writes a per-day report under `seo-audits/YYYY-MM-DD.md` and appends a row to the Internal SEO audit table. Stdlib-only, no API costs, no LLM calls.
 
 For qualitative depth (internal-linking strategy, content depth, AI visibility, topical authority) that the deterministic script can't reason about, invoke `/seo-audit` from Claude Code manually and add a row off-cycle.
 
@@ -1407,7 +1410,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 - ✅ **CollectionPage**: resource hub pages eligible for sitelinks rich results
 - ✅ **Event** + **VirtualLocation** + **Schedule**: weekly Friday Zoom session
 - ✅ **VideoObject**: each YouTube talk on `presentations.html` and meeting recaps
-- ✅ **DefinedTermSet**: the glossary, with <!--count:glossary_terms-->331<!--/count--> individual terms
+- ✅ **DefinedTermSet**: the glossary, with <!--count:glossary_terms-->344<!--/count--> individual terms
 
 **Entity schema.** Who/what is responsible for the content:
 - ✅ **Organization**: CSOH itself, with founding date, contact point, sameAs links, search action
@@ -1426,13 +1429,13 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->354<!--/count--> URLs, `<lastmod>` refreshed from git commit dates on every deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->355<!--/count--> URLs, `<lastmod>` refreshed from git commit dates on every deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
 - ✅ **`security.txt`** (RFC 9116) for vulnerability disclosure, at both `/.well-known/security.txt` and `/security.txt`
 - ✅ Site-wide **canonical URLs** to consolidate ranking signals
-- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->331<!--/count--> terms auto-linked to the glossary on every content page ([tools/crosslink_pages.py](tools/crosslink_pages.py))
+- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->344<!--/count--> terms auto-linked to the glossary on every content page ([tools/crosslink_pages.py](tools/crosslink_pages.py))
 
 ### Social previews
 
