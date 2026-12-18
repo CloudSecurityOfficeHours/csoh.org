@@ -425,7 +425,7 @@
             <!-- Network Firewall on egress -->
             <rect x="290" y="195" width="120" height="60" rx="6" fill="#1f2937" stroke="#f59e0b" stroke-width="2"/>
             <text x="350" y="218" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">Network</text>
-            <text x="350" y="232" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">Firewall</text>
+            <text x="350" y="232" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700"><a class="glossary-link" href="glossary.html#term-firewall">Firewall</a></text>
             <text x="350" y="248" text-anchor="middle" fill="#fde68a" font-size="8">FQDN · IDS · <a class="glossary-link" href="glossary.html#term-tls">TLS</a></text>
 
             <!-- Private endpoint -->
@@ -538,7 +538,7 @@
         <section id="why-different">
             <h2>Why cloud networking is different</h2>
             <p>On-prem networking is built around a perimeter and a small number of choke points: a firewall at the edge, a DMZ behind it, an internal LAN behind that. The perimeter is the policy plane: in front of it, untrusted; behind it, trusted (more or less). Cloud breaks the model in three ways.</p>
-            <p><strong>The perimeter is gone.</strong> Every VPC has an internet-routable edge unless you actively block it; every managed service (S3, Cosmos DB, Cloud Storage) has a public endpoint by default; every <a class="glossary-link" href="glossary.html#term-iam">IAM</a> principal can be assumed from anywhere on earth if its credentials leak. The "firewall at the edge" stops being a thing because there is no single edge: there are thousands, one per resource. Identity, not network position, becomes the trust anchor.</p>
+            <p><strong>The perimeter is gone.</strong> Every VPC has an internet-routable edge unless you actively block it; every managed service (S3, Cosmos DB, Cloud Storage) has a public endpoint by default; every <a class="glossary-link" href="glossary.html#term-iam">IAM</a> principal can be assumed from anywhere on earth if its <a class="glossary-link" href="glossary.html#term-credentials">credentials</a> leak. The "firewall at the edge" stops being a thing because there is no single edge: there are thousands, one per resource. Identity, not network position, becomes the trust anchor.</p>
             <p><strong>The network is software-defined.</strong> A CIDR block, a route table, a <a class="glossary-link" href="glossary.html#term-security-group">security group</a>, an NSG, a <a class="glossary-link" href="glossary.html#term-peering">transit gateway</a> attachment: all of these are API calls. Which means they change in seconds, they leave a <a class="glossary-link" href="glossary.html#term-cloudtrail">CloudTrail</a> / Activity Log / Cloud Audit Log record, and they can be expressed as code (<a class="glossary-link" href="glossary.html#term-terraform">Terraform</a>, Pulumi, CDK, Bicep, Deployment Manager). A single misconfigured security group rule can expose a database to the internet in one API call. But you can detect that misconfig the moment it happens, and you can write <a class="glossary-link" href="glossary.html#term-policy-as-code">policy-as-code</a> that prevents it in <a class="glossary-link" href="glossary.html#term-ci-cd">CI</a>.</p>
             <p><strong>Egress is the new ingress.</strong> The classic on-prem attack went <em>in</em> through a firewall, found a foothold, moved laterally. The modern cloud attack often starts with an <a class="glossary-link" href="glossary.html#term-ssrf">SSRF</a> or a leaked credential and works <em>out</em>: the compromised workload calls an attacker-controlled domain to exfiltrate data or pull down a second-stage payload. The network control that stops it is outbound filtering: FQDN allow-lists, DNS sinkholing, VPC endpoint policies. Most cloud network security programs are inbound-heavy and egress-blind, which is exactly backwards from where the attacks happen.</p>
             <p>The rest of this page is what you do about all three.</p>
@@ -559,7 +559,7 @@
             <p>The reference pattern is three tiers per AZ:</p>
             <ul>
                 <li><strong>Public subnet.</strong> Routable to the internet via an Internet Gateway. Holds public-facing load balancers, NAT Gateways, bastion hosts (if you must have them, though <a href="#ztna">ZTNA</a> is better), and nothing else. No workloads.</li>
-                <li><strong>Private subnet.</strong> No direct internet route; egress goes through a NAT Gateway (or, better, a Network Firewall in front of NAT). Holds the application tier: EKS / AKS / GKE nodes, EC2/VM instances, Lambda functions with VPC config, container services.</li>
+                <li><strong>Private subnet.</strong> No direct internet route; egress goes through a NAT Gateway (or, better, a Network Firewall in front of NAT). Holds the application tier: EKS / AKS / GKE nodes, EC2/<a class="glossary-link" href="glossary.html#term-vm">VM</a> instances, Lambda functions with VPC config, container services.</li>
                 <li><strong>Data subnet.</strong> Strictest. No internet route at all (egress and ingress). Holds RDS, Aurora, Cosmos DB, Cloud SQL, ElastiCache, Memorystore. Security groups restrict access to the application tier's security group only.</li>
             </ul>
             <p>The tiers serve two purposes: they make <a class="glossary-link" href="glossary.html#term-blast-radius">blast radius</a> small (a compromised public-tier load balancer can't directly reach the database), and they make the routing/firewall policy legible (the route table for "private" tier always sends egress through Network Firewall; the data tier never has an egress route).</p>
@@ -617,7 +617,7 @@
 
         <section id="gcp-primitives">
             <h2>GCP networking primitives</h2>
-            <p>GCP's networking model is meaningfully different from AWS and Azure in one important way: <strong>VPCs are global, not regional</strong>. A single VPC spans all GCP regions; subnets are regional within it. This makes some patterns simpler (no peering between regions of "the same network") and some patterns harder (the blast radius of a VPC misconfiguration is wider).</p>
+            <p>GCP's networking model is meaningfully different from AWS and Azure in one important way: <strong>VPCs are global, not regional</strong>. A single VPC spans all GCP regions; subnets are regional within it. This makes some patterns simpler (no peering between regions of "the same network") and some patterns harder (the blast radius of a VPC <a class="glossary-link" href="glossary.html#term-misconfiguration">misconfiguration</a> is wider).</p>
             <ul>
                 <li><strong>VPC.</strong> Global. Holds regional subnets.</li>
                 <li><strong>Subnet.</strong> Regional. Auto-mode VPCs auto-create subnets in every region (avoid in production; use custom-mode).</li>
@@ -728,7 +728,7 @@
 
         <section id="egress">
             <h2>Egress controls</h2>
-            <p>This is the most-overlooked area in cloud network security. The cloud's defaults give you wide-open outbound: any private subnet with a NAT Gateway can reach any IP on the internet on any port. That's the path attackers use after they get in: SSRF to metadata service, credential theft, then beaconing out to a <a class="glossary-link" href="glossary.html#term-c2">C2</a> server, then bulk data egress to an attacker-controlled S3 bucket. The controls, in order of increasing strictness and cost:</p>
+            <p>This is the most-overlooked area in cloud network security. The cloud's defaults give you wide-open outbound: any private subnet with a NAT Gateway can reach any IP on the internet on any port. That's the path attackers use after they get in: SSRF to metadata service, credential theft, then beaconing out to a <a class="glossary-link" href="glossary.html#term-c2">C2</a> server, then bulk data egress to an attacker-controlled S3 <a class="glossary-link" href="glossary.html#term-bucket">bucket</a>. The controls, in order of increasing strictness and cost:</p>
             <h3>Level 0 - NAT-only (don't)</h3>
             <p>Private subnet → NAT Gateway → internet. No filtering on what destinations are allowed. The default for most cloud accounts. <strong>This is not a control; it's the absence of one.</strong> If a workload is compromised, the attacker has full outbound connectivity.</p>
             <h3>Level 1 - VPC endpoint policies</h3>
@@ -913,7 +913,7 @@
             <p>For <a class="glossary-link" href="glossary.html#term-public">multi-cloud</a> and hybrid programs, how the clouds (and on-prem) reach each other is its own discipline. Options:</p>
             <ul>
                 <li><strong>Internet + VPN.</strong> IPsec tunnels over public internet. Cheapest, lowest performance, often the right answer for non-critical paths.</li>
-                <li><strong>Cloud-native private links to provider backbones.</strong> AWS Direct Connect, Azure ExpressRoute, GCP Cloud Interconnect. Direct circuits to the cloud provider's edge. Best performance, highest cost.</li>
+                <li><strong>Cloud-native private links to provider backbones.</strong> AWS Direct Connect, Azure ExpressRoute, GCP Cloud Interconnect. Direct circuits to the <a class="glossary-link" href="glossary.html#term-cloud-provider">cloud provider</a>'s edge. Best performance, highest cost.</li>
                 <li><strong>Network-as-a-Service / NaaS exchanges</strong>:
                   <ul>
                     <li><strong><a href="https://www.megaport.com/" target="_blank" rel="noopener noreferrer">Megaport</a></strong>: cloud-on-ramp marketplace with Megaport Cloud Router for cross-cloud routing without on-prem.</li>
@@ -1217,7 +1217,7 @@
             <time datetime="2024-11-01">Friday, November 1, 2024</time>
             <span class="session-echo-title">Addressing Vulnerabilities and RDP Security</span>
           </a>
-          <p class="session-echo-summary">The team discussed various security issues, including Chinese groups targeting firewalls, the high number of known exploited vulnerabilities in Microsoft, and the use of remote desktop protocol for spear phishing campaigns. They also…</p>
+          <p class="session-echo-summary">The team discussed various security issues, including Chinese groups targeting firewalls, the high number of <a class="glossary-link" href="glossary.html#term-kev">known exploited vulnerabilities</a> in Microsoft, and the use of remote desktop protocol for spear phishing campaigns. They also…</p>
         </li>
         </ul>
         <p class="session-echo-cta"><a href="sessions.html">Join the next Friday session</a> to argue with us in real time, or <a href="meetings.html">browse all 125 recaps</a>.</p>

@@ -170,6 +170,11 @@ H1_RE = re.compile(r"<h1\b[^>]*>(.*?)</h1\s*>", re.S | re.I)
 TITLE_RE = re.compile(r"<title\b[^>]*>(.*?)</title\s*>", re.S | re.I)
 GLOSSARY_A_RE = re.compile(r"<a\b[^>]*" + _class_re("glossary-link") + r"[^>]*>(.*?)</a\s*>", re.S | re.I)
 GLOSSARY_HREF_RE = re.compile(r"(?:\.\./)?glossary\.html#term-")
+# The glossary linker's skip marker on a figure label. Like a glossary link it
+# is plumbing for the linker and says nothing a slide restates, so a figure's
+# hash reads the label without it.
+NO_GLOSSARY_TSPAN_RE = re.compile(
+    r"<tspan\b[^>]*" + _class_re("no-glossary") + r"[^>]*>(.*?)</tspan\s*>", re.S | re.I)
 # The one line --stamp writes, and the page-meta line it goes after.
 TOPIC_DECK_TAGS = ("p", "details")
 TOPIC_DECK_LINE_RE = bbd.deck_line_re(TOPIC_DECK_ATTR, TOPIC_DECK_TAGS)
@@ -345,7 +350,7 @@ class TopicPage:
 
 
 def _svg_key(svg: str) -> str:
-    return " ".join(GLOSSARY_A_RE.sub(r"\1", svg).split())
+    return " ".join(NO_GLOSSARY_TSPAN_RE.sub(r"\1", GLOSSARY_A_RE.sub(r"\1", svg)).split())
 
 
 def _sha(text: str) -> str:
@@ -1984,6 +1989,12 @@ def _case_section_hash_sees_svg(tmp: Path) -> None:
     # Control: a glossary link wrapped round an SVG label changes nothing.
     linked = _plant(PAGE, ">Sign images<", '>Sign <a class="glossary-link" href="glossary.html#term-image">images</a><')
     assert section_hashes(linked) == base and figures(linked) == figs
+    # Control: so does the linker's skip marker round a label, while any
+    # other <tspan> is a change to the figure.
+    marked = _plant(PAGE, ">Sign images<", '>Sign <tspan class="no-glossary">images</tspan><')
+    assert section_hashes(marked) == base and figures(marked) == figs
+    shifted = _plant(PAGE, ">Sign images<", '>Sign <tspan dy="2">images</tspan><')
+    assert section_hashes(shifted) != base
 
 
 def _case_stale_names_sections(tmp: Path) -> None:
