@@ -192,7 +192,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 |---|---|
 | 📝 [Meeting Recaps](https://csoh.org/meetings.html) | <!--count:meetings-->125<!--/count--> weekly session recaps, searchable |
 | 🎬 [Presentations](https://csoh.org/presentations.html) | Archive of recorded talks with topic tags and direct video links |
-| 💬 [Chat Resources](https://csoh.org/chat-resources.html) | 560+ community-shared URLs from live sessions, security-validated |
+| 💬 [Chat Resources](https://csoh.org/chat-resources.html) | <!--count:chat_links_floor-->560+<!--/count--> community-shared URLs from live sessions, security-validated |
 
 ## 📚 Reference & Practice
 
@@ -476,7 +476,7 @@ Comprehensive catalog of **<!--count:resources_floor-->850+<!--/count--> cloud s
 
 ### 💬 Chat Resources ([`chat-resources.html`](https://csoh.org/chat-resources.html))
 Community-shared resources from weekly Zoom sessions:
-- **560+ URLs** shared by community members during live sessions
+- **<!--count:chat_links_floor-->560+<!--/count--> URLs** shared by community members during live sessions
 - **Security validated**: All URLs automatically checked for malicious patterns
 - **Filterable by date, person, category**: Find resources from specific sessions
 - **Descriptive titles**: Auto-generated from page content

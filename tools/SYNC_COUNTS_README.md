@@ -33,6 +33,7 @@ Nothing is configured. Each number is derived from the thing it describes:
 | `feeds` | Length of the `FEEDS` list in `update_news.py` |
 | `glossary_terms` | `id="term-…"` anchors in `glossary.html` |
 | `ctfs` / `conferences` | `.resource-card` articles on that directory page |
+| `chat_links` | Distinct URLs the cards on `chat-resources.html` link to. A link shared twice counts once, and a card with no link is not counted |
 | `long_form` | Root pages that are not utility pages and carry >= 1,500 words of body copy |
 | `vendors` / `vendor_categories` | Distinct `<li><strong>` names and `<h2>` sections on `vendor-landscape.html` |
 | `og_images` | `img/og/**/*.jpg` on disk |
@@ -85,6 +86,7 @@ The keys are the ones `display_values()` returns. Run `--check` to see the value
 | `vendors` / `vendors_floor` | exact / `N+` floored to ten |
 | `schema_types` / `schema_types_floor` | exact / `N+` floored to **five** |
 | `long_form_floor` | `N+` floored to ten |
+| `chat_links_floor` | `N+` floored to ten |
 | `cat_<alias>` / `cat_<alias>_floor` | exact / `N+` floored to ten, for one resource category. The aliases are the values of `CATEGORY_ALIASES`: `ctf`, `labs`, `tools`, `certs`, `ai`, `jobs`, `news`, `github`. |
 | `review_chains_<key>` | exact, for one breach year review. The keys are those of `YEAR_REVIEWS`, for example `review_chains_2026`. |
 | `breaches`, `howto_guides`, `decks`, `feeds`, `conferences`, `vendor_categories`, `og_images`, `resource_categories`, `workflows`, `session_digests`, `sitemap_urls`, `news_banners`, `faq_pages`, `author_card_pages` | exact |

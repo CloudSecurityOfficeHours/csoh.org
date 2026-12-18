@@ -416,6 +416,7 @@ def display_values(counts: dict) -> dict:
         "ctfs": str(counts["ctfs"]),
         "ctfs_floor": f"{floor10(counts['ctfs'])}+",
         "conferences": str(counts["conferences"]),
+        "chat_links_floor": f"{floor10(counts['chat_links'])}+",
         "glossary_terms": str(counts["glossary_terms"]),
         "glossary_terms_floor": f"{floor10(counts['glossary_terms'])}+",
         "long_form_floor": f"{floor10(counts['long_form'])}+",
@@ -621,6 +622,22 @@ def card_count(page: str) -> int:
     """
     text = (REPO / page).read_text(encoding="utf-8")
     return len(re.findall(r'class="resource-card"', text))
+
+
+def chat_links() -> int:
+    """Number of distinct URLs the cards on chat-resources.html link to.
+
+    A link shared in two sessions has a card for each and counts once, and a
+    card that has no link counts for nothing. The figure is how many different
+    places the page sends a reader, which is what "links shared" promises.
+    """
+    text = (REPO / "chat-resources.html").read_text(encoding="utf-8")
+    hrefs = set()
+    for tag in re.findall(r'<a\b[^>]*\bclass="[^"]*\bcard-link\b[^"]*"[^>]*>', text):
+        href = re.search(r'\bhref="([^"]+)"', tag)
+        if href:
+            hrefs.add(href.group(1))
+    return len(hrefs)
 
 
 def long_form_count() -> int:
@@ -846,6 +863,7 @@ def canonical_counts() -> dict:
         "glossary_terms": len(re.findall(r'id="term-[a-z0-9-]+"', gloss)),
         "ctfs": card_count("ctfs.html"),
         "conferences": card_count("conferences.html"),
+        "chat_links": chat_links(),
         "long_form": long_form_count(),
         "vendors": vendor_landscape()[0],
         "vendor_categories": vendor_landscape()[1],
