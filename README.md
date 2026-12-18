@@ -1101,7 +1101,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 
 **Counts and ids:** leave them alone. `tools/sync_counts.py` recalculates every count from the cards, and `tools/stamp_card_ids.py` gives the new card the `id` that site search links to.
 
-**Preview images:** leave the `<img>` out. After the pull request is merged, the housekeeping workflow captures a screenshot and records it in `preview-mapping.json`, and the card shows it.
+**Preview images:** leave the `<img>` out. After the pull request is merged, the housekeeping workflow captures a screenshot, records it in `preview-mapping.json` and adds the image to the card.
 
 4. **Open a pull request.** The site deploys when it is merged
 
@@ -1242,7 +1242,7 @@ costs a change that never goes live.
 - Refreshes `<lastmod>` dates in `sitemap.xml` from git history (using `update_sitemap.py`)
 - Checks that every news source has an on-disk banner image (using `check_news_banners.py`)
 - Generates preview images for new cards on the card pages (using `generate_preview.py`)
-- Optimizes generated images, generates their WebP siblings, and syncs the HTML preview paths back into `preview-mapping.json`
+- Optimizes generated images, generates their WebP siblings, and makes each card's image follow `preview-mapping.json`, adding the image to a card that has none
 - Each step that mutates files commits the change back to `main` with a CI-skip marker, so the next workflow run sees fresh state
 
 **Why this is separate from the deploy:** these housekeeping commits carry a CI-skip marker, so they do NOT trigger `deploy.yml` (that would loop). `deploy.yml` runs independently from the original content push that started this workflow; the housekeeping commits land in `main` and ship with the next deploy. Splitting them keeps each workflow's responsibility narrow. New preview images are the one exception, because the deploy cannot regenerate them: when housekeeping pushes previews, its `redeploy-for-previews` job starts `deploy.yml`.

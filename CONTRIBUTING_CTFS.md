@@ -94,7 +94,8 @@ You don't have to generate a preview image yourself. After a pull request with a
 3. If not, captures a screenshot via Playwright
 4. Saves it as `img/previews/<slugified-domain-path>.jpg`
 5. Adds the mapping to `preview-mapping.json`
-6. Commits the image and the mapping to `main`
+6. Adds the image to the card, if the card has none
+7. Commits the image, the mapping and the card page to `main`
 
 **Filename convention.** The slug is derived by lowercasing the domain + path and replacing non-alphanumerics with dashes. Example:
 
