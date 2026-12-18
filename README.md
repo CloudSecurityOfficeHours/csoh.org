@@ -192,7 +192,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 |---|---|
 | 📝 [Meeting Recaps](https://csoh.org/meetings.html) | <!--count:meetings-->125<!--/count--> weekly session recaps, searchable |
 | 🎬 [Presentations](https://csoh.org/presentations.html) | Archive of recorded talks with topic tags and direct video links |
-| 💬 [Chat Resources](https://csoh.org/chat-resources.html) | 575+ community-shared URLs from live sessions, security-validated |
+| 💬 [Chat Resources](https://csoh.org/chat-resources.html) | 560+ community-shared URLs from live sessions, security-validated |
 
 ## 📚 Reference & Practice
 
@@ -476,7 +476,7 @@ Comprehensive catalog of **<!--count:resources_floor-->850+<!--/count--> cloud s
 
 ### 💬 Chat Resources ([`chat-resources.html`](https://csoh.org/chat-resources.html))
 Community-shared resources from weekly Zoom sessions:
-- **575+ URLs** shared by community members during live sessions
+- **560+ URLs** shared by community members during live sessions
 - **Security validated**: All URLs automatically checked for malicious patterns
 - **Filterable by date, person, category**: Find resources from specific sessions
 - **Descriptive titles**: Auto-generated from page content
@@ -556,7 +556,7 @@ A community-maintained library of **step-by-step cloud breach reconstructions**,
 
 ### Current incidents covered
 
-All <!--count:breaches-->76<!--/count--> reconstructions, one row each. Techniques are the first four steps of that page's own kill chain, in order.
+All <!--count:breaches-->76<!--/count--> reconstructions, one row each. Key Techniques names up to four techniques from that page's own kill chain: a selection, not the whole chain.
 
 | Incident | Year | Provider | Key Techniques |
 |---|---|---|---|
@@ -1420,7 +1420,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 - ✅ **Person** + **ProfilePage**: founder bio with `jobTitle`, `worksFor`, `founder`, `knowsAbout`, `sameAs`
 - ✅ **Author attribution**: pillar articles credit the Person via `@id` reference (E-E-A-T signal)
 - ✅ **ItemList**: certifications comparison, news listings, and resource directories
-- ✅ **BreadcrumbList**: full navigation hierarchy on every content page
+- ✅ **BreadcrumbList**: navigation hierarchy on all but a few top-level pages (the home page, glossary, FAQ, topic map and policy pages are among those without one)
 
 ### Author authority (E-E-A-T)
 
@@ -1432,13 +1432,13 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->358<!--/count--> URLs, `<lastmod>` refreshed from git commit dates on every deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->358<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
 - ✅ **`security.txt`** (RFC 9116) for vulnerability disclosure, at both `/.well-known/security.txt` and `/security.txt`
 - ✅ Site-wide **canonical URLs** to consolidate ranking signals
-- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->344<!--/count--> terms auto-linked to the glossary on every content page ([tools/crosslink_pages.py](tools/crosslink_pages.py))
+- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->344<!--/count--> terms auto-linked to the glossary across the top-level guides, breach pages, meeting recaps and how-to guides; `homelab/` and `portfolio/` are left out on purpose ([tools/crosslink_pages.py](tools/crosslink_pages.py))
 
 ### Social previews
 
