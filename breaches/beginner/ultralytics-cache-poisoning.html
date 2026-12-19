@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Ultralytics in plain language: how a branch name and a poisoned cache let an attacker ship a cryptominer inside a popular Python library on PyPI.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Ultralytics compromise 2024, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, GitHub Actions cache poisoning, pull_request_target, branch name injection, PyPI Trusted Publishing, XMRig, supply chain attack">
+    <title>Ultralytics / PyPI 2024 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Ultralytics / PyPI 2024 Breach Explained for Beginners">
+    <meta property="og:description" content="Ultralytics in plain language: how a branch name and a poisoned cache let an attacker ship a cryptominer inside a popular Python library on PyPI.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-18">
+    <meta property="article:modified_time" content="2026-12-18">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Ultralytics compromise 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="GitHub Actions cache poisoning">
+    <meta property="article:tag" content="pull_request_target">
+    <meta property="article:tag" content="PyPI Trusted Publishing">
+    <meta property="article:tag" content="supply chain attack">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/ultralytics-cache-poisoning.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Ultralytics / PyPI 2024 Breach Explained for Beginners">
+    <meta name="twitter:description" content="Ultralytics in plain language: how a branch name and a poisoned cache let an attacker ship a cryptominer inside a popular Python library on PyPI.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/ultralytics-cache-poisoning.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Ultralytics / PyPI 2024: A Branch Name That Ran Code → A Poisoned Shared Cache → Published the Proper Way → The Token Nobody Cancelled → A Hidden Cryptominer",
+      "description": "Ultralytics in plain language: how a branch name and a poisoned cache let an attacker ship a cryptominer inside a popular Python library on PyPI.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-18",
+      "dateModified": "2026-12-18",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/ultralytics-cache-poisoning.html",
+      "about": {
+        "@type": "Event",
+        "name": "Ultralytics PyPI Supply Chain Compromise",
+        "startDate": "2024-12-04",
+        "description": "An attacker used a fork branch name to inject shell commands into an Ultralytics pull_request_target workflow, poisoned the GitHub Actions cache, and had malicious releases published to PyPI through the project's own Trusted Publishing workflow, followed by two more via a stale API token."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Ultralytics / PyPI 2024",
+          "item": "https://csoh.org/breaches/ultralytics-cache-poisoning.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../ultralytics-cache-poisoning.html">Ultralytics / PyPI 2024</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Ultralytics / PyPI 2024: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="ultralytics-cache-poisoning-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green"><a class="glossary-link" href="../../glossary.html#term-pypi">PyPI</a> / GitHub Actions</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="ultralytics-cache-poisoning.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../ultralytics-cache-poisoning.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Ultralytics: A Branch Name That Ran Code → A Poisoned Shared Cache → Published the Proper Way → The Token Nobody Cancelled → A Hidden Cryptominer</h2>
+    <p class="inc-summary">Between December 4 and 7, 2024, four poisoned versions of Ultralytics YOLO were published on PyPI, the public store for Python software. YOLO is a Python library, ready-made code that other programs build on, for computer vision: software that lets computers recognize what is in images. It is one of the most widely used, and the bad versions carried a hidden program that mines the cryptocurrency Monero. The attacker got in by giving a branch a name that the project's automatic checks ran as a command. That let them taint a shared store of saved files, which the maintainers' own release build later used. The first two bad versions went out through the project's proper publishing method, and the last two through an old password-like token that nobody had cancelled. Research by the security company Wiz is one of the sources for this page, and the site's author works at Wiz.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>A branch name</strong> was all the attacker needed to get code running</div>
+      <div class="inc-stat"><strong>4 versions:</strong> 8.3.41 and 8.3.42, then 8.3.45 and 8.3.46 through an old token</div>
+      <div class="inc-stat"><strong>~12 hours</strong> online for the first bad version, ~1 hour for the second</div>
+      <div class="inc-stat"><strong>Proper publishing</strong> did not stop it: the first two bad versions came out through the project's real publishing setup</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took five. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📁</span>Code repository</p>
+        <p class="primer-def">A project's store of source code and its full history of changes, here hosted on GitHub, the website where many software projects keep their code. Separate lines of work inside a repository are called branches, and each has a name that its author chooses.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-code-repository">code repository</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📨</span>Pull request</p>
+        <p class="primer-def">A proposed change to a project, sent from a branch, which the project's maintainers, the people who run it, can review and then accept. Anyone can make their own copy of a public project, called a fork, and send a pull request from it. Opening one can start the project's automatic checks.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-pull-request">pull request</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔁</span>CI/CD</p>
+        <p class="primer-def">Continuous integration and delivery: automatic pipelines that test software each time someone proposes a change, then build it (turn the code into a package people can install) and release it. GitHub's version is called GitHub Actions. Each set of automatic steps is called a workflow, and each run of a workflow is made of jobs, separate pieces of work.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-ci-cd">CI/CD</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The secrets that prove who someone or something is: a password for a person, a key or token for a program. Whoever holds them gets the access they grant.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>PyPI</p>
+        <p class="primer-def">The public store where Python software packages are published, and where developers install them from. A package installed from PyPI runs on the machine that installs it.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-pypi">PyPI</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">⛓️</span>Supply-chain attack</p>
+        <p class="primer-def">Attacking the tools and parts that other people's software is built from, instead of attacking those people directly. One poisoned part reaches everyone who uses it.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-supply-chain">supply-chain attack</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box is the Ultralytics project's own setup on GitHub. The attacker starts at the top left, and each line below the map says which step it belongs to.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Ultralytics attack</title>
+        <desc id="pl-map-desc">The attacker opens a pull request whose branch name the project's check runs as a command. That code taints the shared cache, which the release build later uses, and the release build publishes two bad versions to PyPI. The attacker publishes two more directly with an old token. Machines that install them run a hidden miner.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside Ultralytics' GitHub</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">a fork and a branch</text>
+
+        <rect class="pl-n pl-n--data" x="12" y="338" width="144" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">PyPI</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">four bad versions</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="470" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Users' machines</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">running a miner</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Pull request check</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">runs a name as code</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Shared cache</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">saved files</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Release build</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the maintainers' own</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L161 372" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 333" marker-end="url(#pl-ah)"/>
+          <path d="M84 406 L84 465" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="312" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="176.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="312" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="308.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="191" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="376.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="84" cy="236" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="240.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="84" cy="436" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="440.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker opens a pull request from a fork, with commands hidden in the branch name, and the project's check runs them. (Step 1)</li>
+          <li>That code puts a tainted entry into the project's shared cache of saved files. (Step 2)</li>
+          <li>The maintainers' own release build later restores the tainted entry and runs it. (Step 2)</li>
+          <li>The release build publishes versions 8.3.41 and 8.3.42 to PyPI the proper way. (Step 3)</li>
+          <li>On December 7 the attacker publishes 8.3.45 and 8.3.46 directly, with an old token nobody had cancelled, which the workflow could still reach. (Step 4)</li>
+          <li>Machines that install the bad versions run a hidden program that mines cryptocurrency. (Step 5)</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: A Branch Name That Ran Code</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A pull request check ran a branch name as a command, with the project's own permissions</div>
+        </div>
+        <p class="step-desc">Ultralytics' repository had a workflow, an automatic check, that ran on pull requests using a GitHub Actions setting called pull_request_target. That setting runs the check with the main project's own secrets, such as tokens, and its permissions, even when the pull request comes from an outsider's fork.</p>
+        <p class="step-desc">The check put the pull request's branch name straight into a command for the shell, the program that carries out typed commands. So the attacker made a fork, gave a branch a name containing shell commands, and opened a pull request, and the check ran those commands. Nobody had to approve the check before it ran, because pull_request_target does not ask for that, and nobody reviews a branch name.</p>
+        <p class="step-desc">That check also had permission to write to the project's cache, which mattered in the next step.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture a big bakery whose bread thousands of shops sell. Anyone can drop off a suggested recipe change, and in the test kitchen a helper reads each suggestion's label out over the loudspeaker. The test kitchen does whatever the loudspeaker says, so a label written as an instruction gets carried out.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The check treated a branch name, which anyone can choose, as part of a command, and it ran with the project's own permissions.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-command-injection">Command injection</a>:</dt> <dd>tricking a program into running your commands by hiding them in text, such as a name, that the program pastes into a command of its own.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial Access</a></strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">T1059.004 Unix Shell</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🗄 Step 2: A Poisoned Shared Cache</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker's code wrote a tainted entry into the project's GitHub Actions cache, which a later release build restored and ran</div>
+        </div>
+        <p class="step-desc">GitHub Actions keeps a cache, a store of files saved from earlier runs, so later runs can skip work and finish faster. Saved files can include programs that a build runs, so a tainted entry can end up being run. Here the same cache was shared by checks on outsiders' pull requests and by the trusted release build that makes the real package.</p>
+        <p class="step-desc">The attacker's code wrote a tainted entry into that cache, and the maintainers' own release build later restored it and ran it. Nothing in the release run looked wrong: it started from clean code and ran the maintainers' own steps. Along the way it quietly picked up the attacker's file, then produced a package.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The release build, with a clean cache and with a tainted one</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal release</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Release build</li>
+                <li class="trick-msg">restores saved files from</li>
+                <li class="trick-node">Shared cache</li>
+                <li class="trick-msg">then builds and publishes to</li>
+                <li class="trick-node">PyPI</li>
+                <li class="trick-end">A normal package.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">This release</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Release build</li>
+                <li class="trick-msg">restores saved files from</li>
+                <li class="trick-node trick-node--bad">Tainted cache</li>
+                <li class="trick-msg">then builds and publishes to</li>
+                <li class="trick-node">PyPI</li>
+                <li class="trick-end">A package carrying the attacker's code.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The test kitchen and the main kitchen share one pantry of ready-made mixes, to save time. Through the loudspeaker trick, the attacker gets a tainted mix put on the pantry shelf, and the next morning the main kitchen bakes the real bread with it, following its usual recipe.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>One cache was shared by untrusted pull request checks and the trusted release build, so what the first could write, the second would use.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-build-cache-poisoning">Build cache poisoning</a>:</dt> <dd>planting a tampered entry in a cache that builds share, so a later, trusted build picks it up.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a></strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">T1195.001 Compromise Software Dependencies and Development Tools</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">📦 Step 3: Published the Proper Way</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Versions 8.3.41 and 8.3.42 went to PyPI through the project's own Trusted Publishing setup, so their records of origin were genuine</div>
+        </div>
+        <p class="step-desc">Ultralytics published to PyPI with Trusted Publishing. Instead of a long-lived token, PyPI trusts one named workflow in one repository. That workflow proves to PyPI who it is each time it publishes, so there is no long-lived token to steal. The bad releases really were built by the real workflow in the real repository, so the records said so, truthfully.</p>
+        <p class="step-desc">Those records are called provenance. They show where a package was built, not whether the build was tampered with while it ran. PyPI notes they still helped: they made it possible to prove that the first two versions came through the workflow and not through a token.</p>
+        <p class="step-desc">Version 8.3.41 was online for about twelve hours, and 8.3.42 for about one.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">What the records of origin could and could not show</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What provenance proves</p>
+              <ul class="perm-list" role="list">
+                <li>The package came from the project's own workflow</li>
+                <li>That workflow is in the project's own repository</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What it cannot prove</p>
+              <ul class="perm-list" role="list">
+                <li>That nothing tampered with the build while it ran</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The bread goes out in the bakery's real boxes with its real seal, because the real kitchen baked it. The seal proves where the bread was made, not that the pantry was clean.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Trusted Publishing proves which workflow built a package, and the real workflow really did build these.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-trusted-publishing">Trusted Publishing</a>:</dt> <dd>a way to publish packages that ties each release to one approved build workflow, with no long-lived token to steal.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-provenance">Provenance</a>:</dt> <dd>a record of how and where a package was built.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Supply Chain</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Compromise Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 4: The Token Nobody Cancelled</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On December 7 the attacker published 8.3.45 and 8.3.46 directly, using an old PyPI token from before the project switched to Trusted Publishing</div>
+        </div>
+        <p class="step-desc">Ultralytics had moved to Trusted Publishing, which was the right move, but its old PyPI token was still available to the workflow and still worked. Switching to a better way of publishing does not cancel the old one; someone has to do that on purpose. The technical version does not say exactly how the attacker got hold of the token, only that the workflow could still reach it.</p>
+        <p class="step-desc">So for the second wave the attacker skipped the cache trick entirely. With the old token, they published versions 8.3.45 and 8.3.46 straight to PyPI, without going through GitHub Actions at all.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Four bad versions in four days (times in UTC, world standard time)</p>
+          <ol class="days" role="list">
+            <li><strong>Dec 4</strong><span>8.3.41 published at 20:51 UTC</span></li>
+            <li><strong>Dec 5</strong><span>8.3.41 removed at 09:15 UTC; 8.3.42 published at 12:47 UTC, removed within about an hour</span></li>
+            <li><strong>Dec 7</strong><span>8.3.45 and 8.3.46 published with the old token</span></li>
+          </ol>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The bakery had switched its delivery van to a new keyless system, but the old spare key still hung on a hook in the kitchen, and it still started the van. The attacker got hold of it and drove tainted bread straight to the shops, skipping the ovens entirely.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Moving to Trusted Publishing did not cancel the old token, and nobody cancelled it by hand.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-access-token">Access token</a>:</dt> <dd>a long secret string a program uses in place of a password; it works for whoever holds it until it expires or is cancelled.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential Access</a></strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/007/" target="_blank" rel="noopener">T1552.007 Unsecured Credentials: Container API</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">⛏ Step 5: A Hidden Cryptominer</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The bad versions ran XMRig, a program that mines the cryptocurrency Monero, on machines that installed them, which for this library means powerful computers used for AI</div>
+        </div>
+        <p class="step-desc">The hidden program was XMRig, which mines Monero, a cryptocurrency, using a computer's processing power. Ultralytics YOLO is installed on exactly the machines a miner wants: computers with powerful graphics chips and groups of computers that train and run <a class="glossary-link" href="../../glossary.html#term-ai">AI</a> models. These machines are busy most of the time, so one more busy program is easy to miss.</p>
+        <p class="step-desc">The same access could have been used to copy AI models, training data or cloud credentials from those machines, and it was not. So the miner shows what the attacker could reach, not the most they could have done.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Hidden in each tainted loaf box is a small gadget that plugs into the shop's power and runs the attacker's own machine all night. Shops whose ovens run all night anyway do not notice the extra load.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The miner ran on machines that are normally busy, so the extra work was easy to miss.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cryptojacking">Cryptojacking</a>:</dt> <dd>secretly using other people's computers to mine cryptocurrency for yourself.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/" target="_blank" rel="noopener">T1496 Resource Hijacking</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Never put pull request text into commands.</strong> A branch name, a title or any other part of a pull request is text an outsider chose. Hand such values to commands only as plain text that cannot run, and do not use pull_request_target for checks that touch code from outsiders' forks.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Do not share a cache between untrusted and trusted jobs.</strong> Set up the cache so pull request checks cannot write entries that release builds use, deny cache writing in checks started from forks, and treat anything restored during a release as untrusted.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Know what provenance proves, and pin what you install.</strong> Provenance shows where a package was built, not that the build was clean. When you install packages, <a class="glossary-link" href="../../glossary.html#term-pinning">pin</a> each one: name the exact version and its hash, a unique fingerprint of its contents, so nothing else can be installed in its place. Wait a little before taking new versions, so one that was online for twelve hours never reaches you.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Finish a switch to safer publishing by cancelling the old token.</strong> When you move to Trusted Publishing, delete the old tokens the same day, then check on PyPI's side that nothing else can publish the project.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Limit where build and AI machines can connect, and watch their workload.</strong> A miner has to stay in touch with an outside server, called a pool, that hands out its work. Block outgoing connections from build and AI machines by default, allowing only the places they need, and learn what normal heavy use looks like on machines with graphics chips, so a miner stands out.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same five steps with the details this page leaves out: the workflow trigger and permissions involved and how to pass values safely, how to scope the cache, later attacks that used the same trick, and a slide deck you can download.</p>
+      <p><a href="../ultralytics-cache-poisoning.html">Read the technical kill chain for Ultralytics / PyPI 2024</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://blog.pypi.org/posts/2024-12-11-ultralytics-attack-analysis/" target="_blank" rel="noopener">PyPI Blog, official attack analysis</a>
+        <a class="src-link" href="https://socket.dev/blog/ultralytics-pypi-package-compromised-through-github-actions-cache-poisoning" target="_blank" rel="noopener">Socket, cache poisoning analysis</a>
+        <a class="src-link" href="https://snyk.io/blog/ultralytics-ai-pwn-request-supply-chain-attack/" target="_blank" rel="noopener">Snyk, pwn request supply chain attack</a>
+        <a class="src-link" href="https://www.wiz.io/blog/ultralytics-ai-library-hacked-via-github-for-cryptomining" target="_blank" rel="noopener">Wiz, hacked via GitHub for cryptomining</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">MITRE T1195.001</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../ultralytics-cache-poisoning.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
