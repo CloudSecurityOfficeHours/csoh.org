@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2023 Okta support system breach explained for beginners: a synced password, support files full of session tokens and five customers' sessions taken over.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Okta breach 2023, beginner, explained, HAR files, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, session token theft, support system compromise, 1Password, BeyondTrust, Cloudflare, browser profile sync">
+    <title>Okta Support System 2023 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/okta-support-har.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/okta-support-har.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/okta-support-har.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Okta Support System 2023 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2023 Okta support system breach explained for beginners: a synced password, support files full of session tokens and five customers' sessions taken over.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Okta breach 2023">
+    <meta property="article:tag" content="HAR files">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="session token theft">
+    <meta property="article:tag" content="support system compromise">
+    <meta property="article:tag" content="identity provider">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/okta-support-har.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/okta-support-har.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Okta Support System 2023 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2023 Okta support system breach explained for beginners: a synced password, support files full of session tokens and five customers' sessions taken over.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/okta-support-har.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Okta Support System 2023: Password in Personal Account → Support Files Opened → Session Tokens Copied → Customer Sessions Hijacked",
+      "description": "The 2023 Okta support system breach explained for beginners: a synced password, support files full of session tokens and five customers' sessions taken over.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/okta-support-har.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/okta-support-har.html",
+      "about": {
+        "@type": "Event",
+        "name": "Okta Customer Support System Compromise",
+        "startDate": "2023-09-28",
+        "description": "An Okta service account credential saved to an employee's personal Google profile, and most likely exposed through that account or device, gave a threat actor access to the customer support case management system, where HAR files uploaded by customers contained live session tokens used to hijack sessions at five customers."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Okta Support System 2023",
+          "item": "https://csoh.org/breaches/okta-support-har.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/okta-support-har.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../okta-support-har.html">Okta Support System 2023</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Okta Support System 2023: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="okta-support-har-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">September-October 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue"><a class="glossary-link" href="../../glossary.html#term-idp">Identity Provider</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="okta-support-har.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../okta-support-har.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Okta Support System: Password in Personal Account → Support Files Opened → Session Tokens Copied → Customer Sessions Hijacked</h2>
+    <p class="inc-summary">From September 28 to October 17, 2023, an attacker was inside Okta's customer support system and opened troubleshooting files belonging to 134 customers. Those files routinely held live session tokens, proof that someone had already signed in, and with them the attacker took over sessions at five customers. The way in was an Okta account's password, which Chrome had copied into an employee's personal Google account; Okta thinks it most likely leaked through that account or a personal device. Customers reported suspicious activity first, starting the day after the break-in, and Okta found the account on October 16.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>19 days</strong> inside Okta's support system: September 28 to October 17, 2023</div>
+      <div class="inc-stat"><strong>134 customers</strong> had files opened; 5 had sessions taken over</div>
+      <div class="inc-stat"><strong>14 days</strong> in which Okta's own search of its records missed the attacker</div>
+      <div class="inc-stat"><strong>Who noticed first:</strong> customers, not Okta</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This page tells it in six steps: four about the attack, then how it was found and how Okta responded. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Four ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪪</span>Identity provider</p>
+        <p class="primer-def">A service that checks who people are when they sign in, so that each work app does not have to. Staff sign in once and reach many apps. Okta is an identity provider, and 1Password, BeyondTrust and Cloudflare were among its customers.</p>
+        <p class="primer-aka">Short name: IdP. Glossary: <a class="glossary-link" href="../../glossary.html#term-idp">identity provider</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The secret values that prove who you are to a system, such as a username and password. A system cannot tell a stolen set from the real owner's. Two kinds leak in this story: a password, and session tokens.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🤖</span>Service account</p>
+        <p class="primer-def">An account used by a program or a system rather than by one person. This one had a username and password, and whoever held them could act as it. Okta had one that could read its customer support system.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-service-account">service account</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎟️</span>Session token</p>
+        <p class="primer-def">After you sign in, the site gives your browser a session token: proof that the sign-in already happened. The browser shows it with every later request, so you are not asked to sign in again. Anyone holding a copy is treated as you until it expires.</p>
+        <p class="primer-aka">The browser keeps it as a <a class="glossary-link" href="../../glossary.html#term-session-cookie">session cookie</a>, a small piece of data a site stores in the browser.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers, which count the attacker's moves rather than the steps below. Everything inside the dashed box runs at Okta: an employee's work laptop, the customer support system, and the space where each customer's staff sign in. The attacker starts outside it, with a password that had been copied out of Okta into an employee's personal Google account.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Okta support system attack</title>
+        <desc id="pl-map-desc">Chrome on an Okta work laptop copies a service account's password into an employee's personal Google account, and Okta thinks the attacker most likely got it from that personal account or device. The attacker uses the password to open customers' files in Okta's support system and takes the session tokens inside them. The attacker then uses those tokens to take over sessions at five Okta customers.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside Okta</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Okta</text>
+
+        <rect class="pl-n pl-n--key" x="12" y="74" width="144" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Google account</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">the employee's own</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Work laptop</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">Chrome saves passwords</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">outside Okta</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="206" width="160" height="64" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Support system</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">134 customers' files</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Customers' Okta</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">5 sessions taken over</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M232 106 L161 106" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 201" marker-end="url(#pl-ah)"/>
+          <path d="M156 224 L227 224" marker-end="url(#pl-ah)"/>
+          <path d="M232 252 L161 252" marker-end="url(#pl-ah)"/>
+          <path d="M84 270 L84 372 L227 372" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="194" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="194" y="110.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="84" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="176.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="191" cy="224" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="228.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="197" cy="252" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="256.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="191" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="376.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>Chrome on an Okta work laptop saves a service account's password and copies it to the employee's personal Google account.</li>
+          <li>Okta thinks the attacker most likely got the password from that personal account or a personal device.</li>
+          <li>The attacker uses the password to get into Okta's customer support system and opens files customers had uploaded.</li>
+          <li>The session tokens inside those files go back out to the attacker.</li>
+          <li>The attacker uses the copied session tokens to take over sessions at five Okta customers.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: A Password Leaves Okta</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Chrome on a work laptop copied a service account's password into an employee's personal Google account</div>
+        </div>
+        <p class="step-desc">An Okta employee was using a work laptop that Okta managed, meaning Okta's IT team controlled its settings. In Chrome, Google's web browser, the employee signed in to a personal Google profile: the saved passwords and settings Chrome keeps for one Google account. Chrome saved the username and password of an Okta service account. It copied them to the profile that was signed in, which was the personal one. The password now sat in a personal Google account, outside Okta's control.</p>
+        <p class="step-desc">Okta's own view is that the attacker most likely got the password through a break-in to that personal account, or to a personal device of the employee's. Nobody knowingly broke a rule. A browser feature did exactly what it was built to do.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture a company that runs the front desks of many office buildings. One of its staff saves the code to its records room on a company phone. That phone is signed in to the staff member's personal account, so it backs the code up there, out of the company's reach.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Chrome saves passwords to whichever Google account is signed in, and the work laptop allowed a personal one. The password then depended on the security of one person's own account and devices.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold in someone else's system. Here the foothold was the password of an Okta account.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-password-manager">Password manager</a>:</dt> <dd>software that saves passwords and fills them in. Chrome has one built in, and it copies saved passwords to the Google account signed in to the browser.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-shadow-it">Shadow IT</a>:</dt> <dd>work data or tools kept in services the company's security team cannot see or control. A work password in a personal Google account is a small example.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/003/" target="_blank" rel="noopener">T1555.003 Credentials from Web Browsers</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 Valid Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🗂 Step 2: Files Full of Tokens</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The account could read Okta's support system, where customers' troubleshooting files held live session tokens</div>
+        </div>
+        <p class="step-desc">With the service account's password, the attacker could read Okta's customer support system, where support cases and their attachments are kept. When a customer has a sign-in problem, support engineers ask for a HAR file: a recording of everything the customer's browser sent and received. HAR files are the fastest way to find the problem, and customers send them willingly.</p>
+        <p class="step-desc">A recording made while signed in also captures the live session token. So the support system of an identity provider had quietly filled up with working credentials belonging to its customers.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The front desks check each building's staff in and hand them a day pass, which doors accept without another ID check. The records room holds videos buildings sent in to show a door problem, and each shows someone's day pass. Anyone who can watch the videos can copy the passes.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Almost nobody on either side of a support ticket thinks of an attached file as a store of credentials. So these files had none of the protection customers gave the credentials they knew about.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-har-file">HAR file</a> (HTTP Archive):</dt> <dd>a recording of everything a browser sent and received while loading pages. HTTP is the language browsers and websites use to talk. One recorded while signed in contains the session token in use.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Collection</strong>. <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/" target="_blank" rel="noopener">T1213 Data from Information Repositories</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1539/" target="_blank" rel="noopener">T1539 Steal Web Session Cookie</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🎫 Step 3: Taking Over Sessions</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used session tokens from the files to take over sessions at five customers</div>
+        </div>
+        <p class="step-desc">The attacker took session tokens out of the HAR files and used them at five of Okta's customers. A session token is proof that the sign-in already happened, so using a copy skips the sign-in completely. There is no password to type and no MFA prompt. The session carries on, and to Okta it looks as if the real person is still working.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two ways into the same session</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal sign-in</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Customer's staff member</li>
+                <li class="trick-msg">types a password, then passes MFA</li>
+                <li class="trick-node">Okta</li>
+                <li class="trick-msg">checks both and issues a session token</li>
+                <li class="trick-node">Signed-in session</li>
+                <li class="trick-end">The person is signed in.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's way in</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">shows a session token copied from a support file</li>
+                <li class="trick-node">Okta</li>
+                <li class="trick-msg">sees a valid token and asks for nothing more</li>
+                <li class="trick-node">The same session</li>
+                <li class="trick-end">The session carries on as if the staff member were still there.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Files belonging to 134 customers were opened, and five had sessions taken over. Only tokens that were still valid when the attacker got to them were any use.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A stranger with the records-room code copies passes off the videos and takes them to client buildings. The door sees a valid day pass and opens without an ID check. Only passes still valid that day work.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The session tokens were portable. A token copied out of a file worked from the attacker's network just as it did for the customer's own staff.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pass-the-hash">Replaying a token</a>:</dt> <dd>using a copied token again to get in as its owner, without ever knowing the password.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-mfa">MFA</a> (multi-factor authentication):</dt> <dd>a second check at sign-in beyond the password, such as a code or a prompt on a phone. A replayed token skips it, because the sign-in already happened.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from one system an attacker has reached into others. Here the attacker moved from Okta's support system into customers' sessions.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Lateral Movement</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/004/" target="_blank" rel="noopener">T1550.004 Use Alternate Authentication Material: Web Session Cookie</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🕳 Step 4: The Logs Missed It</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Okta's own search found nothing for two weeks, because the attacker's downloads were logged as a different kind of event</div>
+        </div>
+        <p class="step-desc">The support system kept a log, its record of who opened which file. Opening an attachment from inside a support case made one kind of log entry. Going straight to the Files tab and opening the same file there made a completely different kind. That difference is the logging gap.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same file, two ways to open it</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">Opened from inside a case</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Someone working a case</li>
+                <li class="trick-msg">opens the attached file</li>
+                <li class="trick-node">Support system</li>
+                <li class="trick-msg">logs one kind of entry</li>
+                <li class="trick-node">Okta's search</li>
+                <li class="trick-end">The search finds it.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">Opened from the Files tab</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">opens the file from the Files tab</li>
+                <li class="trick-node">Support system</li>
+                <li class="trick-msg">logs a different kind of entry</li>
+                <li class="trick-node">Okta's search</li>
+                <li class="trick-end">The search finds nothing.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Customers had begun reporting suspicious activity (step 5 gives the dates), and Okta investigated. Its search looked for the first kind, so the attacker's direct downloads were not in the results. For 14 days the evidence said nothing had happened. That changed on October 13, when BeyondTrust, a security software company that uses Okta, handed over an IOC: a suspicious IP address. An IP address is the number that identifies a computer's connection on the internet, and Okta could search for that one directly.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The records room's sign-out book has two columns: files taken from a case folder, and files taken straight off the shelf. The investigators read only the case-folder column. The stranger's visits sat in the other one.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The downloads were in the logs, but as the kind of entry Okta's search did not look for. Having a record and having a search that would find this are different things.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ioc">IOC</a> (indicator of compromise):</dt> <dd>a clue that points to an attacker, such as a file, a web address or an IP address. The address BeyondTrust handed over was one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Defense Impairment</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/002/" target="_blank" rel="noopener">T1685.002 Disable or Modify Tools: Disable or Modify Cloud Log</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">📣 Step 5: Customers Raise the Alarm</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Three customers reported suspicious activity before Okta found the account, and Cloudflare later caught the attacker on its own</div>
+        </div>
+        <p class="step-desc">1Password makes a password manager of the same name. It noticed something wrong the day after access began, and told Okta on September 29. BeyondTrust spotted the stolen tokens being used against its own tenant, reported it on October 2 and kept pressing Okta about it. A third customer, which Okta does not name, reported suspicious activity on October 12. Okta found the service account on October 16, using the IP address BeyondTrust had given it.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Three reports before Okta found the account</p>
+          <ol class="days" role="list">
+            <li><strong>Sep 29</strong><span>1Password reports trouble</span></li>
+            <li><strong>Oct 2</strong><span>BeyondTrust reports trouble</span></li>
+            <li><strong>Oct 12</strong><span>A third customer reports trouble</span></li>
+            <li><strong>Oct 16</strong><span>Okta finds the account</span></li>
+            <li><strong>Oct 18</strong><span>Cloudflare finds the attacker</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">Cloudflare, which runs a network that protects and speeds up websites, found the attacker in its own Okta tenant on October 18. It contacted Okta before Okta had sent it any breach notification. Each time, a customer watching its own identity provider caught what the identity provider had not.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Client companies spot strangers with valid passes inside their own buildings and call the front-desk company. One of them also says where the stranger came from. That is what lets the investigators find the right lines in the sign-out book.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-tenant">Tenant</a>:</dt> <dd>one customer's own private space inside a shared service such as Okta, holding its users and sign-in settings. Each Okta customer has one.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-breach-notification">Breach notification</a>:</dt> <dd>telling the people and companies affected by an attack that their systems or data may have been reached.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Detection</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Step 6: Closing the Holes</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Okta shut off the account, blocked personal profiles on work laptops and offered a way to tie administrator sessions to their network</div>
+        </div>
+        <p class="step-desc">Okta's incident response worked on four layers. It disabled the service account. It blocked sign-in to personal Google profiles on its managed laptops, with a setting in Chrome Enterprise, the version of Chrome a company controls. That closes the root cause with a rule instead of asking people to be careful. It also improved detection and monitoring for the support system, which deals with the logging gap from step 4.</p>
+        <p class="step-desc">The last fix goes after the token problem itself. Okta released token binding for Okta administrator sessions, the sessions of the people who manage a customer's Okta settings. It is an early-access feature that customers can turn on. With it on, an administrator has to sign in again if Okta detects that the network the session comes from has changed. A leaked administrator token is then not enough on its own from the attacker's network. This is the lasting fix, because HAR files will keep containing tokens whatever customers are asked to do.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The front-desk company cancels the records-room code and stops company phones from signing in to personal accounts. It keeps a closer watch on the records room. Clients can also switch on a new rule for their building managers' passes: one that turns up from somewhere new stops working until the holder shows ID again.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-incident-response">Incident response</a>:</dt> <dd>the work of stopping an attack, shutting the attacker out and fixing what let them in.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-token-binding">Token binding</a>:</dt> <dd>tying a session token to something only its owner has, such as the network it was issued on, so a stolen copy stops working anywhere else. Okta's version makes an administrator sign in again when the network changes.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Response</strong>. It has no ATT&amp;CK code, because it is the response, not a move by the attacker.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Block personal browser profiles on work laptops with a setting, not a request.</strong> Chrome Enterprise can limit sign-in to the company's own accounts, so a work password cannot sync to a personal one. Keep work passwords in a company password manager rather than the browser's. Here the browser's own manager copied a work password to a personal account by default, so the fix has to be a setting, not a request.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Clean a HAR file before sending it, then end the session it was recorded from.</strong> Open-source tools strip the tokens out of a HAR file. Ending the session afterwards makes any token left inside useless. Treat any file that records a browser's full requests as a set of credentials.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Tie session tokens to where they were issued, and keep sessions short for accounts with wide powers.</strong> Where the identity provider offers it, binding a token to its network or device makes a stolen copy useless elsewhere. Short sessions for accounts such as administrators mean leaked tokens expire before they can be used.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Test whether your logs answer the questions an investigation will ask.</strong> Take real questions, such as who opened this file, and check that the logs answer them whichever screen was used. Here two ways to the same file made two different kinds of entry.</div>
+        <div class="def-item"><span class="def-step">Steps 3 and 5</span><strong>Watch your own identity provider's records yourself.</strong> Three customers reported suspicious activity before Okta found the account. Alert on a session that appears with no sign-in before it, which is the trace this attack leaves.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same six steps with the details this page leaves out: the questions to ask a vendor about the support files it keeps, a comparison with two other token attacks, the share of Okta's customers affected, the exact alerts the defences recommend, and a slide deck you can download.</p>
+      <p><a href="../okta-support-har.html">Read the technical kill chain for Okta Support System 2023</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://sec.okta.com/articles/2023/11/unauthorized-access-oktas-support-case-management-system-root-cause/" target="_blank" rel="noopener">Okta Security, root cause and remediation</a>
+        <a class="src-link" href="https://blog.cloudflare.com/how-cloudflare-mitigated-yet-another-okta-compromise/" target="_blank" rel="noopener">Cloudflare, how it mitigated the attack</a>
+        <a class="src-link" href="https://blog.1password.com/okta-incident/" target="_blank" rel="noopener">1Password, its response to the Okta incident</a>
+        <a class="src-link" href="https://www.beyondtrust.com/blog/entry/okta-support-unit-breach" target="_blank" rel="noopener">BeyondTrust, the Okta support unit breach</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/004/" target="_blank" rel="noopener">MITRE T1550.004</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../okta-support-har.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
