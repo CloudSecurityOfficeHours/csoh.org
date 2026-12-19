@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="SolarWinds in plain language: how a tampered software update led attackers to forge sign-ins and read US government email in Microsoft's cloud.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="SolarWinds 2020, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2020">
+    <title>SolarWinds 2020 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/solarwinds.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/solarwinds.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/solarwinds.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="SolarWinds 2020 Breach Explained for Beginners">
+    <meta property="og:description" content="SolarWinds in plain language: how a tampered software update led attackers to forge sign-ins and read US government email in Microsoft's cloud.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-18">
+    <meta property="article:modified_time" content="2026-12-18">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="SolarWinds 2020">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2020">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/solarwinds.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/solarwinds.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="SolarWinds 2020 Breach Explained for Beginners">
+    <meta name="twitter:description" content="SolarWinds in plain language: how a tampered software update led attackers to forge sign-ins and read US government email in Microsoft's cloud.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/solarwinds.jpg">
+    <!-- Resource hints: warm up TCP+TLS to high-traffic external origins
+         (the Zoom signup, GitHub, sponsor link, and YouTube image CDN
+         that hosts the presentation card thumbnails). Saves 100-300ms
+         on the first navigation/hover-to-fetch to each. -->
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "SolarWinds 2020: Tampered Update → Hidden Code Calls Home → Forged Sign-In Passes → Months of Email Read",
+      "description": "SolarWinds in plain language: how a tampered software update led attackers to forge sign-ins and read US government email in Microsoft's cloud.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-18",
+      "dateModified": "2026-12-18",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/solarwinds.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/solarwinds.html",
+      "about": {
+        "@type": "Event",
+        "name": "SolarWinds SUNBURST Supply Chain Attack",
+        "startDate": "2020-03",
+        "description": "Build-system compromise leading to SUNBURST backdoor in Orion updates, on-prem to cloud pivot via Golden SAML."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "SolarWinds 2020",
+          "item": "https://csoh.org/breaches/solarwinds.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/solarwinds.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../solarwinds.html">SolarWinds 2020</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>SolarWinds 2020: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="solarwinds-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">October 2019 to December 2020 (first tampered build to disclosure)</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-azure"><a class="glossary-link" href="../../glossary.html#term-entra-id">Azure AD</a></span>
+      <span class="prov-tag prov-aws">AWS</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="solarwinds.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../solarwinds.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">SolarWinds: Tampered Update → Hidden Code Calls Home → Forged Sign-In Passes → Months of Email Read</h2>
+    <p class="inc-summary">In 2019 and 2020, attackers hid code inside updates to Orion, SolarWinds software that organizations install to watch over their own networks, and up to 18,000 customers downloaded them, by SolarWinds' count. At chosen targets, including US government agencies, the attackers took over the victims' own networks. From there they forged the passes that let staff sign in to Microsoft's cloud, and read email for months. It all became public in December 2020, about 14 months after the first tampered build.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Up to 18,000</strong> customers downloaded the tampered Orion versions, by SolarWinds' count. Far fewer were hacked.</div>
+      <div class="inc-stat"><strong>~100</strong> private companies and 9 federal agencies broken into (White House, February 2021)</div>
+      <div class="inc-stat"><strong>~14 months</strong> from the first tampered build (October 2019) until it became public</div>
+      <div class="inc-stat"><strong>Who did it:</strong> a hacking group known as APT29 or Cozy Bear. The US and UK governments say it is Russia's foreign intelligence service, the SVR.</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took six. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏭</span>Supply chain attack</p>
+        <p class="primer-def">Breaking into a company that makes something many others use, so the harm reaches its customers inside a product they trust. Here the company was SolarWinds, and the product was Orion.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-supply-chain">supply chain attack</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">✍️</span>Code signing</p>
+        <p class="primer-def">A software maker puts a digital signature on each update, made with a key: a long secret number that only the maker holds. Computers check the signature before installing, to confirm who made the update and that nobody changed it on the way. Orion's tampered updates passed this check, because the hidden code went in before they were signed.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-code-signing">code signing</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏢</span>The network and the cloud</p>
+        <p class="primer-def">An organization's own network is the computers it runs itself, joined together. A server is one of those computers that does a job for the others, such as checking sign-ins. Email can live somewhere else, in a service rented from a cloud company: these victims used Microsoft 365, Microsoft's online email and office service.</p>
+        <p class="primer-aka">A rented, ready-made service like this is called <a class="glossary-link" href="../../glossary.html#term-saas">SaaS</a>.</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🗂️</span>Active Directory</p>
+        <p class="primer-def">Most organizations keep the accounts for their own network in Microsoft's Active Directory (AD): who works there, which computers they use, and what each may do. Its top accounts, called domain admins, can change anything in it. (A domain here is a network's set of accounts, not a web address.)</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-active-directory">Active Directory</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎫</span>Single sign-on</p>
+        <p class="primer-def">Signing in once and being let into many services. A sign-in server checks who the person is, then hands out a pass stamped with its own secret signing key, and other services let in anyone whose pass carries that stamp. The victims' sign-in server ran ADFS, Microsoft software that issues these passes.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-sso">SSO</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☁️</span>Azure AD</p>
+        <p class="primer-def">The accounts behind Microsoft 365 live in Azure AD, since renamed Microsoft Entra ID. Despite the name, it is a separate system from the Active Directory inside the network. Many organizations set Azure AD to accept passes from their own sign-in server, and that trust is the bridge the attackers crossed from the network into the cloud.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-entra-id">Azure AD (Entra ID)</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box is one victim's own network, and its email sits outside it, in Microsoft's cloud. The attackers start on the left, and the tampered update carries them in. The numbers count moves on the map, not the steps further down.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the SolarWinds attack</title>
+        <desc id="pl-map-desc">Attackers break into SolarWinds, which ships a tampered Orion update to a victim's Orion server. The hidden code calls home, and the attackers send more tools back. They reach the victim's sign-in server, copy its signing key, and use the copy to make passes that Microsoft 365 accepts, so they can read the victim's email.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">A victim's own network</text>
+
+        <rect class="pl-n" x="12" y="74" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">SolarWinds</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">makes Orion updates</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attackers</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n pl-n--data" x="12" y="338" width="144" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Microsoft 365</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the victim's email</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Orion server</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">watches the network</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="338" width="160" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Sign-in server</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">holds the signing key</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 206 L84 143" marker-end="url(#pl-ah)"/>
+          <path d="M156 106 L227 106" marker-end="url(#pl-ah)"/>
+          <path d="M290 138 L290 224 L161 224" marker-end="url(#pl-ah)"/>
+          <path d="M156 252 L334 252 L334 143" marker-end="url(#pl-ah)"/>
+          <path d="M370 138 L370 333" marker-end="url(#pl-ah)"/>
+          <path d="M260 338 L260 300 L130 300 L130 275" marker-end="url(#pl-ah)"/>
+          <path d="M84 270 L84 333" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="84" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="176.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="191" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="110.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="290" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="290" y="176.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="334" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="334" y="176.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="370" cy="302" r="11" fill="#dc2626"/><text class="pl-badge-n" x="370" y="306.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="226" cy="300" r="11" fill="#dc2626"/><text class="pl-badge-n" x="226" y="304.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="84" cy="302" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="306.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attackers break into SolarWinds and hide code in Orion while it is being built.</li>
+          <li>SolarWinds ships the tampered update with its real signature, and the victim installs it on its Orion server.</li>
+          <li>The hidden code calls home in disguise. At chosen victims, the attackers send more tools back down.</li>
+          <li>From the Orion server they take over the network's most powerful accounts and reach the sign-in server.</li>
+          <li>They copy the sign-in server's signing key and take the copy away.</li>
+          <li>With their copy they make sign-in passes of their own, and Microsoft 365 lets them in to read email.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">🏗 Step 1: Poisoning the Factory</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers hid their code inside Orion while SolarWinds built it</div>
+        </div>
+        <p class="step-desc">The attackers got into SolarWinds' build pipeline, the system that turns Orion's code into the finished program. There they installed a program called SUNSPOT, which watched each build and slipped extra code into one of Orion's files as it was put together. That extra code was a backdoor, named SUNBURST. The finished file was then signed with SolarWinds' real signature, so it looked genuine.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same build, two results</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal build</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Orion's code</li>
+                <li class="trick-msg">goes in</li>
+                <li class="trick-node">Build pipeline</li>
+                <li class="trick-msg">builds it, then it is signed</li>
+                <li class="trick-node">Orion update</li>
+                <li class="trick-end">Customers get what SolarWinds wrote.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The tampered build</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Orion's code</li>
+                <li class="trick-msg">goes in, watched by SUNSPOT</li>
+                <li class="trick-node trick-node--bad">Build pipeline</li>
+                <li class="trick-msg">SUNBURST is added, then it is signed</li>
+                <li class="trick-node">Orion update</li>
+                <li class="trick-end">Customers get the backdoor too, signed as genuine.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">When the attackers first got in is not known. SolarWinds says they had access for at least nine months before October 2019, when they ran a test of slipping code into an Orion build. The first updates carrying SUNBURST went out to customers around March 2020.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture a factory that makes control panels to watch over office buildings, and every so often sends each panel a new part to fit. Someone slips onto the assembly line and hides a tiny radio inside the next batch of parts. The factory's tamper seal goes on afterwards, as usual, so the parts look untouched.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Customers trusted anything carrying SolarWinds' signature, and the signature only proved the file came from SolarWinds. It could not show that the build pipeline itself had been tampered with.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ci-cd">Build pipeline</a>:</dt> <dd>the automated system that turns a team's code into the finished program it ships. Security people often call it CI/CD.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-backdoor">Backdoor</a>:</dt> <dd>hidden code that lets an attacker into a system without going through its normal sign-in. SUNBURST was one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Supply Chain</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">📡 Step 2: Calling Home in Disguise</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Customers installed the update, and the hidden code quietly called home</div>
+        </div>
+        <p class="step-desc">From around March 2020, customers installed the tampered Orion updates. SUNBURST stayed quiet for about two weeks, then opened a command and control channel: short messages to and from a web address the attackers controlled. It hid details about each victim's network inside the names it asked DNS to look up. It also made its traffic look like Orion's own reports back to SolarWinds. The attackers then chose which victims were worth going further with.</p>
+        <p class="step-desc">SolarWinds' figure of up to 18,000 customers counted downloads, including customers who never installed the update or ran it on servers cut off from the internet. In May 2021 it estimated that fewer than 100 customers were actually hacked through SUNBURST.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Once a building fits the new part, the hidden radio sends messages to the intruders, dressed up to sound like the panel's routine reports to the factory. The intruders read them and pick the few buildings they want to enter.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The messages looked like the traffic a network expects from Orion. CyberArk, a security company, says the two-week pause also helped the attackers cover their tracks.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-c2">C2</a> (command and control):</dt> <dd>the channel attackers use to send orders to code they have planted, and to hear back from it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dns">DNS</a> (Domain Name System):</dt> <dd>the internet's address book, which turns a name such as csoh.org into the number a computer connects to. SUNBURST hid its messages in the names it asked about.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Backdoor Activation and C2 Beaconing</strong>. <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1071/004/" target="_blank" rel="noopener">T1071.004 DNS C2</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔼 Step 3: Taking Over the Network</div>
+    <div class="kc-step step-p">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At chosen victims, the attackers took control of the whole network</div>
+        </div>
+        <p class="step-desc">At high-value targets, SUNBURST brought in a second program, TEARDROP, whose job was to start the next tool. TEARDROP started Cobalt Strike BEACON, a remote-control tool, so the attackers could work hands-on. With it they moved from computer to computer, which is called lateral movement.</p>
+        <p class="step-desc">The sources do not say exactly how they then climbed to domain admin in Active Directory, a climb called privilege escalation. CyberArk says they most likely took credentials stored in Orion's own database, and <a class="glossary-link" href="../../glossary.html#term-mitre">MITRE</a> says they used domain admin accounts to move around. With that control, they could go after the network's sign-in server.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>At the chosen buildings, the intruders use the radio to send in a remote-controlled helper that can walk from room to room. The panel keeps copies of some of the building's door codes, and those most likely helped them get the master code that opens everything.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Software that watches over a whole network usually needs accounts on the computers it checks. The sources do not say for sure how they did it, but CyberArk says Orion's database stored Active Directory credentials, which would let the attackers climb fast.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>gaining more power in a system than the attacker started with. Here the climb ended at domain admin.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from the first computer an attacker controls to others in the same network.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a>:</dt> <dd>the secret values that prove identity to a system: a password for a person, or a similar secret value for a program.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>On-Prem Privilege Escalation</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1078/002/" target="_blank" rel="noopener">T1078.002 Domain Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">☁️ Step 4: Forging Sign-In Passes</div>
+    <div class="kc-step step-b">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">They copied the sign-in server's signing key and forged their own passes</div>
+        </div>
+        <p class="step-desc">The ADFS sign-in server writes its passes in a standard format called SAML. With domain admin control, the attackers copied the server's private signing key, along with its certificate: the public record that tells other services which key to trust. With the key, they could write a pass for any user, including the most powerful administrators, and sign it so it looked real. Microsoft's cloud accepted the forged passes as genuine. It asked for no second check, such as MFA, because the pass itself is the proof that the person already signed in. Forging passes this way is called Golden SAML.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two ways into Microsoft 365</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A real sign-in</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Employee</li>
+                <li class="trick-msg">password and second check</li>
+                <li class="trick-node trick-node--key">Sign-in server</li>
+                <li class="trick-msg">stamps a pass with its signing key</li>
+                <li class="trick-node">Microsoft 365</li>
+                <li class="trick-end">The employee is let in.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">A forged pass</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attackers</li>
+                <li class="trick-msg">write a pass for any user they choose</li>
+                <li class="trick-node trick-node--key">Copied signing key</li>
+                <li class="trick-msg">signs it, so it looks real</li>
+                <li class="trick-node">Microsoft 365</li>
+                <li class="trick-end">They are let in, and no second check is asked for.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">CyberArk notes that these signing certificates are almost never changed, so the copied key could keep working for a long time without anyone noticing.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The intruders reach the building's pass office and copy its official stamp. The company's offices in a tower across town let in anyone with a stamped pass, so now the intruders can make a pass for anyone, even the boss. The tower's desk skips its second check, because a stamped pass says the check was already done.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Microsoft's cloud trusted anything signed with that key, and nothing else proved who was really signing in. The key sat on a server inside the network, where domain admin control could reach it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-saml-2-0">SAML</a> (Security Assertion Markup Language):</dt> <dd>the standard format for these sign-in passes: a signed note saying who the person is.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-golden-saml">Golden SAML</a>:</dt> <dd>forging SAML passes with a stolen signing key, so the attacker can sign in as anyone.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-mfa">MFA</a> (multi-factor authentication):</dt> <dd>a second check at sign-in on top of the password, such as a code from a phone. A forged pass skips it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>On-Prem to Cloud Pivot</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1606/002/" target="_blank" rel="noopener">T1606.002 SAML Token Forgery</a> <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1550/" target="_blank" rel="noopener">T1550 Use Alternate Auth Material</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📬 Step 5: Reading Email, Staying In</div>
+    <div class="kc-step step-c">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">They read government email and planted ways back into the cloud</div>
+        </div>
+        <p class="step-desc">The attackers got into Microsoft 365 at a number of US government agencies. The Justice Department said its Microsoft email was accessed. Senator Ron Wyden said Microsoft had told the Treasury Department that dozens of its email accounts were compromised. In February 2021 the White House said 9 federal agencies and about 100 private companies had been hit, without naming them. That count and SolarWinds' own estimate in Step 2 come from different sources.</p>
+        <p class="step-desc">The attackers also changed Azure AD so they could keep coming back, which is called persistence. They added new sign-in servers to the list Azure AD trusts, so passes from those servers would be accepted too. They gave apps standing permissions through OAuth. And they added credentials to service principals, the accounts apps use, for ongoing access. All of this stayed in place after Orion was removed from the victims' networks.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Inside the tower, the intruders read the company's mail. They also add a new pass office to the tower's trusted list and hand out standing permission slips. Pulling the new part out of the panel later does nothing about either.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>With forged administrator passes, the attackers could change Azure AD's settings like any administrator.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>the ways attackers keep their access after the first way in is closed.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-oauth-2-0">OAuth</a>:</dt> <dd>a standard way to give an app lasting permission to use an account's data without sharing a password.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-service-principal">Service principal</a>:</dt> <dd>an account in Azure AD that belongs to an app instead of a person.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Cloud Espionage and Persistence</strong>. <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1114/002/" target="_blank" rel="noopener">T1114.002 Remote Email Collection</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1098/" target="_blank" rel="noopener">T1098 Account Manipulation</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🚨 Step 6: Found by Another Victim</div>
+    <div class="kc-step step-g">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A security company found its own tools stolen and traced the theft to Orion</div>
+        </div>
+        <p class="step-desc">FireEye, a security company, found during an internal investigation that its own red team tools had been stolen. It traced the break-in to a tampered Orion update and announced it on December 13, 2020. That set off incident response around the world. The US Cybersecurity and Infrastructure Security Agency (<a class="glossary-link" href="../../glossary.html#term-cisa">CISA</a>) ordered federal civilian agencies to immediately disconnect or power down the affected Orion versions.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">About 14 months</p>
+          <ol class="days" role="list">
+            <li><strong>Oct 2019</strong><span>A test: code slipped into an Orion build</span></li>
+            <li class="days-gap"><strong>~14 months</strong><span>Tampered updates go out from around March 2020</span></li>
+            <li><strong>Dec 13, 2020</strong><span>FireEye goes public</span></li>
+          </ol>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The radio is found when one customer, a firm that tests building security for a living, notices its own testing kit has gone missing. It traces the theft back to the new part and warns everyone.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-red-team">Red team</a>:</dt> <dd>a team that attacks its own organization's systems, or a client's, to find weaknesses before real attackers do. FireEye's stolen tools were this kind.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-incident-response">Incident response</a>:</dt> <dd>the work of finding, containing and cleaning up after an attack.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Guard the build pipeline as closely as the systems customers use.</strong> Watch the computers that build the software with security tools, and check that what comes out matches the code that went in. Building the same code twice, separately, and comparing the results shows whether anything was slipped in.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Protect the sign-in server as carefully as the servers that run Active Directory.</strong> It holds the key the cloud trusts for every sign-in. Keep it off the internet and manage it only from dedicated admin computers. Keep its signing key in a <a class="glossary-link" href="../../glossary.html#term-hsm">hardware security module</a>, a device built so the key cannot be copied out, and watch the server closely.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Check every cloud sign-in against the sign-in server's own records.</strong> A real sign-in leaves a record on both the sign-in server and Azure AD. An Azure AD sign-in with no matching record on the sign-in server is a strong sign of a forged pass.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Regularly review who and what Azure AD trusts.</strong> List its trusted sign-in servers, the permissions granted to apps and the service principals, and look into anything new and powerful. Azure AD's own change records, or Microsoft's <span class="no-glossary">Defender for Cloud Apps</span>, a tool that watches cloud apps, can flag new high-privilege apps.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Plan to clean out the cloud as its own step.</strong> When the network has been broken into, assume Azure AD may have been changed too. Its trusted sign-in servers, app permissions and service principals each need checking and clearing, apart from cleaning up the network.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same six steps with the details this page leaves out: the Orion file that was changed, the web address the hidden code called, the log entries that give away a forged pass, the Orion versions agencies had to unplug, and a slide deck you can download.</p>
+      <p><a href="../solarwinds.html">Read the technical kill chain for SolarWinds 2020</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://attack.mitre.org/campaigns/C0024/" target="_blank" rel="noopener">MITRE C0024</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/news/remediating-networks-affected-solarwinds-and-active-directorym365-compromise" target="_blank" rel="noopener">CISA Remediation</a>
+        <a class="src-link" href="https://web.archive.org/web/20260412233530/https://www.cyberark.com/resources/blog/the-anatomy-of-the-solarwinds-attack-chain" target="_blank" rel="noopener">CyberArk Golden SAML</a>
+        <a class="src-link" href="https://www.sygnia.co/threat-reports-and-advisories/golden-saml-attack/" target="_blank" rel="noopener">Sygnia Detection</a>
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/solarstorm-supply-chain-attack-timeline/" target="_blank" rel="noopener">Palo Alto Timeline</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1606/002/" target="_blank" rel="noopener">MITRE T1606.002</a>
+        <a class="src-link" href="https://www.solarwinds.com/blog/an-investigative-update-of-the-cyberattack" target="_blank" rel="noopener">SolarWinds Investigative Update (May 2021)</a>
+        <a class="src-link" href="https://bidenwhitehouse.archives.gov/briefing-room/press-briefings/2021/02/17/press-briefing-by-press-secretary-jen-psaki-and-deputy-national-security-advisor-for-cyber-and-emerging-technology-anne-neuberger-february-17-2021/" target="_blank" rel="noopener">White House Briefing (Feb 2021)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/directives/ed-21-01-mitigate-solarwinds-orion-code-compromise" target="_blank" rel="noopener">CISA ED 21-01</a>
+        <a class="src-link" href="https://www.crowdstrike.com/en-us/blog/sunspot-malware-technical-analysis/" target="_blank" rel="noopener">CrowdStrike SUNSPOT</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/evasive-attacker-leverages-solarwinds-supply-chain-compromises-with-sunburst-backdoor" target="_blank" rel="noopener">FireEye SUNBURST Analysis</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/unauthorized-access-of-fireeye-red-team-tools" target="_blank" rel="noopener">FireEye Red Team Tools</a>
+        <a class="src-link" href="https://www.govinfo.gov/content/pkg/CHRG-117shrg45485/html/CHRG-117shrg45485.htm" target="_blank" rel="noopener">Senate Intelligence Hearing (Feb 2021)</a>
+        <a class="src-link" href="https://www.justice.gov/archives/opa/pr/department-justice-statement-solarwinds-update" target="_blank" rel="noopener">DOJ Statement (Jan 2021)</a>
+        <a class="src-link" href="https://www.finance.senate.gov/ranking-members-news/wyden-statement-following-treasury-and-irs-briefing-on-solarwinds-hack/" target="_blank" rel="noopener">Sen. Wyden on Treasury (Dec 2020)</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../solarwinds.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
