@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A plain-language walk through the 2026 Hex.pm attack: trick requests that needed no login ran commands on six servers, and what Hex.pm then checked.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Hex.pm 2026, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, Hex.pm, Hex package manager, Elixir, Erlang, Gleam, package registry, CVE-2026-129514, unauthenticated remote code execution, deserialization of untrusted data, Erlang external term format, registry signing key, key rotation, software supply chain, Google Cloud, AWS, incident response">
+    <title>Hex.pm 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/hexpm-registry-rce.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/hexpm-registry-rce.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/hexpm-registry-rce.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Hex.pm 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="A plain-language walk through the 2026 Hex.pm attack: trick requests that needed no login ran commands on six servers, and what Hex.pm then checked.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Hex.pm 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="Hex.pm">
+    <meta property="article:tag" content="package registry">
+    <meta property="article:tag" content="Elixir">
+    <meta property="article:tag" content="Erlang">
+    <meta property="article:tag" content="CVE-2026-129514">
+    <meta property="article:tag" content="deserialization">
+    <meta property="article:tag" content="registry signing key">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/hexpm-registry-rce.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/hexpm-registry-rce.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Hex.pm 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="A plain-language walk through the 2026 Hex.pm attack: trick requests that needed no login ran commands on six servers, and what Hex.pm then checked.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/hexpm-registry-rce.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Hex.pm 2026: A 2016 Flaw → Trick Requests, No Login → Commands on Six Servers → Signing Key Not Rotated",
+      "description": "A plain-language walk through the 2026 Hex.pm attack: trick requests that needed no login ran commands on six servers, and what Hex.pm then checked.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/hexpm-registry-rce.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/hexpm-registry-rce.html",
+      "about": {
+        "@type": "Event",
+        "name": "Exploitation of CVE-2026-129514 against the hex.pm package registry on November 23, 2026",
+        "startDate": "2026-11-23",
+        "endDate": "2026-11-23",
+        "description": "On November 23, 2026 an unidentified party exploited CVE-2026-129514 against hex.pm, the package registry for Elixir, Erlang and Gleam, operated by Six Colors AB. According to Hex.pm, the server decoded unauthenticated request bodies in Erlang term format before routing and authentication, with a decoder that let struct values through, and chained struct values led to operating system command execution as the user of the server process. A safety check in that decoder had been removed on February 23, 2016. The Erlang Ecosystem Foundation's CVE Numbering Authority scores the flaw 10.0 under CVSS v4.0. Hex.pm counts 69 exploit requests from two addresses between 18:16:00 and 18:29:33 UTC, and says commands ran on six web servers, three of which were started at 18:28 still on the vulnerable build. Its error tracker recorded an error for each request, its first response on the servers was at 18:23:55, every server was replaced with a patched build by 18:31, and a firewall rule denied all attacker traffic from 18:33:48. Hex.pm says it found no modified packages, no unexplained database changes and no lasting access, and that all 23 releases published during the incident match its audit log. It says it cannot rule out that the attacker read data in the database, including email addresses, password hashes, API key hashes, 2FA secrets, sessions and audit logs, or read private packages or private documentation, because those reads were either not logged or would look like its own servers' reads. It rotated its storage, CDN, email and database credentials and the keys that sign sessions and access tokens, which logged every user out, and reported the incident to the Swedish data protection authority IMY, to CISA and to ENISA the same evening. The registry signing key was readable by the compromised process and was excluded from the rotation; Hex.pm told users to fetch packages only from repo.hex.pm and not to trust third-party mirrors until Hex clients ship with a new signing system, and as of November 29, 2026 no such release had been published. The attacker has not been identified, and Hex.pm's published review of earlier activity covers the attacker's two addresses from November 19, 2026."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Hex.pm 2026",
+          "item": "https://csoh.org/breaches/hexpm-registry-rce.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/hexpm-registry-rce.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../hexpm-registry-rce.html">Hex.pm 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Hex.pm 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="hexpm-registry-rce-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">November 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green">Package Registry / GCP / AWS</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="hexpm-registry-rce.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../hexpm-registry-rce.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Hex.pm: A 2016 Flaw → Trick Requests, No Login → Commands on Six Servers → Signing Key Not Rotated</h2>
+    <p class="inc-summary">On November 23, 2026 an attacker sent 69 trick requests, needing no login, to hex.pm, the package registry for Elixir, Erlang and Gleam. A safety check removed in 2016 let the requests run commands on six web servers, and every server was on a fixed version 15 minutes after the first request. Hex.pm's checks found no changed package and no unexplained database change, but it cannot rule out that account data was read. The key that signs the registry's files was within reach of those commands and was left out of the credentials Hex.pm replaced.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>69</strong> trick requests reached hex.pm from two internet addresses on November 23, 2026, by Hex.pm's count</div>
+      <div class="inc-stat"><strong>Six</strong> web servers ran the attacker's commands; three of them were started during the response, still on the old version</div>
+      <div class="inc-stat"><strong>February 23, 2016</strong> is when the safety check came out of the code; hex.pm had the flaw from then until the attack</div>
+      <div class="inc-stat"><strong>The signing key</strong> was within reach of the commands, was left out of the replacements, and nothing public shows it replaced as of November 29, 2026</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This page tells it in eight steps: the flaw, how Hex.pm thinks the attacker prepared, the attack, then what the attacker could reach, what Hex.pm checked and how it responded. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Five ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>Package registry</p>
+        <p class="primer-def">A package registry is a website that stores shared packages of code and hands them to the tools programmers use to install them. Projects trust whatever the registry hands out under a package's name. Hex.pm is the registry for the Elixir, Erlang and Gleam languages.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-package-registry">Package registry</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">💥</span>Remote code execution (RCE)</p>
+        <p class="primer-def">Remote code execution means an attacker can make someone else's computer run commands of the attacker's choosing, from far away. Here it let someone who never logged in run commands on six of Hex.pm's web servers.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-rce">RCE (Remote Code Execution)</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">Credentials are the passwords and secret keys that prove who someone is, or which program is allowed in. Servers hold them too, so they can reach databases and storage. Hex.pm's web servers held the credentials for its database and its file storage.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔄</span>Credential rotation</p>
+        <p class="primer-def">Credential rotation means replacing a password or key with a new one, so the old one stops working. A team does it when a credential may have been copied. Hex.pm rotated almost everything the attacker could have read by the next morning.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">✍️</span>Signing key</p>
+        <p class="primer-def">A signing key is the secret half of a key pair. It stamps files, and anyone with the matching public key can check that a stamp is real, which shows the files are genuine and unchanged. Hex.pm's signing key stamps the registry's files, which Hex clients, the tools that download packages, read when they add or upgrade a package.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-signing-key">Signing key</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. The dashed box is Hex.pm's own systems, and the attacker starts outside it, at top left. The error tracker sits outside too, because it is a separate service that Hex.pm sends its error reports to, and a dashed arrow is traffic that was refused. The boxes with no arrows were within reach of the attacker's commands, and Steps 4 to 7 say what Hex.pm could check about them.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Hex.pm attack</title>
+        <desc id="pl-map-desc">An attacker outside Hex.pm sends trick requests to its web servers, which run the attacker's commands. Each request causes an error that the error tracker records. The web servers could reach the credentials and signing key, the database and the package files. Hex.pm then blocks the attacker's traffic.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside Hex.pm</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">two addresses</text>
+
+        <rect class="pl-n" x="12" y="206" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Error tracker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">records each error</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Web servers</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">six ran commands</text>
+
+        <rect class="pl-n pl-n--key" x="222" y="206" width="130" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Credentials</text>
+        <text class="pl-t pl-t--soft" x="287" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">and signing key</text>
+
+        <rect class="pl-n pl-n--data" x="400" y="206" width="130" height="64" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Database</text>
+        <text class="pl-t pl-t--soft" x="465" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">account details</text>
+
+        <rect class="pl-n pl-n--data" x="372" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Package files</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">none found changed</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M250 138 L250 172 L84 172 L84 201" marker-end="url(#pl-ah)"/>
+          <path d="M156 120 L227 120" stroke-dasharray="6 5" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="170" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="170" y="176.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="191" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="124.5" fill="#fff">3</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker sends 69 trick requests that need no login. Each makes a web server fail, and writing up a failure can run the attacker's commands. Six servers ran them.</li>
+          <li>The failure reports reach the error tracker, which records every one. That is how Hex.pm noticed.</li>
+          <li>Hex.pm blocks the attacker's traffic. From 18:33:48 every request from the attacker is refused.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🕰️ Step 1: A Safety Check Removed</div>
+    <div class="kc-step step-r" data-tech-steps="01">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The hex.pm server unpacked requests in a special format before checking any login, and in 2016 a safety check on that step was removed</div>
+        </div>
+        <p class="step-desc">Programs usually send each other data in plain formats. Hex.pm's server also took requests in Erlang's own format, which can carry any kind of value the language has. Reading it rebuilds those values inside the server, where some kinds get special handling. Hex.pm says this ran before the server checked who was asking, so anyone could reach it.</p>
+        <p class="step-desc">Unpacking data like this is called deserialization, so the flaw is a case of insecure deserialization. On February 23, 2016 a change to the code removed a check that let only simple values through. The change's note said only "Fix for some bad requests". Hex.pm had the flaw for ten years and nine months.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Ten years and nine months</p>
+          <ol class="days" role="list">
+            <li><strong>Feb 23, 2016</strong><span>The safety check is removed</span></li>
+            <li class="days-gap"><strong>Over ten years</strong><span>The flaw sits in the code</span></li>
+            <li><strong>Nov 23, 2026</strong><span>The attack</span></li>
+            <li><strong>Nov 24, 2026</strong><span>Its CVE record is published</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">The flaw's public record, called a CVE, rates it 10.0 out of 10 on a scale called CVSS. In April 2026 Hex.pm published two outside reviews of its code. Neither names this part of the server, and neither says whether it was checked.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture a library whose clerks open every parcel before asking whose it is. Most senders use plain paper, but the library also takes parcels in its own packing style, which can hold the internal forms its staff act on. In 2016 the rule that such parcels may hold only plain paper was dropped.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-insecure-deserialization">Insecure deserialization</a>:</dt> <dd>rebuilding data from an outside source into a program's own values without checking what they are. It is this flaw's kind.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cve">CVE</a>:</dt> <dd>a public ID number for a known flaw. This one is CVE-2026-129514.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cvss">CVSS</a>:</dt> <dd>a score from 0 to 10 for how serious a flaw is. This one scores 10.0.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Background</strong>. It has no ATT&amp;CK code, because it describes a flaw in the code, not something the attacker did.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🧰 Step 2: A Suspected Practice Copy</div>
+    <div class="kc-step step-o" data-tech-steps="02">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm thinks the attacker built a copy of its server to practice on, from downloads it saw in the days before</div>
+        </div>
+        <p class="step-desc">Hex.pm went back through its records for the attacker's two addresses, starting on November 19, 2026. It found repeated downloads of hex.pm's own software dependencies. Hex.pm says this "suggests" the attacker built a local copy of hex.pm to test against. That is a guess from download records, and nobody saw it happen.</p>
+        <p class="step-desc">Hex.pm's code is public, so anyone could build such a copy and try exploit code on it in private. How the attacker found the flaw is not known. Whether anyone attacked the flaw before November 23 is not known either: no source reports it, and none reports a check that would rule it out.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture someone borrowing, again and again, the very books the library used to set up its own front desk. The library guesses they were building a copy of that desk at home to practice on. Nobody saw the copy; the guess comes from the borrowing records.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-software-dependency">Software dependency</a>:</dt> <dd>a ready-made package of code that a program needs and downloads to run.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exploit-code">Exploit code</a>:</dt> <dd>code written to take advantage of a flaw. A private copy of a server is a place to test it unseen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Preparation</strong>. It has no ATT&amp;CK code, because Hex.pm infers it from download records and nobody saw it.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 3: Trick Requests Run Commands</div>
+    <div class="kc-step step-y" data-tech-steps="03 04">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker sent 69 trick requests with no login, and they ran its commands on six web servers</div>
+        </div>
+        <p class="step-desc">Between 18:16:00 and 18:29:33 UTC on November 23, the attacker sent 69 requests from two internet addresses. UTC is the world's standard clock time. None needed an account, because the unpacking ran before any login check. Each request carried a fake value, labelled as one of the server's own kinds of record.</p>
+        <p class="step-desc">The server's code picks how to handle a value by reading that label. The fake value made the server fail, and the server wrote up the error for its error tracker, a service that collects reports of failures. The code that turns a value into text for that report is picked by the label, so the attacker had chosen it. That code called other code, step by step. In the end the server ran a piece of its own code named inside the request, which ran the attacker's commands.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same server, two requests</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">What the format was for</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Hex client</li>
+                <li class="trick-msg">sends data in Erlang's own format</li>
+                <li class="trick-node">Web server</li>
+                <li class="trick-msg">unpacks it before any login check</li>
+                <li class="trick-node">The registry</li>
+                <li class="trick-end">The request is handled.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's requests</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">sends a fake value, with no login</li>
+                <li class="trick-node">Web server</li>
+                <li class="trick-msg">unpacks it, fails and writes up the error</li>
+                <li class="trick-node">Error report</li>
+                <li class="trick-end">The server runs the attacker's commands.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Hex.pm's evidence that commands ran is new files on six web servers, created moments after requests arrived. The first appeared 46 seconds after the first request. Three of the six servers were started by a restart at 18:28, during the response, still on the old version because the fix was not in place yet. Which commands ran is not known, because they were not recorded.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture a clerk who opens a parcel without asking for a library card, and finds a sheet dressed up as an internal form. The clerk cannot file it, so copies it into the incident book, following the library's own copying rules for the kind of form the sheet claims to be. Those rules lead from one form to the next, until the clerk carries out an order written on the sheet.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The unpacking let through values of any kind the server knew, before any login check. Writing up an error then ran code chosen by those values, and nothing recorded which commands followed.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold in someone else's system. Here it was the 69 trick requests.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Initial Access</strong> and <strong>Execution</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">T1059 Command and Scripting Interpreter</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 4: Secrets Within Reach</div>
+    <div class="kc-step step-b" data-tech-steps="05">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The commands could read the secrets the servers used, so Hex.pm replaced almost all of them</div>
+        </div>
+        <p class="step-desc">The servers kept their secrets in environment variables. The flaw's CVE record says these held the database address, the storage credentials and the registry signing key. The attacker's commands could read them. Reads of these settings were not logged, so nothing shows whether they were read.</p>
+        <p class="step-desc">The servers held keys for more than one cloud provider. Hex.pm runs its servers and database on Google Cloud (GCP), and stores packages on Amazon Web Services (AWS).</p>
+        <p class="step-desc">Hex.pm acted as if the secrets had been read. By 18:49 UTC it had replaced the key the servers used for Amazon's storage, and by 20:21 most other credentials. By 10:42 the next morning it had replaced all but the registry signing key and a few secrets it calls low-impact. It also replaced the keys that keep people signed in, which signed everyone out of hex.pm and its clients. In the logs it reviewed, Hex.pm found no use of the credentials from outside.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture the key ring behind the front desk, with keys to the stacks and the members' register, and the library's seal on the same ring. Once the clerk took the sender's orders, everything on that ring was within reach. The library re-keyed nearly every lock by the next morning, but not the seal.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-environment-variable">Environment variable</a>:</dt> <dd>a named setting a program receives when it starts, often used to hand it secrets. Hex.pm's servers kept their credentials in them.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cloud-provider">Cloud provider</a>:</dt> <dd>a company that rents out computers, storage and databases over the internet. Hex.pm uses Google Cloud and Amazon Web Services.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords, keys or other secrets are stolen. Here they were within reach, and no record shows whether they were taken.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. It has no ATT&amp;CK code, because no source shows a credential was read.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📥 Step 5: Reads Nobody Recorded</div>
+    <div class="kc-step step-c" data-tech-steps="06">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm found no unexplained change in its database, but cannot rule out that account data was read</div>
+        </div>
+        <p class="step-desc">Hex.pm's database holds members' email addresses and password hashes, among other things. It also holds the secrets for their second login step, called 2FA, records of who is signed in, and audit logs of who did what. Reads from it are not logged, so Hex.pm says it "cannot rule out" that the attacker read this data. It does not say any was read, and it does not say none was.</p>
+        <p class="step-desc">On changes, Hex.pm is firmer. It restored a copy of the database from 18:13:59 UTC, just before the attack, and compared every row with the live one. Every change it found had an ordinary cause, such as the team's own work. A row changed and then changed back would not show up, Hex.pm notes.</p>
+        <p class="step-desc">Hex.pm also hosts private packages for organizations, with private documentation for them, and it cannot rule out that these were read either. Every read of a private package it saw came from its own servers, but a read from a hacked server would look the same. Hex.pm asks members to change their password and to set up a new authenticator app entry.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture the members' register lying open on a desk the intruder could reach. Nobody signs the book when they only read it, so the library cannot say whether anyone did. It compared the register with a copy from just before the break-in and found every change accounted for.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cryptographic-hash">Cryptographic hash</a>:</dt> <dd>a one-way scramble of data, such as a password, that cannot be turned back into the original. Someone holding the hashes can still scramble guesses and compare them. Hex.pm's method makes that slow, though a weak password can still be found.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-authenticator-app">Authenticator app</a>:</dt> <dd>a phone app that shows a fresh code for the second login step, 2FA. Setting up a new entry gives it a new secret.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Collection</strong>. It has no ATT&amp;CK code, because no source shows the data was read.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔐 Step 6: Signing Key Left Unchanged</div>
+    <div class="kc-step step-g" data-tech-steps="07">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The key that signs the registry's files was within the attacker's reach and was left out of the replacements</div>
+        </div>
+        <p class="step-desc">Hex clients trust the registry's files because they carry a stamp made with Hex.pm's private key. That key sat in the servers' settings, where the attacker's commands could read it. Hex.pm does not say it was taken, and its records cannot show whether it was.</p>
+        <p class="step-desc">The matching public key is built into every Hex client, so a new key needs new client releases. That is why Hex.pm left it out when it replaced the other secrets. On November 29, 2026 the newest Hex client was still v2.7.0, from November 6. The plan for a new key was still a draft proposal.</p>
+        <p class="step-desc">The <a class="glossary-link" href="../../glossary.html#term-csa">Cloud Security Alliance</a>, an industry group for cloud security, explains the risk. Someone with a copy of the key could, in principle, hand fake registry files that pass the check to clients that fetch through a route they control. One such route is a mirror, a copy of the registry run by someone else. So until new clients ship, Hex.pm tells users to fetch packages only from repo.hex.pm, its official package site, and not to trust mirrors.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture the library's seal, which stamps every page of its catalogue, hanging on the same ring as the other keys. Every borrower's seal checker trusts that one seal, so a copy of it could stamp fake pages that pass, and the library cannot swap it until every checker is replaced. Until then it tells borrowers to use only its own front desk, not copy shops.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-private-key">Private key</a>:</dt> <dd>the secret half of a key pair, used to sign or unlock data. Whoever holds a copy can make stamps that the matching public key accepts.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Exposure</strong>. It has no ATT&amp;CK code, because no source shows the key was taken.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🧱 Step 7: No Changed Package Found</div>
+    <div class="kc-step step-y" data-tech-steps="08">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm checked the files written to its package storage during the incident and found no changed package</div>
+        </div>
+        <p class="step-desc">The first thing every Hex user asks is whether a package was tampered with. Hex.pm found no sign of it. All 23 new package versions published during the incident match its audit log, and no older version changed. All 62 package files and 186 registry files written since 18:00 UTC match the database.</p>
+        <p class="step-desc">By those checks, this was a break-in at the registry and not a supply-chain attack through its packages. One kind of file could not be checked: documentation archives, which have no stored checksum, the short fingerprint Hex.pm compares each file against. Hex.pm also looked for signs of persistence and found none: no shells (programs that take typed commands) left running, and no new cloud keys or accounts. It also replaced every server. Hex.pm did all of these checks itself, and no outside review has been published.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture the library checking every book shelved during the break-in against its deposit book. Every one matches, and no older book changed. Only the pamphlets could not be checked, because the library never kept a record of what they should look like.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-supply-chain">Supply-chain attack</a>:</dt> <dd>an attack that tampers with something many others install, such as a package, to reach all of them at once. Hex.pm found no changed package.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>a way for an attacker to keep access after the first break-in, such as a hidden account. Hex.pm found none.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Boundary</strong>. It has no ATT&amp;CK code, because it records something Hex.pm says did not happen.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Step 8: Fixed and Reported</div>
+    <div class="kc-step step-p" data-tech-steps="09">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Hex.pm had every server on a fixed version by 18:31 UTC and reported the attack the same evening</div>
+        </div>
+        <p class="step-desc">Hex.pm's first action on the servers came at 18:23:55 UTC, 7 minutes 55 seconds after the first error. It saved a fix to its code at 18:26:41, but the servers were not running it yet. At 18:27 it added a firewall rule against the attacker's traffic, which took full effect between 18:30 and 18:33. Between 18:30 and 18:31 every server was replaced by one running the security patch, and from 18:33:48 every request from the attacker was refused.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">15 minutes to fix every server</p>
+          <ol class="days" role="list">
+            <li><strong>18:16:00</strong><span>First trick request and first error</span></li>
+            <li class="days-gap"><strong>7 minutes 55 seconds</strong><span>Errors recorded before the first action on the servers</span></li>
+            <li><strong>18:23:55</strong><span>First action on the servers</span></li>
+            <li><strong>18:31</strong><span>Every server fixed</span></li>
+            <li><strong>18:33:48</strong><span>Every attacker request refused</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">The fix makes the server refuse any request whose data carries a label for one of the program's own kinds of record. Hex.pm is run by Six Colors AB, a Swedish company. That night it sent its breach notifications. At 22:58 it reported a personal data breach to IMY, Sweden's data protection authority. It reported the incident to <a class="glossary-link" href="../../glossary.html#term-cisa">CISA</a>, the US cyber defense agency, at 23:05, and sent an early warning to <a class="glossary-link" href="../../glossary.html#term-enisa">ENISA</a>, the European Union's cybersecurity agency, at 23:26.</p>
+        <p class="step-desc">Nobody has said who the attacker was. Hex.pm says it will update its post as the investigation goes on.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture the staff noticing a run of odd entries in the incident book. Within 15 minutes every clerk works from a corrected rulebook, and the doorman has a list of whom to turn away. That night the library reports the break-in to the authorities.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-security-patch">Security patch</a>:</dt> <dd>a change to a program that closes a flaw. Hex.pm's was on every server by 18:31.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-firewall">Firewall</a>:</dt> <dd>a filter that decides which network traffic may pass. Hex.pm's rule turned away the attacker's traffic.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-breach-notification">Breach notification</a>:</dt> <dd>a report to the authorities, and sometimes to the people affected, that data or systems may have been compromised. Hex.pm sent three that evening.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Response</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Never unpack a program's own data format from someone who has not logged in.</strong> Give outside programs a plain data format instead. Where the program's own format cannot be avoided, sign the data and check the signature before unpacking it.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Make sure a restart during an attack cannot bring back the old version.</strong> Three of the six servers came up at 18:28 still carrying the flaw, and Hex.pm does not say what caused that restart. While a fix is on its way, stop new servers from starting on the old version, and afterwards list every server with the version it runs.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Keep a list of every secret each server holds, with a tested way to replace it.</strong> Then a team can replace them all quickly. Give each server only the permissions its work needs, and prefer credentials that expire on their own.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Record who reads account data and private files, not only who changes them.</strong> Hex.pm could check almost every change and could not say whether anything was read. Keep those records where the program's own credentials cannot erase them.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Keep signing keys where the web servers cannot read them.</strong> Put the key in a separate service that signs on request and never hands the key out. Then a break-in can sign only while it lasts, and every signature is logged.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 6</span><strong>Hex users should follow Hex.pm's own steps.</strong> Account holders change their hex.pm password and set up a new authenticator app entry. Hex.pm also tells users to fetch packages only from repo.hex.pm until the new Hex client is out, then to update to it.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same story in nine steps, which this page groups into eight, with the details this page leaves out: the program functions and library calls behind the commands, the full response timeline with when the credentials were replaced, the counts from Hex.pm's log and file checks, the upgrades and client settings for teams that use Elixir, the logging settings for PostgreSQL, Google Cloud and AWS, and a slide deck you can download.</p>
+      <p><a href="../hexpm-registry-rce.html">Read the technical kill chain for Hex.pm 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://hex.pm/blog/security-incident-on-hexpm" target="_blank" rel="noopener">Hex.pm: Security incident on hex.pm (November 24, 2026; last edited the same day, by its git history)</a>
+        <a class="src-link" href="https://cna.erlef.org/cves/CVE-2026-129514.html" target="_blank" rel="noopener">Erlang Ecosystem Foundation CNA: CVE-2026-129514 (published and updated November 24, 2026)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/security/advisories/GHSA-9pmm-hf4r-27pg" target="_blank" rel="noopener">GitHub advisory GHSA-9pmm-hf4r-27pg, hexpm/hexpm (the same description as the CVE record)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/commit/379b0a29bcc95164249f38ad7d772a37a8ff9533" target="_blank" rel="noopener">hexpm commit 379b0a2: Refuse structs in Erlang term request bodies (the fix, November 23, 2026, 18:26:41 UTC)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/commit/ab1bbcef7cc8395d1056d3b1aa6a174353492d59" target="_blank" rel="noopener">hexpm commit ab1bbce: Fix for some bad requests (February 23, 2016; removes the decoder's check)</a>
+        <a class="src-link" href="https://github.com/hexpm/hexpm/commit/4c9aba5d6a2ca3fd3ba55e7c0af4268b565df300" target="_blank" rel="noopener">hexpm commit 4c9aba5: Log the client IP and body headers of every request (November 23, 2026, 20:55 UTC)</a>
+        <a class="src-link" href="https://elixirforum.com/t/hex-pm-security-incident/77503" target="_blank" rel="noopener">Elixir Forum: Hex.pm security incident thread (opened by one of the post's authors; last reply November 26, 2026)</a>
+        <a class="src-link" href="https://hex.pm/docs/public-keys" target="_blank" rel="noopener">Hex.pm documentation: Public keys (one active key, released March 3, 2016, "Last changed: never", as read November 29, 2026)</a>
+        <a class="src-link" href="https://hex.pm/docs/mirrors" target="_blank" rel="noopener">Hex.pm documentation: Mirrors (repo.hex.pm is the official location; how a mirror is configured)</a>
+        <a class="src-link" href="https://hex.pm/docs/usage" target="_blank" rel="noopener">Hex.pm documentation: Usage (lockfiles)</a>
+        <a class="src-link" href="https://hex.pm/docs/faq" target="_blank" rel="noopener">Hex.pm documentation: FAQ (package checksums and locked versions)</a>
+        <a class="src-link" href="https://hex.pm/policies/subprocessors" target="_blank" rel="noopener">Hex.pm: Subprocessors (where the service is hosted)</a>
+        <a class="src-link" href="https://hex.pm/policies/privacy" target="_blank" rel="noopener">Hex.pm: Privacy Policy (Six Colors AB as operator)</a>
+        <a class="src-link" href="https://github.com/hexpm/specifications/pull/96" target="_blank" rel="noopener">hexpm/specifications pull request 96: Registry Signing Key Management / Rotation (draft, opened November 25, 2026; a proposal)</a>
+        <a class="src-link" href="https://github.com/hexpm/hex/releases" target="_blank" rel="noopener">Hex client releases (v2.7.0, November 6, 2026, was the newest on November 29, 2026)</a>
+        <a class="src-link" href="https://github.com/hexpm/hex/commit/e964569104aab5d37f833f14fb57ada345f66735" target="_blank" rel="noopener">hex commit e964569: Drop credentials that earlier Hex versions stored (November 27, 2026; on the main branch, not in a release on November 29, 2026)</a>
+        <a class="src-link" href="https://hex.pm/blog/security-audit" target="_blank" rel="noopener">Hex.pm: Security Audit: Results and Next Steps (April 8, 2026), with the Paraxial.io and zentrust partners reports, both v1.1</a>
+        <a class="src-link" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-hexpm-registry-server-compromise-20261125/" target="_blank" rel="noopener">Cloud Security Alliance: Hex.pm Registry Server Compromise: When the Registry Is the Target (research note, November 25, 2026; analysis of the public record)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/11/hackers-exploited-cvss-100-hexpm-rce.html" target="_blank" rel="noopener">The Hacker News: Hackers Exploited CVSS 10.0 Hex.pm RCE Flaw to Compromise 6 Package Registry Servers (November 25, 2026)</a>
+        <a class="src-link" href="https://www.securityweek.com/hex-package-manager-warns-of-potential-data-breach/" target="_blank" rel="noopener">SecurityWeek: Hex Package Manager Warns of Potential Data Breach (November 27, 2026)</a>
+        <a class="src-link" href="https://hexdocs.pm/plug_crypto/Plug.Crypto.html" target="_blank" rel="noopener">Plug.Crypto documentation: non_executable_binary_to_term/2 (with the warning committed November 24, 2026)</a>
+        <a class="src-link" href="https://github.com/elixir-plug/plug_crypto/commit/661a43f1d8c056c7bab031fa9c8aba84b7d57c22" target="_blank" rel="noopener">plug_crypto commit 661a43f: More disclaimers on non_executable_binary_to_term (November 24, 2026)</a>
+        <a class="src-link" href="https://www.erlang.org/doc/apps/erts/erlang.html#binary_to_term/2" target="_blank" rel="noopener">Erlang/OTP documentation: binary_to_term/2 (what the safe option does and does not guarantee)</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2026-129514" target="_blank" rel="noopener">NVD: CVE-2026-129514 (awaiting analysis on November 29, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities catalog, JSON feed (version 2026.11.27 does not list the CVE)</a>
+        <a class="src-link" href="https://github.com/pgaudit/pgaudit/blob/main/README.md" target="_blank" rel="noopener">pgAudit README (the READ class, and the default of logging nothing)</a>
+        <a class="src-link" href="https://cloud.google.com/logging/docs/audit" target="_blank" rel="noopener">Google Cloud: Cloud Audit Logs overview (Data Access audit logs are disabled by default except for BigQuery)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html" target="_blank" rel="noopener">AWS CloudTrail: Logging data events (not logged by default)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">MITRE T1059</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../hexpm-registry-rce.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
