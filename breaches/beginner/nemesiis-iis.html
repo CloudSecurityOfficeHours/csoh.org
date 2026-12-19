@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="NemesIIS explained for beginners: how many groups of attackers used one flaw in Microsoft's web server software in December 2026, step by step.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="NemesIIS 2026, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, NemesIIS, CVE-2026-142748, CVE-2026-105519, ASP.NET, IIS, .NET Framework, code injection, CWE-94, machine keys, ViewState, instance metadata, IMDS, web shell, ransomware, Autohunt worm, ARTEX, CISA KEV, Trend Micro, AQ Life, CLEAPSS, Etherscan, IGSS, San Diego Superior Court, Azure, AWS, incident response">
+    <title>NemesIIS 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/nemesiis-iis.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/nemesiis-iis.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/nemesiis-iis.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="NemesIIS 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="NemesIIS explained for beginners: how many groups of attackers used one flaw in Microsoft's web server software in December 2026, step by step.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="NemesIIS 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="NemesIIS">
+    <meta property="article:tag" content="CVE-2026-142748">
+    <meta property="article:tag" content="ASP.NET">
+    <meta property="article:tag" content="IIS">
+    <meta property="article:tag" content=".NET Framework">
+    <meta property="article:tag" content="machine keys">
+    <meta property="article:tag" content="instance metadata">
+    <meta property="article:tag" content="Autohunt">
+    <meta property="article:tag" content="ARTEX">
+    <meta property="article:tag" content="Trend Micro">
+    <meta property="article:tag" content="Azure">
+    <meta property="article:tag" content="AWS">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/nemesiis-iis.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/nemesiis-iis.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="NemesIIS 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="NemesIIS explained for beginners: how many groups of attackers used one flaw in Microsoft's web server software in December 2026, step by step.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/nemesiis-iis.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "NemesIIS 2026: Fix Released, Attacks Follow → One Request Runs Code → Passwords and Keys Hunted → Data Taken, Files Locked",
+      "description": "NemesIIS explained for beginners: how many groups of attackers used one flaw in Microsoft's web server software in December 2026, step by step.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/nemesiis-iis.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/nemesiis-iis.html",
+      "about": {
+        "@type": "Event",
+        "name": "Mass exploitation of CVE-2026-142748 (NemesIIS) in ASP.NET on IIS, December 2026",
+        "description": "Microsoft fixed CVE-2026-142748 on December 8, 2026: a code injection weakness (CWE-94) in the ASP.NET runtime of .NET Framework that its finder, Searchlight Cyber, named NemesIIS. Microsoft scores it 9.8 and describes request input reaching code that the runtime compiles and runs in the IIS worker process, with no authentication. Searchlight Cyber and OpenAI reported it jointly on December 2, and Microsoft lists it as not publicly disclosed before the fix. Exploitation attempts began within hours of the fix, and mass exploitation began on December 9, when Microsoft marked the flaw exploited and CISA added it to its Known Exploited Vulnerabilities catalog with a due date of December 12; the entry now marks ransomware use as Known. No vendor attributes the campaign as a whole to one actor. Wiz (disclosure: the site's author works at Wiz) describes dozens of distinct clusters and Acronis names eight, so the chain is a composite of steps that different vendors reported from different intrusions by different operators. No source follows one intrusion from the server into a cloud account. The one intrusion documented through to data theft has no cloud step: JPCERT/CC documents it at an unnamed organisation, from exploitation to database exfiltration in about four hours. Microsoft says it directly observed the ARTEX agent framework in many of the attacks; Infrawatch says one operator highly likely used it, and almost certainly used it or a fork; Field Effect says a marker it saw may come from ARTEX or imitate it. Field Effect, Huntress, Wiz and Elastic report requests from exploited servers to the AWS, Azure and Google Cloud instance metadata services, and Microsoft reports probes of a local Azure Arc identity endpoint on one server. Wiz alone reports credentials coming back: on one unnamed server, a script scraped instance role credentials and sent them out, with no victim named and no account activity listed for that server. No other vendor reports usable credentials returned. Wiz alone also reports stolen cloud keys used inside AWS and Azure accounts, with no victim, no count and no activity in the accounts described. Google acquired Wiz in March 2026. Huntress counted at least 3,722 servers impacted in its customers' environments by December 15, and Wiz found payloads on more than 6,000 of its customers' cloud VMs by December 13; the two counts measure different things and are not added together. ESET described a self-spreading worm that calls itself NemesIIS Autohunt on December 14, and Microsoft confirmed it on December 15. Trend Micro, AQ Life, CLEAPSS, Etherscan, Luxembourg's social security inspectorate IGSS and San Diego Superior Court link incidents to the flaw in their own or official statements, each at its own level of certainty, and Miyazaki Ekika Gas confirms a leak of its customers' data through AQ Life; none of them describes its cloud. AWS published a bulletin service by service, Microsoft patched the Azure App Service for Windows platform and published WAF mitigations, and Google Cloud had published no bulletin when its index was checked on December 17 and 18, 2026."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "NemesIIS 2026",
+          "item": "https://csoh.org/breaches/nemesiis-iis.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/nemesiis-iis.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../nemesiis-iis.html">NemesIIS 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>NemesIIS 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="nemesiis-iis-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">IIS / ASP.NET / Cloud VMs</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="nemesiis-iis.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../nemesiis-iis.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">NemesIIS: Fix Released, Attacks Follow → One Request Runs Code → Passwords and Keys Hunted → Data Taken, Files Locked</h2>
+    <p class="inc-summary">In December 2026, many unrelated groups of attackers broke into web servers, the computers that run websites, through a flaw called NemesIIS in Microsoft's IIS and ASP.NET software. Their first attempts came within hours of Microsoft's fix on December 8. One web request, the message a browser sends to ask a website for a page, was enough to run their code, with no password. They then hunted for passwords and keys, left hidden ways back in, and in some cases took data or locked files for ransom. Six organisations link incidents to the flaw. Five security companies saw attacks reach for cloud credentials, but only one of them, Wiz, reports cloud keys taken and used. This page draws on Wiz's research for its cloud steps and its counts, and the site's author works at Wiz. Google bought Wiz in March 2026, and Step 8 compares how Google Cloud and the other big clouds responded.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>9.8</strong> out of 10: Microsoft's severity score for the flaw</div>
+      <div class="inc-stat"><strong>At least 3,722 servers</strong> hit by December 15, in about 3,354 organisations, counted by the security company Huntress among its own customers</div>
+      <div class="inc-stat"><strong>More than 6,000</strong> cloud servers held the attackers' code on disk by December 13, in Wiz's scans of its own customers</div>
+      <div class="inc-stat"><strong>Six</strong> organisations link incidents to the flaw in their own or an official body's statement; none of those statements describes a cloud account or cloud keys</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This page tells it in eight steps, made from the technical version's sixteen. The steps are pieced together from many separate attacks by different groups, and the last one is the fixes and warnings that followed. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🐞</span>Vulnerability</p>
+        <p class="primer-def">A vulnerability is a mistake in software that lets someone make it do things its makers never meant. Known ones get a CVE number, so everyone can talk about the same flaw. This one is CVE-2026-142748, in ASP.NET, a Microsoft toolkit for building websites. Those websites run on IIS, Microsoft's web server software. The flaw's finder named it NemesIIS.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-cve">CVE</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">💥</span>Remote code execution</p>
+        <p class="primer-def">Remote code execution means someone far away can make a program on a computer run their own instructions. It is among the worst things a flaw can allow, because their code can then do anything that program is allowed to do. Here, one web request with no password was enough.</p>
+        <p class="primer-aka">Short name: <a class="glossary-link" href="../../glossary.html#term-rce">RCE</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🩹</span>Security patch</p>
+        <p class="primer-def">A security patch is an update from the maker that fixes a flaw. It stops new break-ins through that flaw. It does not undo what an attacker already did, such as keys already copied or hidden ways back in. Microsoft's patch for this flaw came out on December 8, 2026.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-security-patch">security patch</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🌊</span>Mass exploitation</p>
+        <p class="primer-def">Mass exploitation is when attackers use one flaw against every computer they can reach, often with automatic tools, instead of picking one target. With NemesIIS, many separate groups did this from December 9. No one has named a single group behind it all.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-mass-exploitation">mass exploitation</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">Credentials are the secrets that prove who someone, or something, is. People mostly use passwords. Programs mostly use keys, long secret codes that work the same way. A web server often keeps credentials for the databases and cloud accounts its website works with.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☎️</span>Metadata service</p>
+        <p class="primer-def">A server rented from a cloud company can ask that company's metadata service for data about itself. If the server has its own cloud identity, a login for programs rather than people, the service hands it short-lived credentials for it. Only code on the server can ask, so an attacker whose code runs there can ask too. Here, code on hacked servers asked the services of Amazon's AWS, Microsoft's Azure and Google Cloud.</p>
+        <p class="primer-aka">Short name: <a class="glossary-link" href="../../glossary.html#term-imds">IMDS</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They are the map's own, not the step numbers. The dashed box is one organisation's own systems, with the metadata service its cloud company runs for its server, and the attackers start outside it, on the internet. The arrows join up attacks that different security companies saw at different victims, so no single victim is known to have gone through all of them. What attackers did on the web server itself has no arrow.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the NemesIIS attacks</title>
+        <desc id="pl-map-desc">Attackers on the internet send one web request to an organisation's web server, which runs their code. The code searches the server for passwords and keys and asks the metadata service for cloud keys, and what it finds goes back out to the attackers; for cloud keys from the metadata service, only Wiz reports this, from one server. Wiz alone also reports stolen cloud keys used in cloud accounts, and in some attacks the attackers moved on to other servers and databases.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside one organisation</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attackers</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">many groups at once</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Web server</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">runs IIS and ASP.NET</text>
+
+        <rect class="pl-n pl-n--key" x="372" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Metadata service</text>
+        <text class="pl-t pl-t--soft" x="452" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">hands out cloud keys</text>
+
+        <rect class="pl-n" x="222" y="338" width="130" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Cloud account</text>
+        <text class="pl-t pl-t--soft" x="287" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">AWS or Azure</text>
+
+        <rect class="pl-n pl-n--data" x="400" y="338" width="130" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Other servers</text>
+        <text class="pl-t pl-t--soft" x="465" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">and databases</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M392 100 L480 100 L480 201" marker-end="url(#pl-ah)"/>
+          <path d="M452 206 L452 128 L397 128" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 372 L217 372" marker-end="url(#pl-ah)"/>
+          <path d="M350 138 L350 304 L465 304 L465 333" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="480" cy="150" r="11" fill="#dc2626"/><text class="pl-badge-n" x="480" y="154.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="452" cy="175" r="11" fill="#dc2626"/><text class="pl-badge-n" x="452" y="179.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="191" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="124.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="84" cy="260" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="264.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="408" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="408" y="308.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>Attackers send one web request with no password, and the web server runs the code hidden in it.</li>
+          <li>That code searches the server's files for passwords and keys, and asks the metadata service for the server's cloud keys.</li>
+          <li>The metadata service answers the web server, and what the code finds goes out to the attackers. For cloud keys from the metadata service, only Wiz reports this, from one server.</li>
+          <li>Only Wiz reports stolen cloud keys being used inside AWS and Azure accounts.</li>
+          <li>In some attacks, the attackers moved on from the web server to other servers and databases behind it.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔭 Step 1: Finding and Breaking In</div>
+    <div class="kc-step step-r" data-tech-steps="01 02">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Attackers began scanning the internet for servers running ASP.NET within hours of the fix, then broke in with a single request</div>
+        </div>
+        <p class="step-desc">The first attempts came within hours of Microsoft's fix on December 8. Scanning tools swept the internet for servers running IIS with ASP.NET, the ones this flaw could reach. Some attackers worked from lists: one attacker's own scan log, found by the security company Hudson Rock, held 25,405 targets. GreyNoise, a company that watches internet traffic, counted 11,006 addresses sending attempts to break in, as the news site The Stack reported.</p>
+        <p class="step-desc">Breaking in took one web request, with no password. In Microsoft's description, text in the request ends up inside code that ASP.NET builds and runs. So the attacker's code runs with the website's permissions. Several security companies say that means the website's own account on the server, which sets what it may do.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same web server, two requests</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Visitor</li>
+                <li class="trick-msg">"Show me the home page"</li>
+                <li class="trick-node">Web server</li>
+                <li class="trick-msg">passes it to ASP.NET</li>
+                <li class="trick-node">ASP.NET</li>
+                <li class="trick-end">The visitor gets a page built by the website's own code.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">a request with code hidden in its text</li>
+                <li class="trick-node">Web server</li>
+                <li class="trick-msg">passes it to ASP.NET</li>
+                <li class="trick-node">ASP.NET</li>
+                <li class="trick-end">ASP.NET builds the hidden code and runs it, with the website's permissions.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">By Microsoft's record this was not a zero-day, and no source says anyone used the flaw before the fix. Mass attacks were under way on December 9, Wiz says.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture an office whose front desk takes written request forms from anyone on the street. The clerk follows a rulebook from the desk's maker, and the rulebook has a flaw: words written on a form can end up in the clerk's own instructions, and the clerk carries them out. Once the maker sent out a corrected rulebook, gangs went down every street trying the trick on desks that still had the old one.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The flaw needs no password, so any server that answers as ASP.NET on IIS could be attacked. Code showing how to use the flaw was public on the day the fix came out.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-reconnaissance">Reconnaissance</a>:</dt> <dd>the looking around an attacker does before breaking in, such as scanning the internet for servers with a known flaw.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-code-injection">Code injection</a>:</dt> <dd>a flaw where text sent to a program ends up inside code that the program then runs. Here, text in a web request became code that ASP.NET built and ran.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-zero-day">Zero-day</a>:</dt> <dd>a flaw that attackers use before its maker has a fix. By Microsoft's record, this one was not: the fix came first.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Reconnaissance</strong> and <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">T1595.002 Active Scanning: Vulnerability Scanning</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Step 2: Looking Around for Secrets</div>
+    <div class="kc-step step-y" data-tech-steps="03 04 05">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Once in, the attackers checked where they were, then searched the server for passwords and keys</div>
+        </div>
+        <p class="step-desc">The first commands checked which account the code was running as, what the server was, and which other accounts it had. Much of this was automatic. Microsoft says it directly observed ARTEX, a ready-made set of tools for <a class="glossary-link" href="../../glossary.html#term-ai">AI</a> agents, in many of the attacks. Other security companies are less sure which tools were used. One group's tool, Wiz says, confirmed its code ran on 570 servers in under 90 minutes.</p>
+        <p class="step-desc">Then the code went looking for secrets. Scripts, small programs that run a list of commands, searched the website's files for passwords, details for reaching databases, and cloud keys. Wiz describes one set of about 47 commands per server for collecting credentials.</p>
+        <p class="step-desc">The attackers also took the server's machine keys: from its settings files, from the Windows registry, where Windows keeps settings, and from the running website itself. Security companies warn that a stolen machine key can let someone run code on the server again, even after the fix, because installing the fix does not change the keys. That is why every security company's advice pairs the update with replacing them.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Inside the office, the intruder first reads the name tags and door signs to learn where they are. Then they open the desk drawers. Inside are passwords for the filing rooms and the office's official stamp, and a copied stamp still works after the new rulebook arrives.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The website kept its passwords and keys in places its own code could read, so the attacker's code could read them too. Code running inside the website can run any command the website's account is allowed to.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-agent">Agent</a>:</dt> <dd>an AI program that takes actions by itself, such as running commands, to reach a goal it was given.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-asp-net-machine-key">Machine key</a>:</dt> <dd>a secret key ASP.NET uses to sign data it hands to visitors' browsers, so it can tell later that the data is genuine. No source this page relies on reports a stolen key used to run code here.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Execution</strong> and <strong>Credential Access</strong>. <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/003/" target="_blank" rel="noopener">T1059.003 Command and Scripting Interpreter: Windows Command Shell</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/001/" target="_blank" rel="noopener">T1059.001 Command and Scripting Interpreter: PowerShell</a> <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">T1033 System Owner/User Discovery</a> <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">T1082 System Information Discovery</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/002/" target="_blank" rel="noopener">T1552.002 Unsecured Credentials: Credentials in Registry</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">T1552.004 Unsecured Credentials: Private Keys</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">☁️ Step 3: Reaching for the Cloud</div>
+    <div class="kc-step step-c" data-tech-steps="06 07">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Code on hacked servers asked for the server's cloud credentials, and only Wiz reports credentials taken or cloud keys used</div>
+        </div>
+        <p class="step-desc">Many of these servers run in the cloud. Five security companies saw code on hacked servers go after the server's cloud credentials. Mostly the code asked the metadata service for the credentials of the server's role, which Azure calls a managed identity. Some sweeps asked the services of all three clouds, wherever the server was.</p>
+        <p class="step-desc">Asking is not the same as getting, and four of the five do not confirm that any credentials came back. Only Wiz describes credentials taken. On one unnamed server, about 13 minutes after the break-in, a script collected the server's role credentials and about 150 files holding secrets, then sent them out.</p>
+        <p class="step-desc">Wiz alone also reports stolen cloud keys being used to get into AWS and Azure accounts, in as little as 15 minutes after a break-in. This is a separate report from that one server, and it names no victim, gives no count and does not say what was done inside. No named victim has said its cloud account was broken into.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The front desk also has an in-house phone. Anyone calling from the desk can ask it for today's keycard code to the company's storage building, because the phone assumes the caller works there. Several firms saw intruders pick up that phone, but only one says a code was handed over and that stolen codes were used.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Code running on a cloud server can ask that server's metadata service for its role's credentials, and the service cannot tell the attacker's code from the website's. A copied key works from anywhere until it expires or is cancelled.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the attacker's work of stealing passwords, keys and other credentials.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-iam-role">Role</a>:</dt> <dd>a set of permissions in a cloud account that a server or program can take on. The metadata service hands out short-lived credentials for the server's role.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-service-account">Managed identity</a>:</dt> <dd>Azure's name for an identity that a server or app uses instead of a person. It does the same job as a role.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Credential Access</strong> and <strong>Initial Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/005/" target="_blank" rel="noopener">T1552.005 Unsecured Credentials: Cloud Instance Metadata API</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🐚 Step 4: Staying In</div>
+    <div class="kc-step step-r" data-tech-steps="08 09">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers left hidden ways back in: web shells, scheduled tasks and secret administrator accounts</div>
+        </div>
+        <p class="step-desc">Attackers planted web shells among the website's own files. Some then used extra tools to climb from the website's limited account to SYSTEM, the most powerful account on a Windows server.</p>
+        <p class="step-desc">One attacker kept its own record of its work, which the security company Infrawatch read. It lists 123 working web shells on 81 US government servers, placed in under 13 hours. These are the attacker's records, and most of the agencies have not confirmed them.</p>
+        <p class="step-desc">Others added scheduled tasks, jobs that Windows runs again and again, and hidden administrator accounts. One group set up a task meant to call home from 508 servers, Wiz says, though only a handful did.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Before leaving, the intruder fits a hidden letter slot in the back wall, sets a timer that keeps reopening a side door, and adds a fake name to the staff list. The new rulebook does nothing about any of them.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The website's code could write files where the web server would serve them, and code running as SYSTEM can create tasks and accounts. Installing the fix changes none of that.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-web-shell">Web shell</a>:</dt> <dd>a small web page an attacker plants on a server so they can send it commands later, through ordinary web requests. These were protected with passwords.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>getting more power on a system than you started with, such as going from the website's account to SYSTEM.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>anything an attacker sets up so they can get back in later, even after the first hole is fixed.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are both <strong>Persistence</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 Server Software Component: Web Shell</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1134/001/" target="_blank" rel="noopener">T1134.001 Access Token Manipulation: Token Impersonation/Theft</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">T1053.005 Scheduled Task/Job: Scheduled Task</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1136/001/" target="_blank" rel="noopener">T1136.001 Create Account: Local Account</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🚫 Step 5: Hiding and Taking Orders</div>
+    <div class="kc-step step-y" data-tech-steps="10 11">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers switched off protection, hid their tracks and kept a line open for orders</div>
+        </div>
+        <p class="step-desc">Some attackers tried to switch off the server's security software. One group, which the security company Acronis tracks, used a genuine program carrying its maker's digital signature, the kind security software tends to trust, to load a tool that removes such software. Where the website's account had been made a full administrator of the server, that tool removed Microsoft Defender and another company's security product within 26 seconds. Under the website's usual account, Acronis says, it never ran.</p>
+        <p class="step-desc">Some attackers also shut off the route the flaw uses on a server they held, without installing the fix. Outside scans then showed the server as safe while the attacker stayed inside. Reconnecting too soon was risky as well: Huntress says servers cut off from the network and put back before they were patched were broken into again within 5 to 15 minutes.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two servers that stop answering the same test</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A server that was fixed</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Owner</li>
+                <li class="trick-msg">installs the update</li>
+                <li class="trick-node">Web server</li>
+                <li class="trick-msg">stops answering the attack test</li>
+                <li class="trick-node">Outside scan</li>
+                <li class="trick-end">The scan says fixed, and it is.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">A server an attacker holds</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">closes the hole behind them</li>
+                <li class="trick-node">Web server</li>
+                <li class="trick-msg">stops answering the attack test</li>
+                <li class="trick-node">Outside scan</li>
+                <li class="trick-end">The scan says fixed, but the attacker is still inside.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Attackers fetched their tools with programs already built into Windows, such as PowerShell. Some hid their orders in the headers of web requests, extra lines of detail that each request carries. Field Effect, a security company, says IIS does not record headers by default, so the server's own logs showed the request but not the order it carried.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The intruder switches off the alarm, then pulls a shutter down over the old desk so passers-by think it has been fixed. New orders arrive written in the margins of ordinary forms, a part the office never files.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Code with enough power can change or remove security software, and a scan from outside cannot tell a patched server from one an attacker has closed. And by Field Effect's account, orders carried in headers leave no trace in the logs IIS keeps.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-endpoint-protection">Endpoint protection</a>:</dt> <dd>security software on a computer that watches for attacks and stops them, such as Microsoft Defender.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-living-off-the-land">Living off the land</a>:</dt> <dd>attacking with tools already built into the system, like PowerShell, so nothing new stands out.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-c2">C2 (command and control)</a>:</dt> <dd>the line an attacker uses to send orders to the machines they control and get results back.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Defense Impairment</strong> and <strong>Command and Control</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/" target="_blank" rel="noopener">T1685 Disable or Modify Tools</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 Ingress Tool Transfer</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 Application Layer Protocol: Web Protocols</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1620/" target="_blank" rel="noopener">T1620 Reflective Code Loading</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🕸 Step 6: Spreading Further</div>
+    <div class="kc-step step-b" data-tech-steps="12 13">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Some attackers moved from the web server to other servers inside, and a worm carried the attack to new victims by itself</div>
+        </div>
+        <p class="step-desc">In some attacks the intruder went deeper. Luxembourg's crisis cell says an attacker broke into a server of its social security inspectorate on December 9, then reached other government servers. JPCERT/CC, Japan's national computer emergency team, rebuilt another case. There, an attacker went from the web server to Windows credentials, a network file store and database servers in about four hours. Not every company saw this: Field Effect says it has not confirmed any attacker moving on from a hacked server.</p>
+        <p class="step-desc">A worm also spread the attack by itself. It calls itself NemesIIS Autohunt, and Microsoft confirmed it on December 15. From each server it holds, it scans internet addresses country by country for IIS and ASP.NET, breaks into what answers, and loads itself there. No source gives a count of infected servers.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Some intruders walk from the front desk into the back offices and the records room. Others leave a form that makes each clerk who reads it post copies to offices in other towns, where the same trick works again.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The web servers in these cases could reach other servers inside. Each unpatched server the worm took over became a scanner for the next.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from the first computer an attacker controls to others on the same network.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-worm">Worm</a>:</dt> <dd>harmful software that spreads from computer to computer by itself, with no person choosing each target.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the first foothold an attacker gets in a system. For the worm, each new server it breaks into is a new initial access.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Lateral Movement</strong> and <strong>Initial Access</strong>. <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/002/" target="_blank" rel="noopener">T1021.002 Remote Services: SMB/Windows Admin Shares</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/001/" target="_blank" rel="noopener">T1595.001 Active Scanning: Scanning IP Blocks</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 Ingress Tool Transfer</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">📂 Step 7: The Damage</div>
+    <div class="kc-step step-g" data-tech-steps="14 15">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Named organisations reported data taken and services disrupted, and other attackers locked files or ran coin miners</div>
+        </div>
+        <p class="step-desc">Six organisations link incidents to the flaw in their own statements or an official body's. Trend Micro, a security company, says data leaked from one of its IIS servers, affecting people registered on its Japanese partner portal. AQ Life, which runs a billing portal for gas companies in Japan, confirmed a break-in on December 10 and says files with personal information were sent out. It names this flaw, based on an outside firm's early analysis.</p>
+        <p class="step-desc">The others say less. CLEAPSS, a UK advisory body for school science, says it found someone had got into one server on December 10. Etherscan, a website for looking up blockchain records, names this flaw and another IIS flaw, IIS2Bleed, without saying which was used. Luxembourg's social security inspectorate is the case in Step 6, and San Diego Superior Court reports disrupted services and no confirmed data loss. None of these statements describes a cloud account or cloud keys.</p>
+        <p class="step-desc">Elsewhere, some attackers ran ransomware. Huntress saw a ransomware called Sorry from December 12, and a Huntress manager told the news site The Record it had seen ransomware on 13 servers. Others ran coin miners on the servers they held.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In some offices the intruders copied customer files and took the copies away. In others they locked the filing cabinets and left a ransom note, or ran the office machines all night for their own gain.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The organisations' data sat on or behind the server that was broken into. And SYSTEM on a server is enough to lock its files or spend its computing power.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ransomware">Ransomware</a>:</dt> <dd>harmful software that locks a victim's files and demands payment to unlock them.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cryptojacking">Cryptojacking</a>:</dt> <dd>secretly using someone else's computer to mine digital coins, which is what the coin miners did.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Named Organisations</strong> and <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">T1486 Data Encrypted for Impact</a> <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 Resource Hijacking: Compute Hijacking</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1127/001/" target="_blank" rel="noopener">T1127.001 Trusted Developer Utilities Proxy Execution: MSBuild</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Step 8: Fixes and Warnings</div>
+    <div class="kc-step step-o" data-tech-steps="16">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Microsoft, AWS and the authorities published fixes and warnings, and Google Cloud had published no bulletin when checked</div>
+        </div>
+        <p class="step-desc">Microsoft fixed the flaw on December 8. On December 10 it fixed a different IIS flaw, CVE-2026-105519, which attackers had also used. Microsoft says the December 10 update does not include the December 8 fix, so servers need both. Microsoft also patched its own Azure App Service, where it runs Windows web hosting for customers, and finished on December 14.</p>
+        <p class="step-desc">AWS published a bulletin on December 11 that goes service by service. It tells customers to replace, or rotate, the machine keys on servers that were open to the internet before patching. Google Cloud had published no bulletin for these flaws when the technical page checked on December 17 and 18. That is something missing on those dates, not a statement by Google.</p>
+        <p class="step-desc">CISA added the flaw to its KEV catalog, its list of flaws used in real attacks, on December 9. It gave US federal agencies until December 12 to fix it, and later marked it as used by ransomware.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">December 8 to 18</p>
+          <ol class="days" role="list">
+            <li><strong>Dec 8</strong><span>Microsoft's fix</span></li>
+            <li><strong>Dec 9</strong><span>CISA lists the flaw</span></li>
+            <li><strong>Dec 11</strong><span>AWS bulletin</span></li>
+            <li><strong>Dec 14</strong><span>Azure App Service patched</span></li>
+            <li><strong>Dec 18</strong><span>Still no Google Cloud bulletin</span></li>
+          </ol>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The maker sends out the corrected rulebook, and also swaps it in the desks it runs for its own tenants. Another landlord tells its tenants to replace copied stamps, while a third had sent no notice when checked. The government gives its own offices three days to fix their desks.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cisa">CISA</a>:</dt> <dd>the US government's cyber defence agency.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-kev">KEV (Known Exploited Vulnerabilities)</a>:</dt> <dd>CISA's public catalog of flaws known to be used in real attacks. US federal agencies must fix each one by a set date.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing passwords and keys with new ones, so copies an attacker took stop working.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Response</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Install both Microsoft updates, reboot, and check that they took.</strong> Microsoft says restarting only the web server software is “not sufficient”, and the whole server must be rebooted. On most Windows versions the fix for .NET Framework, the Microsoft software that ASP.NET is part of, installs as a separate update. So a server can look updated and still be open.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Replace the machine keys on every exposed server, after it is patched.</strong> A copied key keeps working after the fix, and replacing it is what makes the copy useless. Acronis says to do it on every server that was open to the internet and unpatched after December 8, “whether or not you found anything”.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Treat a cloud server's role or managed identity as possibly taken.</strong> Replace its credentials, and check the cloud's own records for anything it did from unfamiliar places. Keeping the role to only what the website needs limits what a stolen copy could do.</div>
+        <div class="def-item"><span class="def-step">Steps 4 and 5</span><strong>Check each server itself, and do not trust a quiet scan.</strong> Look for new web pages in the website's folders, new scheduled tasks, new administrator accounts and changes to Defender's settings. Confirm the fix from the updates installed on the server, because an attacker may have closed the hole without fixing it.</div>
+        <div class="def-item"><span class="def-step">Steps 1 and 5</span><strong>Do not put a server back online until it is patched.</strong> Huntress saw servers broken into again within 5 to 15 minutes of going back online unpatched. Some sources say to cut a hacked server off and save its logs and other evidence before patching, and others say to patch first. Either way, a reboot can wipe evidence held in memory, so save what you need before it.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Keep web servers that face the internet in their own part of the network.</strong> Let them reach only the inside systems the website needs, so a hacked one cannot walk on to the rest.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same story in sixteen steps, which this page groups into eight, with the details this page leaves out: the warning signs Microsoft published for the worm, which security company reported each detail and how sure it is, the tools each group used, every named organisation's statement in its own words and the attacks reported but not confirmed, and a slide deck you can download.</p>
+      <p><a href="../nemesiis-iis.html">Read the technical kill chain for NemesIIS 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/CVE-2026-142748" target="_blank" rel="noopener">Microsoft MSRC: CVE-2026-142748, .NET Framework Remote Code Execution Vulnerability, Security Update Guide record (December 8, 2026; revision 2.1 on December 9)</a>
+        <a class="src-link" href="https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/CVE-2026-105519" target="_blank" rel="noopener">Microsoft MSRC: CVE-2026-105519, Security Update Guide record (December 10, 2026; revision 2.2 on December 14)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/" target="_blank" rel="noopener">Microsoft Security blog: Critical ASP.NET and IIS vulnerabilities: exploitation, mitigation and Microsoft Defender guidance (December 11, 2026; update banner December 15; modified December 17)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519" target="_blank" rel="noopener">MSRC blog: Customer guidance for the out-of-band IIS security update CVE-2026-105519 (December 10, 2026; revised December 12)</a>
+        <a class="src-link" href="https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-nemesiis-cve-2026-142748-upgrade-guidance-and-azure-waf-mitigations/4580359" target="_blank" rel="noopener">Microsoft Tech Community: Addressing NemesIIS (CVE-2026-142748): upgrade guidance and Azure WAF mitigations (December 8, 2026; updated December 10 and 17)</a>
+        <a class="src-link" href="https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-cve-2026-105519-upgrade-guidance-and-azure-waf-mitigations/4581166" target="_blank" rel="noopener">Microsoft Tech Community: Addressing CVE-2026-105519: Upgrade guidance and Azure WAF mitigations (December 10, 2026; updated December 17)</a>
+        <a class="src-link" href="https://azure.github.io/AppService/2026/12/08/dotnet-framework-security-update-app-service-windows.html" target="_blank" rel="noopener">Azure App Service team: .NET Framework Security Updates on Azure App Service for Windows (December 8, 2026; updated December 10 and 14)</a>
+        <a class="src-link" href="https://azure.github.io/AppService/2026/12/11/iis-security-update-app-service-windows.html" target="_blank" rel="noopener">Azure App Service team: IIS Security Updates on Azure App Service for Windows (December 11, 2026)</a>
+        <a class="src-link" href="https://aws.amazon.com/security/security-bulletins/2026-212-aws/" target="_blank" rel="noopener">AWS: Security Bulletin 2026-212-AWS (December 11, 2026; updated December 14)</a>
+        <a class="src-link" href="https://docs.cloud.google.com/support/bulletins" target="_blank" rel="noopener">Google Cloud: security bulletins index (no entry for these flaws when checked on December 17 and 18, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities catalog, JSON feed (version 2026.12.17; entry added December 9, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2026/12/10/critical-vulnerabilities-impacting-aspnet-and-net-framework-require-immediate-patching" target="_blank" rel="noopener">CISA: Critical Vulnerabilities Impacting ASP.NET and .NET Framework Require Immediate Patching (December 10, 2026; revised December 11 and 14)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/directives" target="_blank" rel="noopener">CISA: Cybersecurity directives (no emergency directive for NemesIIS on December 18, 2026)</a>
+        <a class="src-link" href="https://www.cert.europa.eu/publications/security-advisories/2026-024/" target="_blank" rel="noopener">CERT-EU: Security Advisory 2026-024, Critical Vulnerabilities in Microsoft IIS, .NET Framework and HTTP.sys (December 9, 2026; version 1.1 on December 10)</a>
+        <a class="src-link" href="https://www.jpcert.or.jp/at/2026/at260039.html" target="_blank" rel="noopener">JPCERT/CC: alert JPCERT-AT-2026-0039 on CVE-2026-142748 (December 10, 2026; updated December 11 and 15; Japanese)</a>
+        <a class="src-link" href="https://blogs.jpcert.or.jp/ja/2026/12/ai_using_nemesiis.html" target="_blank" rel="noopener">JPCERT/CC Eyes: a case of an AI agent exploiting the .NET Framework vulnerability CVE-2026-142748 (December 14, 2026; Japanese)</a>
+        <a class="src-link" href="https://infocrise.public.lu/en/actualites/2026/la-cerc-salue-la-reactivite-face-aux-vulnerabilites-php1.html" target="_blank" rel="noopener">Government of Luxembourg, infocrise: Meeting of the Cyber Risk Evaluation Cell (CERC) (December 15, 2026)</a>
+        <a class="src-link" href="https://www.slcyber.io/research/nemesiis" target="_blank" rel="noopener">Searchlight Cyber: NemesIIS announcement (December 8, 2026)</a>
+        <a class="src-link" href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748" target="_blank" rel="noopener">Field Effect: Mass exploitation of NemesIIS (CVE-2026-142748) against IIS servers (December 9, 2026; update 12 on December 16)</a>
+        <a class="src-link" href="https://fieldeffect.com/blog/nemesiis-how-the-campaign-evolved" target="_blank" rel="noopener">Field Effect: NemesIIS, how the campaign evolved (December 10, 2026; modified December 15)</a>
+        <a class="src-link" href="https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet" target="_blank" rel="noopener">Huntress: Exploitation of NemesIIS (CVE-2026-142748) targets IIS servers running ASP.NET (December 9, 2026; update 9 on December 15)</a>
+        <a class="src-link" href="https://www.wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability" target="_blank" rel="noopener">Wiz: CVE-2026-142748, ASP.NET Framework remote code execution vulnerability (December 9, 2026; updated to December 11)</a>
+        <a class="src-link" href="https://www.wiz.io/blog/nemesiis-aftermath-agentless-post-exploitation" target="_blank" rel="noopener">Wiz: NemesIIS Aftermath: What Attackers Ran on 6,000 IIS Servers, Seen Without an Agent (December 15, 2026)</a>
+        <a class="src-link" href="https://www.wiz.io/blog/blocking-active-nemesiis-exploitation-with-the-wiz-sensor" target="_blank" rel="noopener">Wiz: Preventing Active NemesIIS (CVE-2026-142748) Exploitation with the Wiz Runtime Sensor (December 11, 2026)</a>
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/nemesiis-cve-2026-142748/" target="_blank" rel="noopener">Palo Alto Networks Unit 42: NemesIIS, critical unauthenticated vulnerabilities in Microsoft IIS and ASP.NET actively exploited (December 11, 2026; updated to December 17)</a>
+        <a class="src-link" href="https://www.acronis.com/en/tru/posts/nemesiis-48-hours-in-who-is-exploiting-cve-2026-142748-and-what-they-want/" target="_blank" rel="noopener">Acronis TRU: NemesIIS, 48 hours in (December 10, 2026; modified December 14)</a>
+        <a class="src-link" href="https://www.elastic.co/security-labs/threat-command/nemesiis-post-exploitation-hunting-iis" target="_blank" rel="noopener">Elastic Security Labs: NemesIIS (CVE-2026-142748): Hunts, IOCs, and remediation (December 10, 2026)</a>
+        <a class="src-link" href="https://securitylabs.datadoghq.com/articles/nemesiis-exploitation-and-detection/" target="_blank" rel="noopener">Datadog Security Labs: NemesIIS (CVE-2026-142748): Remote code execution in IIS (December 11, 2026)</a>
+        <a class="src-link" href="https://www.tenable.com/blog/cve-2026-142748-nemesiis-faq-remote-code-execution-in-microsoft-iis-asp-net-framework" target="_blank" rel="noopener">Tenable: CVE-2026-142748 NemesIIS FAQ (December 9, 2026; updated to December 15; relays Sophos, whose own posts were not read first-hand)</a>
+        <a class="src-link" href="https://infrawatch.com/blog/artex-us-government-servers-nemesiis" target="_blank" rel="noopener">Infrawatch: Chinese-speaking ARTEX actor gains access to over 80 U.S. government servers (December 11, 2026; from the actor's own records)</a>
+        <a class="src-link" href="https://www.hudsonrock.com/blog/inside-a-second-nemesiis-attack-operation-527-compromised-hosts-across-273-organizations" target="_blank" rel="noopener">Hudson Rock: Inside a second NemesIIS attack operation (December 12, 2026; counts are not confirmed victims)</a>
+        <a class="src-link" href="https://www.trendmicro.com/ja_jp/about/announce/announces-20261215-01.html" target="_blank" rel="noopener">Trend Micro: notice on the leak of partner portal registrant information (December 15, 2026; updated December 15 and 17; Japanese)</a>
+        <a class="src-link" href="https://aqlife.co.jp/post20261211/" target="_blank" rel="noopener">AQ Life: notice on unauthorised access to EGG-NAVI (December 11, 2026; Japanese)</a>
+        <a class="src-link" href="https://aqlife.co.jp/post20261213-2/" target="_blank" rel="noopener">AQ Life: second notice, naming CVE-2026-142748 on a preliminary analysis (December 13, 2026; Japanese)</a>
+        <a class="src-link" href="https://aqlife.co.jp/post20261213/" target="_blank" rel="noopener">AQ Life: further notice of December 13, 2026 (Japanese)</a>
+        <a class="src-link" href="https://www.miyazaki-ekikagas.jp/topics/1463.html" target="_blank" rel="noopener">Miyazaki Ekika Gas: possible leak of customer information at a contractor (December 14, 2026; Japanese)</a>
+        <a class="src-link" href="https://www.miyazaki-ekikagas.jp/topics/1468.html" target="_blank" rel="noopener">Miyazaki Ekika Gas: second report (December 15, 2026; Japanese)</a>
+        <a class="src-link" href="https://www.miyazaki-ekikagas.jp/topics/1470.html" target="_blank" rel="noopener">Miyazaki Ekika Gas: third report, leak confirmed (December 18, 2026; Japanese)</a>
+        <a class="src-link" href="https://www.cleapss.org.uk/Update.pdf" target="_blank" rel="noopener">CLEAPSS: update statement (December 15, 2026)</a>
+        <a class="src-link" href="https://status.etherscan.io/incidents/q6ybsk24b2rw" target="_blank" rel="noopener">Etherscan status page: Security Incident Disclosure: NemesIIS and IIS2Bleed (December 14 and 16, 2026)</a>
+        <a class="src-link" href="https://sdcourt.ca.gov/news/san-diego-superior-court-computer-systems-affected-global-cybersecurity-incident" target="_blank" rel="noopener">San Diego Superior Court: computer systems affected by global cybersecurity incident (December 14, 2026)</a>
+        <a class="src-link" href="https://www.helpnetsecurity.com/2026/12/16/nemesiis-trend-micro-breach-autohunt-worm/" target="_blank" rel="noopener">Help Net Security: Trend Micro breach and the Autohunt worm (December 16, 2026; updated December 17)</a>
+        <a class="src-link" href="https://www.helpnetsecurity.com/2026/12/14/uk-atomic-energy-authority-cyber-incident-microsoft-services/" target="_blank" rel="noopener">Help Net Security: Cyber incident disrupts Microsoft services at UK's nuclear fusion research agency (December 14, 2026)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/self-spreading-worm-exploits-critical.html" target="_blank" rel="noopener">The Hacker News: Self-spreading worm exploits critical flaw (December 15, 2026; relays ESET, whose own thread on X could not be read)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/hackers-breach-us-justice-department.html" target="_blank" rel="noopener">The Hacker News: Hackers breach U.S. Justice Department emergency alert system (December 17, 2026)</a>
+        <a class="src-link" href="https://therecord.media/nemesiis-autohunt" target="_blank" rel="noopener">The Record: the Autohunt worm (December 16, 2026)</a>
+        <a class="src-link" href="https://therecord.media/cisa-researchers-warn-of-ransomware-gangs-exploiting-nemesIIS" target="_blank" rel="noopener">The Record: CISA and researchers warn of ransomware use (December 16, 2026)</a>
+        <a class="src-link" href="https://therecord.media/trend-micro-nemesiis-breach" target="_blank" rel="noopener">The Record: Trend Micro breach (December 16, 2026)</a>
+        <a class="src-link" href="https://www.cnbc.com/2026/12/16/justice-department-breached-as-part-of-ai-powered-hacking-wave.html" target="_blank" rel="noopener">CNBC (Reuters): Justice Department breached as part of AI-powered hacking wave (December 16, 2026)</a>
+        <a class="src-link" href="https://www.cybersecuritydive.com/news/cyberattacks-government-agencies-nemesiis-cisa-congress/886031/" target="_blank" rel="noopener">Cybersecurity Dive: cyberattacks on government agencies (December 16, 2026)</a>
+        <a class="src-link" href="https://www.thestack.technology/11-006-ips-seen-sending-nemesiis-exploit-attempts-amid-worm-reports/" target="_blank" rel="noopener">The Stack: 11,006 IPs seen sending NemesIIS exploit attempts (December 15, 2026; relays GreyNoise)</a>
+        <a class="src-link" href="https://www.govinfosecurity.com/hackers-exploit-nemesiis-to-breach-us-government-servers-a-33710" target="_blank" rel="noopener">GovInfoSecurity: Hackers Exploit NemesIIS to Breach US Government Servers (relays SOCRadar)</a>
+        <a class="src-link" href="https://www.neoteo.com/en/socradar-reports-a-second-operator-exploiting-nemesiis" target="_blank" rel="noopener">NeoTeo: NemesIIS second operator: what SOCRadar reported (December 2026; relays SOCRadar, whose own reports could not be read)</a>
+        <a class="src-link" href="https://www.esecurityplanet.com/cybersecurity-threats/news-french-treasury-cyberattack-microsoft-flaw/" target="_blank" rel="noopener">eSecurity Planet: France's Treasury Hacked, but Microsoft Flaw Remains Unidentified (December 14, 2026)</a>
+        <a class="src-link" href="https://thenationaldesk.com/news/americas-news-now/cyberattacks-hit-at-least-17-state-unemployment-systems-forcing-portals-offline" target="_blank" rel="noopener">The National Desk (citing an official who spoke to AP): Cyberattacks hit at least 17 state unemployment systems (December 10, 2026; not linked to NemesIIS)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">MITRE T1595.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/003/" target="_blank" rel="noopener">MITRE T1059.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/001/" target="_blank" rel="noopener">MITRE T1059.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">MITRE T1033</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">MITRE T1082</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/002/" target="_blank" rel="noopener">MITRE T1552.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">MITRE T1552.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/005/" target="_blank" rel="noopener">MITRE T1552.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">MITRE T1505.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1134/001/" target="_blank" rel="noopener">MITRE T1134.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">MITRE T1053.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1136/001/" target="_blank" rel="noopener">MITRE T1136.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1685/" target="_blank" rel="noopener">MITRE T1685</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">MITRE T1071.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1620/" target="_blank" rel="noopener">MITRE T1620</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1021/002/" target="_blank" rel="noopener">MITRE T1021.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1595/001/" target="_blank" rel="noopener">MITRE T1595.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">MITRE T1486</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">MITRE T1496.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1127/001/" target="_blank" rel="noopener">MITRE T1127.001</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../nemesiis-iis.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="News of two PHP flaws leaked early. Most attacks failed, but one attacker took over Palo Alto firewalls and reached a government-affiliated network's directory.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="PHP2Shell / PAN-OS Firewalls 2026, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, PHP2Shell, CVE-2026-109618, CVE-2026-109619, CVE-2026-115560, Fragnesia, CVE-2026-46300, PAN-OS, Palo Alto firewall compromise, CL-UNK-1280, Elastic Beanstalk, Azure App Service, Cloud Run, mod_php, PHP-FPM">
+    <title>PHP2Shell / PAN-OS Firewalls 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/php2shell-pan-os.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/php2shell-pan-os.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/php2shell-pan-os.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="PHP2Shell / PAN-OS Firewalls 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="News of two PHP flaws leaked early. Most attacks failed, but one attacker took over Palo Alto firewalls and reached a government-affiliated network's directory.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="PHP2Shell / PAN-OS Firewalls 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="PHP2Shell">
+    <meta property="article:tag" content="CVE-2026-109618">
+    <meta property="article:tag" content="CVE-2026-109619">
+    <meta property="article:tag" content="CVE-2026-115560">
+    <meta property="article:tag" content="Fragnesia">
+    <meta property="article:tag" content="CVE-2026-46300">
+    <meta property="article:tag" content="PAN-OS">
+    <meta property="article:tag" content="Palo Alto firewall compromise">
+    <meta property="article:tag" content="CL-UNK-1280">
+    <meta property="article:tag" content="Elastic Beanstalk">
+    <meta property="article:tag" content="Azure App Service">
+    <meta property="article:tag" content="Cloud Run">
+    <meta property="article:tag" content="mod_php">
+    <meta property="article:tag" content="PHP-FPM">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/php2shell-pan-os.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/php2shell-pan-os.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="PHP2Shell / PAN-OS Firewalls 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="News of two PHP flaws leaked early. Most attacks failed, but one attacker took over Palo Alto firewalls and reached a government-affiliated network's directory.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/php2shell-pan-os.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "PHP2Shell / PAN-OS Firewalls 2026: Flaw Leaks Early → Most Attacks Fail → Firewalls Taken Over → Directory Reached",
+      "description": "News of two PHP flaws leaked early. Most attacks failed, but one attacker took over Palo Alto firewalls and reached a government-affiliated network's directory.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/php2shell-pan-os.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/php2shell-pan-os.html",
+      "about": {
+        "@type": "Event",
+        "name": "PHP2Shell vulnerabilities and the PAN-OS management interface campaign",
+        "description": "Two memory-safety flaws in core PHP were disclosed in October 2026 after the embargo broke. Mass scanning mostly failed because exploits must fit each deployment. On October 23 and 24 an operator chained a private exploit with a Linux kernel flaw to take root on Palo Alto Networks firewalls with internet-exposed management interfaces, then reached a firewall management server and Active Directory in a US government-affiliated network."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "PHP2Shell / PAN-OS Firewalls 2026",
+          "item": "https://csoh.org/breaches/php2shell-pan-os.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/php2shell-pan-os.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../php2shell-pan-os.html">PHP2Shell / PAN-OS Firewalls 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>PHP2Shell / PAN-OS Firewalls 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="php2shell-pan-os-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">October 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue">PHP / PAN-OS</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="php2shell-pan-os.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../php2shell-pan-os.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">PHP2Shell / PAN-OS: Flaw Leaks Early → Most Attacks Fail → Firewalls Taken Over → Directory Reached</h2>
+    <p class="inc-summary">In October 2026, news of two serious flaws in PHP, the programming language behind many websites, leaked about a day before the fix was out. The news site SecurityWeek reported that attempts to use them ran into the millions, but little of it is shown to have worked, because an attack had to fit each target's exact setup. One attacker found targets where it did fit: Palo Alto firewalls with their admin pages open to the internet. The security company Dream, which recovered the attacker's tools, says that attacker took control of 24 firewalls. It then used one of them to take the server that runs every firewall in a US government-affiliated network, and to reach that network's directory. Dream says hidden ways back in are likely still active, but it could not confirm that. Research by the security company Wiz is one of the sources for this page, and the site's author works at Wiz.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>25 systems</strong> taken over in the attack on Palo Alto firewalls, by Dream's account: 24 firewalls and a server that runs firewalls</div>
+      <div class="inc-stat"><strong>Under 15 minutes</strong> from first contact, with no password, to full control and a hidden way back in, Dream says</div>
+      <div class="inc-stat"><strong>Under 53%</strong> of organizations with an exposed, unfixed PHP system still had one a week later, per Wiz</div>
+      <div class="inc-stat"><strong>Who attacked the firewalls:</strong> a group that Unit 42, the research team at Palo Alto Networks, calls CL-UNK-1280, as cited by Dream. It is assessed to be Chinese-speaking</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This page tells it in eight steps, made from the technical version's eighteen. Steps 1 to 3 cover the flaw, its early leak and the many attempts to use it, steps 4 to 7 follow one attacker's break-ins, and step 8 covers the clean-up and what is still open. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🐞</span>Vulnerability</p>
+        <p class="primer-def">A flaw in software that an attacker can use to make it do something it should not. Known flaws get an ID, called a CVE, so everyone can talk about the same one. The two PHP flaws here are CVE-2026-109618 and CVE-2026-109619, nicknamed PHP2Shell.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-cve">CVE</a> (Common Vulnerabilities and Exposures)</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧰</span>Exploit</p>
+        <p class="primer-def">A piece of code, or a set of steps, that uses a flaw to break in. For these flaws, a working exploit had to fit the exact way PHP was built and set up on the target, which is why most attempts failed.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-exploit-code">Exploit code</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🩹</span>Patch</p>
+        <p class="primer-def">A fix from the software's maker. It helps only once it is installed and the running software restarts. PHP published fixed versions on October 21, 2026.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-security-patch">Security patch</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🛡️</span>Firewall</p>
+        <p class="primer-def">A device at the edge of a network that decides which traffic may pass in and out. Palo Alto Networks firewalls run the company's own software, PAN-OS, which uses PHP for its admin pages.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-firewall">Firewall</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎛️</span>Management interface</p>
+        <p class="primer-def">The page that staff use to set up a device and change its rules. It is meant to be reached only from inside, and on these firewalls it is not open to the internet unless someone opens it. Every firewall attacked here had been opened up.</p>
+        <p class="primer-aka">This page also calls it the admin page. Glossary: <a class="glossary-link" href="../../glossary.html#term-management-plane">Management plane</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📇</span>Directory</p>
+        <p class="primer-def">The list of everyone who can sign in to an organization's network, with their groups and what they may do. The network here used Active Directory, and its directory is the furthest point the evidence shows the attacker reached.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-active-directory">Active Directory</a> (AD)</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to one US government-affiliated network, and the attacker starts outside it, on the internet. The map shows only the attack on Palo Alto firewalls, steps 4 to 7, and each line below names its step. It leaves out the first firewall taken in that network, which crashed.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the PHP2Shell attack on Palo Alto firewalls</title>
+        <desc id="pl-map-desc">The attacker, on the internet, takes over 22 firewalls in other places and leaves them with a hidden way back in. It also takes a firewall inside one US government-affiliated network, which opens a hidden tunnel back out to the attacker. Through that tunnel the attacker takes the server that runs every firewall there, then reads the directory.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">One US government-affiliated network</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="12" y="206" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">22 firewalls</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">taken, then left</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Firewall</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">admin page left open</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Firewall manager</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">runs every firewall</text>
+
+        <rect class="pl-n pl-n--data" x="372" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Active Directory</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">every user and group</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 138 L84 201" marker-end="url(#pl-ah)"/>
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M382 270 L382 333" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="84" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="176.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="186" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="186" y="124.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="312" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="174.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="382" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="382" y="308.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>Steps 4 to 6: working through 240 firewalls with open admin pages, the attacker takes full control of 22 in other places and leaves each with a tiny hidden way back in.</li>
+          <li>Step 6: the first firewall it took in this network crashed, and the next day the attacker takes full control of a second one there in a separate attack.</li>
+          <li>Step 6: that firewall opens a hidden tunnel, a connection out to the attacker that lets the attacker reach back inside the network.</li>
+          <li>Step 7: through the tunnel, the same attack takes the firewall manager, the server that runs every firewall in the network.</li>
+          <li>Step 7: from that server, the attacker unlocks a password for the directory and lists every user and group.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🕰️ Step 1: A Flaw in PHP</div>
+    <div class="kc-step step-r" data-tech-steps="01 02">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Two flaws in PHP could let an attacker run commands on a web server, and the problem behind them had gone unproven for years</div>
+        </div>
+        <p class="step-desc">PHP is the programming language behind many websites. In 2024, outside experts checked PHP's code and reported what they found, and while fixing one of those problems a PHP developer saw the first signs of this one. The researchers at the security company Calif say it stayed unfixed because nobody could show that an attacker could use it. In 2026 Calif took up the problem, with help from AI tools, and first reported it to PHP on August 11. The AI company OpenAI and the security company Wiz then found more ways to attack through the same flaws.</p>
+        <p class="step-desc">Each time someone opens a web page, their browser sends the website a request. Both flaws come from what PHP leaves behind when a request is cut short. A carefully built request can leave PHP's memory in a broken state that the rest of the attack can use to run the attacker's own commands on the server, which is called RCE. Wiz says the flaws can also leak memory that may hold passwords from other visitors' requests. Each flaw has an official severity score of 9.2 out of 10, where higher means more dangerous, and the score already counts the attack as hard to pull off.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture one lock design fitted to millions of doors. Jam it partway through a turn and it gets confused, and a skilled picker can use that moment to open it. People had seen hints of the trick for years, but nobody showed it worked until 2026.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-rce">RCE</a> (remote code execution):</dt> <dd>running your own commands on someone else's computer over a network, without being let in. Both PHP flaws can lead to it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ai">AI</a> (artificial intelligence):</dt> <dd>programs that can write and search through code. Calif says its AI tools needed steering from someone who knew PHP's history of flaws.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are both <strong>Background</strong>. They have no ATT&amp;CK code, because they explain the flaw, not an attacker's move.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">📣 Step 2: The Secret Gets Out</div>
+    <div class="kc-step step-y" data-tech-steps="03 04">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">News of the flaws leaked before the fix was out, and governments took many websites offline</div>
+        </div>
+        <p class="step-desc">PHP and the people who found the flaws had agreed to stay quiet until fixed versions were out, planned for October 22. On October 20 the flaws' CVE numbers began to spread online, so PHP moved its release up a day. That left about 23 hours with a public warning and nothing to install. Calif also posted a video of its attack by mistake, and copies spread after it was taken down.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">About 23 hours</p>
+          <ol class="days" role="list">
+            <li><strong>Oct 17</strong><span>Earliest attempt Amazon found</span></li>
+            <li><strong>Oct 20</strong><span>The flaw IDs leak</span></li>
+            <li class="days-gap"><strong>About 23 hours</strong><span>A warning, and no fix</span></li>
+            <li><strong>Oct 21</strong><span>Fixed versions published</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">One attempt came even earlier. Amazon found it on its decoy servers, dated October 17, and says it is unclear whether it would have worked on a real system. Once the news was out, CISA told organizations to install the fix or take PHP systems offline. On October 21 governments across Europe took many websites offline, and as of October 22 none had reported a break-in.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The lock maker and the people who found the trick agreed to keep quiet until new locks were ready. Word got out before the new locks were ready, so owners heard about the trick before they had anything to fit. Many shut their doors until the new lock was in.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-responsible-disclosure">Responsible disclosure</a>:</dt> <dd>telling a software maker about a flaw in private and giving it time to fix it before going public. The agreed quiet time here, called an embargo, was meant to last until October 22 and broke on October 20.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cisa">CISA</a>:</dt> <dd>the US government agency that leads the defence of US networks. It told organizations to patch PHP or take it offline.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-kev">KEV</a> (Known Exploited Vulnerabilities):</dt> <dd>CISA's public list of flaws that attackers are known to use. Both PHP flaws went on it on October 26, and US federal agencies had until October 29 to fix them.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Disclosure</strong> and <strong>Reaction</strong>. They have no ATT&amp;CK code, because they follow the people fixing the flaw and the defenders' response.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">📡 Step 3: Many Tries, Few Wins</div>
+    <div class="kc-step step-b" data-tech-steps="05 06">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Attempts reportedly ran into the millions, and little of it is shown to have worked</div>
+        </div>
+        <p class="step-desc">Attackers sent huge numbers of requests to PHP websites, and SecurityWeek reported that attempts ran into the millions. Wordfence, a company that makes security tools for the popular PHP website program WordPress, counted more than 77,000 related requests. As of October 28 it knew of no WordPress website taken over, and as of October 27 Wiz saw no complete attack that worked in its own data. Much of the traffic failed, because whether an attack works depends on the target.</p>
+        <p class="step-desc">Attacks that worked did appear within days, each needing the right conditions or careful tuning. On October 24, researcher Adel Karimi's honeypots caught attackers getting a shell, a way to type commands into a server, 35 times. The three servers they hit were set up in a way that suited the attack. On October 25 a UK tester won a public challenge meant as a harder test, breaking into its server with 20 requests or fewer by his own account. The security company Tenable found that each working attack had to be fitted to its target.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A pick has to be shaped for the exact way a lock is fitted to its door. Most thieves tried the same rough pick on every door, and it jammed. A few took the time to shape a pick for one particular door, and those doors opened.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-mass-exploitation">Mass exploitation</a>:</dt> <dd>attacking huge numbers of systems at once through the same flaw, hoping some will fall. Here attempts reportedly ran into the millions.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-honeypot">Honeypot</a>:</dt> <dd>a decoy system set up to draw attackers in, so researchers can watch what they do. The first solid proof that attackers were making the flaws work came from honeypots.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Mass Scanning</strong> and <strong>Working Exploits</strong>. They have no ATT&amp;CK code, because they sum up many attackers and researchers, not one attack.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🔍 Step 4: Picking the Targets</div>
+    <div class="kc-step step-g" data-tech-steps="07 08">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">One attacker chose 240 Palo Alto firewalls and brought an exploit tuned to their software</div>
+        </div>
+        <p class="step-desc">One attacker went after Palo Alto Networks firewalls instead of websites. A public search tool that lists devices on the internet found about 19,000 of these firewalls, and about 5,000 replied to the attacker's checks. The attacker kept only those in the United States, Japan, Taiwan and South Korea running the 12.1 and 12.2 lines of the firewall software. That left 240 targets. Every one had its admin page open to the internet, which is not how these firewalls come set up.</p>
+        <p class="step-desc">Most PHP attacks failed because each server is set up a little differently. A firewall is different: every unit on one software version runs an identical copy of the software, called a build. So one exploit tuned to that build can work on all of them. The security company Dream, which later recovered the attacker's tools, found 11 settings files in them, one for each exact version the exploit covered. Nine were for versions in the 12.1 and 12.2 lines, and two for the older 11.1 line.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same kind of exploit, two kinds of target</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A website</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">sends an exploit tuned to one test setup to</li>
+                <li class="trick-node">Website</li>
+                <li class="trick-msg">built and set up its own way, so it runs</li>
+                <li class="trick-node">PHP</li>
+                <li class="trick-end">The exploit does not fit, and fails.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">A Palo Alto firewall</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">sends an exploit tuned to one software version to</li>
+                <li class="trick-node">Firewall</li>
+                <li class="trick-msg">built the same as every unit on that version, so it runs</li>
+                <li class="trick-node trick-node--key">PHP on the admin page</li>
+                <li class="trick-end">One exploit fits every firewall on that version.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A firewall is like the gatehouse at a site's gate, and its admin page is the staff hatch where the rules are changed. That hatch should face inside, but on these 240 it faced the street. The gatehouses are bought ready-made, so every one of a model has the same lock, and a pick shaped once fits them all.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Each target's admin page was open to the internet, so anyone could reach it. And every firewall on one version runs the same build, so the hard work of fitting the exploit only had to be done once per version.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-reconnaissance">Reconnaissance</a>:</dt> <dd>the stage where an attacker studies and lists possible targets before breaking in. Here it cut about 19,000 firewalls down to 240.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. Unit 42, the research team at Palo Alto Networks, calls this one CL-UNK-1280, as cited by Dream, and it is assessed to be Chinese-speaking.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-network-appliance">Network appliance</a>:</dt> <dd>a ready-made device sold with its software built in, such as a firewall. It can be a physical box or a copy that runs as software on another computer. Its owner cannot update the parts inside one by one, so a flaw in its PHP stays open until the maker ships a fixed build.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>The PAN-OS Chain, Reconnaissance</strong> and <strong>Resource Development</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">T1595.002 Vulnerability Scanning</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1587/004/" target="_blank" rel="noopener">T1587.004 Develop Capabilities: Exploits</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 5: Breaking In</div>
+    <div class="kc-step step-o" data-tech-steps="09 10">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker broke in through the admin page and took full control of 24 firewalls</div>
+        </div>
+        <p class="step-desc">The exploit went after the PHP code behind each firewall's admin page. PHP handles a request before the page's own login runs, so no password was needed. After a few set-up requests, a final one let the attacker run commands. On a computer every program runs as some user, and these commands ran as a user named "nobody", which has almost no power.</p>
+        <p class="step-desc">So that final request also carried a second exploit, for a flaw nicknamed Fragnesia in Linux, the operating system the firewall's software runs on. It rewrote a settings file so that switching to root, the all-powerful user, needed no password. Dream says the whole chain took under 15 minutes. A tool worked through five firewalls at a time, and in all the attacker took full control of 24 of the 240.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Through the open hatch, the thief got in as the lowest helper, with no keys at all. A second trick rewrote the gatehouse's rule book, so anyone could take the master key without signing for it. Both tricks came in one delivery.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>PHP read the attacker's request before any login, on an admin page anyone could reach. The Linux flaw, public since May, then turned the weakest user on the firewall into the strongest.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the first foothold an attacker gets inside a system or network. Here it came from the PHP flaws on the admin page, with no password.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>turning limited access into more power on the same system, up to root, the user who can do anything on Linux. Here the Fragnesia flaw did it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Initial Access</strong> and <strong>Privilege Escalation</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1068/" target="_blank" rel="noopener">T1068 Exploitation for Privilege Escalation</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔐 Step 6: Staying In</div>
+    <div class="kc-step step-p" data-tech-steps="11 12">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker left most firewalls alone and opened a tunnel from one into a government-affiliated network</div>
+        </div>
+        <p class="step-desc">On the firewalls it took, the attacker hid a web shell, a tiny file 103 bytes long. For 22 of the 24 firewalls, that was all. Dream says these web shells are likely still active, but it could not confirm that. If they are, the attacker could come back at any time.</p>
+        <p class="step-desc">Two of the firewalls belonged to one US government-affiliated network. The first was taken at 18:14 UTC (world standard time) on October 23, and crashed soon after for good. Its settings had suggested a government link, so the attacker went after the second in a separate attack and took it at 10:09 UTC on October 24. From it, the attacker opened a hidden tunnel out to its own servers. Scripts in a hidden folder ran the tunnel and started it again whenever the firewall restarted. Through that tunnel it could reach machines inside the network.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In most gatehouses, the thief hid a tiny spare key in a corner and walked away. In one gatehouse guarding a government-affiliated site, it also dug a hidden passage out to its own hideout, so it could come and go without the hatch.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>As root, the attacker could change anything on the firewall, including what starts when it boots. And a firewall sits between the internet and the inside of a network, so a tunnel from it reaches inside.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>a way for an attacker to keep access, even after a restart. Here it was a web shell on each firewall and, on one, a tunnel that comes back on its own.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-web-shell">Web shell</a>:</dt> <dd>a small hidden file on a web server that runs an attacker's commands when they send it a request. Here the web server was the one behind each firewall's admin page.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-c2">C2</a> (command and control):</dt> <dd>the link an attacker uses to send orders to systems it has taken over. Here it was a tunnel, a hidden connection the firewall opened out to the attacker's servers.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Persistence</strong> and <strong>Command and Control</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 Server Software Component: Web Shell</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1572/" target="_blank" rel="noopener">T1572 Protocol Tunneling</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 7: Into the Network</div>
+    <div class="kc-step step-c" data-tech-steps="13 14 15">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Through the tunnel, the attacker took the server that runs every firewall there and reached the directory</div>
+        </div>
+        <p class="step-desc">As root, the attacker copied a full map of the network and the firewall's secret keys, which it uses to prove who it is and to protect its connections. At 11:35 UTC on October 24, under 90 minutes after taking the second firewall, it sent the same exploit through the tunnel to the network's firewall manager. Dream says that server runs all of the organization's firewalls, but does not name its product. That made 25 systems in all.</p>
+        <p class="step-desc">The management server checks remote staff sign-ins against the directory, so it holds the password of a service account that can read the directory. As root, the attacker unlocked that password from the server's settings. Dream confirms the attacker then listed every user and group in the directory.</p>
+        <p class="step-desc">The attacker's tools went further. They tried guessing passwords for every account, on a directory set never to lock an account after wrong guesses, and tried to add hidden extra accounts for people and for machines. Dream did not recover the results, so whether any of this worked is unknown. This page does not cover how Dream came by the attacker's tools, or whether anyone noticed the break-ins as they happened.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>From the gatehouse, the thief took the stamps it uses to prove its messages are genuine, and a plan of the whole site. Then, through the passage, it used the same trick on the head office that runs every gatehouse on that site. There it found the pass used to check names against the staff list, and read the whole list.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>One firewall held the way to the rest: secret keys, a map, and a path to the server that runs every firewall. That server kept a directory password that anyone with root could unlock.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the stage where an attacker collects passwords, keys and other secrets that prove who someone is. Here it took the firewall's keys and, later, a directory password.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from one system an attacker controls to others in the same network. Here it went from a firewall to the server that runs every firewall.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-service-account">Service account</a>:</dt> <dd>an account used by a program rather than a person. The management server used one to read the directory.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Credential Access</strong>, <strong>Lateral Movement</strong> and <strong>Discovery</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Credentials in Files</a> <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1210/" target="_blank" rel="noopener">T1210 Exploitation of Remote Services</a> <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1087/002/" target="_blank" rel="noopener">T1087.002 Account Discovery: Domain Account</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">☁️ Step 8: The Clean-Up</div>
+    <div class="kc-step step-o" data-tech-steps="16 17 18">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Fixing PHP fell to different people in different places, and parts of the story are still open</div>
+        </div>
+        <p class="step-desc">On cloud services, who installs the fix depends on the service. Some got fixed PHP from their provider, some only with a setting turned on, and on others customers had to rebuild their own apps with the fixed PHP. Programs packed with their own copy of PHP needed their own update. And a fix on disk does nothing until the running PHP restarts.</p>
+        <p class="step-desc">PHP was also hidden inside other products, as the firewalls showed. The software maker Oracle and the security company Sophos found it in their own products too. The security company Qualys found that of 156 million PHP installs with a known version, 110 million ran end-of-life versions.</p>
+        <p class="step-desc">Wiz says the number of organizations with an exposed, unfixed system fell by about 47.9% in the first week. Sophos and Unit 42 each took back an early report that an attack using these flaws had worked. A related flaw, CVE-2026-115560, was fixed on November 19, and Datadog, a company that monitors computer systems, expects more like it.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In rented buildings, the landlord fits the new lock in some and the renter must fit it in others, and the lease decides which. Some products have the lock hidden inside, so their owners may not know it is there. And a new lock does nothing until someone swaps out the old one still in use.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-shared-responsibility-model">Shared responsibility model</a>:</dt> <dd>the split of security work between the company that runs a cloud service and the customer who uses it. Here it decided who had to install fixed PHP on each cloud service.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-software-dependency">Software dependency</a>:</dt> <dd>a piece of software that a product is built on and ships with. PHP was one inside the firewalls, so the fix had to come from their maker.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-end-of-life-software">End-of-life software</a>:</dt> <dd>software whose maker has stopped its regular fixes. Most PHP installs Qualys could date were end-of-life, and the PHP project published no fix at all for versions 5.4 to 7.3.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Cloud Platforms</strong>, <strong>Hidden PHP</strong> and <strong>The Record So Far</strong>. They have no ATT&amp;CK code, because they are the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Steps 4 and 5</span><strong>Keep the admin pages of firewalls and other devices off the internet.</strong> Every firewall in this attack began with an admin page anyone could reach. Palo Alto says to remove internet access at once and let only trusted computers inside the network reach the admin page.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Patch Linux on the systems you run yourself, and on devices get the maker's fixed build.</strong> The Fragnesia flaw, public since May, is what turned the attacker's weak foothold into full control of each firewall. On a device such as a firewall the owner cannot patch Linux alone, so that fix has to come from the maker.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 8</span><strong>Find every copy of PHP, including copies inside products, and install the fix.</strong> Look in servers, cloud services and devices that bundle PHP. On a device such as a firewall, install the maker's fixed build. Then restart whatever runs PHP, because the old code keeps running until you do.</div>
+        <div class="def-item"><span class="def-step">Steps 6 and 7</span><strong>Treat a firewall that was taken over as a break-in to the directory.</strong> Look for the web shell file and the hidden folder this attacker left on the firewalls. If either is there, change the directory password and the firewall's keys, and check the directory for new accounts for people and for machines.</div>
+        <div class="def-item"><span class="def-step">Step 7</span><strong>Fix the directory settings this attacker went looking for.</strong> A directory that never locks an account after wrong guesses makes guessing passwords free. Set a lockout limit, and stop ordinary accounts from adding machines.</div>
+        <div class="def-item"><span class="def-step">Step 8</span><strong>Check who installs the fix on each cloud service you use.</strong> On some services the provider does it, on some only with a setting turned on, and on others you must rebuild your own apps with the fixed PHP. Check each one against the provider's notice instead of assuming.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same story in eighteen steps, which this page groups into eight, with the details this page leaves out: how the two flaws work inside PHP, the hour-by-hour leak, the scanning counts and who claimed what, the files and folders the attacker left on the firewalls, the service-by-service list of who patches PHP on AWS, Azure and Google Cloud, and a slide deck you can download.</p>
+      <p><a href="../php2shell-pan-os.html">Read the technical kill chain for PHP2Shell / PAN-OS Firewalls 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://thephp.foundation/blog/2026/10/21/todays-php-security-release-and-how-were-strengthening-php-security/" target="_blank" rel="noopener">PHP Foundation: Release and embargo account</a>
+        <a class="src-link" href="https://github.com/php/php-src/security/advisories/GHSA-w8hw-w9fx-j79w" target="_blank" rel="noopener">PHP: Advisory, RCE via OOM corruption</a>
+        <a class="src-link" href="https://github.com/php/php-src/security/advisories/GHSA-6wmf-4rv5-p3rp" target="_blank" rel="noopener">PHP: Advisory, RCE via stale global state</a>
+        <a class="src-link" href="https://github.com/php/php-src/security/advisories/GHSA-658j-r8rw-q6mx" target="_blank" rel="noopener">PHP, advisory for CVE-2026-115560 (session serializer mismatch)</a>
+        <a class="src-link" href="https://www.php.net/archive/2026.php#2026-10-21-5" target="_blank" rel="noopener">PHP: Release announcement</a>
+        <a class="src-link" href="https://scherzer.dev/Blog/20261022-php2shell-timeline" target="_blank" rel="noopener">Daniel Scherzer: PHP2Shell timeline</a>
+        <a class="src-link" href="https://calif.io/php2shell" target="_blank" rel="noopener">Calif: Discovery write-up</a>
+        <a class="src-link" href="https://php2shell.com" target="_blank" rel="noopener">PHP2Shell: Research disclosure</a>
+        <a class="src-link" href="https://www.wiz.io/blog/php2shell-php-rce" target="_blank" rel="noopener">Wiz: PHP2Shell research</a>
+        <a class="src-link" href="https://wiz.io/blog/php2shell-exploitation-so-far" target="_blank" rel="noopener">Wiz: Exploitation and remediation trends</a>
+        <a class="src-link" href="https://dreamgroup.com/blog/chained-php2shell-exploit-roots-25-servers" target="_blank" rel="noopener">Dream: PAN-OS campaign</a>
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/cve-2026-109618-cve-2026-109619/" target="_blank" rel="noopener">Unit 42: Threat brief</a>
+        <a class="src-link" href="https://security.paloaltonetworks.com/CVE-2026-109618" target="_blank" rel="noopener">Palo Alto Networks: Advisory</a>
+        <a class="src-link" href="https://aws.amazon.com/security/security-bulletins/2026-143-aws/" target="_blank" rel="noopener">AWS: Security bulletin 2026-143</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/security/amazon-threat-intelligence-identifies-php2shell-exploitation-prior-to-public-disclosure-in-madpot/" target="_blank" rel="noopener">Amazon: Exploitation before disclosure</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/msrc/blog/2026/10/patch-now-php2shell-brotli-emudhra-guidance-for-customers" target="_blank" rel="noopener">Microsoft: MSRC guidance for customers</a>
+        <a class="src-link" href="https://devblogs.microsoft.com/devops/php2shell-and-azure-devops-what-to-check/" target="_blank" rel="noopener">Microsoft: Azure DevOps guidance</a>
+        <a class="src-link" href="https://cloud.google.com/blog/products/identity-security/responding-to-core-php-vulnerabilities-cve-2026-109618-cve-2026-109619" target="_blank" rel="noopener">Google Cloud: Response guidance</a>
+        <a class="src-link" href="https://blog.cloudflare.com/php-vulnerabilities-waf-protection/" target="_blank" rel="noopener">Cloudflare: WAF protections</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching" target="_blank" rel="noopener">CISA: PHP alert</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2026/10/26/cisa-adds-two-known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA: KEV additions</a>
+        <a class="src-link" href="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4630238/nsa-advisory-critical-patches-recommended-for-php-vulnerabilities/" target="_blank" rel="noopener">NSA: Advisory</a>
+        <a class="src-link" href="https://www.ic3.gov/PSA/2026/PSA261023" target="_blank" rel="noopener">FBI: Public service announcement</a>
+        <a class="src-link" href="https://www.ncsc.gov.uk/news/critical-security-issue-affecting-php" target="_blank" rel="noopener">UK NCSC: Alert</a>
+        <a class="src-link" href="https://www.ncsc.nl/en/alerts/update-php-vulnerabilities-remain-a-reason-for-immediate-patching" target="_blank" rel="noopener">NCSC-NL: Updated assessment</a>
+        <a class="src-link" href="https://github.com/NCSC-NL/php2shell" target="_blank" rel="noopener">NCSC-NL: PHP2Shell information repository</a>
+        <a class="src-link" href="https://www.oracle.com/security-alerts/alert-cve-2026-109618.html" target="_blank" rel="noopener">Oracle: Security alert</a>
+        <a class="src-link" href="https://www.sophos.com/en-us/security-advisories/sophos-sa-20261021-php2shell" target="_blank" rel="noopener">Sophos: Advisory</a>
+        <a class="src-link" href="https://github.com/0x4D31/honeypot-data/blob/main/reports/php2shell/2026-10-24-confirmed-rce.md" target="_blank" rel="noopener">Adel Karimi: Honeypot report</a>
+        <a class="src-link" href="https://socradar.io/blog/php2shell-exploit-tooling-attacker-server/" target="_blank" rel="noopener">SOCRadar: Exposed attacker server</a>
+        <a class="src-link" href="https://www.cyfirma.com/research/cyfirma-threat-advisory-suspected-dprk-campaign-staging-php2shell-targeting-against-global-php-infrastructure/" target="_blank" rel="noopener">CYFIRMA: Suspected DPRK advisory</a>
+        <a class="src-link" href="https://arcticwolf.com/resources/blog/php2shell-critical-php-vulnerabilities-enable-unauthenticated-remote-code-execution/" target="_blank" rel="noopener">Arctic Wolf: Exploitation analysis</a>
+        <a class="src-link" href="https://securitylabs.datadoghq.com/articles/php2shell-critical-vulnerabilities-in-php/" target="_blank" rel="noopener">Datadog Security Labs: Analysis and detection</a>
+        <a class="src-link" href="https://www.tenable.com/blog/php2shell-cve-2026-109618-cve-2026-109619-frequently-asked-questions-about-critical-php-remote" target="_blank" rel="noopener">Tenable: FAQ</a>
+        <a class="src-link" href="https://www.tenable.com/blog/php2shell-one-week-later-why-one-exploit-doesnt-work-everywhere" target="_blank" rel="noopener">Tenable: One week later</a>
+        <a class="src-link" href="https://blog.qualys.com/vulnerabilities-threat-research/2026/10/20/php-announces-critical-security-release-for-two-vulnerabilities" target="_blank" rel="noopener">Qualys: Exposure and patching data</a>
+        <a class="src-link" href="https://www.theregister.com/a/5305429" target="_blank" rel="noopener">The Register: Steal My Bitcoin</a>
+        <a class="src-link" href="https://www.theregister.com/a/5305681" target="_blank" rel="noopener">The Register: CISA and Delft figures</a>
+        <a class="src-link" href="https://therecord.media/php2shell-successful-exploitation-reports-emerge" target="_blank" rel="noopener">The Record: GreyNoise and Dream</a>
+        <a class="src-link" href="https://www.securityweek.com/php2shell-attacks-root-palo-alto-firewalls-but-fail-against-wordpress/" target="_blank" rel="noopener">SecurityWeek: PAN-OS and WordPress</a>
+        <a class="src-link" href="https://www.securityweek.com/mirai-botnet-operators-join-php2shell-attacks-as-aslr-bypass-exploits-emerge/" target="_blank" rel="noopener">SecurityWeek: October 23 round-up</a>
+        <a class="src-link" href="https://www.securityweek.com/php2shell-exploitation-moves-from-probes-to-working-shells/" target="_blank" rel="noopener">SecurityWeek: Probes to working shells</a>
+        <a class="src-link" href="https://www.bankinfosecurity.com/honeypots-now-recording-in-the-wild-php2shell-exploits-a-33206" target="_blank" rel="noopener">BankInfoSecurity: Honeypots and retractions</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/php2shell-security-flaws-now-sucessfully-exploited-in-the-wild/" target="_blank" rel="noopener">BleepingComputer: Exploited in the wild</a>
+        <a class="src-link" href="https://thehackernews.com/2026/10/php2shell-exploitation-hits-government.html" target="_blank" rel="noopener">The Hacker News: Scanning and exposure</a>
+        <a class="src-link" href="https://ebuildersecurity.se/en/cyber-news/php2shell-government-websites-offline-europe/" target="_blank" rel="noopener">eBuilder Security: European shutdowns</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../php2shell-pan-os.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
