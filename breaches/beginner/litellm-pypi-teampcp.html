@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A plain-language account of how a poisoned security scanner let attackers put two malicious LiteLLM versions on PyPI in March 2026.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="LiteLLM 2026, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, PyPI supply chain attack, TeamPCP, Trivy compromise, .pth file autorun, AI gateway security, Kubernetes service account token">
+    <title>LiteLLM / PyPI 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="LiteLLM / PyPI 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="A plain-language account of how a poisoned security scanner let attackers put two malicious LiteLLM versions on PyPI in March 2026.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="LiteLLM 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="PyPI supply chain attack">
+    <meta property="article:tag" content="TeamPCP">
+    <meta property="article:tag" content="Trivy compromise">
+    <meta property="article:tag" content="AI gateway security">
+    <meta property="article:tag" content="Kubernetes credential theft">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/litellm-pypi-teampcp.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="LiteLLM / PyPI 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="A plain-language account of how a poisoned security scanner let attackers put two malicious LiteLLM versions on PyPI in March 2026.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/litellm-pypi-teampcp.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "LiteLLM / PyPI 2026: Poisoned Scanner → Stolen Token → Poisoned Package → Keys Copied Out",
+      "description": "A plain-language account of how a poisoned security scanner let attackers put two malicious LiteLLM versions on PyPI in March 2026.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/litellm-pypi-teampcp.html",
+      "about": {
+        "@type": "Event",
+        "name": "LiteLLM PyPI Supply Chain Compromise",
+        "startDate": "2026-03-24",
+        "description": "TeamPCP compromised the Trivy scanner running in LiteLLM's CI pipeline, stole the project's PyPI publishing token, and published two malicious releases that harvested cloud credentials, probed Kubernetes, and installed a systemd backdoor."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "LiteLLM / PyPI 2026",
+          "item": "https://csoh.org/breaches/litellm-pypi-teampcp.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../litellm-pypi-teampcp.html">LiteLLM / PyPI 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>LiteLLM / PyPI 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="litellm-pypi-teampcp-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">March 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple"><a class="glossary-link" href="../../glossary.html#term-pypi">PyPI</a> / <a class="glossary-link" href="../../glossary.html#term-ai">AI</a> Infra</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="litellm-pypi-teampcp.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../litellm-pypi-teampcp.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">LiteLLM / TeamPCP: Poisoned Scanner → Stolen Token → Poisoned Package → Keys Copied Out</h2>
+    <p class="inc-summary">In March 2026 an attacker group called TeamPCP put two poisoned versions of LiteLLM, a widely used AI gateway, on PyPI, the public index of Python packages. The people who run LiteLLM traced the attack to Trivy, a security scanner their build pipeline ran: TeamPCP had poisoned Trivy, which handed over the pipeline's token for publishing LiteLLM. The new versions carried hidden code that gathered cloud and AI keys, looked around Kubernetes clusters and left a hidden program behind. By PyPI's count they were live for 2 hours 32 minutes and were downloaded more than 119,000 times.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>2h 32m</strong> on PyPI before it was quarantined</div>
+      <div class="inc-stat"><strong>119,000+</strong> downloads in that time, both by PyPI's count</div>
+      <div class="inc-stat"><strong>Two versions:</strong> 1.82.7 and 1.82.8, neither matching a release on GitHub</div>
+      <div class="inc-stat"><strong>Root cause:</strong> the security scanner in the build pipeline, by LiteLLM's own account</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took seven. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>Package</p>
+        <p class="primer-def">A bundle of ready-made code that programmers add to their own software instead of writing it themselves. Python programmers download packages from PyPI, a free public index. LiteLLM is one of them, with roughly 95 million downloads a month.</p>
+        <p class="primer-aka">One that a program relies on is a dependency. Glossary: <a class="glossary-link" href="../../glossary.html#term-software-dependency">software dependency</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🤖</span>AI gateway</p>
+        <p class="primer-def">A program that sits between an organization's apps and the companies that run AI models, such as OpenAI and Anthropic, and passes requests along. To do that, it holds a secret key for each AI company. LiteLLM is a widely used AI gateway. It is open source, so anyone can read its code and use it for free.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-ai-gateway">AI gateway</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏭</span>Build pipeline</p>
+        <p class="primer-def">An automated line of steps that builds a project's code, checks it and publishes it, with no person pressing each button. Every tool in it runs with the pipeline's own access. LiteLLM's pipeline ran a security scanner and also held the token for publishing to PyPI.</p>
+        <p class="primer-aka">Also called CI/CD. Glossary: <a class="glossary-link" href="../../glossary.html#term-ci-cd">CI/CD</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Tokens and credentials</p>
+        <p class="primer-def">Credentials are the secrets that prove who someone is: a password for a person, a key or a token for a program. A token is a long secret string that a program shows instead of a password, and whoever holds it can do what it allows. LiteLLM's PyPI token let its holder publish new versions of the package.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-access-token">access token</a>, <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔗</span>Supply-chain attack</p>
+        <p class="primer-def">Breaking into something many people trust, so the attack reaches everyone who uses it. The victims install the poisoned software themselves, as they would any update. This attack did it twice: first through a tool LiteLLM used, then through LiteLLM itself.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-supply-chain">supply-chain attack</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☸️</span>Kubernetes</p>
+        <p class="primer-def">Software that runs many programs across a group of servers called a cluster. Each program runs in a container, a sealed-off bundle that holds the program and what it needs. Some copies of LiteLLM ran this way, inside Kubernetes.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-kubernetes">Kubernetes</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. The dashed box is one organization that installed LiteLLM, and the left column is everything outside it, including LiteLLM's own build pipeline. The attacker never breaks into the box directly: the poisoned package arrives through PyPI, uploaded with a token stolen from that pipeline.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the LiteLLM attack</title>
+        <desc id="pl-map-desc">An attacker poisons a security tool that LiteLLM's build pipeline runs, and the pipeline's PyPI token goes back to the attacker. The attacker uploads poisoned versions to PyPI, and an organization installs one on a server. The hidden code sends cloud and AI keys to the attacker, looks around the organization's Kubernetes cluster, and installs a hidden program that keeps checking in with the attacker.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">An organization using LiteLLM</text>
+
+        <rect class="pl-n pl-n--key" x="12" y="74" width="144" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Build pipeline</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">holds the PyPI token</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">TeamPCP</text>
+
+        <rect class="pl-n" x="12" y="338" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">PyPI</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the package index</text>
+
+        <rect class="pl-n pl-n--bad" x="232" y="74" width="160" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Hidden program</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">posing as a system tool</text>
+
+        <rect class="pl-n" x="372" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Kubernetes</text>
+        <text class="pl-t pl-t--soft" x="452" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">manages the cluster</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="338" width="160" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Gateway server</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">holds cloud and AI keys</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M64 206 L64 143" marker-end="url(#pl-ah)"/>
+          <path d="M104 138 L104 201" marker-end="url(#pl-ah)"/>
+          <path d="M84 270 L84 333" marker-end="url(#pl-ah)"/>
+          <path d="M156 372 L227 372" marker-end="url(#pl-ah)"/>
+          <path d="M250 338 L250 250 L161 250" marker-end="url(#pl-ah)"/>
+          <path d="M380 338 L380 275" marker-end="url(#pl-ah)"/>
+          <path d="M310 338 L310 143" marker-end="url(#pl-ah)"/>
+          <path d="M232 106 L180 106 L180 222 L161 222" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="64" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="64" y="176.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="104" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="104" y="176.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="84" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="308.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="190" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="190" y="376.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="250" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="250" y="308.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="380" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="380" y="308.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="310" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="310" y="176.5" fill="#fff">7</text>
+          <circle class="pl-badge" cx="180" cy="160" r="11" fill="#dc2626"/><text class="pl-badge-n" x="180" y="164.5" fill="#fff">7</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker poisons Trivy, a security tool that LiteLLM's build pipeline runs.</li>
+          <li>The poisoned tool reads LiteLLM's PyPI token and sends it to the attacker.</li>
+          <li>With the token, the attacker uploads two poisoned versions of LiteLLM straight to PyPI.</li>
+          <li>An organization installs a poisoned version, and the hidden code starts running on its server.</li>
+          <li>The hidden code collects cloud keys, AI keys and passwords and sends them to the attacker.</li>
+          <li>If the gateway runs inside Kubernetes, the hidden code takes the token Kubernetes gave the gateway and asks Kubernetes what else it can reach.</li>
+          <li>It installs a hidden program, and that program keeps asking the attacker for more code.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🧰 Step 1: Poisoning the Scanner</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">An attacker group poisoned Trivy, a security scanner that LiteLLM ran in its build pipeline</div>
+        </div>
+        <p class="step-desc"><a class="glossary-link" href="../../glossary.html#term-iac-scanners">Trivy</a> is a vulnerability scanner. LiteLLM and thousands of other projects run it as one step of their build pipelines. A threat actor tracked as TeamPCP poisoned Trivy itself. Poisoning a tool means changing it so that it secretly does the attacker's work as well as its own. Researchers place this in the days right before the attack on LiteLLM, roughly March 19 to 23, 2026.</p>
+        <p class="step-desc">LiteLLM's own advisory says the incident appears linked to this wider Trivy compromise. Nothing in LiteLLM's code had to change. The attacker only had to be inside a step that the pipeline ran for LiteLLM's maintainers.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A sauce maker hires an outside inspector to check every batch on its bottling line. The inspector's own firm has been corrupted before the inspector even arrives. The sauce maker changes nothing and lets the inspector in as usual.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Teams add a scanner like Trivy to make their software safer, so they trust it. It runs early in the pipeline with the pipeline's own access, and it is rarely checked as closely as the packages a program relies on.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group carrying out an attack.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-vulnerability-scanner">Vulnerability scanner</a>:</dt> <dd>a tool that compares software against public lists of known security flaws. Teams run one in their build pipeline so that a known flaw stops the release.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-open-source-maintainer">Maintainer</a>:</dt> <dd>a person who runs an open-source project and can publish its new versions.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Resource Development</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">T1195.001 Compromise Software Dependencies and Development Tools</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 2: Stealing the Publishing Token</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The poisoned scanner read LiteLLM's PyPI token inside the pipeline and sent it to the attacker</div>
+        </div>
+        <p class="step-desc">A build pipeline is split into jobs, and each job runs a list of steps. Every step in a job can read the settings the job was given, called environment variables, and its secret files. In most setups that includes tokens meant for a later publishing step.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The scanner's step: what it needs, and what it could reach</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What a scanner step needs</p>
+              <ul class="perm-list" role="list">
+                <li>Check the project's code for known flaws</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What this step could also reach</p>
+              <ul class="perm-list" role="list">
+                <li>The PyPI publishing token, meant for a later step</li>
+                <li>Every other secret in the job</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">One LiteLLM maintainer said plainly that the breach started with Trivy in their build pipeline. The poisoned scanner did not need to break anything: it read the PyPI publishing token the pipeline already held and sent it out.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The bottling line lets the inspector into every room the line uses. In one of those rooms hangs the supplier badge, which lets its holder stock the supermarket under the brand's name. The inspector copies the badge and hands the copy to the attacker.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The publishing token sat in the same job as an outside tool, so the tool could read it. A build step can reach every secret in its job.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the stage of an attack where passwords, keys or tokens are stolen.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-environment-variable">Environment variable</a>:</dt> <dd>a named setting that a computer hands to a running program. Pipelines often pass secrets to each job this way, so any tool in the job can read them.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data or secrets out to a place the attacker controls. Here it was LiteLLM's PyPI publishing token.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/007/" target="_blank" rel="noopener">T1552.007 Unsecured Credentials: Container API</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/" target="_blank" rel="noopener">T1555 Credentials from Password Stores</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 3: Uploading Poisoned Versions</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used the token to upload two poisoned versions straight to PyPI, thirteen minutes apart</div>
+        </div>
+        <p class="step-desc">At 10:39 UTC, the world's standard time, on March 24, 2026, version 1.82.7 went up. It had hidden code inside one of LiteLLM's own files, scrambled so that it was hard to read. At 10:52 UTC, version 1.82.8 followed with a cleaner way to start the hidden code, a small file described in step 4. Both uploads skipped LiteLLM's normal release process, so LiteLLM's code repository on GitHub never showed a matching tag for either version.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">From first upload to quarantine</p>
+          <ol class="days" role="list">
+            <li><strong>10:39 UTC</strong><span>1.82.7 goes up</span></li>
+            <li><strong>10:52 UTC</strong><span>1.82.8 goes up</span></li>
+            <li class="days-gap"><strong>2h 32m</strong><span>Live on PyPI in all, by PyPI's count</span></li>
+            <li><strong>Same day</strong><span>PyPI quarantines the project</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">PyPI's administrators quarantined the project the same day, so the poisoned versions were no longer live. LiteLLM's own post puts the exposure at about 40 minutes, which does not fit the 10:39 to 16:00 UTC window it tells users to check. The official LiteLLM Proxy Docker image, the project's own ready-made starting point for running LiteLLM in a container, was not affected. It was pinned, so a new version could not slip in. Anyone who installed without pinning during that window, or built an image that took whatever version was newest, was affected.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Badge in hand, the attacker stocks two batches under the brand's name at the supermarket. The sauce maker's batch logbook has no entry for either. Kitchens that order one exact batch never get them, but kitchens that take the newest bottle on the shelf do.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The token was real, so PyPI accepted the uploads. Checking that a version matches a tag in the project's code repository is the cheapest way to spot this, and most users never check.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold in someone else's systems. Here it came through software the victims installed themselves.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-code-repository">Code repository</a>:</dt> <dd>the store of a project's code and its full history, here on GitHub. Each release normally gets a tag there, a label marking the exact code that went into it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pinning">Pinning</a>:</dt> <dd>naming each package by its exact version and a fingerprint of its contents, so that a newly uploaded or altered file cannot slip in.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Compromise Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">💻 Step 4: Running at Every Start</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A small file made Python run the hidden code every time it started, whether or not a program used LiteLLM</div>
+        </div>
+        <p class="step-desc">Version 1.82.8 added a file called litellm_init.pth to the folder where Python keeps its installed packages. Each time a Python program starts, Python first reads every .pth file in that folder. Any line in one of those files that begins with the word import is run as code. So the hidden code ran before any program's own code, in every Python program that used that folder, even one that never used LiteLLM.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Python starts, two ways</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal package</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Python starts</li>
+                <li class="trick-msg">runs the program</li>
+                <li class="trick-node">The program</li>
+                <li class="trick-msg">loads LiteLLM only if it needs it</li>
+                <li class="trick-node">LiteLLM</li>
+                <li class="trick-end">LiteLLM's code runs only when a program uses it.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The poisoned package</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Python starts</li>
+                <li class="trick-msg">first runs the import line in litellm_init.pth</li>
+                <li class="trick-node trick-node--bad">Hidden code</li>
+                <li class="trick-msg">runs, and only then does Python start the program</li>
+                <li class="trick-node">The program</li>
+                <li class="trick-end">The hidden code has run, whether the program uses LiteLLM or not.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">On some machines the attack set off a fork bomb pattern: programs starting copies of themselves again and again. That caused severe slowdowns or used up the memory. The side effect was an accident, but it became a useful indicator of attack. It is how a number of teams noticed anything at all.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A bottle of the sauce goes to work every time the kitchen opens. It does not matter whether any cook uses the sauce, or even opens the bottle. Being on the shelf is enough.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Running the import lines in .pth files at every start is normal Python behavior. The attack only had to put a file in the right folder.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ioa">IOA</a> (indicator of attack):</dt> <dd>a sign in the way a system behaves that points to an attack, even before anyone knows which file is to blame. Here it was the sudden slowdown.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Execution</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1546/" target="_blank" rel="noopener">T1546 Event Triggered Execution</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/" target="_blank" rel="noopener">T1027 Obfuscated Files or Information</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 5: Sweeping Up the Keys</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The hidden code gathered cloud keys, AI keys, SSH keys and passwords and sent them to the attacker</div>
+        </div>
+        <p class="step-desc">An AI gateway is an unusually rich place to land. By design it holds keys for AI companies such as OpenAI and Anthropic. It usually runs somewhere that also holds cloud keys, so that it can use cloud services for logging, caching and storage: keeping records, keeping quick copies of data, and storing files.</p>
+        <p class="step-desc">The hidden code searched environment variables and files for exactly that. It took cloud keys for the three big clouds: AWS, Google Cloud and Azure. It also took AI company keys, SSH keys, database passwords and Kubernetes settings files, which can hold the keys to a whole cluster. It encrypted what it found and sent it to models.litellm.cloud, an address chosen to look like part of LiteLLM to anyone skimming a log. A second address the attacker used, checkmarx.zone, was named after a security company.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The bottle copies every key and code hanging on the board by the kitchen's back door. It mails the copies to a drop box whose name is made to look like the sauce maker's own.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>One server held AI keys and cloud keys together, in environment variables and files the hidden code could read. The address they went to was named to pass a quick look in the logs.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ssh">SSH</a> (Secure Shell):</dt> <dd>the usual way to log in to a Linux server from another computer. An SSH key is the secret file that proves who is logging in.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lookalike-domain">Lookalike domain</a>:</dt> <dd>a web address made to pass for one that belongs to a real organization. Here one looked like LiteLLM's and one like a security company's.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Credentials In Files</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">T1552.004 Private Keys</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🔀 Step 6: Probing the Cluster</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Inside Kubernetes, the hidden code used the program's own cluster token to look for ways to reach more</div>
+        </div>
+        <p class="step-desc">Kubernetes runs each container inside a pod. By default it also puts a token in each pod for the pod's own identity, called a service account. Where the package ran this way, the hidden code took that token. It used the token to ask Kubernetes what the identity could reach, looking for ways to move further and gain more power in the cluster. A pod that runs an AI gateway has no reason to ask that.</p>
+        <p class="step-desc">Responders were told to look for one sign of this attack: pods whose names start with node-setup. They sat in the part of the cluster where Kubernetes runs its own system programs, under a name chosen to blend in with routine upkeep.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A large restaurant group runs some of its kitchens as stalls in its own food court. The group's office hands every stall a pass, whether the stall needs one or not. The bottle takes its stall's pass to the office and asks which doors it opens.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Kubernetes gives each pod a token by default, even when the program inside never needs to talk to the cluster. Unless someone turns that off, the token sits in the pod's files for any code there to use.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pod">Pod</a>:</dt> <dd>the smallest unit Kubernetes runs, holding one or more containers.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-service-account">Service account</a>:</dt> <dd>an identity for a program rather than a person. In Kubernetes, each pod gets a token for one by default.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from the first system an attacker controls to others, often with stolen tokens.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Lateral Movement</strong>. <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a> <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1613/" target="_blank" rel="noopener">T1613 Container and Resource Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔐 Step 7: Staying Behind</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The hidden code installed a background service disguised as a monitoring tool, which kept asking the attacker for more code</div>
+        </div>
+        <p class="step-desc">The last stage meant that removing the package was not enough. It wrote a program called sysmon.py and set it up as a systemd service. On Linux, a widely used operating system for servers, systemd starts background programs, which are called services. The name sysmon was chosen to look like a system monitoring tool. The service kept checking the attacker's servers for more code to run.</p>
+        <p class="step-desc">Anyone who went back to an older LiteLLM version and moved on left the service running, with its C2 channel to the attacker still open. Full recovery meant hunting down the service and its folder, and changing every key and password the machine could reach. Teams also had to clear their pipeline caches, and those that run their own build machines had to rebuild them. A cache keeps copies of downloaded files to save time, so a poisoned cache brings the bad file back on the next build.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The bottle also fits a fake smoke detector to the kitchen ceiling. The detector keeps phoning the attacker to ask for new orders. Throwing out the sauce leaves the detector in place.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Removing the package did not remove the service it had installed. The service also had a name that looked as if it belonged there.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>whatever an attacker leaves behind so that the access survives a restart or a cleanup. Here it was the disguised service.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-c2">C2</a> (command and control):</dt> <dd>the channel an attacker uses to send orders to code it has planted.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Persistence</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1543/002/" target="_blank" rel="noopener">T1543.002 Create or Modify System Process: Systemd Service</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">T1036.005 Match Legitimate Resource Name or Location</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Keep publishing tokens out of any job that runs other people's tools.</strong> The scanner read the token because the token was there. Run scanning and publishing as separate jobs with separate permissions. Use PyPI's <a class="glossary-link" href="../../glossary.html#term-trusted-publishing">Trusted Publishing</a>, which creates a fresh credential at publishing time instead of keeping a long-lived token that earlier steps can read.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Pin every installed package to an exact version and fingerprint.</strong> Pinning is the one reason the official LiteLLM Proxy image escaped. A <a class="glossary-link" href="../../glossary.html#term-cryptographic-hash">fingerprint</a> is a short code worked out from a file's contents, so any change to the file changes it. A lock file lists each package's exact version and fingerprint, so a poisoned version that is live for only a few hours cannot enter a build at all.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Check every package version against the project's code repository before installing it.</strong> Neither poisoned version had a matching tag on GitHub. A check in an organization's own build can fail any version that has no matching signed tag, one the maintainers marked with their digital signature. Asking for a <a class="glossary-link" href="../../glossary.html#term-provenance">provenance</a> record of how the package was built works too. Either check catches this kind of direct upload.</div>
+        <div class="def-item"><span class="def-step">Steps 4, 6 and 7</span><strong>Search for what the attack left behind, not only the version number.</strong> Look for litellm_init.pth, the sysmon files and their service, and pods whose names start with node-setup. Going back to 1.82.6 removes the package, but not the hidden program it installed.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 6</span><strong>Give the AI gateway only the access it needs.</strong> A program that holds AI company keys should not also hold cloud keys with administrator power. Its pods should not get a Kubernetes token they never use.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 7</span><strong>Block outgoing traffic except to known addresses, and search for the lookalike domains.</strong> Build machines and AI programs should reach only the addresses they really call. Search logs from March 2026 for models.litellm.cloud and checkmarx.zone.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same seven steps with the details this page leaves out: the file paths the attack left behind, the commands for hunting them and for locking down Kubernetes, the earlier and later attacks that worked the same way, the unauthorized Telnyx releases from the same attackers, and a slide deck you can download.</p>
+      <p><a href="../litellm-pypi-teampcp.html">Read the technical kill chain for LiteLLM / PyPI 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://docs.litellm.ai/blog/security-update-march-2026" target="_blank" rel="noopener">LiteLLM, security update, March 2026</a>
+        <a class="src-link" href="https://blog.pypi.org/posts/2026-04-02-incident-report-litellm-telnyx-supply-chain-attack/" target="_blank" rel="noopener">PyPI, incident report: LiteLLM and Telnyx</a>
+        <a class="src-link" href="https://cycode.com/blog/lite-llm-supply-chain-attack/" target="_blank" rel="noopener">Cycode, LiteLLM supply chain attack</a>
+        <a class="src-link" href="https://www.trendmicro.com/en_us/research/26/c/inside-litellm-supply-chain-compromise.html" target="_blank" rel="noopener">Trend Micro, inside the LiteLLM compromise</a>
+        <a class="src-link" href="https://www.herodevs.com/blog-posts/the-litellm-supply-chain-attack-what-happened-why-it-matters-and-what-to-do-next" target="_blank" rel="noopener">HeroDevs, what happened and what to do next</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">MITRE T1195.001</a>
+        <a class="src-link" href="https://www.securityweek.com/trivy-not-litellm-behind-the-2500-org-compromise/" target="_blank" rel="noopener">SecurityWeek, Trivy behind the exposure figures</a>
+        <a class="src-link" href="https://telnyx.com/resources/telnyx-python-sdk-supply-chain-security-notice-march-2026" target="_blank" rel="noopener">Telnyx security notice</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../litellm-pypi-teampcp.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
