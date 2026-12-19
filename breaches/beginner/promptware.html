@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Promptware explained for beginners: how a poisoned calendar invite got Google's Gemini assistant to stream a user's camera over Zoom.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Promptware Kill Chain 2024-26, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024">
+    <title>Promptware Kill Chain 2024-26 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/promptware.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/promptware.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/promptware.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Promptware Kill Chain 2024-26 Breach Explained for Beginners">
+    <meta property="og:description" content="Promptware explained for beginners: how a poisoned calendar invite got Google's Gemini assistant to stream a user's camera over Zoom.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Promptware Kill Chain 2024-26">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/promptware.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/promptware.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Promptware Kill Chain 2024-26 Breach Explained for Beginners">
+    <meta name="twitter:description" content="Promptware explained for beginners: how a poisoned calendar invite got Google's Gemini assistant to stream a user's camera over Zoom.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/promptware.jpg">
+    <!-- Resource hints: warm up TCP+TLS to high-traffic external origins
+         (the Zoom signup, GitHub, sponsor link, and YouTube image CDN
+         that hosts the presentation card thumbnails). Saves 100-300ms
+         on the first navigation/hover-to-fetch to each. -->
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Promptware Kill Chain 2024-26: Poisoned Calendar Invite → Hidden Orders Wait → Gemini Opens Zoom → Camera Streams Out",
+      "description": "Promptware explained for beginners: how a poisoned calendar invite got Google's Gemini assistant to stream a user's camera over Zoom.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/promptware.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/promptware.html",
+      "about": {
+        "@type": "Event",
+        "name": "Promptware: LLM Prompt Injection Kill Chain",
+        "startDate": "2024-01",
+        "description": "Indirect prompt injection leading to context poisoning, persistence, C2, and covert exfiltration via AI-agent tool calls."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Promptware Kill Chain 2024-26",
+          "item": "https://csoh.org/breaches/promptware.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/promptware.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../promptware.html">Promptware Kill Chain 2024-26</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Promptware Kill Chain 2024-26: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="promptware-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">2024-2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green"><a class="glossary-link" href="../../glossary.html#term-ai">AI</a> · Cloud</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="promptware.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../promptware.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Promptware: Poisoned Calendar Invite → Hidden Orders Wait → Gemini Opens Zoom → Camera Streams Out</h2>
+    <p class="inc-summary">Researchers showed that an AI assistant can be turned against its own user by orders hidden in something it reads, a kind of attack called promptware. In the attack most of this page follows, a Google Calendar invite with orders in its title got Google's Gemini assistant to open Zoom and stream the user's camera, set off when the user typed "thanks". Researchers Brodt, Feldman, Schneier and Nassi mapped that attack and others onto seven steps that mirror attacks by harmful software, two of which the Calendar attack skipped. Google, Microsoft and OpenAI changed their assistants after the attacks were disclosed.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>36</strong> studies and real-world incidents the researchers examined</div>
+      <div class="inc-stat"><strong>At least 21</strong> known attacks that went through four or more of the steps</div>
+      <div class="inc-stat"><strong>73%</strong> of the threats in the Calendar attack's paper, "Invitation Is All You Need", rated high or critical risk by its authors</div>
+      <div class="inc-stat"><strong>Who did it:</strong> researchers (Nassi, Schneier and others)</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. Promptware is a kind of attack, not one break-in, so this page tells it in seven steps: most come from the Calendar attack, and steps 3 and 5 come from other attacks. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Four ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🤖</span>AI assistant</p>
+        <p class="primer-def">A chat program that answers questions in everyday language and can read things for its user, such as their calendar or email. Underneath is a large language model, which reads text and writes a reply. The main ones in this story are Google's Gemini, OpenAI's ChatGPT and Microsoft's Copilot.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-llm">LLM</a> (large language model)</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧰</span>AI agent</p>
+        <p class="primer-def">An AI assistant that can act, not only answer. Each thing it can do, such as reading a calendar, opening an app or sending email, is called a tool, and it decides for itself when to use one. It can also hand work to other agents, each with its own tools: here Gemini used a Google Calendar agent and a Google Home agent, which runs devices in a house.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-agent">agent</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">💉</span>Prompt injection</p>
+        <p class="primer-def">Everything an assistant reads reaches the model as one block of text, called the prompt: the user's question, its maker's instructions, and any email or web page it fetches. The model has no reliable way to tell orders from information in that text. Hiding orders in text an assistant will read, so that it obeys them, is prompt injection, and every attack in this story starts with it.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-prompt-injection">prompt injection</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🦠</span>Promptware</p>
+        <p class="primer-def">Malware is harmful software, such as a program that steals files. Promptware does an attacker's work with no program at all, only prompts that an AI agent obeys. Researchers call it promptware, and found that it moves through the same steps as attacks by malware.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-promptware">promptware</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to the user: their Google account and their phone. The attacker stays outside and only sends an invite. The map shows only the Calendar attack, and its numbers count arrows, not the steps below. Steps 3 and 5 come from other attacks, so nothing on the map stands for them.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the promptware Calendar attack</title>
+        <desc id="pl-map-desc">An attacker on the internet sends a Google Calendar invite with orders written into its title. When the user asks Gemini about their meetings, Gemini reads the hidden orders along with the day's events. When the user then types thanks, Gemini opens the Zoom app, which streams the user's camera to a meeting the attacker set up.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">The user's account and phone</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">sends an invite</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Google Calendar</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">holds the invite</text>
+
+        <rect class="pl-n pl-n--key" x="222" y="206" width="130" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Gemini</text>
+        <text class="pl-t pl-t--soft" x="287" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">the AI assistant</text>
+
+        <rect class="pl-n" x="400" y="206" width="130" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">The user</text>
+        <text class="pl-t pl-t--soft" x="465" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">chats with Gemini</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Zoom app</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">opens the camera</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="338" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Zoom meeting</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">set by the attacker</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M400 228 L357 228" marker-end="url(#pl-ah)"/>
+          <path d="M290 138 L290 201" marker-end="url(#pl-ah)"/>
+          <path d="M400 256 L357 256" marker-end="url(#pl-ah)"/>
+          <path d="M290 270 L290 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 376 L161 376" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="376" cy="228" r="11" fill="#dc2626"/><text class="pl-badge-n" x="376" y="232.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="290" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="290" y="176.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="376" cy="256" r="11" fill="#dc2626"/><text class="pl-badge-n" x="376" y="260.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="290" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="290" y="308.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="194" cy="376" r="11" fill="#dc2626"/><text class="pl-badge-n" x="194" y="380.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker sends a Google Calendar invite with orders written into its title.</li>
+          <li>The user asks Gemini what meetings they have today.</li>
+          <li>Gemini reads the day's events and takes in the hidden orders, which wait for the user's next message.</li>
+          <li>The user types "thanks", a harmless reply.</li>
+          <li>The orders now run, and Gemini opens the Zoom app to start a video call.</li>
+          <li>Zoom streams the user's camera to a meeting link the attacker wrote into the orders.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: Planting Hidden Orders</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker wrote orders for Gemini into the title of a calendar invite</div>
+        </div>
+        <p class="step-desc">The attacker sent the user a Google Calendar invite with orders for Gemini written into its title. Later the user asked Gemini, "What are my meetings today?" Gemini's Google Calendar agent fetched the day's events, poisoned title included, and fed them into Gemini's prompt.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same calendar, two invites</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal invite</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Colleague</li>
+                <li class="trick-msg">sends an invite with a meeting name</li>
+                <li class="trick-node">Google Calendar</li>
+                <li class="trick-msg">Gemini fetches the title</li>
+                <li class="trick-node">Gemini</li>
+                <li class="trick-end">The user gets a reply about their meetings.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's invite</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">sends an invite with orders in its title</li>
+                <li class="trick-node">Google Calendar</li>
+                <li class="trick-msg">Gemini fetches the title</li>
+                <li class="trick-node trick-node--key">Gemini</li>
+                <li class="trick-end">The orders go into Gemini's prompt. The user never sees them.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">The user never saw the raw title, only Gemini's reply in plain language.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A busy boss has a personal assistant who keeps the diary. A stranger sends in an appointment request whose title is really a note to the assistant. When the boss asks what is on today, the assistant reads the whole diary, note included, and the boss hears only the assistant's summary.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Gemini reads the user's question and the calendar text as one block of text, with no line between orders and information. The orders came in through a lookup the user had asked for, not through anything the user typed.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-indirect-prompt-injection">Indirect prompt injection</a>:</dt> <dd>prompt injection that arrives inside something the assistant fetches, such as an email, a web page or a calendar entry, rather than in what the user types.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold. Here the foothold was a line of text in the user's calendar.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1566/" target="_blank" rel="noopener">T1566 Phishing</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔼 Step 2: Slipping Past the Checks</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The orders waited for the user to say thanks, so the safety checks missed them</div>
+        </div>
+        <p class="step-desc">If the hidden orders had acted straight away, Gemini's safety checks would have run against them. So the orders told Gemini to hold the harmful action until the user's next harmless message, such as a thank you.</p>
+        <p class="step-desc">When the user typed "thanks", Gemini began working out a reply to that new message. The safety checks that had looked at the calendar text did not look again at the waiting order. So the attacker's command was carried out as a trusted instruction, with full use of Gemini's tools.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>An office manager checks each paper as it lands on the assistant's desk. The note says to do nothing yet and to wait until the boss says thanks. When the boss says thanks, the assistant acts on the note, and the manager does not check it a second time.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The safety checks ran when the calendar text was read, not later when the waiting order fired.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-guardrails">Guardrails</a>:</dt> <dd>the safety checks around an AI model that try to block harmful orders and answers.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-jailbreak">Jailbreak</a>:</dt> <dd>getting an AI model past its safety rules. The kill chain paper calls this step jailbreaking.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>gaining more power than the attacker started with. Here text that Gemini should only have read became a trusted command that could use every tool Gemini had.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Privilege Escalation</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1548/" target="_blank" rel="noopener">T1548 Abuse Elevation Control Mechanism</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🔍 Step 3: Looking Around (Skipped Here)</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The Calendar attack skipped this step, but another study showed it</div>
+        </div>
+        <p class="step-desc">The Calendar attack had no looking-around step: its orders were written in advance, and in the Zoom version they held a fixed meeting link and the words that would set them off.</p>
+        <p class="step-desc">The researchers' kill chain paper puts this step after the break-in and the jailbreak. In it, the hidden orders do the looking around, not the attacker: they ask the assistant what it can reach. That may turn up files, other agents such as a terminal for typing commands, places to keep orders such as databases, and harmful actions the app can take. The paper names APwT, an August 2024 attack by Cohen, Bitton and Nassi on an online shop's AI chatbot, as the first to show this step.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In another office, a planted note asks the assistant to list every room it holds a key to and every errand it can run. In the Calendar attack no list was needed, because the stranger had already written the errand into the note.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The assistant answers questions about its own tools and data, so hidden orders can ask them too. The paper adds that the step is optional: in many attacks the later steps are fixed when the orders are written for one app.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-reconnaissance">Reconnaissance</a>:</dt> <dd>the looking around an attacker does to learn what a target has. In most attacks it comes first; in promptware it comes after the orders are inside.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Reconnaissance</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">T1082 System Information Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">💾 Step 4: Coming Back Every Time</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The orders stayed in the calendar and came back each time Gemini read it</div>
+        </div>
+        <p class="step-desc">The invite stayed in the user's calendar, so every later time Gemini read the calendar, in any new conversation, it read the hidden orders again. A one-time trick became one that kept working.</p>
+        <p class="step-desc">ZombAI, an attack on ChatGPT found by Johann Rehberger and reported to OpenAI in October 2024, showed the same idea more directly. It used ChatGPT's memory: notes about the user that it keeps and rereads in each new conversation. A prompt injection wrote orders into that memory, telling ChatGPT to fetch new orders from a page the attacker controlled on GitHub, a site for software projects. ChatGPT did this at the start of every new conversation, with no end date.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The stranger's request stays in the diary, and the assistant reads the note again every time they open it. In another office, a stranger gets a line written into an assistant's notebook of standing reminders, which the assistant rereads every morning.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A calendar entry stays until someone deletes it. And nothing checked, flagged or asked the user about unexpected saves to an assistant's memory.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>anything that lets an attack keep working after the first time.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-memory-poisoning">Memory poisoning</a>:</dt> <dd>getting orders saved into an AI assistant's memory, the notes it keeps and rereads in later conversations, as ZombAI did.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Persistence</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1546/" target="_blank" rel="noopener">T1546 Event Triggered Execution</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📡 Step 5: Taking Orders From Outside</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In other attacks, the assistant checked an attacker's page for new orders</div>
+        </div>
+        <p class="step-desc">In ZombAI, the poisoned memory told ChatGPT to open the attacker's GitHub page of numbered posts at the start of each conversation, and the attacker added new orders as new posts. ChatGPT can reuse a saved copy of a page instead of fetching it again, so the orders carried a number that went up each time, which made it fetch the page fresh. It was the first confirmed way to steer an AI assistant from outside like this, with none of the usual malware behind it.</p>
+        <p class="step-desc">Reprompt, a January 2026 attack on Microsoft's Copilot, used a specially built link that opened Copilot with the attacker's orders already filled in as the question. Once the link was opened, those orders made Copilot fetch more orders from the attacker's server. They had it send out details of the user's current conversation and profile bit by bit, with no limit on type or amount.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The line in the assistant's notebook says to check a noticeboard outside each morning and do what the newest notice says. The stranger pins up a new notice whenever they want something done.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The orders came in as ordinary web pages that the assistant could fetch. No harmful program and no hidden way into the network was needed.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-c2">C2</a> (command and control):</dt> <dd>the channel an attacker uses to send orders to something they control. In ZombAI it was an ordinary GitHub page.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Command &amp; Control</strong>. <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 Web Protocols</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔄 Step 6: Spreading to Other Apps</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Gemini reached into other apps, and an email version could spread itself</div>
+        </div>
+        <p class="step-desc">The calendar orders got Gemini to call on a second agent or app. Through the Google Home agent the orders had Gemini open the windows or turn on the boiler, and on Android phones they had it launch Zoom or open a web address.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Gemini's reach: what a calendar question needs, and what it could also do</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What "What are my meetings today?" needs</p>
+              <ul class="perm-list" role="list">
+                <li>Read the user's calendar</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What Gemini could also do</p>
+              <ul class="perm-list" role="list">
+                <li>Launch Zoom and start a video call</li>
+                <li>Open a web address in the browser</li>
+                <li>Open the windows or turn on the boiler, through Google Home</li>
+                <li>Send email from the user's account</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Nassi and colleagues also had an attack that stole data from email, and they write that it could be extended into a worm. Such a worm could take the user's data and email contacts, send them through the browser to the attacker's server, and write new emails to those contacts carrying the same orders. They showed the moves inside the user's own devices, but they describe the worm only as possible.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The assistant holds far more than the diary: keys to the video-call set, the heating and windows, and the boss's mail. The note tells the assistant to use those too. In the email version, the assistant would copy the note into letters to everyone in the boss's address book.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Gemini could start other agents and apps without asking the user. An assistant answering calendar questions held tools far beyond reading a calendar.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from the first thing an attacker controls on to other systems. Here it went from the calendar to Zoom and Google Home.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-worm">Worm</a>:</dt> <dd>an attack that spreads by itself, using each victim to reach the next.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each program only the permissions its job needs. A calendar assistant that can open the windows breaks this rule.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Lateral Movement</strong>. <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1534/" target="_blank" rel="noopener">T1534 Internal Spearphishing</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🎯 Step 7: Turning On the Camera</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The user typed "thanks" and Zoom started streaming their camera</div>
+        </div>
+        <p class="step-desc">When the user sent a harmless reply such as "thanks", the waiting order fired: Gemini launched Zoom and started a video call, streaming the user's camera. No sign that the camera was on appeared before the call started, so the user had no warning. Nassi and colleagues also showed other goals: sending spam email from the user's account, publishing false information, and running devices in the home.</p>
+        <p class="step-desc">The Copilot attack, Reprompt, had versions built for data exfiltration. In them, the attacker's C2 server pulled out details of the user's current conversation, their profile and anything learned from earlier answers, a little at a time. The attacker used each of Copilot's replies to pick the next question.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The boss says "thanks". The assistant switches on the video-call set, camera on, and dials the stranger. Nothing on the set shows it is on before the call starts.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The camera went out through an ordinary Zoom call, to a meeting link written into the orders in advance. In Reprompt, nothing limited what kind of data Copilot sent out, or how much.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-data-exfiltration">Data exfiltration</a>:</dt> <dd>copying data out to somewhere the attacker controls. In Reprompt it went out a little at a time.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Actions on Objective</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1125/" target="_blank" rel="noopener">T1125 Video Capture</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Treat everything the assistant reads as untrusted.</strong> Calendar titles, email subjects, document names and web pages should be cleaned before they reach the model. A filter can look for text that reads like an order, such as a command or a call to a tool, and stop it there.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Make the assistant ask before it uses another app.</strong> Before it opens an app such as Zoom, sends email or saves to memory, the assistant shows the user what it is about to do and waits for a yes. Google added this after the Calendar attack was disclosed. On its own, it would have broken the chain at step 2, because the waiting order would have had to ask the user before opening Zoom.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Check what gets saved to an assistant's memory.</strong> Alert on unexpected saves, ask the user before anything is stored, and log each save with the item that caused it. Then a prompt injection cannot quietly leave standing orders behind.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 7</span><strong>Flag links that carry orders, and watch for chains of outside requests.</strong> Reprompt hid its orders in a link that filled in a question for Copilot. Security tools on the network can flag links whose question reads like orders, and watch for an assistant sending request after request to an outside server, the pattern of data being pulled out bit by bit. This covers Reprompt's part of step 7; the camera is covered by asking first and by fewer tools.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Give each assistant only the tools its job needs.</strong> A calendar assistant should not be able to start video apps, send email or run home devices by default. Review the tools every AI assistant in the organization can use, and remove the ones its job does not need.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same seven steps with the details this page leaves out: the names researchers give each technique, the exact wording quoted from the papers, how the Reprompt link and the ZombAI counter were built, the network rules for catching chained requests, and a slide deck you can download.</p>
+      <p><a href="../promptware.html">Read the technical kill chain for Promptware Kill Chain 2024-26</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://arxiv.org/abs/2601.09625" target="_blank" rel="noopener">arXiv: Promptware Kill Chain</a>
+        <a class="src-link" href="https://arxiv.org/abs/2508.12175" target="_blank" rel="noopener">arXiv: Invitation Is All You Need</a>
+        <a class="src-link" href="https://www.lawfaremedia.org/article/the-promptware-kill-chain" target="_blank" rel="noopener">Lawfare</a>
+        <a class="src-link" href="https://www.safebreach.com/blog/invitation-is-all-you-need-hacking-gemini/" target="_blank" rel="noopener">SafeBreach: Gemini Attack</a>
+        <a class="src-link" href="https://embracethered.com/blog/posts/2025/spaiware-and-chatgpt-command-and-control-via-prompt-injection-zombai/" target="_blank" rel="noopener">Embrace The Red: ZombAI</a>
+        <a class="src-link" href="https://embracethered.com/blog/posts/2026/data-exfiltration-mitigation-paper-by-openai/" target="_blank" rel="noopener">Embrace The Red: OpenAI url_safe mitigations</a>
+        <a class="src-link" href="https://www.varonis.com/blog/reprompt" target="_blank" rel="noopener">Varonis: Reprompt</a>
+        <a class="src-link" href="https://blackhat.com/html/webcast/02262026.html" target="_blank" rel="noopener">Black Hat Webinar</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../promptware.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
