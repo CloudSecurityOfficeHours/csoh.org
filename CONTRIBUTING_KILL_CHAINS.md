@@ -87,6 +87,8 @@ Common cloud techniques:
 
 Each kill chain is its **own page** at `breaches/<incident-slug>.html` (e.g. `breaches/capital-one.html`). `breach-timeline.html` is an **index**: a grid of cards, one per breach, each linking to its page.
 
+Some chains also have a **beginner version** at `breaches/beginner/<same-filename>`. That page retells the same incident in plain language, with diagrams and every term defined. A reading-level switch at the top of both pages moves between the two. The beginner pages are listed in [README.md](README.md).
+
 Adding a kill chain therefore has two parts: **(1) create the breach page**, then **(2) register it** on the timeline, in the sitemap, and in the prev/next pager.
 
 ### 1. Create `breaches/<slug>.html`
