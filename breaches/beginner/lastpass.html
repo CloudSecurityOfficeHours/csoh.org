@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="LastPass 2022 in plain language: how an attacker went through one engineer's home computer to copy the backups of every customer's password vault.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="LastPass 2022-23, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2022">
+    <title>LastPass 2022-23 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/lastpass.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/lastpass.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/lastpass.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="LastPass 2022-23 Breach Explained for Beginners">
+    <meta property="og:description" content="LastPass 2022 in plain language: how an attacker went through one engineer's home computer to copy the backups of every customer's password vault.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-18">
+    <meta property="article:modified_time" content="2026-12-18">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="LastPass 2022-23">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2022">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/lastpass.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/lastpass.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="LastPass 2022-23 Breach Explained for Beginners">
+    <meta name="twitter:description" content="LastPass 2022 in plain language: how an attacker went through one engineer's home computer to copy the backups of every customer's password vault.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/lastpass.jpg">
+    <!-- Resource hints: warm up TCP+TLS to high-traffic external origins
+         (the Zoom signup, GitHub, sponsor link, and YouTube image CDN
+         that hosts the presentation card thumbnails). Saves 100-300ms
+         on the first navigation/hover-to-fetch to each. -->
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "LastPass 2022-23: Laptop Broken Into → Key Holder Chosen → Home Computer Hacked → Master Password Recorded → Work Vault Opened → Backups Copied",
+      "description": "LastPass 2022 in plain language: how an attacker went through one engineer's home computer to copy the backups of every customer's password vault.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-18",
+      "dateModified": "2026-12-18",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/lastpass.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/lastpass.html",
+      "about": {
+        "@type": "Event",
+        "name": "LastPass 2022-23 Breach",
+        "startDate": "2022-08",
+        "description": "Dev environment compromise, then DevOps engineer endpoint via Plex exploit, leading to encrypted vault backup exfiltration."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "LastPass 2022-23",
+          "item": "https://csoh.org/breaches/lastpass.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/lastpass.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../lastpass.html">LastPass 2022-23</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>LastPass 2022-23: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="lastpass-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">August-October 2022</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS <a class="glossary-link" href="../../glossary.html#term-s3">S3</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="lastpass.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../lastpass.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">LastPass: Laptop Broken Into → Key Holder Chosen → Home Computer Hacked → Master Password Recorded → Work Vault Opened → Backups Copied</h2>
+    <p class="inc-summary">Between August 8 and October 26, 2022, an attacker broke into LastPass, a company whose app keeps each person's passwords in a locked store that opens with one master password. First the attacker got into a developer's work laptop and copied out documents that showed which engineers could unlock LastPass's backups. Then the attacker broke into one of those engineers' home computers through an old, known flaw in a program the engineer had not updated, and recorded the engineer's master password as it was typed. That opened the engineer's own store of work secrets, which held what the attacker needed to copy LastPass's backups of every customer's passwords. The passwords saved in those copies are still encrypted, but a weak master password can be guessed, and some customer details were never encrypted at all.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>33M</strong> customers told about the breach</div>
+      <div class="inc-stat"><strong>Every customer's</strong> vault backup copied out</div>
+      <div class="inc-stat"><strong>2 stages</strong>, a work laptop and then a home computer, August 8 to October 26, 2022</div>
+      <div class="inc-stat"><strong>Who did it:</strong> a skilled attacker, likely out for money or working close to a government</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took six. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Five ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔐</span>Password manager</p>
+        <p class="primer-def">An app that keeps all of a person's passwords in one locked store, called a vault, which opens with one master password. LastPass makes a password manager, and its own staff kept their work passwords and keys in LastPass vaults too.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-password-manager">password manager</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔒</span>Encryption</p>
+        <p class="primer-def">Scrambling data so that only someone with the right key, a secret code, can read it; unscrambling it is called decryption. The usernames and passwords saved in a LastPass vault are protected by its owner's master password, so a stolen copy of them stays unreadable unless that password is weak enough to be guessed.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-encryption">encryption</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The secrets that prove who is signing in: a password typed by a person, or a long secret code, called a key, that a program sends for itself. A system cannot tell a stolen copy from the real owner, so whoever holds working credentials gets the owner's access. This attack moved by stealing one set of credentials after another.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📱</span>MFA</p>
+        <p class="primer-def">Multi-factor authentication asks for a second proof besides the password, such as a code from a phone. It stops many attacks that rely on a stolen password, but not all: in this story the engineer used MFA, and LastPass has not said how the attacker got past it.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-mfa">MFA</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☁️</span>Cloud storage (S3)</p>
+        <p class="primer-def">Renting space for files on another company's computers, reached over the internet. Amazon Web Services (AWS) is one such company, and its storage service is called S3. LastPass kept backup copies of every customer's vault in S3.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-s3">S3</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to LastPass, and the engineer's home computer sits outside it because LastPass did not manage it. The attacker starts at the top left. The numbers count moves on the map, not the steps further down.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the LastPass attack</title>
+        <desc id="pl-map-desc">The attacker gets into a LastPass developer's laptop and copies out documents. From them the attacker picks an engineer, breaks into the engineer's home computer, records the master password there and opens the engineer's work vault. Keys in the vault unlock LastPass's backup storage, and the attacker copies every customer's vault.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside LastPass</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="12" y="206" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Home computer</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">the engineer's own</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="338" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Stolen copies</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">all customer vaults</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Developer laptop</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">a work computer</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Engineer's vault</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">work passwords and keys</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Backup storage</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">customer vaults, in S3</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 201" marker-end="url(#pl-ah)"/>
+          <path d="M156 238 L227 238" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L161 372" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="191" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="124.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="84" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="176.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="191" cy="238" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="242.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="312" cy="302" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="306.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="191" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="376.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker gets into a developer's work laptop.</li>
+          <li>The attacker copies out documents that show who holds the keys to the backups.</li>
+          <li>The attacker breaks into one of those engineers' home computers through an old flaw.</li>
+          <li>A hidden program there records the engineer's master password, which the attacker uses to open the engineer's work vault.</li>
+          <li>Keys found in the vault unlock the backup storage.</li>
+          <li>The attacker copies every customer's vault out of the backups.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: A Developer's Laptop</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">An attacker got into a LastPass developer's work laptop and copied out code and documents</div>
+        </div>
+        <p class="step-desc">In August 2022, an attacker got into the work laptop of a LastPass software developer. LastPass says it does not know how, because the attacker covered their tracks and a planned update to the laptop's operating system wrote over the laptop's own records of what had happened on it. From the laptop, the attacker used the developer's credentials to reach the shared systems where LastPass builds and tests its software.</p>
+        <p class="step-desc">In the data exfiltration that followed, the attacker took LastPass's source code, the written instructions its software is built from, along with technical documents and secrets from those systems. That month LastPass announced the break-in and said it had seen no evidence that customer data or vaults had been reached.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Think of a company that keeps locked safes for its customers, each opening only with its owner's combination, and gives each of its staff a safe for their own work keys. It also keeps a copy of every customer's locked safe in a backup storeroom. A burglar slips into one staff office and leaves with the building's plans.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-data-exfiltration">Data exfiltration</a>:</dt> <dd>copying data out of a system to a place the attacker controls.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Stage 1</strong>. It has no ATT&amp;CK code, because the technical page labels it only as Stage 1, the first of the two break-ins.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🔍 Step 2: Choosing a Target</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The stolen documents showed which four engineers held the keys to the backups, and the attacker picked one</div>
+        </div>
+        <p class="step-desc">The documents explained how LastPass protected the backups of its customers' vaults, which were kept in S3. Only four employees could reach the keys that unlock those backups, and all four were DevOps engineers, the staff who keep LastPass's service running. The attacker chose one of the four.</p>
+        <p class="step-desc">The attacker then went after that engineer's personal home computer, because it was outside the tools LastPass used to manage and watch its work computers, including its EDR.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The plans show that only four staff can get the keys to the backup storeroom. The burglar picks one of them and decides to go to that person's home, where the company's guards never look.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The documents showed where the backups were and who could unlock them, so the attacker did not need to guess. And a personal home computer had none of the company's watching tools on it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-reconnaissance">Reconnaissance</a>:</dt> <dd>the looking around an attacker does before breaking in. Here the attacker did it by reading LastPass's own documents.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-edr">EDR</a>:</dt> <dd>endpoint detection and response: security software that watches a computer for signs of attack and raises an alert.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Reconnaissance</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1591/" target="_blank" rel="noopener">T1591 Gather Victim Org Information</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">💥 Step 3: Into a Home Computer</div>
+    <div class="kc-step step-p">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker broke into the engineer's home computer through an old flaw in Plex</div>
+        </div>
+        <p class="step-desc">The engineer ran Plex Media Server on the home computer: software for keeping films and music on one computer and playing them on others. Plex had a known security flaw, listed under a CVE number more than two years earlier. A patch, an update that fixes the flaw, was already available. But the engineer's copy of Plex had not been patched.</p>
+        <p class="step-desc">Through the flaw, the attacker got remote code execution on the home computer.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>At the engineer's home, the burglar finds a window latch with a well-known fault. The latch maker already offers a fixed latch, but nobody fitted it.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The flaw had been public for more than two years and a fix was available, but this copy of Plex had not been updated. A home computer had no company tools to install the fix or to spot the attack.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cve">CVE</a>:</dt> <dd>a public ID number given to a known security flaw, so that everyone can track it and its fix.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-rce">Remote code execution</a>:</dt> <dd>running programs on someone else's computer from far away, without permission, through a flaw.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Stage 2</strong>. <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1203/" target="_blank" rel="noopener">T1203 Exploitation for Client Execution</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 4: Recording the Password</div>
+    <div class="kc-step step-y">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A hidden program recorded the engineer's master password as it was typed</div>
+        </div>
+        <p class="step-desc">The attacker put a keylogger on the home computer. The next time the engineer signed in to their LastPass work vault, they passed the MFA check, then typed the master password, and the keylogger recorded it. LastPass said this gave the attacker access to the engineer's work vault. It has not said how the attacker got past MFA.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">One master password, typed once</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">What the engineer meant to happen</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Engineer</li>
+                <li class="trick-msg">types the master password into</li>
+                <li class="trick-node trick-node--key">Work vault</li>
+                <li class="trick-msg">opens and shows</li>
+                <li class="trick-node">Work passwords and keys</li>
+                <li class="trick-end">The engineer gets to work.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">What also happened</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Engineer</li>
+                <li class="trick-msg">types the same password, and</li>
+                <li class="trick-node trick-node--bad">Keylogger</li>
+                <li class="trick-msg">sends a copy to</li>
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-end">The attacker now knows the master password.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The burglar hides a tiny camera above the engineer's desk at home. The next time the engineer dials the combination of their own work safe from that desk, the camera records it.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Anything typed on a computer the attacker controls can be recorded. The engineer opened the work vault on a home computer that had already been broken into.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-keylogger">Keylogger</a>:</dt> <dd>a hidden program that records every key pressed on a computer and sends the record to an attacker.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Keylogger → Master Password Capture</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1056/001/" target="_blank" rel="noopener">T1056.001 Keylogging</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔓 Step 5: Opening the Work Vault</div>
+    <div class="kc-step step-p">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With the master password, the attacker opened the engineer's work vault and found the keys to the backups</div>
+        </div>
+        <p class="step-desc">The attacker used the master password to decrypt the engineer's work vault. Inside were the credentials the engineer used every day. Notes saved in the vault held two kinds of key: AWS access keys, which let a program into LastPass's storage in S3, and the keys that decrypt the backups kept there.</p>
+        <p class="step-desc">These keys reached LastPass's production systems, the ones that run its service and hold its customers' data, backups included. The attacker had picked a key holder whose vault held them and was opened on a personal computer. So getting into one key holder's vault got the attacker around all of the security on those systems in a single step.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Inside the engineer's work safe are the keys to the backup storeroom. With them, the burglar does not need to get past a single guard.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The most powerful keys LastPass had were kept with an engineer's everyday passwords. Nothing more than that vault stood between a home computer and every customer backup.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-aws-access-key">AWS access key</a>:</dt> <dd>a secret code pair that lets a program or person use an AWS account without typing a password. It keeps working until someone turns it off.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Vault Decryption → AWS Credential Extraction</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/" target="_blank" rel="noopener">T1555 Credentials from Password Stores</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Step 6: Copying the Backups</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Using those keys, the attacker copied the backups of every customer's vault out of S3</div>
+        </div>
+        <p class="step-desc">With those keys, the attacker reached LastPass's backups in S3 and copied out the backups of every customer's vault. Website usernames and passwords inside each vault were encrypted, protected by the customer's master password. But the backups also held details that were not encrypted at all.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Inside the stolen backups: what stayed locked, and what anyone could read</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">Locked by each customer's master password</p>
+              <ul class="perm-list" role="list">
+                <li>Website usernames</li>
+                <li>Website passwords</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">Not encrypted</p>
+              <ul class="perm-list" role="list">
+                <li>The addresses of the websites saved in each vault</li>
+                <li>Customers' names and email addresses</li>
+                <li>Billing addresses and phone numbers</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">A backup of the database, or store of records, behind customers' MFA was taken too: it held the secrets their MFA codes are made from. It was encrypted, but the key to unlock it was among the secrets the attacker had stolen. And a vault with a weak master password remains open to a brute-force attack on the stolen copy, where no limit on guesses applies.</p>
+        <p class="step-desc">Cryptocurrency is digital money controlled by secret keys, and some people kept those keys in their vaults. Researchers have since linked more than $35 million in cryptocurrency thefts, from over 150 victims, to keys stored in the stolen vaults. LastPass said law enforcement had not made it aware of any conclusive evidence connecting those thefts to its break-in.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>With the storeroom keys, the burglar carries off a copy of every customer's locked safe. The safes stay locked, but the labels on them, with names and addresses, can be read. A safe with an easy combination can be worked on far away, for as long as it takes.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The stolen keys were real, so AWS let them read the backups as it would for the engineer. And some customer details in the backups had never been encrypted.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-brute-force-attack">Brute-force attack</a>:</dt> <dd>guessing a password by trying huge numbers of possibilities until one works.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a></strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 Data from Cloud Storage</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Keep personal computers away from the production systems, or hold them to the company's standard.</strong> A home computer used for this work needs every update, no server software it does not need, and the company's EDR. Better still, give the people with this access a company computer for it.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Ask for a touch on a small physical device every time someone opens the keys to the production systems.</strong> A <a class="glossary-link" href="../../glossary.html#term-fido2">FIDO2</a> security key is a device like this, plugged in and touched each time. With one required, the attacker would have needed the device itself as well as the master password, and the chain would have broken here.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Keep the keys to the production systems off home computers.</strong> Store them in a <a class="glossary-link" href="../../glossary.html#term-secrets-manager">secrets manager</a>, a store built for the keys that programs use, set to open only from computers the company manages and watches. A break-in at someone's home then cannot reach them.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Make the keys to the backups take two people to use.</strong> Only four employees needed these keys. Each use should need a second person's approval, last a limited time, be logged, and rely on credentials kept apart from the vault used every day.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Raise an alert when a key suddenly reads far more storage than usual.</strong> An AWS access key that normally reads a few places in S3 should set off an alarm if it starts copying whole backup areas. AWS's own monitoring tools can catch this kind of mass copying even when the key itself is real.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same six steps with the details this page leaves out: what the attacker learned from the stolen documents, the encryption the vaults use, the full list of what the backups held, the AWS tools that can spot mass copying, a 2025 court filing about one large cryptocurrency theft, and a slide deck you can download.</p>
+      <p><a href="../lastpass.html">Read the technical kill chain for LastPass 2022-23</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://blog.lastpass.com/posts/2023/03/security-incident-update-recommended-actions" target="_blank" rel="noopener">LastPass March 2023 Disclosure</a>
+        <a class="src-link" href="https://support.lastpass.com/s/document-item?bundleId=lastpass&topicId=LastPass/incident-2-details.html" target="_blank" rel="noopener">LastPass Incident 2 Detail</a>
+        <a class="src-link" href="https://support.lastpass.com/s/document-item?bundleId=lastpass&topicId=LastPass/incident-1-details.html" target="_blank" rel="noopener">LastPass Incident 1 Detail</a>
+        <a class="src-link" href="https://blog.lastpass.com/posts/notice-of-recent-security-incident" target="_blank" rel="noopener">LastPass 2022 Incident Notices (August to December)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1056/001/" target="_blank" rel="noopener">MITRE T1056.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">MITRE T1530</a>
+        <a class="src-link" href="https://krebsonsecurity.com/2023/09/experts-fear-crooks-are-cracking-keys-stolen-in-lastpass-breach/" target="_blank" rel="noopener">Krebs on Security: thefts linked to stolen vaults (2023)</a>
+        <a class="src-link" href="https://krebsonsecurity.com/2025/03/feds-link-150m-cyberheist-to-2022-lastpass-hacks/" target="_blank" rel="noopener">Krebs on Security: forfeiture complaint and LastPass's response (2025)</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../lastpass.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
