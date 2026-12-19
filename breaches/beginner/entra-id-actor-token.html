@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2025 Entra ID Actor token flaw explained for beginners: how a token from a free trial tenant could act as anyone in another tenant.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="CVE-2025-55241, beginner, explained, Entra ID Actor token, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2025, cross-tenant impersonation, Azure AD Graph, Dirk-jan Mollema, Global Administrator, token forgery">
+    <title>Entra ID Actor Token 2025 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/entra-id-actor-token.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/entra-id-actor-token.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/entra-id-actor-token.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Entra ID Actor Token 2025 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2025 Entra ID Actor token flaw explained for beginners: how a token from a free trial tenant could act as anyone in another tenant.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="CVE-2025-55241">
+    <meta property="article:tag" content="Entra ID Actor token">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2025">
+    <meta property="article:tag" content="cross-tenant impersonation">
+    <meta property="article:tag" content="Azure AD Graph">
+    <meta property="article:tag" content="token forgery">
+    <meta property="article:tag" content="identity security">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/entra-id-actor-token.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/entra-id-actor-token.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Entra ID Actor Token 2025 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2025 Entra ID Actor token flaw explained for beginners: how a token from a free trial tenant could act as anyone in another tenant.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/entra-id-actor-token.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Entra ID Actor Token 2025: Token From Own Tenant → Tenant ID Swapped → Old API Never Checks → Admin in Other Tenants",
+      "description": "The 2025 Entra ID Actor token flaw explained for beginners: how a token from a free trial tenant could act as anyone in another tenant.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/entra-id-actor-token.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/entra-id-actor-token.html",
+      "about": {
+        "@type": "Event",
+        "name": "Entra ID Actor Token Cross-Tenant Impersonation (CVE-2025-55241)",
+        "startDate": "2025-07-14",
+        "description": "Security researcher Dirk-jan Mollema found that Actor tokens requested from an attacker-controlled tenant were accepted cross-tenant by the legacy Azure AD Graph API, enabling impersonation of any user including Global Administrators. Reported July 14, 2025 and fixed globally July 17; no exploitation was observed."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Entra ID Actor Token 2025",
+          "item": "https://csoh.org/breaches/entra-id-actor-token.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/entra-id-actor-token.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../entra-id-actor-token.html">Entra ID Actor Token 2025</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Entra ID Actor Token 2025: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="entra-id-actor-token-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">July 2025</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-azure"><a class="glossary-link" href="../../glossary.html#term-entra-id">Entra ID</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="entra-id-actor-token.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../entra-id-actor-token.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Entra ID Actor Token: Token From Own Tenant → Tenant ID Swapped → Old API Never Checks → Admin in Other Tenants</h2>
+    <p class="inc-summary">In July 2025 a security researcher, Dirk-jan Mollema, found that a Microsoft token asked for in his own Entra ID tenant would work in other tenants. An old Microsoft API never checked which tenant the token came from. So an attacker could have acted as any user in any tenant in Microsoft's public cloud, the top administrator included. No setting a customer could change would have stopped it, and the victim would have seen almost no trace of it. Mollema reported it, Microsoft fixed it three days later, and Microsoft's own records showed no sign that anyone had used it.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>CVSS 10.0</strong>, Microsoft's severity score and the highest possible: any user in any tenant in Microsoft's public cloud could be impersonated, top administrators included</div>
+      <div class="inc-stat"><strong>3 days</strong> from the report to Microsoft's fix (July 14 to July 17, 2025)</div>
+      <div class="inc-stat"><strong>Zero</strong> settings a customer could change to block it while it was open</div>
+      <div class="inc-stat"><strong>No known use:</strong> Microsoft found no sign that anyone used it before the fix</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This was not a break-in, so this page tells it in eight steps: seven about the flaw a researcher found and how an attacker could have used it, and one about Microsoft's fix. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪪</span>Entra ID</p>
+        <p class="primer-def">Microsoft's sign-in service for work and school accounts. It keeps each organization's list of users and groups, and decides what each of them may do. Every organization in this story signs in with it.</p>
+        <p class="primer-aka">Old name: Azure AD. Glossary: <a class="glossary-link" href="../../glossary.html#term-entra-id">Entra ID</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏢</span>Tenant</p>
+        <p class="primer-def">An organization's own private space inside a shared service. Microsoft runs Entra ID as one service, and each organization that uses it gets a tenant of its own. Keeping tenants apart is Microsoft's job, and this story is about a gap in that wall.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-tenant">tenant</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎫</span>Access token</p>
+        <p class="primer-def">After a person or program signs in, the service hands back a token: a long piece of text that proves, for a limited time, who the holder is. Most tokens carry a signature, a little like a wax seal, so a service can tell if anyone has changed them. In this story, one token had no signature.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-access-token">access token</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎭</span>Actor token</p>
+        <p class="primer-def">A special token that Microsoft's own services use to act for a user when they talk to each other. Microsoft never documented it in public. The whole flaw in this story turns on it.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-actor-token">Actor token</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔌</span>API</p>
+        <p class="primer-def">A way for one program to ask a service for data or changes, sending a token instead of a password. Azure AD Graph was an older API for reading and changing what Entra ID holds. Microsoft was moving everyone to a newer one, Microsoft Graph, but the old one still answered.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-api">API</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">👑</span>Global Administrator</p>
+        <p class="primer-def">The most powerful role, or set of permissions, in a tenant. A Global Administrator can change every user, group and setting in it, so whoever acts as one runs the whole tenant. In this story, an attacker could act as one without ever knowing their password.</p>
+        <p class="primer-aka">Short name: Global Admin. Glossary: <a class="glossary-link" href="../../glossary.html#term-global-administrator">Global Administrator</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box is Microsoft's Entra ID service, which every tenant shares, the attacker's own included. The attacker starts outside it, on the left, and nobody is known to have taken this route for real. The map's numbers are not the step numbers: each line below says which step tells that part.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Entra ID Actor token flaw</title>
+        <desc id="pl-map-desc">An attacker on the internet asks their own Entra ID tenant for an Actor token. They wrap it in an outer token that names a user in another tenant and send it to Azure AD Graph, which never checks which tenant the token came from. Azure AD Graph reads the target tenant as that user and sends the answer back to the attacker.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Microsoft's Entra ID service</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n pl-n--bad" x="232" y="74" width="160" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Their own tenant</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">a free trial will do</text>
+
+        <rect class="pl-n" x="232" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Azure AD Graph</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">skips the tenant check</text>
+
+        <rect class="pl-n pl-n--data" x="372" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Target tenant</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">its users and settings</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M112 138 L112 230 L227 230" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 372 L367 372" marker-end="url(#pl-ah)"/>
+          <path d="M232 258 L84 258 L84 143" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="197" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="124.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="170" cy="230" r="11" fill="#dc2626"/><text class="pl-badge-n" x="170" y="234.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="312" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="308.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="84" cy="200" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="204.5" fill="#fff">4</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker asks their own tenant for an Actor token, and gets one (Step 2).</li>
+          <li>They wrap it in a second, outer token that names a real user in another tenant, and send it to Azure AD Graph (Steps 3 and 5).</li>
+          <li>Azure AD Graph checks that the user is real, but never which tenant the Actor token came from. It reads the target tenant as that user (Step 4).</li>
+          <li>It sends the answer back. If that user is a Global Administrator, the attacker now runs the tenant (Step 6).</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔬 Step 1: A Token With No Record</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A researcher found a Microsoft token that could act as anyone</div>
+        </div>
+        <p class="step-desc">Dirk-jan Mollema, a security researcher, began by studying hybrid Exchange, where a company's own email servers work alongside Microsoft's online email service. That led him to Actor tokens, which Microsoft's own services use to act for a user.</p>
+        <p class="step-desc">Each Actor token is good for 24 hours and cannot be cancelled before then. An Actor token for one of Microsoft's own apps carries a mark saying its holder may act as anyone. That should only cover users in the tenant the token came from. Handing one out leaves no record. Conditional Access never checks it either, because nobody is signing in.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In an office tower where each company rents its own floor, the building company gives its maintenance crews a special pass. Each pass is issued for one company's floor and lets its holder act in the name of anyone who works there. It works for a whole day, cannot be cancelled, and nobody writes down when one is handed out.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Each of these choices made sense for a tool only Microsoft's own services were meant to use. Together they made a pass with no record, no way to cancel it and no rules in front of it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-conditional-access">Conditional Access</a>:</dt> <dd>rules an organization sets for who may sign in and from where, such as only from company laptops. They run only when someone signs in.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 Cloud Infrastructure Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 2: Getting a Token</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">He asked for an Actor token in a tenant he controlled</div>
+        </div>
+        <p class="step-desc">Actor tokens were meant for Microsoft's own services, but at the time an app in a tenant could still get one for Azure AD Graph using its own credentials. Mollema asked for one in a tenant he fully controlled, as its administrator, so the request was allowed. That tenant had no link to any target. Anyone can make a tenant in minutes at no cost, for example with a free trial. Nothing about the request raised a flag, in his tenant or in any target's.</p>
+        <p class="step-desc">Here the attacker gets the credentials the rest of the attack runs on, and nothing has to be stolen.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Anyone can set up a company and rent a floor in the tower on a free trial. That company's manager asks the building company for one of the crew passes, and gets it. Nobody finds that odd, because managers may ask for things for their own floor.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A tenant's administrator was allowed to ask for one, and a tenant costs nothing to make. So an attacker needed no foothold anywhere near the target.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a>:</dt> <dd>the secrets that prove identity to a system, such as a password for a person or a token for a program. An Actor token is one.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where the attacker gets passwords, tokens or other secrets. Here the token was asked for, not stolen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 Steal Application Access Token</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆️ Step 3: Editing the Outer Token</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">He edited an unsigned outer token to point at another tenant</div>
+        </div>
+        <p class="step-desc">To act for a user, a Microsoft service wraps the Actor token inside a second token, a JWT. This outer token names the tenant and the user to act for. The service does not sign it, because the trust is meant to come from the Actor token inside. So whoever holds an Actor token can write the outer token and fill in any tenant and user.</p>
+        <p class="step-desc">Mollema changed the tenant in the outer token to another tenant, where none of his test accounts existed. He sent it to Azure AD Graph, expecting to be turned away because his Actor token came from a different tenant. Instead the error suggested that the token was valid and only the user could not be found. So the API had not objected to the tenant at all.</p>
+        <p class="step-desc">He then put in the netId of a user who did exist there. A netId is an internal ID number Microsoft gives each user, and Step 5 shows three ways to find one. The data he asked for came back.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Most notes in the tower carry a seal, so any change shows. The note clipped to the crew pass has none. So the holder crosses out their own company, writes in another, and adds the staff number of someone who works there.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The outer token had no signature, so nothing showed that it had been changed. The Actor token inside it was still genuine.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-jwt">JWT</a> (JSON Web Token):</dt> <dd>a common token format: a few named fields, such as the user and the tenant, written as plain text (the JSON format) and usually followed by a signature.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>getting more power than you were given. Here a token from one tenant was made to act as a user in another.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Privilege Escalation</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1606/" target="_blank" rel="noopener">T1606 Forge Web Credentials</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 Application Access Token</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 4: The Missing Tenant Check</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The old API never checked which tenant the token came from</div>
+        </div>
+        <p class="step-desc">Azure AD Graph checked that the user named in the outer token was real, and then answered. It never asked whether the Actor token came from the same tenant as that user. That one missing check turned a tool for Microsoft's own services into a way into other tenants.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same API, two requests</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A Microsoft service's request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Microsoft service</li>
+                <li class="trick-msg">Actor token, acting for a user in the same tenant</li>
+                <li class="trick-node">Azure AD Graph</li>
+                <li class="trick-msg">checks the user is real</li>
+                <li class="trick-node">That tenant</li>
+                <li class="trick-end">The service gets what it asked for.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">Actor token from their own tenant, acting for a user in another tenant</li>
+                <li class="trick-node">Azure AD Graph</li>
+                <li class="trick-msg">checks the user is real, never the tenant</li>
+                <li class="trick-node">Another tenant</li>
+                <li class="trick-end">The attacker gets what they asked for.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">The flaw sat in the service every tenant shares, so its blast radius was every tenant in Microsoft's public cloud. Microsoft also runs separate national clouds. Mollema thought those were probably not affected, but he had none to test.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The old records counter checks that the staff number belongs to someone at the company named on the note. It never checks which company the crew pass was issued for. So it hands over that company's files.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Azure AD Graph was old, and most programs had already moved off it. Old APIs like that get little attention: nobody adds to them, so nobody looks at their old assumptions again.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets into someone else's system. Here it was the old API answering for another tenant.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-blast-radius">Blast radius</a>:</dt> <dd>how far the damage from one flaw or one stolen secret can spread.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Step 5: Finding a User's Number</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The netId an attacker needed could be found in three ways</div>
+        </div>
+        <p class="step-desc">To act as someone, the attacker needed that user's netId. These numbers count up instead of being chosen at random. So a brute-force attack, trying them one after another, finds real ones in minutes to hours.</p>
+        <p class="step-desc">There were two other ways. A tenant can invite a user from another tenant in as a guest. If the attacker had ever done that, their tenant kept a copy of the guest's netId, and the attacker could read it. And any token that had ever leaked, even an expired one, held a field that gave away a netId.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Staff numbers in the tower are handed out in order, so counting through them soon finds real ones. Visitor passes for invited guests copy the guest's staff number. Old notes left lying around show staff numbers too.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Nobody meant netIds to be secret, so nothing protected them. Once the tenant check was missing, they were the last thing standing in the way.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-brute-force-attack">Brute-force attack</a>:</dt> <dd>trying a very large number of guesses until one works. Here the guesses were user ID numbers.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1087/004/" target="_blank" rel="noopener">T1087.004 Account Discovery: Cloud Account</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Step 6: Acting as the Top Admin</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Acting as a Global Administrator gave full control of a tenant, past every sign-in check</div>
+        </div>
+        <p class="step-desc">If the netId the attacker found belonged to a Global Administrator, they could act as that admin and hold the whole tenant. They could read its list of users and groups, and change who belongs to which group and role. They could change how the tenant's apps are set up. They could also give themselves lasting access in the usual ways, which would keep working after the token's 24 hours ran out.</p>
+        <p class="step-desc">Conditional Access never ran, because nobody signed in. MFA never asked for a second proof, for the same reason. No setting could have blocked it, even in tenants with careful hardening.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>With the top manager's staff number on the note, the old counter treats the holder as that manager. The front desk would check photo ID and send a code to the manager's phone. But this route never passes the front desk, so none of that happens.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>MFA and Conditional Access guard the moment of signing in, and this route never signed in.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-mfa">MFA</a> (multi-factor authentication):</dt> <dd>asking for a second proof at sign-in, such as a code sent to a phone, as well as a password.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-hardening">Hardening</a>:</dt> <dd>tightening a system's settings to a known safe standard. Here it made no difference.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1098/" target="_blank" rel="noopener">T1098 Account Manipulation</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🕳 Step 7: Almost No Record</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Reading left no record, and changes were logged under a misleading name</div>
+        </div>
+        <p class="step-desc">Getting the Actor token, making the outer token and reading the whole tenant each left no record in the target tenant. Only changes reached its audit log. Even those entries mixed two identities: the Global Administrator's sign-in name, and the name of Exchange. Exchange is Microsoft's email service, and one of the services that use Actor tokens.</p>
+        <p class="step-desc">That looks like a Microsoft service doing something odd, not like a break-in. So a victim could not tell whether anyone had been inside.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The old counter keeps no visitor book for people who only read files. Changes do get written down, under the manager's name but signed "mail room". Anyone reading the book later sees what looks like the building's own staff at work.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The tokens were handed out without any record, and the old API kept none for reads. With no record of reads, a victim could not tell whether anyone had looked.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cloudtrail">Audit log</a>:</dt> <dd>a record a service keeps of who changed what, and when.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Defense Impairment</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/002/" target="_blank" rel="noopener">T1685.002 Disable or Modify Tools: Disable or Modify Cloud Log</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Step 8: Fixed in Three Days</div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Mollema reported the flaw, and Microsoft fixed it three days later</div>
+        </div>
+        <p class="step-desc">Mollema followed responsible disclosure: he reported the flaw privately to Microsoft on July 14, 2025. On July 17 Microsoft's fix went live everywhere, and Azure AD Graph began checking the tenant. On August 6 Microsoft stopped apps from using their own credentials to get Actor tokens for Azure AD Graph, leaving the tokens to its own internal services.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">From report to fix in 3 days</p>
+          <ol class="days" role="list">
+            <li><strong>Jul 14</strong><span>Mollema reports the flaw</span></li>
+            <li><strong>Jul 17</strong><span>The fix is live everywhere</span></li>
+            <li><strong>Aug 6</strong><span>A second fix narrows who can get Actor tokens</span></li>
+            <li><strong>Sep 17</strong><span>The research is made public</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">The flaw was given the number CVE-2025-55241, and Microsoft later raised its CVSS score to 10.0. Microsoft's own internal records, which are separate from the logs a tenant can see, showed no sign that anyone used the flaw before the fix. Customers had nothing to do, because only Microsoft could fix it.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>One of the companies renting a floor finds the gap and tells the building company privately. Three days later, the old counter starts checking which company each crew pass was issued for. Later still, the building company stops handing the passes to anyone but its own crews.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-responsible-disclosure">Responsible disclosure</a>:</dt> <dd>reporting a security problem privately to the organization that can fix it, before telling anyone else.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cve">CVE</a>:</dt> <dd>a public ID number for a known security flaw, such as CVE-2025-55241.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cvss">CVSS</a>:</dt> <dd>a score from 0 to 10 for how severe a flaw is, where 10.0 is the highest.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Resolution</strong>. It has no ATT&amp;CK code, because it is Microsoft's fix, not an attacker's move.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Limit the Damage</h3>
+      <p class="def-intro">Customers could not have stopped the flaw itself: only Microsoft could fix it. Each defense below is something a customer can do. It limits or catches one step, or applies that step's lesson to your own systems.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Retire your own old APIs, and push your vendors to retire theirs.</strong> The flaw sat in an API Microsoft was already replacing, whose old assumptions nobody had looked at again. Find which programs still use your old APIs, move them to the new ones, and then switch the old ones off where you can.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Treat internal ID numbers as private.</strong> Hide user and tenant IDs in support tickets, screenshots and error messages by default. In systems you build, prefer IDs that are not handed out in order, so guessing them is not free.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Keep few permanent Global Administrators, and give each a separate account for admin work.</strong> The attacker had to find a Global Administrator's netId. Fewer permanent admins means fewer of those numbers to find, and admin accounts used only for admin work leave fewer of them in guest invitations and shared documents. Grant the role only when it is needed, for a short time.</div>
+        <div class="def-item"><span class="def-step">Step 7</span><strong>Keep your own copy of Entra ID's logs, and list what it never records.</strong> Copy its audit log and its record of sign-ins to storage you control. Then write down what Microsoft does not log at all, so the gaps are known before an incident.</div>
+        <div class="def-item"><span class="def-step">Step 7</span><strong>Alert on a log entry that names two different identities.</strong> The only trace here was a change logged under a user's sign-in name with a Microsoft service's name. An alert on that mismatch can catch other flaws with the same shape.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same eight steps with the details this page leaves out: the names of the fields inside the tokens and which ones Azure AD Graph ignored, the exact fields that give away user ID numbers, the full timeline with the change to the score, the sign-in controls the attack skipped, and a slide deck you can download.</p>
+      <p><a href="../entra-id-actor-token.html">Read the technical kill chain for Entra ID Actor Token 2025</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://dirkjanm.io/obtaining-global-admin-in-every-entra-id-tenant-with-actor-tokens/" target="_blank" rel="noopener">Dirk-jan Mollema: One Token to rule them all</a>
+        <a class="src-link" href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-55241" target="_blank" rel="noopener">MSRC: CVE-2025-55241</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2025-55241" target="_blank" rel="noopener">NVD: CVE-2025-55241</a>
+        <a class="src-link" href="https://thehackernews.com/2025/09/microsoft-patches-critical-entra-id.html" target="_blank" rel="noopener">The Hacker News: Microsoft patches the Entra ID flaw</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1606/" target="_blank" rel="noopener">MITRE T1606</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../entra-id-actor-token.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
