@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2026 Qubole case explained for beginners: how roles that still trusted an AWS account linked to Qubole let an attacker read secrets and copy files.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Qubole Cross-Account Trust Abuse 2026, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, Qubole, Idera, AWS, cross-account IAM role, sts:AssumeRole, External ID, trust policy, dormant integration role, Secrets Manager, SSM Parameter Store, Lambda environment variables, TruffleHog, S3 data theft, third-party access">
+    <title>Qubole Cross-Account Trust Abuse 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/qubole-cross-account-trust.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/qubole-cross-account-trust.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/qubole-cross-account-trust.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Qubole Cross-Account Trust Abuse 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2026 Qubole case explained for beginners: how roles that still trusted an AWS account linked to Qubole let an attacker read secrets and copy files.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Qubole Cross-Account Trust Abuse 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="Qubole">
+    <meta property="article:tag" content="cross-account IAM role">
+    <meta property="article:tag" content="External ID">
+    <meta property="article:tag" content="AssumeRole">
+    <meta property="article:tag" content="Secrets Manager">
+    <meta property="article:tag" content="TruffleHog">
+    <meta property="article:tag" content="S3">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/qubole-cross-account-trust.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/qubole-cross-account-trust.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Qubole Cross-Account Trust Abuse 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2026 Qubole case explained for beginners: how roles that still trusted an AWS account linked to Qubole let an attacker read secrets and copy files.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/qubole-cross-account-trust.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Qubole Cross-Account Trust Abuse 2026: Vendor's Credentials, Source Undisclosed → Customer Roles Taken On → Secrets Read and Tested → Files Copied Out",
+      "description": "The 2026 Qubole case explained for beginners: how roles that still trusted an AWS account linked to Qubole let an attacker read secrets and copy files.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/qubole-cross-account-trust.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/qubole-cross-account-trust.html",
+      "about": {
+        "@type": "Event",
+        "name": "Abuse of Qubole cross-account IAM roles",
+        "description": "Between October 14 and October 26, 2026, a threat actor used IAM credentials from an AWS account associated with Qubole to assume cross-account integration roles that Qubole customers had created, most of them dormant. Inside, it enumerated resources, read secrets from Lambda environment variables, Secrets Manager and SSM Parameter Store, tested them against AWS, Entra ID and Okta, and downloaded S3 data. How the actor obtained the credentials has not been disclosed."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Qubole Cross-Account Trust Abuse 2026",
+          "item": "https://csoh.org/breaches/qubole-cross-account-trust.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/qubole-cross-account-trust.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../qubole-cross-account-trust.html">Qubole Cross-Account Trust Abuse 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Qubole Cross-Account Trust Abuse 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="qubole-cross-account-trust-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">October 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS / Cross-Account <a class="glossary-link" href="../../glossary.html#term-iam">IAM</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="qubole-cross-account-trust.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../qubole-cross-account-trust.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Qubole Cross-Account Trust Abuse: Vendor's Credentials, Source Undisclosed → Customer Roles Taken On → Secrets Read and Tested → Files Copied Out</h2>
+    <p class="inc-summary">In October 2026 an attacker got into the AWS accounts of companies that had connected Qubole, a service for analysing large amounts of data. The attacker held working credentials for an AWS account that, Wiz says, Qubole's platform uses to reach its customers. Nobody has said how it got them. Each customer had given that account a way to act inside its own, and most of those ways sat unused but still open. Through them, the attacker read passwords and keys and downloaded files. Sentra, a cloud data security company, spotted the activity and reported it to Wiz, a cloud security company, which led to a joint investigation. Wiz saw the attacker at work from October 14 to 26, and Sentra counts more than a dozen organizations hit. This page draws mainly on Wiz's published research, and the site's author works at Wiz.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>October 14 to 26</strong> when Wiz saw the attacker taking on customers' roles; Wiz and Sentra published on November 9</div>
+      <div class="inc-stat"><strong>More than a dozen</strong> organizations hit, by Sentra's count; Wiz says multiple and gave no number</div>
+      <div class="inc-stat"><strong>Every</strong> request to take on a customer's role that Wiz tied to the attacker carried an External ID and succeeded</div>
+      <div class="inc-stat"><strong>Who did it:</strong> not named by Wiz or Sentra. A group calling itself n0n has claimed it, and the claim is unverified</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took seven. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🌐</span>Cloud provider</p>
+        <p class="primer-def">A company that rents out computers and storage over the internet. Each customer works in its own account, a walled-off space for its files, programs and settings. The customers in this story kept theirs at Amazon Web Services (AWS).</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-cloud-provider">cloud provider</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔌</span>Third-party integration</p>
+        <p class="primer-def">A link that lets an outside company's service, a vendor, work in an organization's systems by itself, with access the organization set up for it. Qubole was connected to its customers' AWS accounts this way, to work on data they kept there.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-third-party-integration">third-party integration</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪪</span>IAM role</p>
+        <p class="primer-def">IAM, short for identity and access management, is the part of a cloud account that decides who may do what. A role there is a set of permissions with no password. A person, a program or another account that is allowed to take on the role gets temporary keys for it: secret values, like passwords, that stop working after a set time. The victims here had each made a role for Qubole.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-iam-role">IAM role</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📜</span>Trust policy</p>
+        <p class="primer-def">The rule on a role that says who may take it on. A customer's Qubole role named one outside AWS account: the one that, Wiz says, Qubole's platform uses. The role stays open to that account until someone changes the rule.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-trust-policy">trust policy</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔖</span>External ID</p>
+        <p class="primer-def">A reference code that the trust policy also asks for when the vendor's platform takes on a role. Without it, one of the vendor's customers could hand the vendor another customer's role as if it were its own, and the vendor would open it. It is a label, not a password.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-aws-external-id">AWS External ID</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The secret values that prove who is asking: a password for a person, a key for a program. Security people also call them secrets. This story has two sets: credentials for the account Qubole's platform uses, which opened the roles, and the customers' own, which the attacker read once inside.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. The dashed box is one customer's AWS account: the attacker got into each victim's account this way, but what it could reach there depended on what that customer's role allowed. It starts outside the account and stays outside, acting through the Qubole role it takes on. The map's numbers mark the order of events, not the step numbers below.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Qubole cross-account attack</title>
+        <desc id="pl-map-desc">An attacker on the internet, holding credentials for the account Qubole's platform uses, takes on a customer's Qubole role inside the customer's AWS account. Acting as that role, it reads passwords and keys from where the account keeps them, and from outside tries them at AWS, Entra ID and Okta. It also downloads files from the account's storage to its own servers.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">One customer's AWS account</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on a rented server</text>
+
+        <rect class="pl-n" x="12" y="206" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Sign-in checks</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">AWS, Entra ID, Okta</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="338" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">its own servers</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Qubole role</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">trusts the vendor</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Secret stores</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">passwords and keys</text>
+
+        <rect class="pl-n pl-n--data" x="372" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Storage buckets</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">files and backups</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 201" marker-end="url(#pl-ah)"/>
+          <path d="M392 106 L452 106 L452 333" marker-end="url(#pl-ah)"/>
+          <path d="M372 376 L161 376" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="312" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="174.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="84" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="174.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="452" cy="220" r="11" fill="#dc2626"/><text class="pl-badge-n" x="452" y="224.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="266" cy="376" r="11" fill="#dc2626"/><text class="pl-badge-n" x="266" y="380.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>With credentials for the account Qubole's platform uses, and the role's External ID, the attacker takes on the customer's Qubole role.</li>
+          <li>Acting as the role, it looks around the account and reads passwords and keys from where they are kept.</li>
+          <li>From outside the account, it tries those passwords and keys at AWS, Entra ID and Okta, the services they open, to see which still work.</li>
+          <li>Acting as the role, it lists the account's file storage and downloads files, sometimes everything in one container at once.</li>
+          <li>The files go straight to the attacker's own servers.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🧰 Step 1: Setting Up a Base</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker set up a rented server, a way to hide where it was, and a tool for testing keys</div>
+        </div>
+        <p class="step-desc">The attacker worked from places it had set up for the job. Its main base was a VM rented from OVH, a hosting company. It also used three internet addresses that Wiz ties to Mullvad, a service that hides where a connection really comes from. To check any passwords and keys it found, it used TruffleHog.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The thief rents a workshop and gets around by taxi, because a taxi says nothing about who rode in it. In the workshop sits a machine for testing keys, the kind locksmiths use too.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Anyone can rent a server, pay for a service that hides their address, or download TruffleHog.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-vm">VM</a> (virtual machine):</dt> <dd>a computer made of software, rented by the hour from a company that runs the real machines. The attacker's main base was one.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-trufflehog">TruffleHog</a>:</dt> <dd>a free tool that hunts for passwords and keys in files and checks whether they still work. Security teams run it too.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Resource Development</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1583/003/" target="_blank" rel="noopener">T1583.003 Acquire Infrastructure: Virtual Private Server</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 2: The Vendor's Credentials</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">It held working credentials for the account Qubole's platform uses</div>
+        </div>
+        <p class="step-desc">Wiz names one AWS account as the source of every role takeover it saw. Wiz describes that account as associated with Qubole, and sees Qubole's platform using it to reach customers. An AWS account can hold several users: separate identities, each with its own credentials, for people or programs. The attacker used two users in that account: one from October 14, and a second from October 18. Qubole's platform also uses that second user for its own real traffic, so activity by that user does not, on its own, point to the attacker.</p>
+        <p class="step-desc">Nobody has said how the attacker got these credentials. Wiz, Sentra, AWS and Qubole have not disclosed it, nor whether the credentials have since been switched off. Sentra says the attacker went quiet without ever losing access.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The thief has two real staff badges from the contractor firm. One of them is a badge the firm's own staff also use, so seeing it at the door proves nothing by itself.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>These credentials were the attacker's initial access. A system lets in whoever holds credentials it accepts, and to AWS, every role takeover came from the account the roles trusted.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a way into someone else's systems. Here the way in was an identity the victims already trusted. Step 6 carries the name too, because trying stolen keys is an attempt to get into more systems.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 3: Walking In as the Vendor</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">It took on the customers' Qubole roles, and every request Wiz tied to it succeeded</div>
+        </div>
+        <p class="step-desc">To connect Qubole, a customer creates a role whose trust policy lets the platform's account take it on, if the caller gives the right External ID. Every AssumeRole request that Wiz tied to the attacker included an External ID, and every one succeeded. Most of the roles had sat unused apart from the attacker's requests, and many customers had kept them after they stopped using Qubole. Their trust policies were still in place, so the requests worked.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same role, two callers</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">Qubole's own request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Qubole's platform</li>
+                <li class="trick-msg">asks for the role from inside AWS, with the account's credentials and the External ID</li>
+                <li class="trick-node">AWS</li>
+                <li class="trick-msg">checks the trust policy: allowed</li>
+                <li class="trick-node trick-node--key">Customer's Qubole role</li>
+                <li class="trick-end">Qubole gets temporary keys and does its work.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">asks for the role from a rented server, with the account's credentials and the External ID</li>
+                <li class="trick-node">AWS</li>
+                <li class="trick-msg">checks the trust policy: allowed</li>
+                <li class="trick-node trick-node--key">Customer's Qubole role</li>
+                <li class="trick-end">The attacker gets its own temporary keys, with the same access.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">The External ID is not a secret. AWS does not treat it as one, Wiz says it appears in plain view in AWS's records of account activity, and the vendor often keeps a copy. How the attacker had the right one for each role has not been disclosed.</p>
+        <p class="step-desc">The requests came from the rented server and Mullvad's addresses, not from AWS addresses like the platform's own. On October 18 one Mullvad address took on roles at several victims in quick succession. Sentra puts the time to take on each role at about a second. AWS says its services were not compromised and worked as designed.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>At each client's front desk, the thief shows a firm badge and quotes the reference number that client gave the firm. The desk checks both and hands over the contractor's pass every time. Many of those clients had stopped using the firm but never told the desk to stop letting its staff in, and the desk never asks how a visitor arrived.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The trust policies were still in place, and the roles had no IP allowlist, so a request from anywhere was accepted. The External ID was never meant to stop someone holding the vendor's own credentials.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-assumerole">AssumeRole</a>:</dt> <dd>the AWS request for taking on a role. If the role's trust policy allows the caller, AWS hands back temporary keys for it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ip-allowlist">IP allowlist</a>:</dt> <dd>a list of the internet addresses allowed to connect. A role's trust policy can hold one, so that a request from any other address is refused.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">T1199 Trusted Relationship</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Step 4: Looking Around Inside</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Inside each account, it listed the storage, servers, databases and roles it could see</div>
+        </div>
+        <p class="step-desc">Once inside, the attacker asked AWS for lists of what each account held. It listed buckets and the files in them, servers, databases and their saved copies, and the account's roles. Every request ran with the Qubole role's own permissions.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>With the pass, the thief walks the building, reads the floor plan and tries the doors. How many open depends on what each client chose when it set up the pass.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Each customer's own choices set the blast radius. The attacker could see whatever that customer had let its Qubole role see.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-bucket">Bucket</a>:</dt> <dd>a named container for files in cloud storage. A company can have hundreds.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-blast-radius">Blast radius</a>:</dt> <dd>how much one stolen credential or identity can reach. Here it was whatever the Qubole role could reach.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 Cloud Infrastructure Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 5: Opening the Secret Stores</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">It read passwords and keys from three places where the accounts kept them</div>
+        </div>
+        <p class="step-desc">Wiz describes three places the attacker read. In <a class="glossary-link" href="../../glossary.html#term-lambda">Lambda</a>, AWS's service for running small programs, it read each program's environment variables. It also listed and read the secrets in the account's secrets manager, and the values in Parameter Store, another AWS store for settings and secrets.</p>
+        <p class="step-desc">Sentra counts about 100 passwords and keys read in seven minutes, from three different stores. Wiz says integration roles are often given this kind of access for convenience.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">A Qubole role: what the work needs, and what it was given</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What the integration needs</p>
+              <ul class="perm-list" role="list">
+                <li>For example, read the buckets the service uses</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What these roles could also read</p>
+              <ul class="perm-list" role="list">
+                <li>Passwords and keys in three stores</li>
+                <li>Every bucket in the account, if set up with the sample permissions in Qubole's guide</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The thief opens the key cabinet and the settings drawer, and reads the notes taped inside the machines, where spare keys and passwords are written. The contractor's work never needed any of them, but the pass opened them.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The Qubole roles could read secrets the integration never needed. In Sentra's words, "every secret that leaked came from permissions Qubole never needed."</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords, keys or other secrets are stolen.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-secrets-manager">Secrets manager</a>:</dt> <dd>a locked store for passwords and keys that programs fetch when they need them. AWS's is called Secrets Manager.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-environment-variable">Environment variable</a>:</dt> <dd>a named setting handed to a program when it starts, such as an address or a password.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/006/" target="_blank" rel="noopener">T1555.006 Credentials from Password Stores: Cloud Secrets Management Stores</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 6: Testing the Stolen Keys</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">It checked the stolen passwords and keys at AWS, Entra ID and Okta</div>
+        </div>
+        <p class="step-desc">The credentials tested here belonged to the victims, not to the vendor. TruffleHog checked AWS keys that belonged to several AWS accounts, in bursts lasting seconds. At <a class="glossary-link" href="../../glossary.html#term-entra-id">Entra ID</a>, Microsoft's sign-in service, and at Okta, a company that runs sign-ins for other businesses, it tried other secrets the attacker had found. Both are identity providers.</p>
+        <p class="step-desc">No source says whether any of these checks worked, or what was done with a key that did. Wiz saw TruffleHog at work from October 16 to October 19.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Back in the workshop, the thief runs each spare key through the testing machine, trying it in the lock it was cut for. A key that turned would open its own door, whatever the contractor's pass allowed.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A stolen password or key works for whoever holds it, with that key's own access, until its owner replaces it, which is called credential rotation.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-idp">Identity provider</a> (IdP):</dt> <dd>a service that checks who people and programs are, so they can sign in to other systems.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing a password or key with a new one, so any old copy stops working.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Step 7: Carrying Off the Files</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">It downloaded files from the customers' buckets, sometimes a whole bucket at a time</div>
+        </div>
+        <p class="step-desc">Wiz saw the same order each time: list the buckets, list the files, then download them. Wiz says the attacker seems to have taken what it found, sometimes a whole bucket in one session. Sentra describes thousands of customer-profile files taken first, then days of downloads in the background, then a last pass for backups of production databases. Those are the live databases a business runs on. At one company, Sentra says, the downloads came to millions of files.</p>
+        <p class="step-desc">This was the exfiltration: the files went straight from the buckets to the attacker's own servers. By default, AWS's audit log records the role being taken on and the buckets being listed, but not each file read. In several of the victims' AWS accounts, missing logs meant the people investigating could not tell which files were taken.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The thief carries out boxes of files, sometimes a whole filing room in one visit, and at the end takes the copies of the main ledgers. The visitor book shows the pass being collected and the rooms being opened, but not which boxes left.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Wiz says integration roles are often allowed to read storage widely, which breaks least privilege. A customer who copied the sample permissions in Qubole's setup guide let the role read every bucket in the account.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cloudtrail">Audit log</a>:</dt> <dd>a record of who did what in a cloud account. AWS's is called CloudTrail.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each person or program only the access its job needs.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Collection</strong>. <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 Data from Cloud Storage</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Remove the vendor from every role no longer in use.</strong> Most of the roles taken on here had sat unused, and many belonged to customers who had stopped using Qubole. Wiz's advice for making accounts harder to break into starts with listing every role an outside account can take on, and removing the unused ones.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Accept a vendor's requests only from the vendor's own addresses.</strong> An IP allowlist in the role's trust policy turns away a request from anywhere else. Wiz says that alone would have blocked every role takeover it saw, and Sentra says the same of every login it saw. It needs the vendor to publish the addresses it calls from.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 7</span><strong>Give vendor roles only what the integration needs.</strong> Keep the secret stores and program settings out of the role's reach, and let it read only the buckets the service uses. By Sentra's account, none of the secrets that leaked needed to be readable by the integration at all. Check any sample permissions copied from a setup guide.</div>
+        <div class="def-item"><span class="def-step">Steps 3 and 6</span><strong>Replace every secret the role could read, and cancel the temporary keys already issued for it.</strong> Credential rotation stops the copied secrets from working. It does not cancel temporary keys already issued for the role, which keep working until they expire, so cancel those too. Take the vendor out of the trust policy first or at the same time, or the attacker can take the role on again and get new keys.</div>
+        <div class="def-item"><span class="def-step">Steps 3 and 7</span><strong>Alert when a vendor's role is used from a new place, and log every file read.</strong> Here the platform's own traffic came from AWS addresses and the attacker's did not. A role that sat idle and is suddenly taken on deserves an alert by itself. A log of each file read shows afterwards what was taken.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same seven steps with the details this page leaves out: the attacker's internet addresses and the two user IDs to hunt for, the names of the AWS requests the attacker made, a disk image Wiz found on the attacker's server, a separate burst of activity with keys that Wiz believes customers made for Qubole, the logs used to work out which files left, and a slide deck you can download.</p>
+      <p><a href="../qubole-cross-account-trust.html">Read the technical kill chain for Qubole Cross-Account Trust Abuse 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.wiz.io/blog/qubole-cross-account-access-abused-in-the-wild" target="_blank" rel="noopener">Wiz: Qubole cross-account access abused in the wild</a>
+        <a class="src-link" href="https://sentra.io/blog/breaches/inside-the-qubole-supply-chain-attack" target="_blank" rel="noopener">Sentra: Inside the Qubole supply chain attack</a>
+        <a class="src-link" href="https://www.theregister.com/security/2026/11/09/attackers-backdoor-trusted-aws-integrations-to-steal-secrets/5308553" target="_blank" rel="noopener">The Register: Reporting, with AWS's statement</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/hackers-exploit-trusted-aws-access-to-breach-multiple-cloud-environments/" target="_blank" rel="noopener">BleepingComputer: Reporting, with AWS's statement</a>
+        <a class="src-link" href="https://thehackernews.com/2026/11/hackers-exploit-quboles-trusted-aws.html" target="_blank" rel="noopener">The Hacker News: Undisclosed access, access-key onboarding, sample S3 policy</a>
+        <a class="src-link" href="https://www.securityweek.com/over-a-dozen-organizations-hit-in-qubole-supply-chain-attack/" target="_blank" rel="noopener">SecurityWeek: Reporting</a>
+        <a class="src-link" href="https://docs.qubole.com/en/latest/user-guide/managing-accounts/aws/iam-roles/create-iam-roles.html" target="_blank" rel="noopener">Qubole: Creating a Cross-account IAM Role for QDS (sample S3 policy)</a>
+        <a class="src-link" href="https://bsky.app/profile/campuscodi.risky.biz/post/3n22h4dxfck2x" target="_blank" rel="noopener">Catalin Cimpanu: n0n's claim</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/vendor-data-breach-exposes-chase-visa-mastercard-customer-info/" target="_blank" rel="noopener">BleepingComputer: n0n's data claims and the suspected Qubole link (November 20)</a>
+        <a class="src-link" href="https://cyberint.com/blog/threat-intelligence/threat-actor-investigation-n0n/" target="_blank" rel="noopener">Check Point Cyberint: Threat actor investigation: n0n</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html" target="_blank" rel="noopener">AWS: Access to AWS accounts owned by third parties (External ID)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html" target="_blank" rel="noopener">AWS: Revoke IAM role temporary security credentials</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html" target="_blank" rel="noopener">AWS: IAM Access Analyzer</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html" target="_blank" rel="noopener">AWS: Reducing the cost of SSE-KMS with Amazon S3 Bucket Keys (CloudTrail logs the bucket ARN)</a>
+        <a class="src-link" href="https://www.techtarget.com/searchdatamanagement/news/252490555/Idera-targets-cloud-data-lake-market-with-Qubole-acquisition" target="_blank" rel="noopener">TechTarget: Idera targets cloud data lake market with Qubole acquisition (2020)</a>
+        <a class="src-link" href="https://www.ideracorp.com/pressreleases/divests-qubole" target="_blank" rel="noopener">Idera: Idera, Inc. Divests Qubole (2025)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1583/003/" target="_blank" rel="noopener">MITRE T1583.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">MITRE T1199</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">MITRE T1580</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/006/" target="_blank" rel="noopener">MITRE T1555.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">MITRE T1530</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../qubole-cross-account-trust.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
