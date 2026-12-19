@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A plain-language retelling of wfx-loot: stolen GitHub keys used to plant a secret-stealing script in thousands of projects' automated builds.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="wfx-loot / WFX Phantom 2026, beginner, explained, wfx-loot, WFX Phantom, wfx, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, GitHub Actions, CI/CD, stolen GitHub tokens, poisoned pipeline execution, Runner.Worker, OIDC, federated identity credential, Entra ID, AWS IAM trust policy, IAM access keys, npm postinstall, Fly.io, Nextcloud, WebdriverIO, GhostAction">
+    <title>wfx-loot / WFX Phantom 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/wfx-loot-github-actions.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/wfx-loot-github-actions.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/wfx-loot-github-actions.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="wfx-loot / WFX Phantom 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="A plain-language retelling of wfx-loot: stolen GitHub keys used to plant a secret-stealing script in thousands of projects' automated builds.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-18">
+    <meta property="article:modified_time" content="2026-12-18">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="wfx-loot / WFX Phantom 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="GitHub Actions">
+    <meta property="article:tag" content="CI/CD">
+    <meta property="article:tag" content="stolen GitHub tokens">
+    <meta property="article:tag" content="OIDC">
+    <meta property="article:tag" content="Entra ID">
+    <meta property="article:tag" content="AWS IAM">
+    <meta property="article:tag" content="npm">
+    <meta property="article:tag" content="supply chain">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/wfx-loot-github-actions.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/wfx-loot-github-actions.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="wfx-loot / WFX Phantom 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="A plain-language retelling of wfx-loot: stolen GitHub keys used to plant a secret-stealing script in thousands of projects' automated builds.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/wfx-loot-github-actions.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "wfx-loot / WFX Phantom 2026: Stolen GitHub Keys → Stealer Planted in Builds → Secrets Swept Up → Cloud Back Doors Tried",
+      "description": "A plain-language retelling of wfx-loot: stolen GitHub keys used to plant a secret-stealing script in thousands of projects' automated builds.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-18",
+      "dateModified": "2026-12-18",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/wfx-loot-github-actions.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/wfx-loot-github-actions.html",
+      "about": {
+        "@type": "Event",
+        "name": "wfx-loot / WFX Phantom: a CI secret stealer pushed to GitHub repositories with stolen account tokens",
+        "startDate": "2026-11-10",
+        "description": "Starting at about 12:45 UTC on November 10, 2026, someone holding GitHub tokens for thousands of accounts opened probe pull requests titled docs: dependency audit notes, from a branch named wfx-docs, to confirm write access; Aikido counts 4,837 accounts and 61,764 repositories. In a subset of repositories the operator pushed a shell stealer of about 1,500 lines, authored as real users of the repository, in one of four forms: steps added to an existing workflow, code appended to a shell script the repository runs, a new workflow file on a throwaway branch, or a hidden script run by an npm postinstall hook. All but the new workflow went straight to the default branch. It then reverted the change and deleted most workflow runs with their logs. The stealer read the memory of the runner's Runner.Worker process, took every Actions secret and variable directly when it ran from a workflow file, swept credential files and AI tool keys, tried to exchange GitHub OIDC tokens for AWS, Google Cloud and Azure access, and sent the results to bare IP addresses on port 8080 and, from November 12, to Telegram. Where permissions allowed, the code tried to leave access that survives secret rotation: federated identity credentials named wfx-ci on Azure app registrations, an AWS chained role's trust policy set to any AWS account, and access keys for up to two IAM users. No source reports those changes found in a victim's cloud. How the tokens were stolen is unconfirmed for the campaign as a whole; one subset leaked from Fly.io-hosted apps that served their .git/config files publicly. Aikido assesses wfx and the earlier GhostAction wave as distinct campaigns likely carried out by different threat actors, and no actor is named. Vendors call it wfx-loot (Aikido), WFX Phantom (StepSecurity) and wfx (SafeDep, Endor Labs)."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "wfx-loot / WFX Phantom 2026",
+          "item": "https://csoh.org/breaches/wfx-loot-github-actions.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/wfx-loot-github-actions.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../wfx-loot-github-actions.html">wfx-loot / WFX Phantom 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>wfx-loot / WFX Phantom 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="wfx-loot-github-actions-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">November 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green">GitHub Actions / AWS / Azure</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="wfx-loot-github-actions.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../wfx-loot-github-actions.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">wfx-loot / WFX Phantom: Stolen GitHub Keys → Stealer Planted in Builds → Secrets Swept Up → Cloud Back Doors Tried</h2>
+    <p class="inc-summary">wfx-loot, also called WFX Phantom, is a campaign in which someone holding stolen GitHub keys for thousands of accounts slipped a secret-stealing script into other people's code projects. Where the script ran inside a project's automated build, it collected the passwords and keys it could reach and tried to open lasting ways into the project's cloud accounts. The attacker usually took the script back out within a minute and deleted the record of the run. The main wave began on November 10, 2026, after a small one in late October, and security firms put it on record on November 12.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>4,837 accounts</strong> used to test stolen keys on 61,764 code projects (Aikido)</div>
+      <div class="inc-stat"><strong>8,093 public projects</strong> had the script pushed into their main copy by November 12 (SafeDep)</div>
+      <div class="inc-stat"><strong>At least 1,806</strong> projects show signs that the script ran (Aikido)</div>
+      <div class="inc-stat"><strong>No attacker named</strong> by any source</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took eight. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📁</span>Repository</p>
+        <p class="primer-def">A project's code and its whole history of changes, kept together. GitHub is a website that hosts millions of them. Each one has a main copy of the code, called the default branch, which is the copy that gets built and shipped. Sending a change into a repository is called a push. In this story the stealer was pushed into repositories.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-code-repository">repository</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎫</span>Access token</p>
+        <p class="primer-def">A long string of characters that works like a key: a program shows it in place of a password, to act as a person on a site like GitHub. Many tokens keep working until someone cancels them, and they can change any project their owner can change. The attacker held working GitHub tokens for thousands of accounts.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-access-token">access token</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">⚙️</span>Automated builds</p>
+        <p class="primer-def">Most projects have a machine build and test the code each time it changes. The machine follows a written list of steps called a workflow. Each go of a workflow is a run, and GitHub numbers every run and keeps its log. On GitHub, the service that runs workflows is GitHub Actions. Whoever can change the code can change what that machine runs.</p>
+        <p class="primer-aka">Security people call this <a class="glossary-link" href="../../glossary.html#term-ci-cd">CI/CD</a>.</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🤖</span>Runner</p>
+        <p class="primer-def">The machine that carries out a workflow's steps. GitHub hosts most runners, and some teams run their own. In this story the runner is where the stealer ran.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-runner">runner</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔐</span>Secrets</p>
+        <p class="primer-def">Passwords and keys that a project stores on GitHub so its builds can reach other services, such as a cloud account. A build is handed its secrets while it runs. Those secrets are what this attacker came for.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🌐</span>Cloud provider</p>
+        <p class="primer-def">A company that rents out computers and storage over the internet. The ones in this story are Amazon Web Services (AWS), Microsoft Azure and Google Cloud. Many projects' builds hold keys to an account with one of them.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-cloud-provider">cloud provider</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to one victim project: its code, the machine that builds it, and its cloud accounts. The attacker starts outside with a stolen token, and the project's own build does the rest.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the wfx-loot attack</title>
+        <desc id="pl-map-desc">An attacker outside uses a stolen token to open a test pull request in a victim's repository, then pushes the stealer into it. The repository's automated build runs the stealer on a runner that holds the project's secrets. The stealer tries to trade a token from GitHub for access to the project's cloud accounts, and sends what it collected to a drop box outside.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">One victim project</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">holds stolen tokens</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Repository</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">the project's code</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Runner</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">holds the secrets</text>
+
+        <rect class="pl-n" x="372" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Cloud accounts</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">AWS, Azure, Google</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="338" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Drop box</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">an address, Telegram</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M156 120 L227 120" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M380 270 L380 304 L452 304 L452 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 250 L84 250 L84 333" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="191" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="124.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="312" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="174.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="416" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="416" y="308.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="181" cy="250" r="11" fill="#dc2626"/><text class="pl-badge-n" x="181" y="254.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker uses a stolen token to propose a small test change to the repository (Step 1).</li>
+          <li>It pushes the stealer into the repository's code (Step 2), and usually takes it back out within a minute (Step 6).</li>
+          <li>The repository's automated build runs the stealer on a runner, which holds the project's secrets (Step 3).</li>
+          <li>The stealer tries to trade a short-lived token that GitHub gives the build for access to the project's cloud accounts, and to leave a way back in (Steps 4 and 5).</li>
+          <li>It sends what it collected to a drop box outside: a bare internet address, and later a program on the Telegram chat app (Step 6).</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-cred">🔑 Step 1: Stolen Keys, Tested</div>
+    <div class="kc-step step-r" data-tech-steps="01 02">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker held working GitHub tokens for thousands of accounts and tried each one with a dull-looking pull request</div>
+        </div>
+        <p class="step-desc">Nobody has confirmed how most of the tokens were stolen. One batch leaked from Fly.io, a company that runs apps for its customers. Its deploy process left a GitHub token in a file inside some customers' apps, and those apps served the file to anyone on the internet. Fly.io says its own systems were not breached.</p>
+        <p class="step-desc">From about 12:45 UTC (world standard time) on November 10, 2026, the attacker used each token to open a pull request titled "docs: dependency audit notes". It added one small file of two lines. Its job was to confirm that the token could change the repository. Aikido, a security firm, counts 4,837 accounts and 61,764 repositories tested this way, and found 92% of the pull requests still open. Aikido says that suggests most owners had not noticed.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Someone has a bag of stolen keycards for a huge building full of workshops. They walk the corridors and pin the same bland note to each workshop's board. Where the note goes up, the keycard works.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Each token lasted a long time, could change code, and still worked when the attacker used it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pull-request">Pull request</a>:</dt> <dd>a proposed change to a repository that its owners can review before accepting. Opening one can also start the repository's automated builds.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold in someone else's system. Here the foothold was a working token.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Exposure</strong> and <strong>Initial Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 Valid Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🧪 Step 2: Planting the Stealer</div>
+    <div class="kc-step step-y" data-tech-steps="03">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In some of those repositories, the attacker added a secret-stealing script where the project's build would run it</div>
+        </div>
+        <p class="step-desc">The script, called the stealer here, is about 1,500 lines long. The attacker added it in one of four ways. It went into an existing workflow or onto the end of a script the build already runs. Or it went into a new workflow, or into a hidden script started by an npm install hook. Three of the four ways went straight into the default branch, and the new workflow went onto a separate, throwaway branch. SafeDep says the changes were made as real members of each repository, with no digital signature, which points to stolen tokens. A signature is extra proof of who made a change, which some developers add.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same build, two changes</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal change</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Project member</li>
+                <li class="trick-msg">adds a new test</li>
+                <li class="trick-node">Default branch</li>
+                <li class="trick-msg">the build follows it</li>
+                <li class="trick-node">Automated build</li>
+                <li class="trick-end">The project is built and tested.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's change</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker, using a member's token</li>
+                <li class="trick-msg">adds the stealer</li>
+                <li class="trick-node">Default branch</li>
+                <li class="trick-msg">the build follows it</li>
+                <li class="trick-node trick-node--key">Automated build</li>
+                <li class="trick-end">The stealer runs with the build's secrets.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Since July, GitHub has held back workflow runs that look dangerous in public repositories. GitGuardian, a security firm, found that GitHub's hold caught every such run GitGuardian could still see, seven of seven. The npm hook and the added script change no workflow file, and GitGuardian found that the hold never applied to the npm hook. Both ran: the npm hook in 19 repositories GitGuardian has logs from, and the added script at Nextcloud, a file-sharing software project.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Using a member's keycard, the attacker slips one extra page into a workshop's instruction binder. The workshop's robot follows the binder whenever it changes, so it follows the new page too.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A push to the default branch changes what the build runs, with no review. At WebdriverIO, a testing tool project, the token belonged to a bot account, one that a program uses. That token was even allowed to skip branch protection, the rules that require a review before a change lands.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-npm">npm</a>:</dt> <dd>the main source of code packages for JavaScript projects, and the tool that installs them. Its install command can also run scripts that a project names, called install hooks.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Execution</strong>. <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1677/" target="_blank" rel="noopener">T1677 Poisoned Pipeline Execution</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 3: Sweeping Up Secrets</div>
+    <div class="kc-step step-p" data-tech-steps="04">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The stealer gathered every secret it could find on the runner, including ones the build never asked for</div>
+        </div>
+        <p class="step-desc">When the stealer ran from a workflow, the workflow handed it every secret and setting the repository had. Where Python, a programming language, was installed, it also read the memory of the runner's own program, the one that runs each job. StepSecurity says that program holds secrets in readable form, including ones the build never asked for. A research note explains that this is how the two ways that change no workflow could still take secrets.</p>
+        <p class="step-desc">It also searched the machine for files holding keys: cloud logins, keys for logging in to other servers, password stores, records of typed commands, and keys for services such as OpenAI and Anthropic. Nextcloud's build ran on a runner on Nextcloud's own server, so the stealer collected extra data from that machine too.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The robot carries the workshop's keys in its pockets while it works, even ones today's job does not need. The forged page tells it to empty its pockets onto the table, then search the drawers as well.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Code on the default branch runs with the build's secrets. The runner's program also holds more secrets than the build asked for.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1003/007/" target="_blank" rel="noopener">T1003.007 OS Credential Dumping: Proc Filesystem</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔀 Step 4: Into the Clouds</div>
+    <div class="kc-step step-b" data-tech-steps="05">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The stealer asked GitHub for a signed token and tried to trade it for access to the project's cloud accounts</div>
+        </div>
+        <p class="step-desc">GitHub can give a running job a short-lived signed token. A cloud account set up to trust GitHub will swap that token for cloud access, with no stored password involved. The stealer tried this with AWS, Google Cloud and Azure. Where AWS accepted the token, it took on a role, a set of cloud permissions. It then used that role to take on a second one, which the sources call the chained role.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The cloud's trust in GitHub: what it needed, and what it allowed</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What the cloud should have trusted</p>
+              <ul class="perm-list" role="list">
+                <li>Only a workflow in a protected deployment environment, one that needs approval</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What it actually trusted</p>
+              <ul class="perm-list" role="list">
+                <li>Any workflow on a branch the stolen token could push to</li>
+                <li>That included the stealer, running from the default branch</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Each warehouse lets in any pass the building's front desk signs for this one workshop, whatever job the pass is for. The desk signs a pass for whatever the robot is working on. Following the forged page, the robot takes its pass to the warehouses.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The token is issued to whatever runs in the job. A cloud that trusted any workflow in the repository also trusted the stealer.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-oidc-federation">OIDC federation</a>:</dt> <dd>a cloud account accepting a short-lived token from another service, such as GitHub, in place of a stored key.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-iam-role">IAM role</a>:</dt> <dd>an identity in a cloud account with a set of permissions and no password of its own. A program takes it on for a short time.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from one system an attacker has reached into others, often with stolen keys. Here it went from GitHub into the clouds.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Lateral Movement</strong>. <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 Use Alternate Authentication Material: Application Access Token</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🪝 Step 5: Leaving a Way Back</div>
+    <div class="kc-step step-r" data-tech-steps="06 07">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Where its cloud access allowed, the stealer tried to leave ways back in that changing GitHub secrets would not remove</div>
+        </div>
+        <p class="step-desc">In Azure, programs get their own accounts, called app registrations. The stealer tried to add a sign-in rule to them, named wfx-ci- followed by a number. The rule lets a workflow on one branch of the hijacked repository sign in as that app. It keeps working after the app's own secrets are changed.</p>
+        <p class="step-desc">In AWS, it tried to change the chained role's trust policy so that any AWS account could take on the role. It also tried to create new access keys for up to two AWS users. These two changes do not depend on GitHub at all, so they have to be found and removed in AWS.</p>
+        <p class="step-desc">Each change works only where the stolen access had permission to make it. No source reports finding one of them in a victim's cloud.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>At one warehouse the robot tries to add a line to the guest list: any robot from this workshop may enter. At another it tries to change a storeroom sign to "anyone may enter", and to have two new keys made in staff members' names.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Where it worked, a cloud identity the build could reach was allowed to change sign-in rules, rewrite a trust policy or create user keys.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>access an attacker sets up so that it survives a password or key change.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-trust-policy">Trust policy</a>:</dt> <dd>the rule on an AWS role that says who may take it on. Set to any account, it opens the role to every AWS account unless a condition in the policy limits it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-aws-access-key">Access key</a>:</dt> <dd>a long-lived password for a program in AWS. It works until someone deletes it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Persistence</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">T1098.001 Account Manipulation: Additional Cloud Credentials</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/" target="_blank" rel="noopener">T1098 Account Manipulation</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 Step 6: Shipping Out, Cleaning Up</div>
+    <div class="kc-step step-y" data-tech-steps="08 09">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The stealer sent everything out in one bundle, and the attacker then removed the change and deleted the record of the run</div>
+        </div>
+        <p class="step-desc">The stealer packed what it found into one compressed file and sent it to a bare IP address, a server's number on the internet with no website name. From November 12, new copies also sent it to a Telegram bot, a program on the Telegram chat app, and later only there.</p>
+        <p class="step-desc">Usually within a minute, the attacker pushed a second change, titled "ci: restore", that took the stealer back out. It also deleted most of the runs, with their logs. A scan of the current code then finds nothing. The main trace left behind is a gap in the numbers GitHub gives each run.</p>
+        <p class="step-desc">At Nextcloud the clean-up failed, so the run's log survived. StepSecurity reads it as showing that the upload worked.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The robot posts a parcel to a drop box outside the building. A minute later the forged page is torn out and the robot's job sheet is shredded. Apart from the stub of the torn-out page, only a skipped number in the pile of job sheets shows that something happened.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Runners could send data to any address on the internet. The token that pushed the code could also delete the run, and no copy of the log was kept anywhere else.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ingress">Egress</a>:</dt> <dd>traffic leaving a network. A runner allowed to reach only the sites its builds need would have refused both uploads.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Exfiltration</strong> and <strong>Stealth</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">T1041 Exfiltration Over C2 Channel</a> <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1567/" target="_blank" rel="noopener">T1567 Exfiltration Over Web Service</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1070/" target="_blank" rel="noopener">T1070 Indicator Removal</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">📊 Step 7: How Far It Spread</div>
+    <div class="kc-step step-p" data-tech-steps="10 11">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The counts shrink at each stage, and at least one software package shipped with the stealer inside</div>
+        </div>
+        <p class="step-desc">The published numbers count three different stages. Aikido counts 61,764 repositories tested. SafeDep counts 8,093 public repositories that received the stealer, and says the true total is higher because private repositories and other branches were not counted. Aikido sees signs that it ran in at least 1,806. Receiving the stealer is not the same as running it, and the attacker deleted most runs, so the count of runs is a floor too.</p>
+        <p class="step-desc">Some hijacked accounts also publish packages, code that other people install. One release, a numbered version that others download, shipped the stealer. It was version 3.14.3 of digitalelvis/neuronai-studio on Packagist, a site that shares packages for the PHP language. It carried the hidden script and its npm install hook, which run only if someone runs npm install inside that package.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Some workshops also send out kits that other people build with. One kit left the building with the forged page still inside.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A release could be published from a change that existed for only seconds before it was taken back out.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-supply-chain">Supply-chain attack</a>:</dt> <dd>an attack that rides on software other people trust and install, so the harm reaches them too.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Scale</strong> and <strong>Supply Chain</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Compromise Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🚨 Step 8: How It Came to Light</div>
+    <div class="kc-step step-r" data-tech-steps="12">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Security firms searching GitHub put the campaign on record on November 12, and Fly.io began cancelling its leaked tokens</div>
+        </div>
+        <p class="step-desc">On November 11, the owner of one hit repository posted a warning on the test pull request there. It told maintainers to treat every secret as stolen and change it. On November 12, Aikido, StepSecurity, SafeDep and other firms published what they had found. Their counts come from searching GitHub for the test pull requests and the stealer's changes, which stayed in public history after the clean-up.</p>
+        <p class="step-desc">Fly.io began cancelling every token that people had given its GitHub connection. GitHub carried out the bulk cancelling, and on November 13 Fly.io said it had stopped partway through. No public statement from GitHub about the campaign has been found.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Inspectors walking the corridors notice the same bland note pinned to thousands of boards. They follow the notes to the binders, where the stubs of the torn-out pages are still visible.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-incident-response">Incident response</a>:</dt> <dd>the work of finding, stopping and cleaning up after an attack. Here it meant cancelling tokens and changing every exposed secret.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Detection</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Cut off the hijacked account before changing the secrets.</strong> Cancel the account's tokens, the apps allowed to act for it, its login keys and its signed-in sessions first, or in the same hour. While the account can still push code, the attacker can plant the stealer again and catch the new secrets.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Make the default branch refuse a change nobody reviewed.</strong> Require review before anything lands on the default branch, and give no bot a way around that rule. Three of the four ways in arrived as a direct push.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Change every secret the build could reach, not only the ones it used.</strong> The stealer read the runner's memory, which holds more than the build asked for. On a runner a team hosts itself, change that machine's own keys too.</div>
+        <div class="def-item"><span class="def-step">Steps 4 and 5</span><strong>Trust GitHub's tokens only from approved deployments, and remove any way back yourself.</strong> A cloud that trusts only a protected deployment environment ignores a push to the default branch. Changing GitHub secrets leaves the cloud changes in place, so look for sign-in rules in Azure whose names start with wfx-ci-, AWS roles open to any account, and access keys nobody can explain.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Let runners send data only to the sites their builds need.</strong> Blocking unknown IP addresses and Telegram would have stopped both uploads.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Keep a copy of GitHub's records where the token cannot reach it.</strong> Send GitHub's audit log, its record of who did what in an organization, somewhere else, and raise an alert whenever a run is deleted.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It tells the same attack in twelve steps instead of eight, with the details this page leaves out: the titles and file names of the attacker's changes, how each of the four ways in worked, the addresses it sent data to, each firm's different counts, the searches that find each step, and a slide deck you can download.</p>
+      <p><a href="../wfx-loot-github-actions.html">Read the technical kill chain for wfx-loot / WFX Phantom 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.aikido.dev/blog/compromised-github-accounts-push-ci-secret-stealer-to-tens-of-thousands-of-repositories" target="_blank" rel="noopener">Aikido Security: wfx-loot campaign pushes CI secret stealer to tens of thousands of repositories, by Oliver Smith (November 12, 2026)</a>
+        <a class="src-link" href="https://www.stepsecurity.io/blog/wfx-phantom-the-github-actions-secret-stealer" target="_blank" rel="noopener">StepSecurity: WFX Phantom, The GitHub Actions Secret Stealer That Deletes Its Tracks, by Owais Shaikh (November 12, 2026)</a>
+        <a class="src-link" href="https://safedep.io/blog/github-actions-wfx-credential-stealer" target="_blank" rel="noopener">SafeDep: wfx, GitHub Actions Credential Stealer Hits 8,000 Repositories, by Kunal Singh (November 12, 2026)</a>
+        <a class="src-link" href="https://www.endorlabs.com/learn/github-actions-supply-chain-attack-targeting-ci-secrets-at-scale" target="_blank" rel="noopener">Endor Labs: Hijacked GitHub Accounts Push "wfx" CI Secret Stealer to Thousands of Repositories, by Bhavik Malhotra and Henrik Plate (November 12, 2026; updated November 13)</a>
+        <a class="src-link" href="https://blog.gitguardian.com/wfx-loot-a-ci-secret-stealer-pushed-with-stolen-github-credentials/" target="_blank" rel="noopener">GitGuardian: wfx-loot, A CI Secret Stealer Pushed With Stolen GitHub Credentials, by Gaetan Ferry (November 13, 2026)</a>
+        <a class="src-link" href="https://semgrep.dev/blog/2026/seconds-from-disaster-wfx-phantom-and-the-ci-pipeline-nobody-was-watching/" target="_blank" rel="noopener">Semgrep: Seconds from Disaster, WFX Phantom and the CI Pipeline Nobody Was Watching (November 12, 2026)</a>
+        <a class="src-link" href="https://www.ox.security/blog/thousands-of-github-accounts-hijacked-with-wfx-loot-ci-secret-stealing-malware-via-github-actions-npm/" target="_blank" rel="noopener">OX Security: Thousands Of GitHub Accounts Hijacked With wfx-loot CI Secret Stealing Malware Via GitHub Actions &amp; npm (November 12, 2026)</a>
+        <a class="src-link" href="https://corgea.com/research/wfx-phantom-wfx-loot-github-actions-secret-stealer-neuronai-studio-gocurl-redock-november-2026" target="_blank" rel="noopener">Corgea: WFX Phantom (wfx-loot) GitHub Actions secret stealer hits 8,093 repositories and leaks into Packagist neuronai-studio and Go modules (gocurl, redock) (November 12, 2026)</a>
+        <a class="src-link" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-wfx-github-ci-secret-stealer-20261112-csa/" target="_blank" rel="noopener">Cloud Security Alliance AI Safety Initiative: The wfx Campaign, Hijacked GitHub Accounts Harvest CI Secrets (November 12, 2026)</a>
+        <a class="src-link" href="https://community.fly.io/t/security-github-tokens-exposed-by-apps-deployed-from-github/29070" target="_blank" rel="noopener">Fly.io community: Security, GitHub tokens exposed by apps deployed from GitHub (November 12, 2026; addendum November 13)</a>
+        <a class="src-link" href="https://github.com/StringKe/kxen/pull/52" target="_blank" rel="noopener">GitHub: StringKe/kxen pull request #52, the repository owner's comment (November 11, 2026)</a>
+        <a class="src-link" href="https://github.blog/changelog/2026-07-28-github-actions-holds-potentially-malicious-workflows-for-approval/" target="_blank" rel="noopener">GitHub changelog: GitHub Actions holds potentially malicious workflows for approval (July 28, 2026)</a>
+        <a class="src-link" href="https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/audit-log-events-for-your-organization" target="_blank" rel="noopener">GitHub Docs: Audit log events for your organization (workflows.delete_workflow_run, workflows.prepared_workflow_job)</a>
+        <a class="src-link" href="https://docs.github.com/en/actions/concepts/security/openid-connect" target="_blank" rel="noopener">GitHub Docs: OpenID Connect in GitHub Actions</a>
+        <a class="src-link" href="https://www.securityweek.com/attacker-targets-60000-github-repositories-in-credential-theft-campaign/" target="_blank" rel="noopener">SecurityWeek: Attacker Targets 60,000 GitHub Repositories in Credential Theft Campaign (November 12, 2026)</a>
+        <a class="src-link" href="https://www.csoonline.com/article/4248672/thousands-of-github-repos-hit-with-secret-stealing-malware.html" target="_blank" rel="noopener">CSO Online: Thousands of GitHub repos hit with secret-stealing malware (November 13, 2026)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1677/" target="_blank" rel="noopener">MITRE T1677</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1003/007/" target="_blank" rel="noopener">MITRE T1003.007</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">MITRE T1098.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/" target="_blank" rel="noopener">MITRE T1098</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../wfx-loot-github-actions.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
