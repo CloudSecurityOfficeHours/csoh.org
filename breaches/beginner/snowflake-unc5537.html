@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Snowflake 2024 in plain language: how passwords stolen by malware let attackers into companies' Snowflake accounts with no second check and out with their data.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Snowflake / UNC5537 2024, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024">
+    <title>Snowflake / UNC5537 2024 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/snowflake-unc5537.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/snowflake-unc5537.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/snowflake-unc5537.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Snowflake / UNC5537 2024 Breach Explained for Beginners">
+    <meta property="og:description" content="Snowflake 2024 in plain language: how passwords stolen by malware let attackers into companies' Snowflake accounts with no second check and out with their data.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-18">
+    <meta property="article:modified_time" content="2026-12-18">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Snowflake / UNC5537 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/snowflake-unc5537.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/snowflake-unc5537.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Snowflake / UNC5537 2024 Breach Explained for Beginners">
+    <meta name="twitter:description" content="Snowflake 2024 in plain language: how passwords stolen by malware let attackers into companies' Snowflake accounts with no second check and out with their data.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/snowflake-unc5537.jpg">
+    <!-- Resource hints: warm up TCP+TLS to high-traffic external origins
+         (the Zoom signup, GitHub, sponsor link, and YouTube image CDN
+         that hosts the presentation card thumbnails). Saves 100-300ms
+         on the first navigation/hover-to-fetch to each. -->
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Snowflake / UNC5537 2024: Stolen Passwords → No Second Check → Everything Listed → Data Copied Out → Pay or We Sell",
+      "description": "Snowflake 2024 in plain language: how passwords stolen by malware let attackers into companies' Snowflake accounts with no second check and out with their data.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-18",
+      "dateModified": "2026-12-18",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/snowflake-unc5537.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/snowflake-unc5537.html",
+      "about": {
+        "@type": "Event",
+        "name": "Snowflake / UNC5537 Breach",
+        "startDate": "2024-04",
+        "description": "Info-stealer credentials reused against Snowflake customer accounts without MFA, leading to bulk data exfiltration; about 165 organisations were notified as potentially exposed."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Snowflake / UNC5537 2024",
+          "item": "https://csoh.org/breaches/snowflake-unc5537.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/snowflake-unc5537.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../snowflake-unc5537.html">Snowflake / UNC5537 2024</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Snowflake / UNC5537 2024: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="snowflake-unc5537-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">April-June 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-tag--green-alt">Snowflake</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="snowflake-unc5537.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../snowflake-unc5537.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">UNC5537 / Snowflake: Stolen Passwords → No Second Check → Everything Listed → Data Copied Out → Pay or We Sell</h2>
+    <p class="inc-summary">In 2024, a criminal group called UNC5537 signed in to companies' accounts on Snowflake, a service that stores company data in the cloud. It used passwords that harmful software, called malware, had stolen from workers' computers, and some of those passwords were years old. None of the user accounts it got into asked for a second check after the password, so the password alone was enough. The group copied large amounts of data and demanded payment to delete it; victims included Ticketmaster, AT&amp;T and Santander Bank. Mandiant, a security company that investigated the attacks, and Snowflake notified about 165 organizations that may have been exposed.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>~165</strong> organizations told they may have been exposed</div>
+      <div class="inc-stat"><strong>560M</strong> Ticketmaster records, by the claim of the criminal selling them</div>
+      <div class="inc-stat"><strong>Nearly all</strong> AT&amp;T wireless customers' call and text records</div>
+      <div class="inc-stat"><strong>Who did it:</strong> UNC5537, a criminal group out for money. Mandiant believes, with moderate confidence, that its members are in North America, with one more member in Turkey.</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took five. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Four ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏬</span>Data warehouse</p>
+        <p class="primer-def">A big store of a company's records, kept in tables, which are grouped into databases. People and programs work with the data by sending it commands, called queries. Snowflake rents data warehouses in the cloud: each customer company gets its own Snowflake account, with a user account, a username and password, for each person or program it lets in.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-data-warehouse">data warehouse</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🤝</span>Shared responsibility</p>
+        <p class="primer-def">When a company rents a cloud service, the provider and the customer each secure a part of it. Snowflake looks after the computers and software that run its service, and each customer decides who can sign in to its account, and how. Mandiant and Snowflake found no sign that Snowflake's own systems were broken into. The attackers signed in to customers' user accounts that had only a password, which Snowflake allowed at the time.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-shared-responsibility-model">shared responsibility model</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The username and password, or a similar secret, that prove who is signing in. A system cannot tell a stolen copy from the real owner, so whoever holds working credentials can sign in as that person.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📱</span>MFA</p>
+        <p class="primer-def">Multi-factor authentication asks for a second proof after the password, such as a code from a phone, so a stolen password alone is not enough. At the time, Snowflake offered MFA but did not require it, and none of the user accounts the attackers got into had it turned on.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-mfa">MFA</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box is one victim's own Snowflake account. The story starts on the left, at a worker's infected device. The numbers count moves on the map, not the steps further down.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Snowflake attacks</title>
+        <desc id="pl-map-desc">Malware on a worker's device passes saved passwords to the attackers. They sign in to the victim's Snowflake account with a password alone, list its data tables, copy them into a temporary stage, and download the copies to servers they rent.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">The victim's Snowflake account</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attackers</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">UNC5537</text>
+
+        <rect class="pl-n" x="12" y="206" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Infected device</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">used by a worker</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="338" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Rented servers</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">where copies went</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="74" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Sign-in</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">password only, no MFA</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="206" width="160" height="64" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Data tables</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">customer records</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Temporary stage</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">holds copies to download</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 206 L84 143" marker-end="url(#pl-ah)"/>
+          <path d="M156 106 L227 106" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L161 372" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="84" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="176.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="191" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="110.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="312" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="174.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="312" cy="302" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="306.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="191" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="376.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>Malware on a worker's device copies the passwords saved there, and the attackers buy or collect them.</li>
+          <li>The attackers sign in with a stolen password, and nothing asks for MFA.</li>
+          <li>They list every table the account can read.</li>
+          <li>They copy the tables into a temporary holding area.</li>
+          <li>They download the copies to servers they rent.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🕵️ Step 1: Passwords Stolen by Malware</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Malware on workers' computers copied their saved Snowflake passwords</div>
+        </div>
+        <p class="step-desc">Malware is harmful software that runs on a computer without its owner knowing. Malware of one kind, called infostealers, had infected computers used by employees and contractors. It copied the passwords saved in their web browsers, including Snowflake sign-in details and the address of the Snowflake account each was for. Over months, UNC5537 bought some of these stolen passwords on criminal markets and got others from earlier campaigns.</p>
+        <p class="step-desc">Mandiant found that some of the passwords were years old and still worked, because nobody had ever changed them. Changing passwords so that old copies stop working is called credential rotation.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Think of a records storage building that rents locked rooms to many businesses. Each worker has a personal door code that opens their business's room and the cabinets they are cleared for, and some keep their codes in a notebook. Pickpockets copy those notebooks and sell the codes, and a burglar buys up as many as possible.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The browsers kept the passwords where the malware could read them. And because the passwords were never changed, even copies that were years old still opened the door.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-infostealer">Infostealer</a>:</dt> <dd>malware that copies the passwords and other sign-in details saved on a computer and sends them to criminals, who sell them on.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing a password or key with a new one, so that any old copy stops working.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Credential Acquisition</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/003/" target="_blank" rel="noopener">T1555.003 Credentials from Web Browsers</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 2: Password-Only Sign-Ins</div>
+    <div class="kc-step step-r">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers signed in to victims' Snowflake accounts, and nothing asked for a second check</div>
+        </div>
+        <p class="step-desc">UNC5537 used the stolen passwords to sign in to each victim's Snowflake account, using Snowflake's own connection programs and small programs of their own to try many passwords quickly. None of the user accounts asked for MFA. Every connection on the internet comes from a numbered address, called an IP address, but no IP allowlist limited which addresses could connect. Sign-ins from new addresses or countries sent no alert to the account owners.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two ways a sign-in can go</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">With MFA turned on</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">types a stolen password</li>
+                <li class="trick-node trick-node--key">Snowflake sign-in</li>
+                <li class="trick-msg">sends a code to</li>
+                <li class="trick-node">The owner's phone</li>
+                <li class="trick-end">The attacker never sees the code, and is stopped.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">These accounts</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">types a stolen password</li>
+                <li class="trick-node trick-node--key">Snowflake sign-in</li>
+                <li class="trick-msg">asks for nothing more</li>
+                <li class="trick-node">Customer data</li>
+                <li class="trick-end">The attacker is let in.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The burglar types a copied code at a business's door, and it opens. The door could have asked for a key card as well, or opened only for people coming from the business's own offices, but it did neither.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Nothing but the password stood between the attackers and the data. So a stolen password, even a years-old one, worked as well as the owner's own.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ip-allowlist">IP allowlist</a>:</dt> <dd>a list of the internet addresses that are allowed to connect to a system. A sign-in from any other address is refused, even with the right password.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial Access</a></strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Step 3: Mapping the Data</div>
+    <div class="kc-step step-o">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Once inside, they listed every database and table the account could reach</div>
+        </div>
+        <p class="step-desc">Once signed in, UNC5537 used Snowflake's built-in commands, such as SHOW TABLES, to list every database and table the user account could reach. These are normal commands, and they need no hacking. Many of the stolen user accounts were service accounts or analysts' accounts that were allowed to read very widely, so the whole warehouse came into view in seconds. The tables often held personal details: customers' names, email addresses, phone numbers, payment card data and Social Security numbers.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">A typical stolen user account: what the work needs, and what it could read</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What an analyst's work needs</p>
+              <ul class="perm-list" role="list">
+                <li>Read the tables their own work uses</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What these accounts could also do</p>
+              <ul class="perm-list" role="list">
+                <li>List every database and table in the account</li>
+                <li>Read data across much of the warehouse</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Inside, the burglar checks the room's index to see which cabinets the copied code opens. It belonged to a worker trusted to open nearly all of them.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>These user accounts broke the rule of least privilege: they could read far more than their work needed. So one stolen password exposed far more data than any one job needed.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-service-account">Service account</a>:</dt> <dd>an account used by a program instead of a person, such as a reporting tool that reads data on a schedule.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>the rule of giving each account only the access its job needs, and no more.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1619/" target="_blank" rel="noopener">T1619 Cloud Storage Object Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Step 4: Copying the Data Out</div>
+    <div class="kc-step step-c">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">They copied tables into a temporary holding area, then downloaded them</div>
+        </div>
+        <p class="step-desc">UNC5537 used ordinary Snowflake commands for the data exfiltration. First they made a temporary stage: a holding area for files inside Snowflake, deleted when the session that made it ends, that is, when that sign-in is over. Snowflake's file download command works only on files held in a stage, so they copied tables into it as compressed files, then downloaded the files out of Snowflake.</p>
+        <p class="step-desc">Mandiant saw the data go out through servers rented from a Moldovan hosting company: computers in a data center that anyone can rent and use over the internet. The stolen data was then kept on several rented servers and on MEGA, a file-sharing service. Large sets of data, such as the Ticketmaster data the seller said held 560M records, were taken over several sessions.</p>
+        <p class="step-desc">Snowflake's query history, its record of every command, saved all of this, which helped investigators afterwards. But no alert went off while it was happening.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The burglar photocopies files into a box that vanishes as soon as the burglar leaves the room, carrying the copies off to lockers rented elsewhere. The building's logbook records every copy, but nobody reads it until much later.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Copying and downloading are everyday jobs in a data warehouse. Nothing was set to raise an alarm when a temporary stage was made or files were downloaded.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-data-exfiltration">Data exfiltration</a>:</dt> <dd>copying data out of a system to a place the attacker controls.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a></strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 Data from Cloud Storage</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💰 Step 5: Pay or We Sell</div>
+    <div class="kc-step step-p">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">They demanded payment, and put the data up for sale when victims did not pay</div>
+        </div>
+        <p class="step-desc">Then came the data extortion. UNC5537 contacted the victims directly, sent samples of the stolen data as proof, and demanded payment to delete it. When a victim did not pay, the data was put up for sale on BreachForums, a website where criminals trade stolen data. The Ticketmaster data was offered for $500,000.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The burglar calls each business, reads out a few pages as proof, and asks for money to destroy the copies. Businesses that do not pay find their files offered for sale.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>By the time a victim heard from the attackers, the data was already gone. Locking the account at that point could not take the copies back.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-data-extortion">Data extortion</a>:</dt> <dd>stealing data and demanding payment not to publish or sell it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Actions on Objective</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 Financial Theft</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Watch for your own passwords in stolen data for sale.</strong> Some services watch criminal markets for infostealer data and tell you when your organization's passwords appear. When they do, force a password change and have the user set up MFA afresh.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Require MFA for every person, and a sign-in that uses no password for every service account.</strong> Snowflake is rolling out rules, scheduled to finish in late 2026, that require MFA for people who sign in with a password and block password sign-in for service accounts. Some special kinds of account are outside that rollout, so check those yourself, and bring every other user account into line before the date Snowflake sets for yours. On its own, this would have stopped the whole campaign.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Let sign-ins come only from your own known internet addresses.</strong> Set up an <a class="glossary-link" href="../../glossary.html#term-ip-allowlist">IP allowlist</a> for each Snowflake account, covering your offices and the other known places your staff and data tools connect from. A sign-in from a home connection or a rented server should then be impossible.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Give each user account only the data its job needs.</strong> Analysts' accounts and service accounts should read only the parts of the warehouse their work uses, not everything in it. Keep the top administrator rights away from user accounts that apps or individual analysts use.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Watch the query history for the copy and download pattern.</strong> Raise an alert when a user account that does not usually do so makes a temporary stage, copies data into it and downloads the files. Send the query history to the tools your security team watches, where someone will see it.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same five steps with the details this page leaves out: the names of the three kinds of malware, the tools and exact commands the attackers ran, the hosting company the data left through, the Snowflake settings to change, and a slide deck you can download.</p>
+      <p><a href="../snowflake-unc5537.html">Read the technical kill chain for Snowflake / UNC5537 2024</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/unc5537-snowflake-data-theft-extortion" target="_blank" rel="noopener">Mandiant: UNC5537 Report</a>
+        <a class="src-link" href="https://medium.com/snowflake/detecting-and-preventing-unauthorized-user-access-d67be8bd66f6" target="_blank" rel="noopener">Snowflake Security Advisory</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">MITRE T1530</a>
+        <a class="src-link" href="https://www.theregister.com/2024/07/11/advance_auto_parts_confirms_23" target="_blank" rel="noopener">The Register: Advance Auto Parts confirms breach</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/neiman-marcus-confirms-data-breach-after-snowflake-account-hack/" target="_blank" rel="noopener">BleepingComputer: Neiman Marcus confirms breach</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/pure-storage-confirms-data-breach-after-snowflake-account-hack/" target="_blank" rel="noopener">BleepingComputer: Pure Storage confirms breach</a>
+        <a class="src-link" href="https://www.route-fifty.com/cybersecurity/2025/02/kept-dark-inside-trio-los-angeles-school-cyberattacks/402862/" target="_blank" rel="noopener">Route Fifty: Los Angeles schools and Snowflake</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../snowflake-unc5537.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
