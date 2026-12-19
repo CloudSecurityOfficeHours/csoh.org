@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2025 SharePoint ToolShell attacks explained for beginners: one request, stolen machine keys that outlast the patch, and in some cases ransomware.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="CVE-2025-53770, beginner, explained, SharePoint ToolShell, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2025, unauthenticated RCE, MachineKey theft, forged VIEWSTATE, Storm-2603, Warlock ransomware, web shell">
+    <title>SharePoint ToolShell 2025 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/sharepoint-toolshell.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/sharepoint-toolshell.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/sharepoint-toolshell.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="SharePoint ToolShell 2025 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2025 SharePoint ToolShell attacks explained for beginners: one request, stolen machine keys that outlast the patch, and in some cases ransomware.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="CVE-2025-53770">
+    <meta property="article:tag" content="SharePoint ToolShell">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2025">
+    <meta property="article:tag" content="unauthenticated RCE">
+    <meta property="article:tag" content="MachineKey theft">
+    <meta property="article:tag" content="Storm-2603">
+    <meta property="article:tag" content="Warlock ransomware">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/sharepoint-toolshell.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/sharepoint-toolshell.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="SharePoint ToolShell 2025 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2025 SharePoint ToolShell attacks explained for beginners: one request, stolen machine keys that outlast the patch, and in some cases ransomware.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/sharepoint-toolshell.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "SharePoint ToolShell 2025: One Request, No Password → Hidden Page Planted → Machine Keys Copied → Ransomware in Some Cases",
+      "description": "The 2025 SharePoint ToolShell attacks explained for beginners: one request, stolen machine keys that outlast the patch, and in some cases ransomware.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/sharepoint-toolshell.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/sharepoint-toolshell.html",
+      "about": {
+        "@type": "Event",
+        "name": "SharePoint ToolShell Exploitation (CVE-2025-53770)",
+        "startDate": "2025-07-18",
+        "description": "Attackers exploited unauthenticated deserialization in on-premises Microsoft SharePoint, planted web shells, stole ASP.NET machine keys to forge trusted __VIEWSTATE requests that survive patching, and in some cases deployed Warlock ransomware."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "SharePoint ToolShell 2025",
+          "item": "https://csoh.org/breaches/sharepoint-toolshell.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/sharepoint-toolshell.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../sharepoint-toolshell.html">SharePoint ToolShell 2025</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>SharePoint ToolShell 2025: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="sharepoint-toolshell-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">July 2025</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">On-Prem SharePoint</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="sharepoint-toolshell.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../sharepoint-toolshell.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">SharePoint "ToolShell": One Request, No Password → Hidden Page Planted → Machine Keys Copied → Ransomware in Some Cases</h2>
+    <p class="inc-summary">In July 2025, in attacks that became known as ToolShell, attackers broke into Microsoft SharePoint servers that organizations run on their own computers, with one request and no password. They copied two secret keys that let them come back with requests the server trusts, even after it is patched, and one group went on to lock files with ransomware. Microsoft's analysis suggests the attempts began as early as July 7, and the security firm Eye Security spotted the attacks spreading widely on July 18.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>No password</strong> needed to break in</div>
+      <div class="inc-stat"><strong>Stolen machine keys</strong> keep working after the patch</div>
+      <div class="inc-stat"><strong>400+</strong> servers found broken into by July 29, in Eye Security's own scanning (an earlier estimate from Bitsight, another security firm, on July 22: 75 to 85+)</div>
+      <div class="inc-stat"><strong>Not affected:</strong> SharePoint Online in Microsoft 365</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took six. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Five ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏢</span>On-premises</p>
+        <p class="primer-def">A server is a computer that runs software for other people to use. SharePoint, Microsoft's software for sharing files at work, comes as an online service that Microsoft runs in Microsoft 365, or as software an organization runs on its own servers, called on-premises. Only the on-premises kind had the flaws.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-on-premises">on-premises</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">💥</span>Remote code execution</p>
+        <p class="primer-def">Making a server run an attacker's own code, sent to it over the internet. It is one of the worst things a flaw can allow, because the code can then do anything the server can. Here one request was enough, and no password was needed.</p>
+        <p class="primer-aka">Short name: <a class="glossary-link" href="../../glossary.html#term-rce">RCE</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔏</span>Machine keys</p>
+        <p class="primer-def">A web page often hands the visitor's browser a small piece of data about the visit, which comes back with the next click. ASP.NET, the Microsoft software SharePoint is built on, signs that data with one secret key and scrambles it with another: these are the machine keys. A signature works like an official stamp that only the key can make, so the server trusts returning data whose stamp matches.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-asp-net-machine-key">machine key</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🩹</span>Security patch</p>
+        <p class="primer-def">A fix that a software maker sends out for a flaw. Installing it closes the flaw so it cannot be used again. It does not undo anything an attacker already took while the flaw was open, and in this story that included the machine keys.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-security-patch">security patch</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔒</span>Ransomware</p>
+        <p class="primer-def">Malicious software that locks an organization's files by scrambling them, then demands money to unlock them. In this story it was called Warlock.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-ransomware">ransomware</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to one organization, and the machine keys and the hidden page both sit on its SharePoint server. The attacker starts outside the box, on the internet, and never needs a password to get in.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the SharePoint ToolShell attack</title>
+        <desc id="pl-map-desc">An attacker on the internet sends one request to an organization's SharePoint server, which runs the attacker's code and gains a hidden page. The attacker copies the server's machine keys out, then uses them to send requests the server trusts, even after the patch. From the server, one group reaches other computers on the network and locks their files with ransomware.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside the organization</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">SharePoint</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">an on-premises server</text>
+
+        <rect class="pl-n pl-n--key" x="222" y="206" width="130" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Machine keys</text>
+        <text class="pl-t pl-t--soft" x="287" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">kept on the server</text>
+
+        <rect class="pl-n pl-n--bad" x="400" y="206" width="130" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Hidden page</text>
+        <text class="pl-t pl-t--soft" x="465" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">added to the server</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Other computers</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the wider network</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M392 106 L465 106 L465 201" marker-end="url(#pl-ah)"/>
+          <path d="M320 206 L320 143" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 172 L240 172 L240 143" marker-end="url(#pl-ah)"/>
+          <path d="M376 138 L376 333" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="465" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="465" y="174.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="320" cy="175" r="11" fill="#dc2626"/><text class="pl-badge-n" x="320" y="179.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="197" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="124.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="160" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="160" y="176.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="376" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="376" y="308.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker sends the SharePoint server one specially made request. No password is needed.</li>
+          <li>The request makes the server run the attacker's code, which adds a hidden page of the attacker's own.</li>
+          <li>Through the server, the attacker copies its machine keys out.</li>
+          <li>Even after the security patch, the attacker can send requests signed with the copied keys, and the server trusts them.</li>
+          <li>From the server, one group reaches other computers on the network and locks files there with ransomware.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: One Request, No Password</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">One specially made request made SharePoint run the attacker's code</div>
+        </div>
+        <p class="step-desc">SharePoint pages are built from parts, and SharePoint has a routine settings page for changing them, one that most administrators would never think of as a risk. That page should answer only people who have signed in, but a second flaw let the attackers get past that check. They sent the page one specially made request. It unpacked data from the request without checking it, and the unpacking ran code the attackers had chosen.</p>
+        <p class="step-desc">This kind of flaw has been known for decades. With the sign-in check fooled, no password was needed, so all an attacker had to do was reach the server. Organizations very often put on-premises SharePoint on the internet on purpose, so staff working away from the office and partners can use it.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The building has a side counter where staff send in requests to change how a room is laid out. The clerk there should serve only staff with a badge, but a fake badge fools the check. The clerk then opens the stranger's parcel and follows the orders packed inside, without checking them.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The settings page was meant to check who sent a request, but a second flaw let the attackers fool that check, and the page then trusted the data it was sent. Because the server could be reached from the internet, nothing else stood in the way.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-insecure-deserialization">Insecure deserialization</a>:</dt> <dd>unpacking data sent from outside into working parts of a program without checking it first, so the sender can choose what code runs. Here it happened on SharePoint's settings page.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets into someone else's system.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🐚 Step 2: Planting a Hidden Page</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers hid a page of their own among SharePoint's many pages</div>
+        </div>
+        <p class="step-desc">With their code now running on the server, the attackers added a page of their own to a SharePoint folder of page files. Their page let them run commands on the server whenever they liked. It also fetched more malicious software from the attackers' own servers and ran it.</p>
+        <p class="step-desc">This page is what most defenders went looking for once warnings about the flaws came out. Finding and deleting it feels like the end of the job. It is not, because by then the attacker has usually already taken something that deleting the page does not touch.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The building has a long corridor lined with identical doors. The stranger adds one more door that only they use. Anyone walking past sees just another door.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The attackers' code could already write files on the server. The folder normally holds many page files, so one more looked as if it belonged.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-web-shell">Web shell</a>:</dt> <dd>a small page an attacker plants on a web server so that ordinary web requests can run commands on it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>whatever an attacker leaves behind so they can keep coming back. A web shell is one kind.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Persistence</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 Server Software Component: Web Shell</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 3: Copying the Machine Keys</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">They copied the secret keys the server uses to sign and scramble its data</div>
+        </div>
+        <p class="step-desc">The machine keys are kept on the SharePoint server itself. With their code running there, the attackers copied both keys out. Holding them, the attackers could make data the server would accept as its own.</p>
+        <p class="step-desc">This is what made the attack worse than an ordinary break-in. Few people think of these keys as credentials, secret values that should be changed on a schedule the way passwords are. Most administrators have never touched them, and many do not know they exist.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In a drawer at the front desk sit the building's official stamp and its envelope seal, and every pass the building hands out is stamped and sealed with them. The clerk, still following the stranger's orders, opens the drawer, and the stranger copies both. Nobody had ever thought of the stamp as something to guard like a key.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The keys were rarely listed, rarely changed and rarely thought of as credentials at all. Once the attackers' code was running on the server, the keys were within reach.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a>:</dt> <dd>the secret values that prove who someone or something is: a password for a person, keys for a program. Machine keys are credentials for the server itself.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">T1552.004 Unsecured Credentials: Private Keys</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🎫 Step 4: Coming Back Unseen</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With the keys, they sent requests the server could not tell from its own</div>
+        </div>
+        <p class="step-desc">The attackers used the copied keys to sign data of their own. SharePoint checked the signature, found it correct and accepted the data, just as it accepts its own. The attackers had built that data so that, once accepted, it ran their commands.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same server, two signed requests</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal visit</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Browser</li>
+                <li class="trick-msg">hands back data the server signed</li>
+                <li class="trick-node">SharePoint server</li>
+                <li class="trick-msg">checks the signature with</li>
+                <li class="trick-node trick-node--key">Machine keys</li>
+                <li class="trick-end">It matches, so the server trusts the data.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">sends data signed with the copied keys</li>
+                <li class="trick-node">SharePoint server</li>
+                <li class="trick-msg">checks the signature with</li>
+                <li class="trick-node trick-node--key">Machine keys</li>
+                <li class="trick-end">It matches, so the attacker's commands run.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Installing the security patch shuts the way the attackers first came in. It does nothing about the keys they copied on the way. Deleting the hidden page removes the page but leaves the attackers able to return. Until the machine keys are replaced, they can keep coming back. The server's logs, the record it keeps of the requests it gets, cannot tell their requests from normal use.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>With a copy of the stamp, the stranger makes passes of their own. Every desk checks the stamp, sees that it is genuine and lets the stranger in. Repairing the side counter and bricking up the extra door change nothing, because the old stamp still works.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A request signed with the real keys is a correctly signed request, so the server has no way to doubt it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-backdoor">Backdoor</a>:</dt> <dd>a hidden way into a system that skips its normal sign-in. Several analyses called this attack's result a permanent backdoor.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing a credential with a new one so that old copies stop working. Here that means new machine keys, then restarting IIS, the web server software, so the new keys take effect.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Stealth</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1606/" target="_blank" rel="noopener">T1606 Forge Web Credentials</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/" target="_blank" rel="noopener">T1550 Use Alternate Authentication Material</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔀 Step 5: Spreading Through the Network</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">From SharePoint, one group moved on to other computers on the network</div>
+        </div>
+        <p class="step-desc">A SharePoint server like this is rarely cut off from the rest of the network. It is joined to the organization's Active Directory, the system that holds the network's accounts. The accounts SharePoint itself runs under often hold more power than anyone meant them to. The server also stores what an intruder wants next, such as network plans, passwords pasted into pages, contracts and staff files.</p>
+        <p class="step-desc">Microsoft described what one group, which it calls Storm-2603, did after getting in. The group used Mimikatz, a well-known password-stealing tool, to read passwords out of a computer's memory. It moved to other computers with remote-control tools. Then it changed the network's central settings, called Group Policy, to push ransomware out to them.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The building is one of many on a company campus, and it holds keys to other buildings, far more of them than it ever needed. Its filing cabinets hold floor plans, contracts and passwords written on notes. The stranger lifts passwords from the pockets of staff passing through, walks into other buildings and pins a notice to the campus board that every office obeys.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>SharePoint was joined to the rest of the network, and its service accounts often had far more power than its job needed. That is what turns one broken web server into a problem for the whole network.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-active-directory">Active Directory</a>:</dt> <dd>the Microsoft system most organizations use to keep track of their network's accounts and computers, and what each one may do.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-service-account">Service account</a>:</dt> <dd>an account used by a program rather than a person. SharePoint runs under service accounts.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>moving from the first computer an attacker controls to others on the same network.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Lateral Movement</strong>. <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1078/002/" target="_blank" rel="noopener">T1078.002 Valid Accounts: Domain Accounts</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/002/" target="_blank" rel="noopener">T1213.002 Data from Information Repositories: Sharepoint</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔒 Step 6: Locking Files for Ransom</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Microsoft linked some attacks to a group that went on to use ransomware</div>
+        </div>
+        <p class="step-desc">Several attacker groups used these flaws, which is normal once a reliable way into widely used software becomes known. Microsoft tracks part of the activity as Storm-2603, and judges with moderate confidence that the group is based in China. That group went on to deploy Warlock ransomware.</p>
+        <p class="step-desc">An organization that patched quickly and deleted the hidden page, but did not replace its machine keys, could have its files locked weeks later. It might have no idea how the attackers got back in.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Several strangers found the side counter, not just one. One of them later fits padlocks to filing cabinets across the campus, each with a note demanding money for the key.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Microsoft saw one group deploy ransomware after getting in this way. What the attackers had taken, such as the copied keys, did not depend on the flaws staying open, so a patch alone could not take it away.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. Security companies give them tracking names, such as Storm-2603, when the real identity is unknown or unproven.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">T1486 Data Encrypted for Impact</a></p>
+      </div>
+    </div>
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Steps 3 and 4</span><strong>Replace the machine keys, then restart the web server software.</strong> This matters more than anything else here. If a SharePoint server could be reached while the attacks were going on, assume its keys were stolen, replace them, and restart IIS so the new keys take effect. Skip this and everything else is undone, because forged requests are correctly signed and will not stand out in the logs.</div>
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Keep servers like this off the open internet.</strong> The flaws needed no password, so being reachable was all an attacker needed. Put SharePoint behind a private connection that staff sign in to first, or move to SharePoint Online, which these flaws did not affect.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Assume a break-in and go looking for one.</strong> The attacks were under way before the warnings came out. Search the server's page folder for files that should not be there, and its logs for requests to the settings page. Finding no hidden page does not prove nothing happened: the keys may already be gone.</div>
+        <div class="def-item"><span class="def-step">Steps 2 and 5</span><strong>Limit what the server can reach.</strong> The hidden pages fetched more malicious software from the attackers' servers, so blocking the server's outgoing connections by default breaks that stage. Then cut its service accounts back to what SharePoint needs, so a broken web server does not become a problem for the whole network.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Keep a list of secret keys like these, each with an owner.</strong> Almost nobody tracks machine keys, which is why stealing them works so well. List every key used to sign or scramble data, with who owns it, how often it is replaced, and a tested way to replace it.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same six steps with the details this page leaves out: the flaws' ID numbers and which ones were used when, the names of the settings page, the hidden page and the two keys, the tools Microsoft saw the attackers use, what to search for in a server's files and logs, and a slide deck you can download.</p>
+      <p><a href="../sharepoint-toolshell.html">Read the technical kill chain for SharePoint ToolShell 2025</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2025/07/22/disrupting-active-exploitation-of-on-premises-sharepoint-vulnerabilities/" target="_blank" rel="noopener">Microsoft: Disrupting active exploitation of on-premises SharePoint vulnerabilities</a>
+        <a class="src-link" href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-53770" target="_blank" rel="noopener">MSRC: CVE-2025-53770</a>
+        <a class="src-link" href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-53771" target="_blank" rel="noopener">MSRC: CVE-2025-53771</a>
+        <a class="src-link" href="https://labs.eye.security/sharepoint-under-siege/" target="_blank" rel="noopener">Eye Security: SharePoint under siege</a>
+        <a class="src-link" href="https://www.bitsight.com/blog/toolshell-threat-brief-sharepoint-rce-vulnerabilities-cve-2025-53770-53771-explained" target="_blank" rel="noopener">Bitsight: ToolShell threat brief</a>
+        <a class="src-link" href="https://www.fastly.com/blog/toolshell-remote-code-execution-sharepoint-cve-2025-53770-cve-2025-53771" target="_blank" rel="noopener">Fastly: ToolShell RCE analysis</a>
+        <a class="src-link" href="https://censys.com/advisory/cve-2025-53770/" target="_blank" rel="noopener">Censys: July 21 advisory and exposure data</a>
+        <a class="src-link" href="https://logpoint.com/en/blog/toolshell-when-sharepoint-becomes-a-gateway-to-rce" target="_blank" rel="noopener">Logpoint: When SharePoint becomes a gateway to RCE</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1606/" target="_blank" rel="noopener">MITRE T1606</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/us-nuclear-weapons-agency-reportedly-hacked-in-sharepoint-attacks/" target="_blank" rel="noopener">BleepingComputer: Energy Department confirms SharePoint impact</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../sharepoint-toolshell.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

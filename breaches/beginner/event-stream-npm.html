@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2018 event-stream attack explained for beginners: a package handed to a volunteer pulled in hidden code that stole keys from one Bitcoin wallet app's users.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="event-stream npm backdoor, beginner, explained, flatmap-stream, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2018, npm supply chain, maintainer handover, Copay bitcoin wallet, open source sustainability">
+    <title>event-stream / npm 2018 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/event-stream-npm.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/event-stream-npm.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/event-stream-npm.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="event-stream / npm 2018 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2018 event-stream attack explained for beginners: a package handed to a volunteer pulled in hidden code that stole keys from one Bitcoin wallet app's users.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="event-stream npm backdoor">
+    <meta property="article:tag" content="flatmap-stream">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2018">
+    <meta property="article:tag" content="npm supply chain">
+    <meta property="article:tag" content="maintainer handover">
+    <meta property="article:tag" content="open source sustainability">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/event-stream-npm.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/event-stream-npm.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="event-stream / npm 2018 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2018 event-stream attack explained for beginners: a package handed to a volunteer pulled in hidden code that stole keys from one Bitcoin wallet app's users.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/event-stream-npm.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "event-stream / npm 2018: Handed Over When Asked → Hidden Code Added → Unlocked Only in Copay → Big Wallets' Keys Stolen",
+      "description": "The 2018 event-stream attack explained for beginners: a package handed to a volunteer pulled in hidden code that stole keys from one Bitcoin wallet app's users.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/event-stream-npm.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/event-stream-npm.html",
+      "about": {
+        "@type": "Event",
+        "name": "event-stream npm Backdoor",
+        "startDate": "2018-09-09",
+        "description": "The maintainer of event-stream transferred publish rights to a volunteer, who added a flatmap-stream dependency containing an encrypted payload that activated only inside the Copay Bitcoin wallet's release build and planted code in the shipped app, which stole private keys from large wallets on users' devices."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "event-stream / npm 2018",
+          "item": "https://csoh.org/breaches/event-stream-npm.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/event-stream-npm.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../event-stream-npm.html">event-stream / npm 2018</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>event-stream / npm 2018: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="event-stream-npm-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">September-November 2018</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green"><a class="glossary-link" href="../../glossary.html#term-npm">npm</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="event-stream-npm.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../event-stream-npm.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">event-stream: Handed Over When Asked → Hidden Code Added → Unlocked Only in Copay → Big Wallets' Keys Stolen</h2>
+    <p class="inc-summary">In 2018 the unpaid author of event-stream, a free code package downloaded about 2 million times a week, gave it to a volunteer who asked. The volunteer added another package with hidden code that worked in only one place: the build of Copay, a Bitcoin wallet app. There it planted code that sent the biggest wallets' private keys, the secrets that unlock their money, to an outside server. Nobody noticed for about six and a half weeks, until a curious developer looked into a warning.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>~2 million</strong> downloads a week at the time</div>
+      <div class="inc-stat"><strong>Handed over</strong> when asked, with no break-in and nothing stolen to get it</div>
+      <div class="inc-stat"><strong>~6.5 weeks</strong> before anyone noticed</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This page tells it in six steps: the first four are the attacker's moves, the fifth is how the attack was found, and the sixth is the clean-up. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Five ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>Package and dependency</p>
+        <p class="primer-def">A package is ready-made code that programmers add to their own programs instead of writing it themselves. The packages a program needs are its dependencies. Many apps go through a build, which turns their code and packages into the finished app people install, and a package's own code can run during it. In this story, the attack came to life inside one app's build.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-software-dependency">software dependency</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏬</span>npm</p>
+        <p class="primer-def">npm is the main free collection of packages for JavaScript, a language used to build websites and apps. Programmers download packages from it, and anyone can publish a package there. Both packages in this story, event-stream and flatmap-stream, came from npm.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-npm">npm</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧑‍🔧</span>Open-source maintainer</p>
+        <p class="primer-def">Open-source code is published in the open, free for anyone to use. Its maintainer looks after it and holds the publish rights: the right to put out new versions. Dominic Tarr wrote event-stream and looked after it, unpaid.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-open-source-maintainer">open-source maintainer</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔗</span>Supply-chain attack</p>
+        <p class="primer-def">Instead of breaking into the target, the attacker poisons something the target builds with. The target then brings the attack in itself, from a source it trusts. Here the poisoned part was a package on npm.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-supply-chain">supply-chain attack</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">👛</span>Wallet app and private key</p>
+        <p class="primer-def">Bitcoin, or BTC, is a kind of digital money. A wallet app holds its owner's private key, the secret that lets them spend their bitcoin, and anyone who copies the key can spend it too. Copay was a Bitcoin wallet app.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-private-key">private key</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They count the moves on the map in order, not the steps below, and each line under the map says which step its move belongs to. Everything inside the dashed box is the trusted chain: the maintainer, the two packages, Copay's build and the app on users' devices. The attacker starts outside it, at the top left. Steps 5 and 6, how the attack was found and cleaned up, are not moves, so the map leaves them out.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the event-stream attack</title>
+        <desc id="pl-map-desc">An attacker using the name right9ctrl offers to look after the event-stream package and is handed the right to publish it by its maintainer, Dominic Tarr. The attacker puts out a version of event-stream that pulls in a new package, flatmap-stream, which carries hidden code. In Copay's build the hidden code unscrambles and plants more code in the Copay app, which sends the private keys of the biggest wallets from users' devices to an outside server.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">The trusted chain</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">right9ctrl</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="74" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Dominic Tarr</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">the maintainer</text>
+
+        <rect class="pl-n" x="222" y="206" width="130" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">event-stream</text>
+        <text class="pl-t pl-t--soft" x="287" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">popular package</text>
+
+        <rect class="pl-n pl-n--bad" x="395" y="206" width="140" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">flatmap-stream</text>
+        <text class="pl-t pl-t--soft" x="465" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">the new package</text>
+
+        <rect class="pl-n" x="372" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Copay's build</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">makes the wallet app</text>
+
+        <rect class="pl-n pl-n--data" x="372" y="470" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Copay app</text>
+        <text class="pl-t pl-t--soft" x="452" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">on users' devices</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="470" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Outside server</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">gets the keys</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 238 L217 238" marker-end="url(#pl-ah)"/>
+          <path d="M352 238 L390 238" marker-end="url(#pl-ah)"/>
+          <path d="M465 270 L465 333" marker-end="url(#pl-ah)"/>
+          <path d="M452 406 L452 465" marker-end="url(#pl-ah)"/>
+          <path d="M372 504 L161 504" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="197" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="124.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="191" cy="238" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="242.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="372" cy="238" r="11" fill="#dc2626"/><text class="pl-badge-n" x="372" y="242.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="465" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="465" y="308.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="452" cy="438" r="11" fill="#dc2626"/><text class="pl-badge-n" x="452" y="442.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="266" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="266" y="508.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker, right9ctrl, offers to look after event-stream. (Step 1)</li>
+          <li>Dominic Tarr, its maintainer, hands over the right to publish it. (Step 1)</li>
+          <li>The attacker puts out a new version of event-stream that pulls in a new package, flatmap-stream. (Step 2)</li>
+          <li>Copay's build pulls in flatmap-stream, and only there does the hidden code unscramble itself. (Step 3)</li>
+          <li>The hidden code slips more code into the finished Copay app. (Step 4)</li>
+          <li>On users' devices, the app sends the private keys of the biggest wallets to an outside server. (Step 4)</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">🤝 Step 1: Asking to Take Over</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The unpaid maintainer handed event-stream to a volunteer who offered to take it over</div>
+        </div>
+        <p class="step-desc">Dominic Tarr had written event-stream years earlier and, by his own account, had not used it for years. People still sent him problems and requests about it. When someone offered to help, he did what open source expects in that case: he handed it over.</p>
+        <p class="step-desc">The threat actor, who used the name right9ctrl, now held the publish rights. That initial access came from social engineering alone: no password was stolen and no system was broken into. The package still had about 2 million downloads a week, and a large share of the JavaScript world pulled it in.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture a huge, free parts warehouse that builders order from. A volunteer designed one of its most popular hinges years ago and no longer uses it. Someone offers to look after the hinge, and the designer gives them the right to send the warehouse new versions.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Only the maintainer had to say yes, and he had no stake in a package he no longer used. Nothing else stood between a friendly request and control of that much code.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold. Here the foothold was the right to publish event-stream.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-social-engineering">Social engineering</a>:</dt> <dd>getting access by persuading a person instead of breaking into a computer. Here the attacker simply asked.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. Here it was whoever used the name right9ctrl.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1684/001/" target="_blank" rel="noopener">T1684.001 Social Engineering: Impersonation</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Compromise Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">📦 Step 2: Adding a New Package</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A new version of event-stream pulled in a brand-new package, flatmap-stream</div>
+        </div>
+        <p class="step-desc">On September 9, 2018, version 3.3.6 of event-stream added flatmap-stream as a dependency. It was a new package, created for this attack. The harmful code was never in event-stream itself. It went into flatmap-stream, so anyone who checked event-stream's own code found nothing wrong.</p>
+        <p class="step-desc">The only visible change was one line in a manifest, the file that lists the packages a program needs. Most people who ended up with flatmap-stream never saw even that. It reached them as a transitive dependency, several steps down a chain of packages they had no reason to inspect. Ordinary later versions of event-stream also came out, which made the package's activity look normal.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The new keeper adds one line to the hinge's parts list: it now needs a small extra piece, made just for this. From then on, the warehouse ships that piece with every hinge of the new version. A builder who checks the hinge finds nothing wrong, and most never look at the extra piece at all.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Adding a dependency is one of the most routine things a maintainer does, and one of the least checked by the people who use the package.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-transitive-dependency">Transitive dependency</a>:</dt> <dd>a package that a program gets through another package it uses, instead of choosing it directly. Most users got flatmap-stream this way.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Supply Chain</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">T1195.001 Compromise Software Dependencies</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🔐 Step 3: Hiding the Code</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The harmful code was scrambled, and only Copay's own build could unscramble it</div>
+        </div>
+        <p class="step-desc">The harmful code sat in flatmap-stream, in a file dressed up as a test file. Test files are sample data a project uses to check that its code still works. It was scrambled with encryption, so reading the file showed nothing useful.</p>
+        <p class="step-desc">An app built from npm packages has a short description of itself, written by its makers, just as each package does. The key to unscramble the file was the description of the app being built. Only Copay's description worked. In any other app the file unscrambled to nothing, and anyone studying it saw a meaningless blob.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same package, two builds</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">Any other app's build</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Another app's build</li>
+                <li class="trick-msg">loads it, so the key is this app's description</li>
+                <li class="trick-node">flatmap-stream</li>
+                <li class="trick-msg">tries to unscramble the fake test file</li>
+                <li class="trick-node">Scrambled file</li>
+                <li class="trick-end">Nothing readable comes out, so nothing happens.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">Copay's build</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Copay's build</li>
+                <li class="trick-msg">loads it, so the key is Copay's description</li>
+                <li class="trick-node trick-node--bad">flatmap-stream</li>
+                <li class="trick-msg">tries to unscramble the fake test file</li>
+                <li class="trick-node trick-node--key">Scrambled file</li>
+                <li class="trick-end">The hidden code comes out readable and runs.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Inside the new piece's box, among the test samples, is a sealed slip in secret writing. The only thing that unlocks it is the product description of one builder: a maker of home safes, standing in for Copay. In every other builder's workshop the slip stays gibberish, so nobody there finds anything to worry about.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Anyone checking the code did it outside Copay's build, where the code stayed scrambled. That made checking it close to useless.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-encryption">Encryption</a>:</dt> <dd>scrambling data so that only someone with the right key can turn it back into something readable. The key here was an app's description, not a wallet's private key.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Stealth</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/" target="_blank" rel="noopener">T1027 Obfuscated Files or Information</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/007/" target="_blank" rel="noopener">T1059.007 JavaScript</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">₿ Step 4: Stealing From Big Wallets</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Inside Copay's app, the code sent out the private keys of the biggest wallets</div>
+        </div>
+        <p class="step-desc">The package was installed millions of times, but the attacker wanted exactly one app. During Copay's release build, the build that makes the version users install, the unscrambled code wrote more code into a file of a different package. That package was one Copay's build would pack into the finished app, so the planted code shipped with it.</p>
+        <p class="step-desc">On users' devices, the planted code checked each wallet's balance. It acted only on wallets holding more than about 100 BTC or about 1,000 BCH, which is Bitcoin Cash, a related currency. Exfiltration followed: from those wallets it sent account details and private keys to an outside server. It ignored smaller wallets, to lower the chance of anyone noticing. Copay confirmed that the harmful code shipped in versions 5.0.2 to 5.1.0.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>On the safe maker's assembly line, the slip finally makes sense. It has the line hide a small device inside another part of every safe. In customers' homes, the device checks how much each safe holds, and sends out the combination of only the fullest ones.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Nothing stopped code in one package from changing another package's file during the build, so the planted code shipped inside the real app. By leaving smaller wallets alone, it kept down the number of people who might notice.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere outside it. Here private keys went to an outside server.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 Financial Theft</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/" target="_blank" rel="noopener">T1555 Credentials from Password Stores</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Step 5: A Curious Developer</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A developer looking into a warning noticed a package they did not recognize</div>
+        </div>
+        <p class="step-desc">The hidden code went into flatmap-stream on October 5, 2018, in its version 0.1.1. That came after flatmap-stream had been added to event-stream on September 9. It was found on November 20, 2018, a dwell time of about six and a half weeks. A developer looking into a deprecation warning, a notice that some code is out of date, noticed an unfamiliar package. They opened issue #116 on GitHub, a website where code projects are kept and discussed in public, and from there the whole scheme unravelled.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">About six and a half weeks</p>
+          <ol class="days" role="list">
+            <li><strong>Sep 9</strong><span>The new package is added</span></li>
+            <li><strong>Oct 5</strong><span>The hidden code goes in</span></li>
+            <li class="days-gap"><strong>~6.5 weeks</strong><span>Nobody notices</span></li>
+            <li><strong>Nov 20</strong><span>Issue #116 is opened</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">The thread, titled “I don't know what to say.”, is remembered for Tarr's reply to the anger aimed at him. He pointed out that he had published the package for free, stopped using it years before, and was being blamed by people who had used his work without paying for it or helping. His point raised a question nobody has answered since: who should keep guarding free code after its author moves on?</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Weeks go by and nothing seems wrong. Then a builder, checking a notice that one part is out of date, spots a piece nobody ordered. They ask about it on the hinge's own public notice board, and the slip's secret writing is soon worked out.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dwell-time">Dwell time</a>:</dt> <dd>how long an attacker goes unnoticed. Here the hidden code went unnoticed for about six and a half weeks.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. It has no ATT&amp;CK code, because it is how the attack was found, not something the attacker did.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Step 6: npm Takes It Back</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">npm removed the bad package and took over event-stream, because its author no longer could</div>
+        </div>
+        <p class="step-desc">When Tarr heard about the hidden code, he could not remove it. He had handed over the publish rights, so he had no more control over the package than anyone else. He had to ask npm to step in, and its incident response removed flatmap-stream and the bad version of event-stream. It also took ownership of event-stream itself. It told users to run npm audit, a command that checks a project's packages for known problems, and to update.</p>
+        <p class="step-desc">Handing over a package cannot be undone by the person who hands it over. So the choice to hand one over is really a choice to trust the new owner for good.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The designer wants to recall the hinge, but no longer has the right to. The warehouse has to do it: it pulls the extra piece and the bad version off its shelves, and takes over the hinge itself.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-incident-response">Incident response</a>:</dt> <dd>the work of stopping an attack and cleaning up after it. Here npm did it, because the maintainer no longer could.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Response</strong>. It has no ATT&amp;CK code, because it is the clean-up, not something the attacker did.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Watch for a change of maintainer in the packages you depend on.</strong> A package changing hands is a security event, and it usually shows in public information about the package. For the packages that matter most, set up an alert instead of finding out afterwards.</div>
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Pay the people who maintain the packages you depend on.</strong> Tarr gave away free work, stopped needing it, and handed it on when someone offered. Funding the projects you rely on, and helping to maintain them instead of only reporting problems, deals with the cause of this attack.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Lock every package to an exact, checked copy, and review any new package that appears.</strong> A lockfile records the exact version of every package and a fingerprint of its contents: a short code that changes if the package changes. With one, nothing new or changed enters the build until someone has reviewed it. Tools that point out a new package, even one several steps down, turn the one line that mattered here into something a person sees.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Use fewer packages.</strong> Each package you add means trusting whoever controls it, and that trust lasts after its author loses interest. Check now and then whether each one still earns its place. Removing a package is the only fix that lasts for good.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Limit what package code can touch while an app is built.</strong> To plant its code, the hidden code had to write into another package's file during Copay's build. A research paper on the incident judged that walling off each package could likely have worked. Each package's code would then reach only what it needs, and the new package had no reason to touch files at all.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same six steps with the details this page leaves out: how the same route was used again against XZ Utils, why skipping install scripts or blocking the build's internet traffic would not have helped, advice for anyone who holds high-value assets, the wider case for funding maintainers, and a slide deck you can download.</p>
+      <p><a href="../event-stream-npm.html">Read the technical kill chain for event-stream / npm 2018</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://blog.npmjs.org/post/180565383195/details-about-the-event-stream-incident" target="_blank" rel="noopener">npm: details about the event-stream incident</a>
+        <a class="src-link" href="https://github.com/dominictarr/event-stream/issues/116" target="_blank" rel="noopener">GitHub issue #116: the original thread</a>
+        <a class="src-link" href="https://snyk.io/blog/a-post-mortem-of-the-malicious-event-stream-backdoor/" target="_blank" rel="noopener">Snyk: post-mortem of the backdoor</a>
+        <a class="src-link" href="https://es-incident.github.io/paper.html" target="_blank" rel="noopener">A systematic analysis of the event-stream incident</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">MITRE T1195.001</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../event-stream-npm.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
