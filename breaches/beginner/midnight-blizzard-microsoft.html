@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Midnight Blizzard in plain language: how a guessed password on an old Microsoft test account led a hacking group to leaders' email and some source code.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Midnight Blizzard, beginner, explained, Microsoft breach 2024, APT29, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, password spray, test tenant, legacy OAuth application, secrets in email, Entra ID">
+    <title>Midnight Blizzard / Microsoft 2024 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Midnight Blizzard / Microsoft 2024 Breach Explained for Beginners">
+    <meta property="og:description" content="Midnight Blizzard in plain language: how a guessed password on an old Microsoft test account led a hacking group to leaders' email and some source code.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-18">
+    <meta property="article:modified_time" content="2026-12-18">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Midnight Blizzard">
+    <meta property="article:tag" content="Microsoft breach 2024">
+    <meta property="article:tag" content="APT29">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="password spray">
+    <meta property="article:tag" content="legacy OAuth application">
+    <meta property="article:tag" content="secrets in email">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/midnight-blizzard-microsoft.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Midnight Blizzard / Microsoft 2024 Breach Explained for Beginners">
+    <meta name="twitter:description" content="Midnight Blizzard in plain language: how a guessed password on an old Microsoft test account led a hacking group to leaders' email and some source code.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/midnight-blizzard-microsoft.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Midnight Blizzard / Microsoft 2024: Password Guessed on a Test Account Nobody Owned → Old App With Corporate Rights → Leaders' Email Read → Secrets Found in That Email → Some Source Code Reached",
+      "description": "Midnight Blizzard in plain language: how a guessed password on an old Microsoft test account led a hacking group to leaders' email and some source code.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-18",
+      "dateModified": "2026-12-18",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/midnight-blizzard-microsoft.html",
+      "about": {
+        "@type": "Event",
+        "name": "Midnight Blizzard Compromise of Microsoft Corporate Systems",
+        "startDate": "2023-11",
+        "description": "The Russian state actor Midnight Blizzard password-sprayed a legacy non-production Microsoft test tenant lacking MFA, used a legacy OAuth application with elevated corporate permissions to reach senior leadership email, and later used information from that email to gain, or attempt to gain, further access, including to some source code repositories and internal systems."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Midnight Blizzard / Microsoft 2024",
+          "item": "https://csoh.org/breaches/midnight-blizzard-microsoft.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../midnight-blizzard-microsoft.html">Midnight Blizzard / Microsoft 2024</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Midnight Blizzard / Microsoft 2024: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="midnight-blizzard-microsoft-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">November 2023 - March 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-azure">Microsoft 365 / Entra</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="midnight-blizzard-microsoft.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../midnight-blizzard-microsoft.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Midnight Blizzard / Microsoft: Password Guessed on a Test Account Nobody Owned → Old App With Corporate Rights → Leaders' Email Read → Secrets Found in That Email → Some Source Code Reached</h2>
+    <p class="inc-summary">From late November 2023, a Russian state hacking group known as Midnight Blizzard guessed its way into an old Microsoft test account that nobody owned and that had no second sign-in check. That account could reach an old app that still held powerful rights in Microsoft's real company systems, and the group used it to read the email of some senior leaders and security and legal staff. Microsoft spotted the attack on January 12, 2024, about 7 weeks after it began. In March it said the group had used what it found in that email to reach some of its source code, the written instructions behind its software, and internal systems.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>One test account</strong> with a weak password and no second sign-in check was the way in</div>
+      <div class="inc-stat"><strong>About 7 weeks</strong> from the first break-in until Microsoft spotted it</div>
+      <div class="inc-stat"><strong>Up to 10 times</strong> more password guessing in February than in January, after Microsoft had spotted the attack</div>
+      <div class="inc-stat"><strong>Who did it:</strong> Midnight Blizzard, a Russian state hacking group</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took four. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Five ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏢</span>Tenant</p>
+        <p class="primer-def">A company's own space in a cloud service, with its own accounts, settings and data. One company can have several, for example one for its real work and one for testing. In this story the way in was a tenant Microsoft had made for testing.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-tenant">tenant</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧪</span>Test environment</p>
+        <p class="primer-def">Systems set up to build, test or show off software, rather than to run the real business, which security people call production. They often get weaker security, because they seem to hold nothing real. This attack began in an old Microsoft test tenant that nobody was checking.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-non-production-environment">non-production environment</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📱</span>MFA (multi-factor authentication)</p>
+        <p class="primer-def">A second check at sign-in on top of the password, such as a code on your phone or a physical security key. With it, a guessed password alone is not enough to get in. The account the attacker got into had none.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-mfa">MFA</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧩</span>OAuth app</p>
+        <p class="primer-def">A program registered with a company's sign-in service and given permissions, such as the right to read email. It keeps those permissions until someone takes them away, even when nobody remembers why it has them. An old app like this was the bridge in this attack.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-oauth-app">OAuth app</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The secret values that prove who you are to a system: a password for a person, or a long secret code, often called a key, for a program. Whoever holds valid credentials is treated as their owner. In this story some of them were sitting in email.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to Microsoft, including the old test account. The attacker starts at the top left. Move 1 is step 1, moves 2 and 3 are step 2, move 4 is step 3, and move 5 is step 4.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Midnight Blizzard attack on Microsoft</title>
+        <desc id="pl-map-desc">The attacker guesses the password of an old Microsoft test account that has no MFA. That account has access to an old OAuth app with powerful rights in Microsoft's real company systems, which the attacker uses to give new apps of its own the right to read every company mailbox, and then copies email from senior leaders and security and legal staff. Microsoft says the attacker then used what it found in that email to reach some of its source code and internal systems.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside Microsoft</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">Midnight Blizzard</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="338" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Stolen email</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">and attachments</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Test account</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">in a test tenant</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Old OAuth app</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">with company rights</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Company email</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">leaders and security</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="470" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Source code</text>
+        <text class="pl-t pl-t--soft" x="312" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">and internal systems</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L161 372" marker-end="url(#pl-ah)"/>
+          <path d="M84 406 L84 504 L227 504" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="312" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="176.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="312" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="308.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="191" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="376.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="191" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="508.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker guesses common passwords on a limited number of accounts until one works: an old test account with a weak password and no MFA.</li>
+          <li>That test account has access to an old OAuth app, which still holds powerful rights in Microsoft's real company systems.</li>
+          <li>The attacker makes new apps and uses the old app to give them the right to read every company mailbox.</li>
+          <li>The attacker copies some emails and attached documents out of Microsoft.</li>
+          <li>Microsoft says the attacker used what it found in that email to get into some of its source code and internal systems.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: An Account Nobody Owned</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker guessed the password of an old Microsoft test account that had no MFA</div>
+        </div>
+        <p class="step-desc">From late November 2023, the threat actor Midnight Blizzard, a Russian state hacking group, ran a password spray against an old test tenant belonging to Microsoft. It tried a few common passwords on a limited number of accounts, only a few times each, so that no account saw enough wrong guesses to lock. The guesses were sent through a network of ordinary home internet connections, so each came from a different everyday address and no single source stood out to be blocked.</p>
+        <p class="step-desc">The test tenant had been set up for some purpose that had long since passed. One account in it had a password that was easy to guess and no MFA, so a correct guess was all the attacker needed.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Guessing one account, or many accounts once</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">Guessing one account</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Someone guessing</li>
+                <li class="trick-msg">tries many passwords on one account</li>
+                <li class="trick-node">Sign-in service</li>
+                <li class="trick-msg">counts the wrong tries</li>
+                <li class="trick-node">That one account</li>
+                <li class="trick-end">It locks, and the guessing stops.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">A password spray</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">tries one common password on each account</li>
+                <li class="trick-node">Sign-in service</li>
+                <li class="trick-msg">sees only a try or two on each</li>
+                <li class="trick-node">The test account</li>
+                <li class="trick-end">Nothing locks, and the one weak account lets the attacker in.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Think of a big company with a well guarded headquarters and an old demo office across town, set up years ago for a job long finished. A burglar goes from door to door trying the same few common door codes, only once or twice at each door, so no alarm counts enough wrong tries. At the demo office, one door has a code anyone could guess and no second lock.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Nobody checked the test tenant, because it was treated as separate from Microsoft's real systems. It was also missing from the lists of systems that security rules such as MFA are applied to, so it still had an account with a weak password and no MFA.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-password-spraying">Password spraying</a>:</dt> <dd>trying a few common passwords on many accounts, a few times each, so that no single account locks.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack, often known by a tracking name such as Midnight Blizzard.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial Access</a></strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1110/003/" target="_blank" rel="noopener">T1110.003 Password Spraying</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1090/002/" target="_blank" rel="noopener">T1090.002 External Proxy</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔓 Step 2: An Old App's Powers</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The test account could reach an old OAuth app that still held powerful rights in Microsoft's real company systems</div>
+        </div>
+        <p class="step-desc">The test account had access to an old OAuth app, so whoever signed in as that account could use it. Long ago, that app had been given high level permissions in Microsoft's real company systems, not just in the test tenant, and they had never been looked at since. The attacker's privilege escalation turned a break-in at a test account into a break-in at the company itself.</p>
+        <p class="step-desc">The old app's permissions let it hand out access, and through it the attacker granted itself more. It also made new OAuth apps of its own and used the old app to give them the right to read every mailbox in Microsoft's own company email. That email runs on Exchange Online, Microsoft's email service for organisations.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The test account: what it should reach, and what it could</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What a test account should reach</p>
+              <ul class="perm-list" role="list">
+                <li>Test systems only</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What this one could reach</p>
+              <ul class="perm-list" role="list">
+                <li>An old app with high level rights in Microsoft's real company systems</li>
+                <li>Through that app, company mailboxes</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In a drawer at the old demo office sits an old master pass card that still works at headquarters, even on the machine that sets up new cards. The burglar uses that card to set up new cards, which open the headquarters mail room.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A test account should never reach anything in the real systems, and least privilege says an old app should not keep rights that nobody would give it today. Here both rules were broken at once.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>getting more access than you started with, here going from a test account to company email.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each person or app only the access its job needs today, and no more.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Privilege Escalation</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 Application Access Token</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1098/002/" target="_blank" rel="noopener">T1098.002 Additional Email Delegate Permissions</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📧 Step 3: Reading Leaders' Email</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker read and copied email from a very small share of Microsoft's mailboxes, among them senior leaders and security and legal staff</div>
+        </div>
+        <p class="step-desc">The attacker got into a very small share of Microsoft's company mailboxes. They included the mailboxes of senior leaders and of staff in its security, legal and other teams. The attacker's exfiltration took some emails and attached documents out of Microsoft.</p>
+        <p class="step-desc">Microsoft said the attacker first looked for information about Midnight Blizzard itself. Reading the security team's mail can show an attacker what the defenders know, and whether an investigation is forming. Microsoft spotted the attack on January 12, 2024, and made it public a week later. From the first break-in to January 12, the dwell time was about 7 weeks.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Inside the headquarters mail room, the burglar picks out letters to the bosses, the lawyers and the security guards, and copies some of them. The first thing the burglar looks for is anything the company has written about the burglar.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The new apps held a right that covers every mailbox in Microsoft's company email, so the email service handed over whichever ones the attacker picked.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of an organisation to somewhere the attacker controls.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dwell-time">Dwell time</a>:</dt> <dd>how long an attacker has access before anyone notices.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Collection</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1114/002/" target="_blank" rel="noopener">T1114.002 Remote Email Collection</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 4: Secrets in the Email</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Microsoft later said the attacker was using information from the stolen email to get, or try to get, further into Microsoft's systems</div>
+        </div>
+        <p class="step-desc">Microsoft said in March 2024 that this had included getting into some of its source code repositories and internal systems.</p>
+        <p class="step-desc">People often send secrets by email, such as a key sent to a partner or a password shared just this once. Some of the secrets in this email had been shared between Microsoft and its customers, and Microsoft said the attacker was trying to use them. Microsoft contacted those customers as it found their secrets in the stolen mail. In April 2024, <a class="glossary-link" href="../../glossary.html#term-cisa">CISA</a>, the US government's cyber defence agency, said the stolen email included messages between US government agencies and Microsoft, and ordered those agencies to check them and change any credentials they exposed.</p>
+        <p class="step-desc">Microsoft also said password spray attempts in February ran up to 10 times higher than in January, so spotting the attack had not stopped the attacker trying. As of March 2024, it said it had found no evidence that the systems it hosts for customers to use had been broken into.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">From the break-in to the March update</p>
+          <ol class="days" role="list">
+            <li><strong>Nov 2023</strong><span>The attacker gets in</span></li>
+            <li class="days-gap"><strong>~7 weeks</strong><span>Nobody notices</span></li>
+            <li><strong>Jan 12</strong><span>Microsoft spots the attack</span></li>
+            <li><strong>Feb</strong><span>Password guessing rises up to 10 times</span></li>
+            <li><strong>Mar 2024</strong><span>Microsoft says some source code was reached</span></li>
+          </ol>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Some of the copied letters hold door codes and spare keys, some of them shared between the company and its clients, and the burglar tries them on other doors. Using what the letters say, the burglar also gets into some of the rooms that hold the company's blueprints.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Email is easy to search and rarely cleared out, so secrets sent in it stay there for anyone who can read the mailbox. Because of secrets sprawl, each stolen mailbox was also a store of keys.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-secrets-sprawl">Secrets sprawl</a>:</dt> <dd>secrets such as passwords and keys left scattered in code, chat and email, where an attacker can find them.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-code-repository">Code repository</a>:</dt> <dd>a store of a project's source code and its full history of changes.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential Access</a></strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Credentials In Files</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Hold every test tenant to the same security rules as the real ones, or delete it.</strong> Keep a list of every tenant and account the company owns, including ones made for a demo years ago, so none is left out of those rules.</div>
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Require MFA on every account, with no exceptions for test systems.</strong> A password spray only works against accounts without a second check. The strongest kind is <a class="glossary-link" href="../../glossary.html#term-phishing-resistant">phishing-resistant MFA</a>, such as a physical security key, which a fake sign-in page cannot copy and use again.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Review what every OAuth app is allowed to do, and remove rights nobody can justify.</strong> Alert whenever an app is given extra credentials to sign in with, or the right to read every mailbox. Here the attacker used the old app to give its new apps that mailbox right.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Keep the security team's messages about an attack on a separate system.</strong> If the attacker may be reading company email, defenders should talk somewhere it cannot reach, such as a separate tenant or provider.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Never send secrets by email, and scan mailboxes for the ones already there.</strong> Set up a proper way to share keys and passwords with partners and customers, and change any secret that has ever been sent by email.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same four steps with the details this page leaves out: the exact mailbox permission the attacker's apps were given, how to spot a password spray, other breaches that turned on an old app's rights, the other names this group goes by, and a slide deck you can download.</p>
+      <p><a href="../midnight-blizzard-microsoft.html">Read the technical kill chain for Midnight Blizzard / Microsoft 2024</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.microsoft.com/en-us/msrc/blog/2024/01/microsoft-actions-following-attack-by-nation-state-actor-midnight-blizzard" target="_blank" rel="noopener">MSRC, January disclosure</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/msrc/blog/2024/03/update-on-microsoft-actions-following-attack-by-nation-state-actor-midnight-blizzard" target="_blank" rel="noopener">MSRC, March update (source code and internal systems)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2024/01/25/midnight-blizzard-guidance-for-responders-on-nation-state-attack/" target="_blank" rel="noopener">Microsoft Security, responder guidance</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1110/003/" target="_blank" rel="noopener">MITRE T1110.003</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/directives/ed-24-02-mitigating-significant-risk-nation-state-compromise-microsoft-corporate-email-system" target="_blank" rel="noopener">CISA Emergency Directive 24-02</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../midnight-blizzard-microsoft.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
