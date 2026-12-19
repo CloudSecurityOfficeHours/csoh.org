@@ -142,8 +142,8 @@ A tool that keeps its own list of page directories passes a new directory
 without reading it. Tools that mean "every page" call `site_pages()` in
 `tools/site_pages.py` instead, which asks git for every `.html` file outside
 `tools/`. `sync_chrome.py`, `check_csp.py`, `check_svg_dimensions.py`,
-`check_all_site_urls.py`, `sync_counts.py`, `sync_glossary_usage.py` and
-`wrap_img_webp.py` do; when you touch a tool that still globs directories by
+`check_all_site_urls.py`, `sync_counts.py`, `sync_glossary_usage.py`,
+`sync_attack_maps.py` and `wrap_img_webp.py` do; when you touch a tool that still globs directories by
 name, move it over.
 
 ---
@@ -474,6 +474,7 @@ never hand-edit the output.
 | Search field and kill chain index on breach-timeline.html (between `breach-index` markers) | `tools/sync_breach_timeline_index.py`, after adding or renaming a timeline card | `--check` in `validate-html.yml` |
 | Deck index, search field and cards on breach-kill-chain-decks.html (between `breach-decks` markers) | `tools/sync_breach_deck_index.py`, after every `build_breach_decks.py --record` | `--check` in `validate-html.yml` |
 | "Find on this page" field, and its script tag: in the On this page box on the pages in its `PAGES` list, and above the chain on every breaches/ page | `tools/sync_page_finder.py`, then `update_sri.py` | `--check` in `validate-html.yml` |
+| Attack map on each technical breach page that has a beginner version (between `attack-map` markers), copied from the beginner page | `tools/sync_attack_maps.py`, after editing a beginner map | `--check` in `validate-html.yml` |
 | Breach timeline `ItemList`, the prev/next pager on every breaches/ page, sitemap entries for breach pages | `tools/register_kill_chain.py --fix`, from the card order on breach-timeline.html | `--check` in `validate-html.yml`, which also wants each chain's OG image, README row and breach-lessons list |
 | Upcoming-session cards on calendar.html | `tools/sync_calendar.py`, from the public Google Calendar feed | none: it goes stale with time, so `update-calendar.yml` runs it every 6 hours and opens a PR |
 | Dark-mode mirror block | `tools/sync_dark_branch.py` | `--check` in Lint |

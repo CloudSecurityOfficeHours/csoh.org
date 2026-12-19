@@ -540,22 +540,49 @@ def _link_chunk(
     return "".join(out)
 
 
+# The attack map on a technical breach page. tools/sync_attack_maps.py copies
+# it from the beginner page, which this script never visits, and its --check
+# fails when the copy differs. So the region is held out whole before any
+# link is stripped: neither a new glossary link nor the removal of one the
+# beginner page wrote reaches it.
+ATTACK_MAP_RE = re.compile(r"<!-- attack-map -->.*?<!-- /attack-map -->", re.DOTALL)
+
+
+def crosslink_text(
+    raw: str,
+    rel_path: str,
+    patterns: list[tuple[re.Pattern[str], bool]],
+    key_to_slug: dict[str, str],
+) -> tuple[str, int, list[str]]:
+    """The page with its glossary links rebuilt, the number of links
+    stripped, and the words linked. rel_path is the page's path from the
+    repo root, which sets the glossary href prefix."""
+    held: list[str] = []
+
+    def hold(m: re.Match) -> str:
+        held.append(m.group(0))
+        return f"\x00M{len(held) - 1}\x00"
+
+    # Compute the right glossary href prefix for this page based on how many
+    # directories deep it sits relative to the repo root. A subdir page like
+    # breaches/capital-one.html needs "../glossary.html#..." so the link
+    # actually resolves.
+    href_prefix = _glossary_prefix_for(rel_path)
+    cleaned, removed = unwrap_existing_links(ATTACK_MAP_RE.sub(hold, raw))
+    masked, placeholders = mask_skip_zones(cleaned)
+    linked, linked_words = link_text_segments(masked, patterns, key_to_slug, href_prefix)
+    final = re.sub(r"\x00M(\d+)\x00", lambda m: held[int(m.group(1))], unmask(linked, placeholders))
+    return final, removed, linked_words
+
+
 def crosslink_page(
     path: Path,
     patterns: list[tuple[re.Pattern[str], bool]],
     key_to_slug: dict[str, str],
 ) -> dict:
     raw = path.read_text(encoding="utf-8")
-    # Compute the right glossary href prefix for this page based on how many
-    # directories deep it sits relative to the repo root. A subdir page like
-    # breaches/capital-one.html needs "../glossary.html#..." so the link
-    # actually resolves.
     rel_path = str(path.relative_to(REPO_ROOT))
-    href_prefix = _glossary_prefix_for(rel_path)
-    cleaned, removed = unwrap_existing_links(raw)
-    masked, placeholders = mask_skip_zones(cleaned)
-    linked, linked_words = link_text_segments(masked, patterns, key_to_slug, href_prefix)
-    final = unmask(linked, placeholders)
+    final, removed, linked_words = crosslink_text(raw, rel_path, patterns, key_to_slug)
     if final != raw:
         path.write_text(final, encoding="utf-8")
     return {

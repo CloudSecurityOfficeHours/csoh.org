@@ -866,9 +866,15 @@ def _strip_tags(fragment: str) -> str:
 # never makes a published deck look stale.
 PAGE_FINDER_RE = re.compile(r"<!-- page-finder -->.*?<!-- /page-finder -->", re.S)
 
+# The attack map tools/sync_attack_maps.py copies onto a technical page from
+# its beginner version. It retells the chain in the beginner page's words, so
+# a deck restates none of it, and the page text and its hash leave it out:
+# adding the map, or a change to it, never makes a published deck look stale.
+ATTACK_MAP_RE = re.compile(r"<!-- attack-map -->.*?<!-- /attack-map -->", re.S)
+
 
 def _main_html(html: str) -> str:
-    html = PAGE_FINDER_RE.sub("", DECK_LINE_RE.sub("", html))
+    html = ATTACK_MAP_RE.sub("", PAGE_FINDER_RE.sub("", DECK_LINE_RE.sub("", html)))
     m = MAIN_RE.search(html)
     if m is None:
         raise OutlineError("page has no <main> element")
