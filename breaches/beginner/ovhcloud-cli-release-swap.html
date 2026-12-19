@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A plain-language walk through how stealer copies of OVHcloud's command-line tool were swapped onto GitHub, and how one customer's saved hash caught it.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="OVHcloud CLI Release Swap 2026, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, OVHcloud, ovhcloud-cli, GHSA-862f-55f5-vmvw, GitHub release asset swap, immutable releases, GlassWorm, IDE extension, credential stealer, software supply chain, checksum verification">
+    <title>OVHcloud CLI Release Swap 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="OVHcloud CLI Release Swap 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="A plain-language walk through how stealer copies of OVHcloud's command-line tool were swapped onto GitHub, and how one customer's saved hash caught it.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="OVHcloud CLI Release Swap 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="OVHcloud">
+    <meta property="article:tag" content="ovhcloud-cli">
+    <meta property="article:tag" content="GHSA-862f-55f5-vmvw">
+    <meta property="article:tag" content="GitHub release asset swap">
+    <meta property="article:tag" content="immutable releases">
+    <meta property="article:tag" content="GlassWorm">
+    <meta property="article:tag" content="IDE extension">
+    <meta property="article:tag" content="credential stealer">
+    <meta property="article:tag" content="software supply chain">
+    <meta property="article:tag" content="checksum verification">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/ovhcloud-cli-release-swap.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="OVHcloud CLI Release Swap 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="A plain-language walk through how stealer copies of OVHcloud's command-line tool were swapped onto GitHub, and how one customer's saved hash caught it.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/ovhcloud-cli-release-swap.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "OVHcloud CLI Release Swap 2026: Rigged Extension → Hijacked GitHub Account → Swapped Downloads → Caught by a Saved Hash",
+      "description": "A plain-language walk through how stealer copies of OVHcloud's command-line tool were swapped onto GitHub, and how one customer's saved hash caught it.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/ovhcloud-cli-release-swap.html",
+      "about": {
+        "@type": "Event",
+        "name": "ovhcloud-cli GitHub release asset replacement",
+        "description": "On October 19, 2026, a compromised OVHcloud developer's GitHub account was used to replace the binaries on five existing releases of ovhcloud-cli, v0.11.0 through v0.15.0, with builds carrying a credential stealer, available from 12:47 to 14:21 UTC. OVHcloud traces the compromise to an extension installed on the developer's personal MacBook in October 2025."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "OVHcloud CLI Release Swap 2026",
+          "item": "https://csoh.org/breaches/ovhcloud-cli-release-swap.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../ovhcloud-cli-release-swap.html">OVHcloud CLI Release Swap 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>OVHcloud CLI Release Swap 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="ovhcloud-cli-release-swap-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">October 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue">OVHcloud CLI / GitHub Releases</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="ovhcloud-cli-release-swap.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../ovhcloud-cli-release-swap.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">OVHcloud CLI Release Swap: Rigged Extension → Hijacked GitHub Account → Swapped Downloads → Caught by a Saved Hash</h2>
+    <p class="inc-summary">On October 19, 2026, someone used an OVHcloud developer's GitHub account to swap download files on five releases of the company's command-line tool. The new files carried a stealer that went after the keys a developer's computer holds for cloud accounts and servers, and data from <a class="glossary-link" href="../../glossary.html#term-ai">AI</a> coding tools. OVHcloud traces the break-in to an extension the developer had put on a personal laptop a year earlier. A customer's build pipeline caught a changed file, and the customer reported it at 13:50 UTC (Coordinated Universal Time, the world's reference clock). OVHcloud removed the swapped files 31 minutes later.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>12:47 to 14:21 UTC</strong> on October 19, when the swapped files could be downloaded, according to OVHcloud</div>
+      <div class="inc-stat"><strong>5 releases &times; 5 program files</strong> swapped, versions v0.11.0 to v0.15.0</div>
+      <div class="inc-stat"><strong>~250</strong> downloads in that time, by OVHcloud's count</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took seven. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Five ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔗</span>Supply-chain attack</p>
+        <p class="primer-def">An attack on software that many people trust, made at the place it comes from. The attacker changes it once, and everyone who installs the changed copy gets the attack. Here it was a tool that developers download from GitHub.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-supply-chain">supply-chain attack</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🗂️</span>Repository and releases</p>
+        <p class="primer-def">A repository is where a project keeps its code and every change to it. GitHub, a site that hosts repositories, also lets a project publish releases: numbered versions with ready-to-run files to download. Accounts given write access can change both. OVHcloud, a cloud hosting company, publishes its command-line tool there. A command-line tool, or CLI, is a program people run by typing commands.</p>
+        <p class="primer-aka">Often shortened to repo. Glossary: <a class="glossary-link" href="../../glossary.html#term-code-repository">code repository</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials and tokens</p>
+        <p class="primer-def">The secret values that prove who you are to a system: a password for a person, a key or token for a program. Anyone holding them gets the same access. A developer's computer holds many, and this attack was built to collect them.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a>, <a class="glossary-link" href="../../glossary.html#term-access-token">access token</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧮</span>Hash</p>
+        <p class="primer-def">A short fingerprint worked out from a file. Change one byte of the file and the hash comes out completely different. Projects list each file's hash, also called a checksum, in a checksums file, so people can check what they got. The check is only as good as that list, and this project kept its list in the same release as the files.</p>
+        <p class="primer-aka">A common kind is SHA-256. Glossary: <a class="glossary-link" href="../../glossary.html#term-cryptographic-hash">cryptographic hash</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">⚙️</span>Build pipeline</p>
+        <p class="primer-def">An automated system that builds, tests and ships software each time the code changes. OVHcloud's official releases come out of one. Many customers run their own, and those download tools such as this one as part of each job.</p>
+        <p class="primer-aka">Short name: <a class="glossary-link" href="../../glossary.html#term-ci-cd">CI/CD</a>, for continuous integration and continuous delivery.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers: they tell the story in order, and they are not the step numbers below. Everything inside the dashed box is part of OVHcloud's organization on GitHub. OVHcloud traces the break-in of a developer's account to that developer's personal laptop, but the sources leave open whether one attacker did everything shown here.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the OVHcloud CLI release swap</title>
+        <desc id="pl-map-desc">A rigged extension reaches a developer's personal laptop, and OVHcloud traces the break-in of the developer's GitHub account to it. Through that account the attacker swaps the files on five old releases of OVHcloud's command-line tool. People and pipelines that download a swapped file without checking a saved hash get a stealer that sends credentials to the attacker's server. One customer's pipeline refuses the changed file because it checks a hash it saved earlier.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside OVHcloud</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">OVHcloud on GitHub</text>
+
+        <rect class="pl-n" x="12" y="74" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Personal laptop</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">the developer's own</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">and an upload server</text>
+
+        <rect class="pl-n pl-n--data" x="12" y="338" width="144" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Downloaders</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">people and pipelines</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="74" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">GitHub account</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">can upload releases</text>
+
+        <rect class="pl-n" x="232" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Release page</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">ovhcloud-cli files</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 206 L84 143" marker-end="url(#pl-ah)"/>
+          <path d="M156 222 L190 222 L190 106 L227 106" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M232 250 L176 250 L176 360 L161 360" marker-end="url(#pl-ah)"/>
+          <path d="M84 338 L84 275" marker-end="url(#pl-ah)"/>
+          <path d="M300 270 L300 392 L161 392" stroke-dasharray="6 5" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="84" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="176.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="190" cy="164" r="11" fill="#dc2626"/><text class="pl-badge-n" x="190" y="168.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="312" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="174.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="176" cy="305" r="11" fill="#dc2626"/><text class="pl-badge-n" x="176" y="309.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="84" cy="306" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="310.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="300" cy="320" r="11" fill="#dc2626"/><text class="pl-badge-n" x="300" y="324.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>A rigged extension for a code editor reaches the developer's personal laptop. OVHcloud traces the account break-in to it.</li>
+          <li>With stolen keys, the attacker uses the developer's GitHub account, which can upload files to the tool's releases.</li>
+          <li>Through the account, the attacker uploads stealer copies over the files on five old releases. The checksums file is replaced on at least three.</li>
+          <li>People and pipelines that download a swapped file between 12:47 and 14:21 UTC, without checking a saved hash, get a stealer copy. OVHcloud counts about 250 downloads in that time.</li>
+          <li>On each computer that runs a copy, the stealer gathers files holding credentials and uploads them to a server the attacker uses.</li>
+          <li>One customer's build pipeline checks the file against a hash it saved earlier. It refuses the file, so this arrow is dashed, and the customer reports the swap.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: A Rigged Extension</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A developer put a rigged extension on a personal laptop</div>
+        </div>
+        <p class="step-desc">On October 20, 2025, an OVHcloud developer installed an extension called color-picker-universal on a personal MacBook. It set up a background program that starts again on its own, and that program kept in touch with a server on the internet. The extension also contacts Solana, a cryptocurrency network, using a wallet, which is an account on that network. OVHcloud says that wallet belongs to GlassWorm.</p>
+        <p class="step-desc">The Hacker News is a security news site. It describes GlassWorm as a campaign, a series of attacks, spread through rigged extensions for the VS Code and Cursor code editors. It says GlassWorm has moved on to taking over GitHub accounts. OVHcloud does not say what the extension took from the laptop, and it says the developer's work laptop was not affected, as far as it knew. It traces the later break-in to this extension.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A toolmaker keeps its tools on a shelf in a public market hall, and its staff have keys to restock it. One employee fits a free attachment to a personal workbench, not the one at work. It works, but it also keeps quietly calling a stranger.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Extensions run with the developer's own access to the computer's files and secrets, so a rigged one can reach whatever the developer can.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ide-extension">IDE extension</a>:</dt> <dd>an add-on for a code editor such as VS Code or Cursor, which developers also call an IDE. It runs with the developer's own access.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the stage where an attacker first gets into someone else's systems. Here it happens twice: on the developer's laptop, and later on each computer that runs a swapped file.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. OVHcloud uses the name GlassWorm for one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1176/002/" target="_blank" rel="noopener">T1176.002 IDE Extensions</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔐 Step 2: Using the Developer's Account</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">By March 2026, the attacker was using the developer's GitHub account</div>
+        </div>
+        <p class="step-desc">OpenSourceMalware, a malware research site, read GitHub's own records of the account. On March 5 and 6, 2026, hidden code was added to four of the developer's personal projects. That code reads a web link from a note stored on the Solana network, using the same wallet as the extension, and that shared wallet ties the two together. OpenSourceMalware calls March 5 the earliest use by the attacker that GitHub's records confirm, about 228 days before the swap. OVHcloud's advisory, the public notice it posted on GitHub the day after the swap, records the March break-in too.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">About 228 days</p>
+          <ol class="days" role="list">
+            <li><strong>Oct 2025</strong><span>Extension installed</span></li>
+            <li><strong>Mar 5</strong><span>First misuse on record</span></li>
+            <li class="days-gap"><strong>About 228 days</strong><span>until the swap</span></li>
+            <li><strong>Oct 19</strong><span>Files swapped</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">The account was the developer's own, joined to OVHcloud's organization on GitHub, which requires two-factor sign-in. It had never changed the tool's code, yet it could upload files to the tool's releases. OVHcloud says the October uploads used stolen keys, without saying what kind or how they were taken. OpenSourceMalware thinks the likeliest ways are a stealer program on the developer's computer or a stolen token. It also links the March use to the October uploads, and calls that link its own inference, a conclusion drawn from the clues.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>From March, someone is using that employee's staff key. The lock checks the key, not who holds it. And the key opens the tool shelf, although the employee had never changed that tool's plans.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Two-factor sign-in checks a person only as they sign in, and a key or token issued after an earlier sign-in works without that check. The account could also upload to the releases of a tool whose code it had never changed.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>the ways an attacker keeps access over time. Here the account was in the attacker's hands by March 2026.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-mfa">MFA</a> (multi-factor authentication):</dt> <dd>a second check at sign-in on top of a password, such as a code from a phone. GitHub calls it 2FA, for two-factor authentication.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each account only the access its job needs. Here an account that had never changed the tool's code could still publish it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Persistence</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 3: Building a Stealer Copy</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker built the tool from OVHcloud's own code, with a stealer added</div>
+        </div>
+        <p class="step-desc">The attacker built the tool on their own computer, turning its code into a ready-to-run program. They used a real change that had been added to the main copy of the code on October 13 but never released. They added a hidden part called envchecker, which steals credentials.</p>
+        <p class="step-desc">When the customer and OVHcloud examined the finished file afterwards, its build details gave it away. They named that unreleased change, and the file lacked a setting that the official build pipeline adds. So it did not come from OVHcloud's pipeline. OVHcloud says its code and its build system were not touched.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The thief builds a copy of the tool on their own bench, from the toolmaker's plans, and hides a small copier inside it. The copy works like the real tool. Only a few small marks show it was not made in the toolmaker's workshop.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A copy built from the project's own code works like the real tool, so using it shows nothing wrong. The marks that gave it away sit in build details that a user does not normally see.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-infostealer">Infostealer</a>:</dt> <dd>malware that copies the passwords, keys and other secrets stored on a computer and sends them to the attacker. Envchecker does the same job.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-provenance">Provenance</a>:</dt> <dd>a record of where and how a program was built, such as which code it came from. This copy's build details named code that was never released.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Compromise Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 4: Swapping the Downloads</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker uploaded the stealer copies over the files on five old releases</div>
+        </div>
+        <p class="step-desc">On October 19, the attacker used the developer's account to replace files on five releases, v0.11.0 to v0.15.0. Each release offers ready-to-run files for different kinds of computer, and the attacker replaced five in each: ones for Mac, Linux and Windows computers. The first file was swapped at 12:47 UTC, and OVHcloud says all five releases were done by 13:30. The new files kept the old names and web addresses. On at least three of the releases, the attacker then replaced the checksums file as well, so its hashes matched the new files.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two ways to check a download</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">Against a hash saved in advance</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Customer's pipeline</li>
+                <li class="trick-msg">downloads the v0.15.0 file and works out its hash</li>
+                <li class="trick-node trick-node--bad">Swapped file</li>
+                <li class="trick-msg">compares it with the hash it saved earlier</li>
+                <li class="trick-node trick-node--key">Saved hash</li>
+                <li class="trick-end">No match. The build fails and the customer reports it.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">Against the release's own checksums file</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Downloader</li>
+                <li class="trick-msg">downloads a file and works out its hash</li>
+                <li class="trick-node trick-node--bad">Swapped file</li>
+                <li class="trick-msg">compares it with the checksums file in the same release</li>
+                <li class="trick-node trick-node--bad">Swapped checksums file</li>
+                <li class="trick-end">They match, so nothing looks wrong.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">One customer's build pipeline had pinned the hash of one file: the v0.15.0 file for Linux computers built on arm64 chips. The pipeline failed because the hash no longer matched, and at 13:50 UTC the customer reported it on GitHub. OVHcloud began looking at 13:57 and removed all the swapped files at 14:21. It found no changes by the account in its other repositories.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>With the stolen key, the thief swaps five older versions for rigged copies in boxes with the same labels. Each version has a card giving its box's weight, measured so finely that any change shows, and for at least three the thief swaps the card too. Weighing a box against its card shows nothing wrong, but one buyer had noted a weight on an earlier visit, and the scale disagreed.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The repository was not set to make releases immutable. So any account allowed to write to it could replace files on releases published weeks or months earlier, at the same web addresses.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-immutable-release">Immutable release</a>:</dt> <dd>a release whose files can no longer be changed once it is published. GitHub offers it as a setting, and it covers only releases made after it is turned on.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pinning">Pinning</a>:</dt> <dd>saving the exact hash you expect for a download, so a file that does not match is refused. The customer's pipeline did this.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">T1036.005 Match Legitimate Resource Name or Location</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🔀 Step 5: Installed Without a Check</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The installer and the upgrade command fetched the swapped files without checking them</div>
+        </div>
+        <p class="step-desc">The project's installer, a script called install.sh, never checks a hash. StepSecurity, a security company, says the tool's own upgrade command checks nothing either. Direct downloads, and pipelines that fetched the files without a pinned hash, were exposed for the same reason. Copies built from the source code were not exposed, so the blast radius depended on how each person installed the tool.</p>
+        <p class="step-desc">Homebrew, a popular tool for installing software on Macs and Linux, keeps its own record of each file's hash in a separate repository. StepSecurity says that record would have refused the swapped files, and The Hacker News found no change to it. OpenSourceMalware still listed Homebrew as exposed, so the sources disagree. OVHcloud counted about 250 downloads in the window, which counts downloads, not computers that ran the stealer.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Some buyers send a courier who grabs whatever box is on the shelf without weighing it. One delivery service keeps its own list of weights in a separate office. If that list was never changed, it would have turned the rigged box away.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>These paths trusted whatever the release page offered. Even a check against the release's own checksums file would have passed, since on at least three releases that file was swapped too.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-blast-radius">Blast radius</a>:</dt> <dd>how far the harm from one break-in can reach: how many people, computers or secrets it touches.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Execution</strong>. <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1204/002/" target="_blank" rel="noopener">T1204.002 User Execution: Malicious File</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 6: Collecting the Keys</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Each time it ran, the stealer copied the files that hold a developer's keys</div>
+        </div>
+        <p class="step-desc">OVHcloud's advisory lists what the stealer gathers. It takes keys for accounts at four cloud companies: AWS (Amazon Web Services), Google Cloud, Microsoft's Azure and DigitalOcean. It takes keys for <a class="glossary-link" href="../../glossary.html#term-kubernetes">Kubernetes</a>, which runs apps across many servers, and for <a class="glossary-link" href="../../glossary.html#term-terraform">Terraform</a>, which sets up cloud systems from files. It also takes SSH keys and data from AI coding tools, such as the Cursor code editor and the Claude agent.</p>
+        <p class="step-desc">On each run it makes a new folder among the computer's temporary files, named envchecker followed by nine or ten digits. It copies the files in and packs them up. OVHcloud says the folder is never deleted, so looking for it is one way to check a computer.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Once the box is opened, the hidden copier photocopies the keys and passes it was built to look for in the buyer's workshop. It puts the copies in a folder and leaves that folder in a drawer.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A developer's computer keeps keys for many systems in ordinary files, where any program the developer runs can read them.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ssh">SSH</a> (Secure Shell):</dt> <dd>a way to log in to another computer over the network and run commands on it. An SSH key lets its holder log in without a password.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ioc">IOC</a> (indicator of compromise):</dt> <dd>a clue left behind that shows an attack reached a system, such as a file name or an internet address. The envchecker folder is one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Credentials In Files</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Step 7: Sending the Keys Out</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The stealer contacted the Solana network, then uploaded its bundle to the attacker's server</div>
+        </div>
+        <p class="step-desc">The stealer picks one of five public Solana servers at random and contacts the network with a wallet. Then it uploads the packed folder to a server at an internet address the attacker uses. OVHcloud warns that the attacker can change that address at any moment.</p>
+        <p class="step-desc">This wallet is not the GlassWorm wallet found in the extension. When The Hacker News reported the swap, nothing in the October files had been tied to GlassWorm. OVHcloud does not name who made the October uploads, so the sources leave open whether GlassWorm made them. None of the sources reports the stolen credentials being used.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Finally the copier posts the bundle to the thief. The thief can change the delivery address whenever they like.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The computers that ran the stealer could reach the public Solana servers and the attacker's upload address. OpenSourceMalware suggests blocking Solana servers on build machines that have no reason to reach them.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-c2">C2</a> (command and control):</dt> <dd>the link between an attacker and their malware, used to send it orders or to receive what it collects.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Exfiltration</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">T1041 Exfiltration Over C2 Channel</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Turn on immutable releases.</strong> OVHcloud named the missing setting as the main issue and has applied it to every repository in its organization. GitHub's setting covers only releases published after it is turned on, so it has to be on before a release goes out.</div>
+        <div class="def-item"><span class="def-step">Steps 4 and 5</span><strong>Check downloads against a hash the publisher's account cannot rewrite.</strong> The customer's pinned hash caught this swap, and StepSecurity says Homebrew's separate record would have refused it. A tool's installer and its upgrade command should check a hash too.</div>
+        <div class="def-item"><span class="def-step">Steps 1 and 2</span><strong>Treat every account that can publish a release as part of the build system.</strong> Let only the build pipeline's own account publish releases, not people's accounts. Keep publishing keys off computers that run extensions nobody has checked.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Raise an alert when files on a published release change.</strong> GitHub records who uploaded each file and when. Here a different account replaced files on releases published weeks or months earlier.</div>
+        <div class="def-item"><span class="def-step">Steps 6 and 7</span><strong>If a swapped copy ran, change every secret from a different computer.</strong> Updating the tool takes back nothing the stealer already copied, and StepSecurity says to rebuild any computer that cannot be shown to be clean. Delete the envchecker folder as well, since it holds a copy of those secrets.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same seven steps with the details this page leaves out: the internet addresses and wallets the extension and the stealer used, the build details that gave the copies away, the timeline of the swap, the full list of files the stealer reads, and a slide deck you can download.</p>
+      <p><a href="../ovhcloud-cli-release-swap.html">Read the technical kill chain for OVHcloud CLI Release Swap 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://github.com/ovh/ovhcloud-cli/security/advisories/GHSA-862f-55f5-vmvw" target="_blank" rel="noopener">OVHcloud: GHSA-862f-55f5-vmvw</a>
+        <a class="src-link" href="https://github.com/ovh/ovhcloud-cli/issues/300" target="_blank" rel="noopener">ovhcloud-cli: Issue #300</a>
+        <a class="src-link" href="https://www.stepsecurity.io/blog/ovhcloud-cli-github-release-swap-glassworm" target="_blank" rel="noopener">StepSecurity: GitHub release swap analysis</a>
+        <a class="src-link" href="https://opensourcemalware.com/blog/glassworm-hacks-ovh-clouds-cli-tool" target="_blank" rel="noopener">OpenSourceMalware: Account timeline</a>
+        <a class="src-link" href="https://thehackernews.com/2026/10/hackers-hijack-five-ovhcloud-cli.html" target="_blank" rel="noopener">The Hacker News: Five OVHcloud CLI releases hijacked</a>
+        <a class="src-link" href="https://thehackernews.com/2026/03/glassworm-attack-uses-stolen-github.html" target="_blank" rel="noopener">The Hacker News: GlassWorm and stolen GitHub tokens</a>
+        <a class="src-link" href="https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/preventing-changes-to-your-releases" target="_blank" rel="noopener">GitHub Docs: Preventing changes to your releases</a>
+        <a class="src-link" href="https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/verifying-the-integrity-of-a-release" target="_blank" rel="noopener">GitHub Docs: Verifying the integrity of a release</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1176/002/" target="_blank" rel="noopener">MITRE T1176.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">MITRE T1195.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">MITRE T1036.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../ovhcloud-cli-release-swap.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
