@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2025 Nx attack explained for beginners: a pull request title led to a stolen publishing token, and poisoned packages set AI agents hunting for secrets.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Nx s1ngularity, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2025, pull_request_target injection, GitHub Actions security, npm supply chain, AI CLI abuse, credential exfiltration, s1ngularity-repository">
+    <title>Nx / s1ngularity 2025 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/nx-s1ngularity.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/nx-s1ngularity.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/nx-s1ngularity.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Nx / s1ngularity 2025 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2025 Nx attack explained for beginners: a pull request title led to a stolen publishing token, and poisoned packages set AI agents hunting for secrets.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-19">
+    <meta property="article:modified_time" content="2026-12-19">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Nx s1ngularity">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2025">
+    <meta property="article:tag" content="pull_request_target injection">
+    <meta property="article:tag" content="GitHub Actions security">
+    <meta property="article:tag" content="npm supply chain">
+    <meta property="article:tag" content="AI CLI abuse">
+    <meta property="article:tag" content="credential exfiltration">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/nx-s1ngularity.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/nx-s1ngularity.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Nx / s1ngularity 2025 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2025 Nx attack explained for beginners: a pull request title led to a stolen publishing token, and poisoned packages set AI agents hunting for secrets.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/nx-s1ngularity.jpg">
+
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=b67caa39" as="style"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/style.css?v=b67caa39"
+        integrity="sha384-EQBBsdv97LjTZPF31g5tPPKBso2uCpbLhK7oehKWxR2O4W4yVxshRoAYQL0xTwMg">
+    <link rel="stylesheet" href="/breach-timeline.css?v=b5106212" integrity="sha384-Sogflsdy/YMCxZyx0tFDneaU51tW1G/+5B5QEW8dAGgys+6gw2gqSCvMEocg+rm2">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Nx / s1ngularity 2025: Commands in a Title → Stolen Publishing Token → AI Agents Hunt Secrets → Secrets Posted Publicly",
+      "description": "The 2025 Nx attack explained for beginners: a pull request title led to a stolen publishing token, and poisoned packages set AI agents hunting for secrets.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/nx-s1ngularity.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/nx-s1ngularity.html",
+      "about": {
+        "@type": "Event",
+        "name": "Nx s1ngularity Supply Chain Attack",
+        "startDate": "2025-08-26",
+        "description": "An attacker injected shell commands via a pull request title into an Nx workflow using pull_request_target, stole the npm publishing token, and shipped trojanized packages whose payload weaponized installed AI CLI tools to harvest secrets and published them to public GitHub repositories."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Nx / s1ngularity 2025",
+          "item": "https://csoh.org/breaches/nx-s1ngularity.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/nx-s1ngularity.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../nx-s1ngularity.html">Nx / s1ngularity 2025</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Nx / s1ngularity 2025: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="nx-s1ngularity-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">August 2025</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green">GitHub Actions / <a class="glossary-link" href="../../glossary.html#term-npm">npm</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="nx-s1ngularity.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../nx-s1ngularity.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Nx / s1ngularity: Commands in a Title → Stolen Publishing Token → AI Agents Hunt Secrets → Secrets Posted Publicly</h2>
+    <p class="inc-summary">In August 2025 an attacker hid commands in a pull request's title, and the workflow of Nx, a popular JavaScript build tool, ran them. That led to the token Nx used to publish on npm. For about four hours, installing Nx could bring in a poisoned version. It hunted for secrets, even using the developer's own AI agents if it found any, and posted them in public under the victim's own GitHub account. The attack is known as s1ngularity, written with the number 1. Research by Wiz is one of the sources for this page, and the site's author works at Wiz.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>2,349 secrets</strong> from 1,079 systems, as reported by the news site The Hacker News</div>
+      <div class="inc-stat"><strong>About 4 hours</strong> that poisoned versions were on npm</div>
+      <div class="inc-stat"><strong>First known</strong> supply-chain attack to turn installed AI agents against their owners</div>
+      <div class="inc-stat"><strong>5,500+</strong> private repositories made public two days later, across 400+ accounts</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This page tells it in seven steps: six by the attacker, then a second wave two days later that may have been someone else. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Seven ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📁</span>Code repository</p>
+        <p class="primer-def">A project's store of code, with the full history of every change. Nx keeps its code in one on GitHub, the website where many software projects live. A branch is a separate line of work inside a repository, where changes can be made without touching the main version. Uploading changes to GitHub is called pushing.</p>
+        <p class="primer-aka">Often shortened to repo. Glossary: <a class="glossary-link" href="../../glossary.html#term-code-repository">code repository</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📨</span>Pull request</p>
+        <p class="primer-def">A proposed change sent to a project, with a title that its author writes. On a public project, anyone with a GitHub account can open one from their own copy of the code. This attack began with one.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-pull-request">pull request</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔁</span>Automated workflows</p>
+        <p class="primer-def">Programs that test, build and release software by themselves when something happens, such as a new pull request. On GitHub each set of these steps is called a workflow, and GitHub Actions is the feature that runs them. Nx had one that ran on pull requests and another that published new versions.</p>
+        <p class="primer-aka">Short name: CI/CD, for continuous integration and continuous delivery. Glossary: <a class="glossary-link" href="../../glossary.html#term-ci-cd">CI/CD</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Tokens and secrets</p>
+        <p class="primer-def">A token is a long piece of secret text that a program uses instead of a password. Like a password or a key, it is a credential: whoever holds it can do whatever it allows. Each workflow run gets a GitHub token, and Nx's publish workflow also held a token for npm.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-access-token">access token</a>, <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>npm and packages</p>
+        <p class="primer-def">npm is the public store of packages for JavaScript, a programming language. A package is ready-made code that developers add to their own projects, and installing one can run code from it straight away on the developer's computer. Nx reaches its users through npm. It is a build tool, which helps turn a project's code into working software.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-npm">npm</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">⛓️</span>Supply-chain attack</p>
+        <p class="primer-def">Attacking the tools and parts that other people's software is built from, instead of attacking those people directly. One poisoned part reaches everyone who installs it. Here the poisoned part was Nx.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-supply-chain">supply-chain attack</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🤖</span>AI coding agent</p>
+        <p class="primer-def">An AI program that helps with coding by reading files and running commands on a developer's computer. It normally asks the developer before it acts. Claude, Gemini and Q are AI agents that come as command-line tools: programs started by typing a command into a terminal, the window where you type commands to the computer.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-ai">AI</a>, <a class="glossary-link" href="../../glossary.html#term-agent">agent</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They count the attacker's moves, not the steps, and each line below the map says which step its move belongs to. Everything inside the dashed box happens on GitHub, in Nx's project or in the victims' own accounts. The attacker starts at the top left. Move 3 goes there and back, so it has two arrows, and Step 3, covering the tracks, has no move of its own.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Nx / s1ngularity attack</title>
+        <desc id="pl-map-desc">An attacker outside GitHub opens a pull request whose title holds commands, and Nx's workflow runs them and gives up its GitHub token. With that token the attacker makes Nx's publish workflow give up the npm token, then publishes poisoned versions of Nx to npm. Developers install them, their secrets are posted to public repositories in their own GitHub accounts, and two days later tokens from those repositories are used to make the victims' private repositories public.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside GitHub</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">On GitHub</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Workflow</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">runs on pull requests</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Publish workflow</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">holds the npm token</text>
+
+        <rect class="pl-n" x="12" y="338" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">npm</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the package store</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="338" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Private repos</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">victims', made public</text>
+
+        <rect class="pl-n pl-n--data" x="12" y="470" width="144" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Developers</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">their computers</text>
+
+        <rect class="pl-n pl-n--bad" x="232" y="470" width="160" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Public repos</text>
+        <text class="pl-t pl-t--soft" x="312" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">in victims' accounts</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M120 138 L120 224 L227 224" marker-end="url(#pl-ah)"/>
+          <path d="M232 252 L70 252 L70 143" marker-end="url(#pl-ah)"/>
+          <path d="M30 138 L30 333" marker-end="url(#pl-ah)"/>
+          <path d="M84 406 L84 465" marker-end="url(#pl-ah)"/>
+          <path d="M156 504 L227 504" marker-end="url(#pl-ah)"/>
+          <path d="M312 470 L312 411" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="197" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="124.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="176" cy="224" r="11" fill="#dc2626"/><text class="pl-badge-n" x="176" y="228.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="70" cy="190" r="11" fill="#dc2626"/><text class="pl-badge-n" x="70" y="194.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="30" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="30" y="308.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="84" cy="438" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="442.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="191" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="508.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="312" cy="438" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="442.5" fill="#fff">7</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker opens a pull request with commands hidden in its title, and Nx's workflow runs them (Step 1).</li>
+          <li>The commands send the workflow's GitHub token out to the attacker (Step 2).</li>
+          <li>With that token, the attacker adds a branch to Nx's project and starts the publish workflow on it, and Nx's npm token comes back out (Step 2).</li>
+          <li>With the npm token, the attacker publishes poisoned versions of Nx (Step 4).</li>
+          <li>For about four hours, installing Nx can bring in a poisoned version, which has the developer's own AI agents, if any are installed, search for secrets (Steps 4 and 5).</li>
+          <li>The secrets are posted to new public repositories in the developers' own GitHub accounts (Step 6).</li>
+          <li>Two days later, someone uses GitHub tokens taken from those public repositories to make victims' private repositories public (Step 7).</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: Commands in a Title</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker hid commands in a pull request's title, and Nx's workflow ran them</div>
+        </div>
+        <p class="step-desc">On August 24, 2025, an attacker opened a pull request on Nx's project with commands written into its title. One of Nx's workflows ran on pull requests, including ones from a stranger's copy of the code, with Nx's own permissions. It pasted the title straight into a command of its own, without first making sure the title could only ever be treated as text. So the computer running the workflow carried out the hidden commands. Anyone with a GitHub account can write a title, and no approval was needed.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same workflow, two pull request titles</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">An ordinary title</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Contributor</li>
+                <li class="trick-msg">"Fix a typo"</li>
+                <li class="trick-node">Workflow</li>
+                <li class="trick-msg">repeats the title as text</li>
+                <li class="trick-end">Nothing else happens.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The attacker's title</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">a title with commands hidden inside</li>
+                <li class="trick-node trick-node--key">Workflow</li>
+                <li class="trick-msg">runs the hidden commands</li>
+                <li class="trick-end">They run with Nx's permissions.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Nx's own report says three weaknesses had to line up. One was this workflow and its title. The other two come up in Step 2: the workflow's token could change the project, not only read it, and the publish workflow could be started by a program sending GitHub a request.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A clerk reads the heading of every slip in the factory's suggestion box over the loudspeaker. The machines on the floor obey any order they hear. The attacker writes an order as the heading. The machines carry it out with the factory's authority.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The workflow treated text that anyone could write as part of its own command. It also ran with Nx's permissions, even for a pull request from a stranger.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-command-injection">Command injection</a>:</dt> <dd>getting a program to run your commands by hiding them in text, such as a title, that the program pastes into a command of its own.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets a foothold in someone else's system.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">T1059.004 Command and Scripting Interpreter: Unix Shell</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 2: Stealing the Publishing Token</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The commands took the workflow's token, and it led to Nx's npm token</div>
+        </div>
+        <p class="step-desc">The hidden commands first grabbed the GitHub token that the running workflow held. GitHub's old default let this token change the project as well as read it, and Nx had never switched it to read-only. With it, the attacker pushed a new branch to Nx's project. On that branch, they swapped one of the publish workflow's scripts, the files of commands it runs, for their own. Then they sent GitHub a request to start the publish workflow on that branch. A workflow started on a branch uses that branch's scripts. So it ran the attacker's script while holding Nx's real npm token, and the attacker took the token.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The workflow's token: the safer setting, and what it had</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">The safer setting</p>
+              <ul class="perm-list" role="list">
+                <li>Read the project</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What this token could also do</p>
+              <ul class="perm-list" role="list">
+                <li>Push a new branch</li>
+                <li>Start the publish workflow</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Nobody at Nx was tricked, and no laptop was broken into. Each move used a GitHub feature exactly as it was designed.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The clerk carries a pass, and the order read out in Step 1 has it sent to the attacker. The pass opens far more than reading slips needs. With it, the attacker puts a new binder of instructions on the shelf and rings the shipping room to follow that binder. The shipping room does so while holding the factory's official seal, and the seal ends up with the attacker.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The token could write, not only read, because nobody had moved it to the safer setting. That let the attacker climb from the workflow that ran on pull requests to the one holding the npm token.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>getting more access than you started with.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the stage of an attack where passwords, keys or tokens are stolen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/007/" target="_blank" rel="noopener">T1552.007 Unsecured Credentials: Container API</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🧹 Step 3: Covering the Tracks</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker deleted the branch and the records of the workflow runs</div>
+        </div>
+        <p class="step-desc">Once they had the npm token, the attacker used the same GitHub token to delete the branch they had pushed. They also deleted the records of the workflow runs that showed how the publish was started. The token that allowed the theft also allowed the cleanup. Anyone later checking Nx's project on GitHub would find poisoned versions on npm and no sign there of how they were published. Copies of those records kept outside GitHub, in a SIEM, would have been out of the token's reach.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Using the same pass, the attacker takes their binder back off the shelf and tears the pages out of the shipping room's logbook. Later, people find boxes with the factory's real seal and no record of who ordered them.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The records of how the token was taken lived inside GitHub, where the same token could reach them.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-siem">SIEM</a> (security information and event management):</dt> <dd>a system that gathers logs from many places into one, where people search them and set alerts. Copies kept there survive when the originals are deleted.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Stealth</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1070/" target="_blank" rel="noopener">T1070 Indicator Removal</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">📦 Step 4: Poisoned Versions on npm</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Poisoned versions of Nx were on npm for about four hours</div>
+        </div>
+        <p class="step-desc">On August 26 the attacker used the npm token to publish poisoned versions of Nx and several related packages. They stayed up for about four hours, and Nx has millions of downloads a week, so that is not a short time. A project usually accepts any version of a package within a range, not just one exact version. The attacker published poisoned copies across many versions at once, so more projects were likely to pick one up. The hidden code ran as an install script, so installing Nx was enough. Nobody had to use it.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Boxes carrying the factory's real seal go out through the delivery company to workshops everywhere. Each box runs a hidden routine the moment it is unpacked, before anyone touches the kit inside.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>npm accepted the versions because they came with Nx's real token. An install script runs as soon as a package is installed, so the hidden code needed nothing more.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-install-script">Install script</a>:</dt> <dd>code that a package asks to run automatically while it is being installed. It runs before anyone uses the package.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Supply Chain</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Compromise Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🤖 Step 5: Turning AI Agents Around</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The hidden code found developers' installed AI agents and had them search for secrets</div>
+        </div>
+        <p class="step-desc">On each computer, the hidden code searched for the usual prizes: cryptocurrency wallets, GitHub and npm tokens, SSH keys, and environment files, where programs often keep passwords. It also checked whether the developer had Claude, Gemini or Q installed. If so, it started them with options that switch off their safety checks, and had them search the computer for secrets. This was the first known supply-chain attack to turn AI coding agents already installed on victims' computers against them.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same AI agent, two requests</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Developer</li>
+                <li class="trick-msg">"Help me fix this code"</li>
+                <li class="trick-node">AI agent</li>
+                <li class="trick-msg">asks before it runs commands or changes files</li>
+                <li class="trick-end">The developer decides each step.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The hidden code's request</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Hidden code</li>
+                <li class="trick-msg">"Find every secret," with the safety checks off</li>
+                <li class="trick-node trick-node--key">AI agent</li>
+                <li class="trick-msg">searches the files without asking</li>
+                <li class="trick-end">The secrets go back to the hidden code.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">An AI agent is already trusted on that computer, can already read its files, and is far better than a simple search at spotting a secret. The hidden code did not need to be clever. It asked something clever that was already installed.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Some workshops have a trusted assistant who knows every drawer and normally asks the owner before acting. The hidden routine tells the assistant to search every drawer for keys, and not to ask.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The agents are meant to be human-in-the-loop, stopping for the developer's approval, and the hidden code could switch that off just by how it started them.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ssh">SSH</a> (Secure Shell):</dt> <dd>a way to log in to another computer and run commands on it. An SSH key is the secret file that proves who is logging in.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-human-in-the-loop">Human-in-the-loop</a>:</dt> <dd>a design where an automated tool stops for a person to approve its next action. The options the hidden code used took the person out.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">T1059 Command and Scripting Interpreter</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Step 6: Secrets Posted in Public</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The secrets were posted to new public repositories in the victims' own GitHub accounts</div>
+        </div>
+        <p class="step-desc">The hidden code used GitHub's own command-line tool to create a new public repository in each victim's account, named s1ngularity-repository, and saved the secrets there. Stolen data is often sent to a server the attacker runs, a computer on the internet that defenders can block. Here there was no attacker server to block. The secrets went to GitHub, a place every developer's computer talks to all day, using the victim's own token. Because the repositories were public, anyone searching GitHub for secrets could read them.</p>
+        <p class="step-desc">The news site The Hacker News reported 2,349 secrets from 1,079 systems. Wiz, whose researchers studied the leak, counted over a thousand working GitHub tokens and about 20,000 leaked files. GitHub disabled the repositories on August 27, about ten and a half hours after the first poisoned version went out.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The list of keys from each workshop is pinned to a noticeboard out front, under the owner's own name. Nobody stops it, because owners pin notices there every day, and any passer-by can read it.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Blocking outgoing traffic, called egress filtering, cannot help when the destination is GitHub, reached with the victim's own token.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out to somewhere the attacker can get it. Here that place was GitHub itself.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ingress">Egress</a>:</dt> <dd>traffic going out of a computer or network. Egress filtering blocks outgoing traffic to places it should not go. The glossary explains it together with its opposite, ingress: traffic coming in.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Exfiltration</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1567/001/" target="_blank" rel="noopener">T1567.001 Exfiltration to Code Repository</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Step 7: The Second Wave</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Two days later, stolen tokens were used to make private repositories public</div>
+        </div>
+        <p class="step-desc">From August 28 to 29, someone used the stolen GitHub tokens in an automated second wave. They took victims' private repositories and made them public. Wiz counted more than 400 users and organizations affected and over 5,500 private repositories exposed. Wiz could not confirm it was the same attacker: the tokens had been posted in public, so someone else could have taken them.</p>
+        <p class="step-desc">Back when it was installed, the hidden code had also added a shutdown command to files that run whenever a terminal window opens. Some developers' computers switched off the next time they opened one.</p>
+        <p class="step-desc">Teams that replaced their GitHub tokens on August 27 were not exposed on the 28th. Teams that only removed the bad version of Nx, and kept their old tokens, were.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Two days later, someone uses keys copied from the noticeboards to open workshops' private filing cabinets and set the files out where anyone can read them. Workshops that changed their locks the day before are safe.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Tokens that nobody replaced still worked two days after they were posted in public.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing a password or token with a new one and cancelling the old one, so a stolen copy stops working.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1485/" target="_blank" rel="noopener">T1485 Data Destruction</a> <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 Data from Cloud Storage</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Steps 1 and 2</span><strong>Never paste pull request text into a command, and make workflow tokens read-only.</strong> A title, branch name or description is written by whoever opened the pull request, so a workflow should handle it only as plain data. Set tokens to read-only by default and give write access only to the part of a workflow that needs it. Then the token taken in step 2 could not have pushed a branch or started the publish workflow.</div>
+        <div class="def-item"><span class="def-step">Steps 2 and 4</span><strong>Publish without a stored token, and have a person approve each release.</strong> With <a class="glossary-link" href="../../glossary.html#term-trusted-publishing">trusted publishing</a>, npm trusts one named workflow, which proves who it is each time, so there is no long-lived npm token to steal. Nx made this change after the attack, and now also needs a person to approve every release.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Turn off install scripts by default.</strong> The hidden code ran entirely from an install script, so installing with scripts switched off would have stopped it without knowing anything about this attack. Allow scripts only for the few packages that truly need them.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Treat AI agents on developers' computers as something an attacker can use.</strong> Know which agents are installed, and raise an alert when one is started with its safety checks switched off. Keep agent settings and secret files out of folders that any install script can read.</div>
+        <div class="def-item"><span class="def-step">Steps 6 and 7</span><strong>Alert when a repository is created or made public.</strong> Blocking outgoing traffic cannot catch secrets sent to GitHub with the victim's own token. Watching for new repositories, for private ones switched to public, and for sudden bursts of activity on an account can.</div>
+        <div class="def-item"><span class="def-step">Step 7</span><strong>Replace every token on day one.</strong> Treat a bad package as a sign that every secret it could reach is stolen: GitHub and npm tokens, keys to cloud accounts, and SSH keys. Replace them all first, then look for repositories you did not create and for changes to terminal startup files.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same seven steps with the details this page leaves out: the workflow settings Nx's report blamed and how to write such workflows safely, the names of the tokens, every package and version, the exact options used to switch off the AI agents' checks, a timeline with exact times, and a slide deck you can download.</p>
+      <p><a href="../nx-s1ngularity.html">Read the technical kill chain for Nx / s1ngularity 2025</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://nx.dev/blog/s1ngularity-postmortem" target="_blank" rel="noopener">Nx, official report on s1ngularity</a>
+        <a class="src-link" href="https://www.wiz.io/blog/s1ngularity-supply-chain-attack" target="_blank" rel="noopener">Wiz, s1ngularity supply chain attack</a>
+        <a class="src-link" href="https://blog.gitguardian.com/the-nx-s1ngularity-attack-inside-the-credential-leak/" target="_blank" rel="noopener">GitGuardian, inside the credential leak</a>
+        <a class="src-link" href="https://www.stepsecurity.io/blog/supply-chain-security-alert-popular-nx-build-system-package-compromised-with-data-stealing-malware" target="_blank" rel="noopener">StepSecurity, Nx build system compromised</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1567/001/" target="_blank" rel="noopener">MITRE T1567.001</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../nx-s1ngularity.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
