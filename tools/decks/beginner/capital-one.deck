@@ -1,0 +1,220 @@
+title: Capital One 2019
+page: breaches/beginner/capital-one.html
+as-of: 2026-12-19
+promise: In 2019 an attacker got Capital One's firewall, a filter for website visitors, to hand over secret keys that opened far more than a firewall should reach, then copied about 106 million customer records.
+
+== At a glance
+layout: stats
+stat: 106M | records exposed | about 106 million customer records, copied out of the bank's cloud storage
+stat: 117 days | before anyone noticed | Capital One's own monitoring never caught it.
+stat: $80M | fine | a civil penalty
+stat: Paige Thompson | who did it | a former employee of Amazon Web Services (AWS), where Capital One rented computers
+notes:
+Here is the breach in four tiles. About 106 million customer records were exposed. They were copied out of the storage Capital One rented in the cloud. Nobody at the bank noticed for 117 days. Its own monitoring never caught it. There was an 80 million dollar fine, a civil penalty. The person who did it was Paige Thompson, a former employee of Amazon Web Services, or AWS for short. AWS is the company Capital One rented its computers and storage from.
+
+== What happened
+layout: text
+In 2019 an attacker copied about 106 million customer records out of Capital One's cloud storage. She got the bank's firewall, a filter for website visitors, to hand over secret keys. Nobody at the bank noticed for 117 days.
+notes:
+Two words first. A firewall is a filter that decides which traffic gets through. A misconfigured firewall is one with a setting left in an unsafe state. In 2019 an attacker copied about 106 million customer records out of Capital One's cloud storage. The attack needed no password. She sent the bank's misconfigured firewall a web request that got it to fetch its own secret keys and hand them over, and those keys opened far more than a firewall should be able to reach. Nobody at the bank noticed for 117 days.
+
+== Ideas to know first
+layout: ideas
+idea: Cloud provider | A company that rents out computers and storage over the internet. Capital One rented from Amazon Web Services (AWS).
+idea: Server | A computer that runs software for others to use, such as a website. A cloud server is a computer made of software.
+idea: Bucket | A named container for files in cloud storage. Capital One kept customer records in buckets.
+notes:
+Six ideas carry the whole story. Skim them now, and come back when a step uses one. A cloud provider is a company that rents out computers and storage over the internet, so its customers do not have to buy and run their own. Capital One rented from Amazon Web Services, AWS. A server is a computer that runs software for others to use, such as a website. A cloud server is a virtual machine: a computer made of software, which can be created in minutes and rented by the hour. AWS calls one an EC2 instance. A bucket is a named container for files in cloud storage. A company can have hundreds of them. Capital One kept customer records in buckets. AWS's storage service is called S3.
+
+== Ideas to know first, continued
+layout: ideas
+idea: Role and keys | A role lists what a server may do. Anyone holding its keys, which expire after a short time, can do the same.
+idea: Metadata service | An information desk built into every AWS server. It tells the server about itself, and only the server can reach it.
+idea: Firewall | A filter deciding which traffic gets through. This one screened visitors to a Capital One website, and its server had a role.
+notes:
+A role is a list of things a server is allowed to do in the cloud account, such as read a bucket. To act on its role, the server is given secret keys that expire after a short time. Anyone holding the keys can do what the role allows. The metadata service is an information desk built into every AWS server. The server's own software asks it questions about itself, including "what are my keys right now?" It can be reached only from the server itself, never straight from the internet. Its short name is IMDS. A firewall is a filter that sits in front of something and decides which traffic gets through. The one in this story screened visitors to a Capital One website. It ran on a cloud server, and that server had a role of its own. The web kind of firewall is called a WAF.
+
+== The whole attack on one map
+layout: figure
+figure: pl-map-title
+caption: none
+Everything inside the dashed box belongs to Capital One. The attacker starts outside and never goes in. She uses the keys from outside.
+notes:
+Follow the numbers on the map. Everything inside the dashed box belongs to Capital One. The attacker starts outside it and never goes in. She gets the firewall server to fetch the keys for her, then uses them herself from outside. The next slide reads the numbers one at a time.
+
+== The route, number by number
+layout: route
+point: The attacker sends the firewall server a trick request.
+point: The server is fooled into asking the metadata service for its own keys.
+point: The keys come back to the server, which passes them out to her.
+point: She uses the keys from outside the account to list and open Capital One's storage buckets.
+point: She copies the records to storage of her own.
+notes:
+Here is the route, one number at a time. One. The attacker sends the firewall server a trick request. Two. The server is fooled into asking the metadata service for its own keys. Three. The keys come back to the server, which passes them out to her. Four. She uses the keys herself, from outside the account, to list and open Capital One's storage buckets. Five. She copies the records to storage of her own.
+
+== She scanned the internet for servers that pass messages along
+layout: step
+stage: 01
+phase: Looking for a Target
+Thompson built a tool that checked websites on AWS servers for one weakness: a server that would pass a request along to its own metadata service. A Capital One firewall server was one it found.
+picture: Someone walks down a street trying every door handle. Nothing is stolen yet. They are making a list of the doors that open.
+why: Anyone can scan the public internet, and the firewall software did not block this weakness unless someone had set it up to.
+word: Reconnaissance | The looking around an attacker does before breaking in. Often shortened to recon.
+word: Threat actor | The person or group carrying out an attack. Here it was one person.
+notes:
+Paige Thompson, a former AWS engineer, built a tool that automatically checked websites running on AWS servers for one specific weakness. She was looking for a server that would pass a request along to its own metadata service. The scan covered multiple organizations. A firewall server belonging to Capital One was one of the servers it found. A later indictment alleges she also took data from other organizations. Among them were a US state agency, a telecommunications conglomerate outside the US, a public research university and four technology companies. This looking around before breaking in is called reconnaissance, or recon. Thompson is the threat actor here: the person or group carrying out an attack. Here it was one person. Picture someone walking down a street trying every door handle. Nothing is stolen yet. They are making a list of the doors that open. Why did it work? Anyone can scan the public internet. And the firewall software did not block the weakness she was looking for, unless someone had set it up to. Each step ends with the name the technical version uses, and its code from MITRE ATT&CK, a public catalogue of attacker techniques. On the technical page this step is Reconnaissance. T1595 Active Scanning
+
+== She tricked the server into asking a question for her
+layout: step
+stage: 02
+phase: Getting In
+Thompson could not reach the metadata service from the internet. She sent the server a web request with the service's address tucked inside. The server fetched it as its own, and sent her the answer.
+picture: A visitor cannot use a bank's staff intercom. So she asks the guard to ask the key office something and tell her the answer. The guard does it.
+why: The firewall software did not block this kind of request by default. A rule against it had to be added by hand, and this request was not blocked.
+word: SSRF (server-side request forgery) | Getting a server to fetch an address the attacker chose. The server makes the request, so anything that trusts the server trusts the request.
+word: Misconfiguration | A setting left in an unsafe state. The software works as designed, and the way it was set up lets the attacker in.
+notes:
+The metadata service answers only the server it belongs to, so Thompson could not reach it from the internet. She sent the server a web request with the metadata service's address tucked inside it. The server fetched that address as though the request were its own, and sent whatever came back to her. This trick is called SSRF, server-side request forgery. One detail is still argued over. The Justice Department's complaint says only that a firewall misconfiguration let her commands reach the server. KrebsOnSecurity's source and a later academic analysis say the firewall itself was tricked into passing the request along. Appsecco, a security firm, suggests an application behind the firewall did. Either way, a request from outside ended up being carried to the metadata service. Picture a visitor at a bank's front door. She cannot use the staff intercom, so she says to the guard, "Could you ask the key office something for me, and tell me what they say?" The guard does it. Why did it work? The firewall software did not block this kind of request by default, and a rule against it had to be added by hand. This step is the first foothold, called initial access. On the technical page this step is Initial Access. T1190 Exploit Public-Facing Application
+
+== The same server, two requests
+layout: compare
+col: A normal request | Visitor: "Show me the credit card page" | The firewall server checks it and passes it on to the website. | The visitor gets a web page.
+col: The attacker's request | Attacker: "Fetch this address for me" (it is the metadata service's) | The firewall server fetches it as its own request. | The answer goes back out to the attacker.
+notes:
+Here are the two requests side by side, through the same server. On the left is a normal request. A visitor asks, "Show me the credit card page." The firewall server checks it and passes it on to the website. The visitor gets a web page. On the right is the attacker's request. She asks, "Fetch this address for me." The address is the metadata service's. The firewall server fetches it as its own request, from the metadata service. The answer goes back out to the attacker.
+
+== The server handed over its own keys
+layout: step
+stage: 03
+phase: Stealing the Keys
+In 2019 the metadata service answered any request from its server, with no password or other proof. When the server asked, in effect, for its role's keys, it got them and passed them to her.
+picture: The guard repeats the key office's answer out loud: today's codes for his own set of keys. The visitor writes them down and leaves.
+why: The metadata service trusted every request that came from the server. That is safe only as long as nothing can trick the server into asking.
+word: Credentials | The secret values that prove identity to a system: a password for a person, keys for a program.
+notes:
+The question Thompson had the server ask was, in effect, "what are the keys for your role?" In 2019 the metadata service answered that for any request coming from the server, with no password or other proof. It replied with a working set of temporary keys for the firewall server's role. The server passed them out to her. Keys like these are credentials: the secret values that prove identity to a system. For a person that is a password. For a program it is keys. Temporary credentials expire after a short time, so a stolen set does not work forever. From this point she no longer needed the firewall. She could use the keys herself, and AWS would treat her requests as coming from the firewall server's role. Picture the guard repeating the key office's answer out loud: today's codes for his own set of keys. The visitor writes them down and leaves. Why did it work? The metadata service trusted every request that came from the server. That is safe only as long as nothing can trick the server into asking. AWS built a second version of the service because of this breach, and it asks for proof first. On the technical page this step is Credential Access. T1552.005 Cloud Instance Metadata API
+
+== The firewall's keys opened more than 700 storage buckets
+layout: step
+stage: 04
+phase: Finding Out What the Keys Open
+Thompson used the keys to ask AWS which storage buckets the firewall's role could reach. The answer was more than 700, and they included the buckets holding Capital One's customer data.
+picture: The visitor tries the guard's keys around the building. They open the front door, as a guard's keys should. They also open more than 700 file rooms.
+why: The firewall's role could list and read storage, far beyond anything a firewall needs. Nobody had compared what the role was allowed to do with what its job required.
+word: Least privilege | Giving each person, server or program only the permissions its job needs. This role broke that rule.
+notes:
+Stolen keys are only as useful as the permissions behind them. Thompson used the keys to ask AWS which storage buckets the firewall's role could reach. The answer was more than 700. They included the buckets holding Capital One's customer data. Picture the visitor trying the guard's keys around the building. They open the front door, as a guard's keys should. They also open more than 700 file rooms. Why did it work? The firewall's role had been given permission to list and read storage, far beyond anything a firewall needs. Nobody had compared what the role was allowed to do with what its job required. The rule it broke is called least privilege: giving each person, server or program only the permissions its job needs. Roles are set up in IAM, short for identity and access management. That is the part of a cloud account that decides who and what may do which things. On the technical page this step is Privilege Abuse. T1619 Cloud Storage Object Discovery
+
+== The firewall's role: what the job needs, and what it was given
+layout: compare
+col: What a firewall's job needs | Write its own firewall logs.
+col: What this role could also do | List the storage buckets in the account (700+). | Read the files inside them.
+notes:
+Here is the firewall's role, side by side. On the left is what a firewall's job needs: to write its own firewall logs. On the right is what this role could also do. It could list the storage buckets in the account, more than 700 of them. And it could read the files inside them.
+
+== She copied 106 million records to storage of her own
+layout: step
+stage: 05
+phase: Taking the Data
+With the same keys, Thompson copied the buckets' contents out of Capital One's account. It came to about 30 gigabytes over several sessions: 100 million US and 6 million Canadian credit card application records.
+picture: She goes from file room to file room photocopying, and carries the copies out. The originals stay on the shelves, so nothing looks missing.
+why: Nothing was watching. AWS's threat detection service, GuardDuty, can raise an alert when a server's keys are used from outside AWS. It was not turned on.
+word: Exfiltration | Copying data out of a system to somewhere the attacker controls.
+word: PII (personally identifiable information) | Data that points to a specific person, such as a name with a Social Security number.
+notes:
+With the same keys, Thompson copied the contents of the buckets out of Capital One's account. Copying data out to somewhere the attacker controls is called exfiltration. It came to about 30 gigabytes over several sessions. There were 100 million US and 6 million Canadian credit card application records. With them came 140,000 Social Security numbers, 80,000 bank account numbers, credit scores and fragments of transaction history. A name with a Social Security number is an example of PII, personally identifiable information: data that points to a specific person. Picture her going from file room to file room photocopying, and carrying the copies out. The originals stay on the shelves, so nothing looks missing. Why did it work? Nothing was watching. AWS has a threat detection service, GuardDuty, that can raise an alert when a server's keys are used from outside AWS. It was not turned on. And access to the storage was not being monitored for unusual volume. On the technical page this step is Exfiltration. T1530 Data from Cloud Storage
+
+== She bragged about it, and a stranger told the bank
+layout: step
+stage: 06
+phase: How It Was Found
+Capital One's own monitoring never caught it. Thompson bragged online. On July 17, 117 days after the break-in, a GitHub user who saw her post emailed the bank. She was arrested on July 29.
+picture: No camera or alarm notices anything. Months later, a stranger writes to the bank to say that someone online is boasting about having its files.
+word: Dwell time | How long an attacker has access before anyone notices. Here it was 117 days.
+word: Responsible disclosure | Reporting a security problem privately to the organization that can fix it. Many companies publish an email address for this.
+notes:
+Capital One's own monitoring never caught the breach. Thompson bragged about it on GitHub, and on Slack and Twitter. On July 17, 2019, a GitHub user who had seen her post emailed the address Capital One publishes for reporting security problems. Reporting a problem privately like this, to the organization that can fix it, is called responsible disclosure. Many companies publish an email address for it. The break-in was in March 2019. For 117 days, no alarm went off. How long an attacker has access before anyone notices is called dwell time. Here it was 117 days. She was arrested on July 29. Picture it like this. No camera or alarm notices anything. Months later, a stranger writes to the bank to say that someone online is boasting about having its files. On the technical page this step is Discovery. It has no ATT&CK code, because it is the defenders' side of the story.
+
+== Words to know
+layout: words
+word: Cloud provider | A company that rents out computers and storage over the internet.
+word: Server | A computer that runs software for others to use, such as a website.
+word: Bucket | A named container for files in cloud storage.
+word: Role and keys | A role lists what a server may do. Anyone holding its keys can do the same.
+word: Metadata service | An information desk built into every AWS server, reached only from the server itself.
+word: Firewall | A filter that decides which traffic gets through.
+word: Reconnaissance | The looking around an attacker does before breaking in.
+word: Threat actor | The person or group carrying out an attack.
+notes:
+These are the words this deck has used, in the order it met them. First come the six ideas from the start. A cloud provider rents out computers and storage over the internet. A server runs software for others to use. A bucket is a named container for files in cloud storage. A role lists what a server may do, and anyone holding its keys can do the same. The metadata service is the information desk inside every AWS server, and only the server can reach it. A firewall decides which traffic gets through. Then come the words from step 1. Reconnaissance is the looking around before breaking in. A threat actor is the person or group carrying out an attack.
+
+== Words to know, continued
+layout: words
+word: SSRF (server-side request forgery) | Getting a server to fetch an address the attacker chose.
+word: Misconfiguration | A setting left in an unsafe state.
+word: Credentials | The secret values that prove identity: a password for a person, keys for a program.
+word: Least privilege | Giving each person, server or program only the permissions its job needs.
+word: Exfiltration | Copying data out of a system to somewhere the attacker controls.
+word: PII (personally identifiable information) | Data that points to a specific person.
+word: Dwell time | How long an attacker has access before anyone notices.
+word: Responsible disclosure | Reporting a security problem privately to the organization that can fix it.
+notes:
+These are the words from steps 2 to 6. SSRF, server-side request forgery, is getting a server to fetch an address the attacker chose. A misconfiguration is a setting left in an unsafe state. Credentials are the secret values that prove identity: a password for a person, keys for a program. Least privilege means giving each person, server or program only the permissions its job needs. Exfiltration is copying data out to somewhere the attacker controls. PII, personally identifiable information, is data that points to a specific person. Dwell time is how long an attacker has access before anyone notices. Responsible disclosure is reporting a security problem privately to the organization that can fix it.
+
+== How this could have been stopped
+layout: defenses
+defense: Step 2 | Have the firewall refuse requests for the metadata address. | A rule blocking any request containing 169.254.169.254, the metadata service's address, turns the trick request away.
+defense: Step 3 | Make the metadata service ask for proof. | Version 2 (IMDSv2), built after this breach, needs a different kind of request first. An attack limited to simple fetches cannot send it.
+defense: Step 4 | Give each role only what its job needs. | A firewall's role should be able to write its own logs, and should have no access to customer storage.
+notes:
+The attacker needed every step to work. Each defense here blocks, limits or catches one of them. For step 2, have the firewall refuse requests for the metadata address. A rule that blocks any request containing 169.254.169.254, the metadata service's address, turns the trick request away. Web firewalls do not include this rule by default, so it has to be added. For step 3, make the metadata service ask for proof. The version AWS built after this breach, IMDSv2, answers only a request that carries a short-lived token. Fetching the token takes a different kind of request. An attack that can only get a server to make simple fetches cannot send it. Set every server to accept version 2 only. For step 4, give each role only what its job needs. A firewall's role should be able to write its own logs, and should have no access to customer storage. AWS reports the permissions a role holds and never uses, which shows what to remove.
+
+== How this could have been stopped, continued
+layout: defenses
+defense: Step 4 | Turn on the alarm for stolen keys. | GuardDuty raises an alert when keys issued to a server are used from an address outside AWS.
+defense: Step 5 | Watch how much data is being read. | An alert on storage read in unusual volume, or from an unexpected place, can flag copying like this as it happens.
+notes:
+Two more defenses. Also for step 4, turn on the alarm for stolen keys. GuardDuty raises an alert when keys issued to a server are used from an address outside AWS. For step 5, watch how much data is being read. An alert on storage being read in unusual volume, or from an unexpected place, can flag copying like this while it is happening.
+
+== Talk it over
+layout: question
+No one could reach the metadata service straight from the internet. So how did Thompson get the keys from it?
+A firewall's job needs it to write its own logs. What else could this firewall's role do?
+notes:
+Here are two questions to talk over. Both answers are in this deck. The first goes back to step 2. The second goes back to step 4.
+
+== Answers
+layout: answer
+First: she sent the firewall server a web request with the metadata service's address inside. The server fetched it as its own and passed her the keys. Second: list more than 700 storage buckets and read their files.
+notes:
+For the first question: she did not reach the metadata service herself. She sent the firewall server a web request with the metadata service's address tucked inside. The server fetched that address as though the request were its own. The metadata service answered with the keys, and the server passed them out to her. For the second question: the role could list the storage buckets in the account, more than 700 of them. And it could read the files inside them, including the buckets holding customer data. That is far beyond anything a firewall needs.
+
+== Talk it over, continued
+layout: question
+How did Capital One find out about the breach?
+Which defense is an alarm for stolen keys, and what does it watch for?
+notes:
+Two more questions. The first goes back to step 6. The second goes back to the defenses.
+
+== Answers, continued
+layout: answer
+First: not from its own monitoring. Thompson bragged online, and a GitHub user who saw her post emailed the bank, 117 days after the break-in. Second: GuardDuty. It alerts when a server's keys are used from an address outside AWS.
+notes:
+For the first question: Capital One's own monitoring never caught the breach. Thompson bragged about it online. A GitHub user who had seen her post emailed the address Capital One publishes for reporting security problems. That was 117 days after the break-in. For the second question: turn on the alarm for stolen keys, GuardDuty. It raises an alert when keys issued to a server are used from an address outside AWS. In this story it was not turned on.
+
+== Want the detail?
+layout: links
+The technical version covers the same six steps with what this deck leaves out: the request path the attacker used, the commands, the name of the role and the exact alert names. It has its own slide deck.
+link: The technical version | https://csoh.org/breaches/capital-one.html
+notes:
+The technical version covers the same six steps, with the details this deck leaves out. It shows the request path the attacker used, and the commands. It names the role, and gives the exact alert names. It also has its own technical slide deck.
+
+== Sources
+layout: links
+link: KrebsOnSecurity | https://krebsonsecurity.com/2019/08/what-we-can-learn-from-the-capital-one-hack/
+link: Appsecco | https://web.archive.org/web/20251220173147/https://blog.appsecco.com/an-ssrf-privileged-aws-keys-and-the-capital-one-breach-4c3c2cded3af
+link: AWS IMDSv2 Blog | https://aws.amazon.com/blogs/security/defense-in-depth-open-firewalls-reverse-proxies-ssrf-vulnerabilities-ec2-instance-metadata-service/
+link: ACM Systematic Analysis | https://dl.acm.org/doi/full/10.1145/3546068
+link: Superseding indictment, US v. Thompson (PDF) | https://www.justice.gov/usao-wdwa/page/file/1405446/dl?inline
+notes:
+These are the sources behind this story. Appsecco is a security firm. The AWS blog post is about IMDSv2, the second version of the metadata service. The last is the indictment in the US case against Thompson, as a PDF.
