@@ -131,14 +131,56 @@ LOOK = {
     "defense_how_pt": 18,
     "defense_para_gap": 0.04,
     "cover_x": 0.9,
-    "cover_y": 0.7,
+    # The title starts where the breach cover's does, the label above it.
+    "cover_title_y": 1.2,
     "cover_label_pt": 20,
     "cover_label_pad_x": 0.2,
     "cover_label_pad_y": 0.08,
     "cover_label_spacing_pt": 2.0,
-    "cover_label_gap": 0.3,
+    "cover_label_gap": 0.2,
     "footer_right_w": 1.5,
+    # Prose above a layout's own content, and the stat tiles' text.
+    "prose_pt": STYLE["body_pt"],
+    "stat_label_pt": r.LOOK["stat_label_pt"],
+    "stat_detail_pt": r.LOOK["stat_detail_pt"],
+    "stat_pad": r.LOOK["stat_pad"],
+    "stat_gap": r.LOOK["stat_gap"],
+    # A step slide's analogy and why side by side across the bottom, in
+    # place of one under the prose and one pinned under it all.
+    "panels_side": False,
+    # An idea's name in bold at the start of its line, in place of over it.
+    "idea_name_inline": False,
+    # Four stats in one row when two rows of two do not fit.
+    "stats_row_of_four": False,
 }
+# Tighter sizes for a layout whose slides do not all fit at LOOK's, each
+# level adding to the one before. A deck draws every slide of one layout
+# at one level: the roomiest at which all of them fit. Body text stays at
+# 18 pt or more.
+LEVELS = (
+    {},
+    {"step_heading_pt": 28, "tile": 0.75, "tile_pt": 36, "after_band": 0.15, "gap": 0.12,
+     "step_pt": 18, "panel_pt": 18, "idea_name_pt": 20, "idea_pt": 18, "card_pad": 0.12,
+     "card_gap": 0.14, "route_pt": 18, "route_dot": 0.45, "route_dot_pt": 18, "route_row_gap": 0.12,
+     "words_pt": 18, "defense_what_pt": 18, "prose_pt": 20, "stat_label_pt": 20, "stat_pad": 0.2,
+     "stat_gap": 0.25},
+    {"band_pad": 0.07, "after_band": 0.12, "gap": 0.1, "panel_pad": 0.08, "word_row_gap": 0.08,
+     "step_heading_pt": 26, "tile": 0.7, "card_pad": 0.1, "card_gap": 0.1, "idea_name_pt": 18,
+     "prose_pt": 18, "route_row_gap": 0.08, "stat_pad": 0.16, "stat_gap": 0.2},
+    {"panels_side": True, "idea_name_inline": True, "stat_label_pt": 18, "stat_pad": 0.14,
+     "stats_row_of_four": True},
+    {"step_heading_pt": 24, "tile": 0.65, "tile_pt": 32},
+)
+# The layouts drawn at a level; every other layout is the breach one.
+LEVELLED = ("stats", "step", "ideas", "route", "words", "defenses")
+
+
+def sizes(level: int) -> dict:
+    """LOOK with LEVELS applied up to level."""
+    out = dict(LOOK)
+    for over in LEVELS[:level + 1]:
+        out.update(over)
+    return out
 # How many items one column takes before a layout goes to two.
 IDEAS_PER_COLUMN, WORDS_PER_COLUMN, ROUTE_PER_COLUMN = 3, 4, 5
 # A stat value's size: the largest of these at which every value on the
@@ -224,12 +266,12 @@ def _prose(page, s, name: str, y: float, pt: float) -> float:
     return y + h
 
 
-def _top(page, s) -> float:
+def _top(page, s, sz: dict) -> float:
     """The heading and any prose under it; returns where the layout's own
     content starts."""
     y = r._heading(page, s.heading, Y) + STYLE["block_gap"]
     if s.paragraphs or s.bullets:
-        y = _prose(page, s, "body", y, STYLE["body_pt"]) + STYLE["block_gap"]
+        y = _prose(page, s, "body", y, sz["prose_pt"]) + STYLE["block_gap"]
     return y
 
 
@@ -238,32 +280,34 @@ def _label(text: str, color: str) -> list:
                 spacing=r.LOOK["type_spacing_pt"])
 
 
-def _panel_h(text: str) -> tuple[float, float, float]:
+def _panel_h(text: str, sz: dict, w: float = W) -> tuple[float, float, float]:
     """A panel's label height, text height and whole height, for text set
-    across the panel's inner width."""
-    pad, aw = LOOK["panel_pad"], LOOK["panel_accent_w"]
-    iw = W - aw - 2 * pad
-    label_h = r._line_h(LOOK["panel_label_pt"]) + 0.04
-    text_h = r._block_h([text], iw, LOOK["panel_pt"])
+    across the inner width of a panel w inches wide."""
+    pad, aw = sz["panel_pad"], sz["panel_accent_w"]
+    iw = w - aw - 2 * pad
+    label_h = r._line_h(sz["panel_label_pt"]) + 0.04
+    text_h = r._block_h([text], iw, sz["panel_pt"])
     return label_h, text_h, 2 * pad + label_h + text_h
 
 
-def _panel(page, prefix: str, top: float, text: str, label: str, edge: str, tint: str,
-           track: bool = True) -> float:
-    """A full-width panel at top: the tint, a coloured edge down its left
-    side, a small label in the edge's colour and the text under it. Shapes
-    are named <prefix>-box (or <prefix> alone for the why panel, as the
-    breach slides name theirs), -accent, -label and -text. Returns its
-    bottom."""
-    pad, aw = LOOK["panel_pad"], LOOK["panel_accent_w"]
-    ix, iw = X + aw + pad, W - aw - 2 * pad
-    label_h, text_h, h = _panel_h(text)
+def _panel(page, prefix: str, top: float, text: str, label: str, edge: str, tint: str, sz: dict,
+           track: bool = True, x: float = X, w: float = W, h: float | None = None) -> float:
+    """A panel w inches wide at (x, top): the tint, a coloured edge down its
+    left side, a small label in the edge's colour and the text under it;
+    h, when given, makes it taller than its text needs, to match a panel
+    beside it. Shapes are named <prefix>-box (or <prefix> alone for the why
+    panel, as the breach slides name theirs), -accent, -label and -text.
+    Returns its bottom."""
+    pad, aw = sz["panel_pad"], sz["panel_accent_w"]
+    ix, iw = x + aw + pad, w - aw - 2 * pad
+    label_h, text_h, need = _panel_h(text, sz, w)
+    h = max(need, h or 0.0)
     box = prefix if prefix == "why" else f"{prefix}-box"
-    page.box(box, X, top, W, h, fill=tint, track=track)
-    page.box(f"{prefix}-accent", X, top, aw, h, fill=edge, track=track)
+    page.box(box, x, top, w, h, fill=tint, track=track)
+    page.box(f"{prefix}-accent", x, top, aw, h, fill=edge, track=track)
     page.box(f"{prefix}-label", ix, top + pad, iw, label_h, [_label(label, edge)], track=track)
     page.box(f"{prefix}-text", ix, top + pad + label_h, iw, text_h,
-             [r._p(text, LOOK["panel_pt"], STYLE["text"])], track=track)
+             [r._p(text, sz["panel_pt"], STYLE["text"])], track=track)
     return top + h
 
 
@@ -275,14 +319,14 @@ def _term_w(terms: list[str], pt: float, most: float) -> float:
     return _clamp(need, lo, min(hi, most))
 
 
-def _word_rows(page, pairs: list[list[str]], x: float, y: float, w: float, pt: float) -> float:
+def _word_rows(page, pairs: list[list[str]], x: float, y: float, w: float, pt: float, sz: dict) -> float:
     """Rows of term (bold) and meaning side by side across w inches from
     (x, y), a hairline between rows; returns the bottom of the last. A
     term's lines are counted with the measure that sized its column."""
     tw = _term_w([t for t, _m in pairs], pt, w / 3)
-    mx = x + tw + LOOK["term_gap"]
+    mx = x + tw + sz["term_gap"]
     mw = x + w - mx
-    gap = LOOK["word_row_gap"]
+    gap = sz["word_row_gap"]
     for i, (term, meaning) in enumerate(pairs):
         h = max(
             r._safe_rows(term, tw, pt, bold=True) * r._line_h(pt),
@@ -296,12 +340,12 @@ def _word_rows(page, pairs: list[list[str]], x: float, y: float, w: float, pt: f
     return y - gap
 
 
-def _columns(n: int, per_column: int) -> tuple[int, int, float]:
+def _columns(n: int, per_column: int, sz: dict) -> tuple[int, int, float]:
     """Columns, items per column and column width for n items when one
     column holds per_column."""
     cols = 1 if n <= per_column else 2
     per = math.ceil(n / cols)
-    return cols, per, (W - LOOK["col_gap"] * (cols - 1)) / cols
+    return cols, per, (W - sz["col_gap"] * (cols - 1)) / cols
 
 
 def _grid(n: int, per: int, heights: list[float], gap: float) -> list[tuple[int, float, float]]:
@@ -342,49 +386,59 @@ def _value_rows(text: str, width: float, pt: float) -> int | None:
     return rows
 
 
-def _render_stats(page, s) -> None:
+def _render_stats(page, s, sz: dict) -> None:
     """The breach stat tiles, sized for a beginner page's header stats,
     whose values are often words ("Who did it:", "About 9,931 accounts").
-    Two or three stats take one row; four take two rows of two. The values
-    share one size: the largest in STAT_VALUE_PTS at which each fits its
-    tile on one line (no smaller than STAT_ONE_LINE_PT), else in two lines,
-    and the tiles and any prose under them fit the slide. When none does,
-    LayoutError names the slide."""
+    Two or three stats take one row; four take two rows of two, or, with
+    stats_row_of_four, one row of four when two rows do not fit. The values share one size: the
+    largest in STAT_VALUE_PTS at which each fits its tile on one line (no
+    smaller than STAT_ONE_LINE_PT), else in two lines, with the tiles and
+    any prose under them inside the slide. When nothing fits, LayoutError
+    names the slide and why."""
     y = r._heading(page, s.heading, Y) + r.LOOK["section_gap"]
     stats = s.items.get("stat", [])
     n = max(1, len(stats))
-    per = 2 if n == 4 else n
-    nrows = math.ceil(n / per)
-    gap, pad, pgap = r.LOOK["stat_gap"], r.LOOK["stat_pad"], r.LOOK["stat_para_gap"]
-    tw = (W - gap * (per - 1)) / per
-    inner = tw - 2 * pad
-    lpt, dpt = r.LOOK["stat_label_pt"], r.LOOK["stat_detail_pt"]
+    gap, pad, pgap = sz["stat_gap"], sz["stat_pad"], r.LOOK["stat_para_gap"]
+    lpt, dpt = sz["stat_label_pt"], sz["stat_detail_pt"]
     prose = list(s.paragraphs) + [f"• {b}" for b in s.bullets]
-    after = r._block_h(prose, W, STYLE["body_pt"]) + r.LOOK["section_gap"] if prose else 0.0
+    after = r._block_h(prose, W, sz["prose_pt"]) + r.LOOK["section_gap"] if prose else 0.0
     room = page.floor - y - after
 
-    def tile_h(vpt: float, lines: int, label: str, detail: str) -> float:
+    def tile_h(inner: float, vpt: float, lines: int, label: str, detail: str) -> float:
         return (2 * pad + 2 * pgap + 0.1 + lines * r._line_h(vpt, heading=True)
                 + r._rows(label, r._per_line(inner, lpt, bold=True)) * r._line_h(lpt)
                 + r._rows(detail, r._per_line(inner, dpt)) * r._line_h(dpt))
 
-    first = r.LOOK["stat_value_pt"][min(max(per, 2), 4)]
-    tries = [(pt, 1) for pt in STAT_VALUE_PTS if STAT_ONE_LINE_PT <= pt <= first]
-    tries += [(pt, STAT_VALUE_LINES) for pt in STAT_VALUE_PTS if pt <= first]
-    for vpt, most in tries:
-        lines = [_value_rows(value, inner, vpt) for value, _l, _d in stats]
-        if any(k is None or k > most for k in lines):
-            continue
-        th = max(tile_h(vpt, k, label, detail) for k, (_v, label, detail) in zip(lines, stats))
-        grid = nrows * th + gap * (nrows - 1)
-        if grid <= room + 1e-9:
-            break
-    else:
+    def fit():
+        tallest = None
+        for per in ((2, 4) if n == 4 and sz["stats_row_of_four"] else (2,) if n == 4 else (n,)):
+            nrows = math.ceil(n / per)
+            tw = (W - gap * (per - 1)) / per
+            inner = tw - 2 * pad
+            first = r.LOOK["stat_value_pt"][min(max(per, 2), 4)]
+            tries = [(pt, 1) for pt in STAT_VALUE_PTS if STAT_ONE_LINE_PT <= pt <= first]
+            tries += [(pt, STAT_VALUE_LINES) for pt in STAT_VALUE_PTS if pt <= first]
+            for vpt, most in tries:
+                lines = [_value_rows(value, inner, vpt) for value, _l, _d in stats]
+                if any(k is None or k > most for k in lines):
+                    continue
+                th = max(tile_h(inner, vpt, k, label, detail) for k, (_v, label, detail) in zip(lines, stats))
+                grid = nrows * th + gap * (nrows - 1)
+                if grid <= room + 1e-9:
+                    return per, tw, th, grid, vpt
+                tallest = grid if tallest is None else min(tallest, grid)
+        if tallest is None:
+            raise LayoutError(
+                f"{page.where}: a stat value does not fit its tile in {STAT_VALUE_LINES} lines at "
+                f"{STAT_VALUE_PTS[-1]} pt; shorten the longest value or move its words to the label"
+            )
         raise LayoutError(
-            f"{page.where}: the stat values do not fit their tiles in {STAT_VALUE_LINES} lines at "
-            f"{STAT_VALUE_PTS[-1]} pt or more with the slide's room ({inner:.2f} in across a tile); "
-            "shorten the longest value or move its words to the label"
+            f"{page.where}: the stat tiles need {tallest:.2f} in at the least and the slide has "
+            f"{room:.2f} in under the heading{' and above the prose' if prose else ''}; shorten the "
+            "longest labels and details" + (", or the prose" if prose else "")
         )
+
+    per, tw, th, grid, vpt = fit()
     for i, (value, label, detail) in enumerate(stats):
         col, row = i % per, i // per
         page.box("stat-tile", X + col * (tw + gap), y + row * (th + gap), tw, th, [
@@ -392,13 +446,13 @@ def _render_stats(page, s) -> None:
             r._p(label, lpt, STYLE["white"], bold=True),
             r._p(detail, dpt, STYLE["light"]),
         ], fill=STYLE["dark"], kind=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.06, margins=pad, gap=pgap)
-    r._body(page, s.paragraphs, s.bullets, y + grid + r.LOOK["section_gap"])
+    _prose(page, s, "body", y + grid + r.LOOK["section_gap"], sz["prose_pt"])
 
 
-def _step_band(page, text: str, color: str) -> float:
+def _step_band(page, text: str, color: str, sz: dict) -> float:
     """The band across the top in the step's accent; returns its height.
     It runs the full slide width and its text lines up with the content."""
-    pt, sp, pad = LOOK["band_pt"], r.LOOK["band_spacing_pt"], LOOK["band_pad"]
+    pt, sp, pad = sz["band_pt"], r.LOOK["band_spacing_pt"], sz["band_pad"]
     h = r._rows(text, r._caps_per_line(W, pt, sp)) * r._line_h(pt) + 2 * pad
     right = STYLE["slide_w"] - X - W
     page.box("step-band", 0, 0, STYLE["slide_w"], h,
@@ -407,69 +461,85 @@ def _step_band(page, text: str, color: str) -> float:
     return h
 
 
-def _render_step(page, s) -> None:
+def _render_step(page, s, sz: dict) -> None:
     """One step of the attack: the band, the number tile and heading, the
     why line pinned to the bottom, then the prose, the analogy panel and
-    the step's words in the room between."""
+    the step's words in the room between. With panels_side, the analogy
+    and the why share the bottom side by side, the words under the prose."""
     stage = s.stage or ""
     color = step_color(stage)
     num = str(int(stage)) if stage.isdigit() else stage
-    y = _step_band(page, f"STEP {num} · {(s.phase or '').upper()}", color) + LOOK["after_band"]
-    tile = LOOK["tile"]
+    y = _step_band(page, f"STEP {num} · {(s.phase or '').upper()}", color, sz) + sz["after_band"]
+    tile = sz["tile"]
     page.box("step-number", X, y, tile, tile,
-             [r._p(num, LOOK["tile_pt"], STYLE["white"], font="heading_font", bold=True)],
+             [r._p(num, sz["tile_pt"], STYLE["white"], font="heading_font", bold=True)],
              fill=color, kind=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.12,
              align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, wrap=False)
     hx = X + tile + r.LOOK["section_gap"]
-    y = r._heading(page, s.heading, y, x=hx, w=X + W - hx, pt=LOOK["step_heading_pt"], min_h=tile)
+    y = r._heading(page, s.heading, y, x=hx, w=X + W - hx, pt=sz["step_heading_pt"], min_h=tile)
 
     why = [w for (w,) in s.items.get("why", [])]
-    if why:
-        h = _panel_h(why[0])[2]
-        _panel(page, "why", page.claim_bottom(h, LOOK["gap"]), why[0], WHY_LABEL, ATTACK_TEXT, ATTACK_TINT,
+    pictures = [p for (p,) in s.items.get("picture", [])]
+    gap = sz["gap"]
+    if sz["panels_side"] and why and pictures:
+        half = (W - sz["col_gap"]) / 2
+        h = max(_panel_h(pictures[0], sz, half)[2], _panel_h(why[0], sz, half)[2])
+        top = page.claim_bottom(h, gap)
+        _panel(page, "picture", top, pictures[0], PICTURE_LABEL, KEY, KEY_TINT, sz, track=False, w=half, h=h)
+        _panel(page, "why", top, why[0], WHY_LABEL, ATTACK_TEXT, ATTACK_TINT, sz, track=False,
+               x=X + half + sz["col_gap"], w=half, h=h)
+        pictures = []
+    elif why:
+        h = _panel_h(why[0], sz)[2]
+        _panel(page, "why", page.claim_bottom(h, gap), why[0], WHY_LABEL, ATTACK_TEXT, ATTACK_TINT, sz,
                track=False)
-    gap = LOOK["gap"]
-    y = _prose(page, s, "step-text", y + gap, LOOK["step_pt"])
-    for (picture,) in s.items.get("picture", []):
-        y = _panel(page, "picture", y + gap, picture, PICTURE_LABEL, KEY, KEY_TINT)
+    y = _prose(page, s, "step-text", y + gap, sz["step_pt"])
+    for picture in pictures:
+        y = _panel(page, "picture", y + gap, picture, PICTURE_LABEL, KEY, KEY_TINT, sz)
     words = s.items.get("word", [])
     if words:
-        _word_rows(page, words, X, y + gap + LOOK["word_row_gap"] / 2, W, LOOK["step_word_pt"])
+        _word_rows(page, words, X, y + gap + sz["word_row_gap"] / 2, W, sz["step_word_pt"], sz)
 
 
-def _render_ideas(page, s) -> None:
-    """One box per idea, its name in bold over its one plain line, on a
-    white card with a blue edge."""
-    y = _top(page, s)
+def _render_ideas(page, s, sz: dict) -> None:
+    """One box per idea, its name in bold over its one plain line (or at
+    its start, with idea_name_inline), on a white card with a blue edge."""
+    y = _top(page, s, sz)
     ideas = s.items.get("idea", [])
-    cols, per, cw = _columns(len(ideas), IDEAS_PER_COLUMN)
-    pad, aw = LOOK["card_pad"], LOOK["card_accent_w"]
+    cols, per, cw = _columns(len(ideas), IDEAS_PER_COLUMN, sz)
+    pad, aw = sz["card_pad"], sz["card_accent_w"]
     iw = cw - aw - 2 * pad
-    npt, pt, pgap = LOOK["idea_name_pt"], LOOK["idea_pt"], LOOK["idea_para_gap"]
+    npt, pt, pgap = sz["idea_name_pt"], sz["idea_pt"], sz["idea_para_gap"]
+
+    inline = sz["idea_name_inline"]
 
     def text_h(name: str, line: str) -> float:
+        if inline:
+            return r._rows(f"{name}: {line}", r._per_line(iw, pt, bold=True)) * r._line_h(pt) + 0.1
         return (r._rows(name, r._per_line(iw, npt, bold=True)) * r._line_h(npt) + pgap
                 + r._rows(line, r._per_line(iw, pt)) * r._line_h(pt) + 0.1)
 
+    def paras(name: str, line: str) -> list:
+        if inline:
+            return [[r._Run(f"{name}: ", pt, STYLE["heading"], bold=True), r._Run(line, pt, STYLE["text"])]]
+        return [r._p(name, npt, STYLE["heading"], bold=True), r._p(line, pt, STYLE["text"])]
+
     heights = [2 * pad + text_h(name, line) for name, line in ideas]
-    for (col, dy, h), (name, line) in zip(_grid(len(ideas), per, heights, LOOK["card_gap"]), ideas):
-        x, top = X + col * (cw + LOOK["col_gap"]), y + dy
+    for (col, dy, h), (name, line) in zip(_grid(len(ideas), per, heights, sz["card_gap"]), ideas):
+        x, top = X + col * (cw + sz["col_gap"]), y + dy
         page.box("idea-card", x, top, cw, h, fill=STYLE["white"], line=(STYLE["light"], 1))
         page.box("idea-accent", x, top, aw, h, fill=STYLE["bar"])
-        page.box("idea", x + aw + pad, top + pad, iw, h - 2 * pad, [
-            r._p(name, npt, STYLE["heading"], bold=True),
-            r._p(line, pt, STYLE["text"]),
-        ], gap=pgap)
+        page.box("idea", x + aw + pad, top + pad, iw, h - 2 * pad, paras(name, line), gap=pgap)
 
 
-def _render_route(page, s) -> None:
+def _render_route(page, s, sz: dict) -> None:
     """The map's numbered route: each number in a red circle like the map's
     badges, the point beside it, level with its first line."""
-    y = _top(page, s)
+    y = _top(page, s, sz)
     points = [p for (p,) in s.items.get("point", [])]
-    cols, per, cw = _columns(len(points), ROUTE_PER_COLUMN)
-    d, pt = LOOK["route_dot"], LOOK["route_pt"]
-    tx = d + LOOK["route_text_gap"]
+    cols, per, cw = _columns(len(points), ROUTE_PER_COLUMN, sz)
+    d, pt = sz["route_dot"], sz["route_pt"]
+    tx = d + sz["route_text_gap"]
     tw = cw - tx
     # The point's first line is centred on its circle.
     lift = (d - r._line_h(pt)) / 2
@@ -478,35 +548,35 @@ def _render_route(page, s) -> None:
         return r._rows(p, r._per_line(tw, pt)) * r._line_h(pt) + 0.1
 
     heights = [max(d, lift + text_h(p)) for p in points]
-    for i, ((col, dy, _h), p) in enumerate(zip(_grid(len(points), per, heights, LOOK["route_row_gap"]), points)):
-        x, top = X + col * (cw + LOOK["col_gap"]), y + dy
+    for i, ((col, dy, _h), p) in enumerate(zip(_grid(len(points), per, heights, sz["route_row_gap"]), points)):
+        x, top = X + col * (cw + sz["col_gap"]), y + dy
         page.box("route-number", x, top, d, d,
-                 [r._p(str(i + 1), LOOK["route_dot_pt"], STYLE["white"], font="heading_font", bold=True)],
+                 [r._p(str(i + 1), sz["route_dot_pt"], STYLE["white"], font="heading_font", bold=True)],
                  fill=ATTACK, kind=MSO_SHAPE.OVAL, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, wrap=False)
         page.box("route-text", x + tx, top + lift, tw, text_h(p), [r._p(p, pt, STYLE["text"])])
 
 
-def _render_words(page, s) -> None:
+def _render_words(page, s, sz: dict) -> None:
     """Rows of term and meaning. Up to WORDS_PER_COLUMN words run side by
     side across the slide; more take two columns, each term in bold over
     its meaning."""
-    y = _top(page, s)
+    y = _top(page, s, sz)
     words = s.items.get("word", [])
-    pt = LOOK["words_pt"]
+    pt = sz["words_pt"]
     if len(words) <= WORDS_PER_COLUMN:
-        _word_rows(page, words, X, y + LOOK["word_row_gap"] / 2, W, pt)
+        _word_rows(page, words, X, y + sz["word_row_gap"] / 2, W, pt, sz)
         return
-    _cols, per, cw = _columns(len(words), WORDS_PER_COLUMN)
-    mpt = LOOK["words_meaning_stacked_pt"]
+    _cols, per, cw = _columns(len(words), WORDS_PER_COLUMN, sz)
+    mpt = sz["words_meaning_stacked_pt"]
 
     def parts(term: str, meaning: str) -> tuple[float, float]:
         return (r._safe_rows(term, cw, pt, bold=True) * r._line_h(pt) + 0.05,
                 r._rows(meaning, r._per_line(cw, mpt)) * r._line_h(mpt) + 0.1)
 
     heights = [sum(parts(t, m)) for t, m in words]
-    gap = LOOK["card_gap"]
+    gap = sz["card_gap"]
     for i, ((col, dy, _h), (term, meaning)) in enumerate(zip(_grid(len(words), per, heights, gap), words)):
-        x, top = X + col * (cw + LOOK["col_gap"]), y + dy
+        x, top = X + col * (cw + sz["col_gap"]), y + dy
         th, mh = parts(term, meaning)
         if i % per:
             page.box("word-rule", x, top - gap / 2, cw, 0.012, fill=STYLE["light"])
@@ -514,20 +584,20 @@ def _render_words(page, s) -> None:
         page.box("word-meaning", x, top + th, cw, mh, [r._p(meaning, mpt, STYLE["text"])])
 
 
-def _render_defenses(page, s) -> None:
+def _render_defenses(page, s, sz: dict) -> None:
     """One card per defense, down the slide: the step label on a green chip
     in a column as wide as the widest label, then the what in bold and the
     how under it, in one box so the how follows however the what wraps."""
-    y = _top(page, s)
+    y = _top(page, s, sz)
     rows = s.items.get("defense", [])
-    pad, cpt = LOOK["card_pad"], LOOK["chip_pt"]
-    px, py = LOOK["chip_pad_x"], LOOK["chip_pad_y"]
-    chip_w = _ceil_emu(max([LOOK["chip_min_w"]] + [r._safe_width(lbl, cpt, bold=True) + 2 * px
+    pad, cpt = sz["card_pad"], sz["chip_pt"]
+    px, py = sz["chip_pad_x"], sz["chip_pad_y"]
+    chip_w = _ceil_emu(max([sz["chip_min_w"]] + [r._safe_width(lbl, cpt, bold=True) + 2 * px
                                                     for lbl, _w, _h in rows]))
     chip_h = r._line_h(cpt) + 2 * py
     tx = X + pad + chip_w + r.LOOK["section_gap"]
     tw = X + W - pad - tx
-    wpt, hpt, pgap = LOOK["defense_what_pt"], LOOK["defense_how_pt"], LOOK["defense_para_gap"]
+    wpt, hpt, pgap = sz["defense_what_pt"], sz["defense_how_pt"], sz["defense_para_gap"]
     for label, what, how in rows:
         th = (r._rows(what, r._per_line(tw, wpt, bold=True)) * r._line_h(wpt) + pgap
               + r._rows(how, r._per_line(tw, hpt)) * r._line_h(hpt) + 0.1)
@@ -541,7 +611,7 @@ def _render_defenses(page, s) -> None:
             r._p(what, wpt, STYLE["heading"], bold=True),
             r._p(how, hpt, STYLE["text"]),
         ], gap=pgap)
-        y += h + LOOK["card_gap"]
+        y += h + sz["card_gap"]
 
 
 def _render_cover(page) -> None:
@@ -549,20 +619,19 @@ def _render_cover(page) -> None:
     title, promise and lines under it."""
     pt, sp = LOOK["cover_label_pt"], LOOK["cover_label_spacing_pt"]
     px, py = LOOK["cover_label_pad_x"], LOOK["cover_label_pad_y"]
-    x, y = LOOK["cover_x"], LOOK["cover_y"]
     w = _ceil_emu(r._heading_width(COVER_LABEL, pt, sp) + 2 * px)
     h = r._line_h(pt) + 2 * py
+    x, title_y = LOOK["cover_x"], LOOK["cover_title_y"]
+    y = title_y - LOOK["cover_label_gap"] - h
     page.box("beginner-label", x, y, w, h,
              [r._p(COVER_LABEL, pt, STYLE["dark"], font="heading_font", bold=True, spacing=sp)],
              fill=STYLE["accent"], kind=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.5,
              margins=(px, 0, px, 0), align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, wrap=False)
-    r.cover_text(page, x, y + h + LOOK["cover_label_gap"], r.COVER_W, STYLE["cover_title_pt"],
+    r.cover_text(page, x, title_y, r.COVER_W, STYLE["cover_title_pt"],
                  STYLE["cover_promise_pt"])
 
 
-RENDERERS = {
-    **r.RENDERERS,
-    "figure": tdr._render_figure,
+DRAW = {
     "stats": _render_stats,
     "step": _render_step,
     "ideas": _render_ideas,
@@ -570,14 +639,47 @@ RENDERERS = {
     "words": _render_words,
     "defenses": _render_defenses,
 }
+assert set(DRAW) == set(LEVELLED)
 
 
-def render_deck(deck, out: Path, page_html: str | None = None, art: dict[str, Path] | None = None) -> Path:
-    """Write the beginner deck as a .pptx at out. page_html is the beginner
-    page's HTML (read from the tree when None); art maps each figure the
-    deck shows (the map) to its PNG, rendered and cached with Playwright
-    when None. Raises LayoutError, or topic_deck_render.FigureError for the
-    map, before writing anything."""
+def renderers(levels: dict[str, int] | None = None) -> dict:
+    """Every layout's renderer: the breach ones, the topic figure, and the
+    beginner ones drawn at the level levels names for each (0 when it names
+    none)."""
+    levels = levels or {}
+    return {
+        **r.RENDERERS,
+        "figure": tdr._render_figure,
+        **{k: functools.partial(_drawn, draw, sizes(levels.get(k, 0))) for k, draw in DRAW.items()},
+    }
+
+
+def _drawn(draw, sz: dict, page, s) -> None:
+    draw(page, s, sz)
+
+
+RENDERERS = renderers()
+OVERFLOW_RE = re.compile(r"content would end at (?P<end>[\d.]+) in; this slide has room to (?P<room>[\d.]+) in$")
+# Words on one 18 pt line across the slide, for the hint below.
+WORDS_PER_LINE = 15
+
+
+def _cut_hint(message: str) -> str:
+    """message, from a slide that overflows at the tightest level, with how
+    much to cut when it says how far over it runs."""
+    m = OVERFLOW_RE.search(message)
+    if not m:
+        return f"{message} (at the tightest sizes)"
+    lines = math.ceil((float(m["end"]) - float(m["room"])) / r._line_h(18) - 1e-9)
+    return (f"{message} at the tightest sizes; cut about {lines} line{'s' if lines > 1 else ''} of text "
+            f"(some {lines * WORDS_PER_LINE} words) from the slide")
+
+
+def page_class(deck, page_html: str | None = None, art: dict[str, Path] | None = None):
+    """The page class for deck's slides, holding the beginner page's
+    figures. page_html is the page's HTML (read from the tree when None);
+    art maps each figure the deck shows (the map) to its PNG, rendered and
+    cached with Playwright when None."""
     if page_html is None:
         page_html = (bbd.ROOT / deck.page).read_text(encoding="utf-8")
     page = btd.parse_topic_page(page_html, deck.page)
@@ -585,9 +687,29 @@ def render_deck(deck, out: Path, page_html: str | None = None, art: dict[str, Pa
         wanted = [s.figure for s in deck.slides if s.layout == "figure" and s.figure in page.figures]
         art = (tdr.render_figure_pngs(bbd.ROOT / deck.page, wanted, tdr.figure_cache(), root=bbd.ROOT)
                if wanted else {})
-    ctx = tdr._Context(page, art, None, {})
-    return r.render_deck(deck, out, page_cls=functools.partial(_BeginnerPage, ctx=ctx), renderers=RENDERERS,
-                         cover=_render_cover)
+    return functools.partial(_BeginnerPage, ctx=tdr._Context(page, art, None, {}))
+
+
+def render_deck(deck, out: Path, page_html: str | None = None, art: dict[str, Path] | None = None,
+                levels: dict[str, int] | None = None) -> Path:
+    """Write the beginner deck as a .pptx at out (page_html and art as
+    page_class takes them). Every slide of a beginner layout is drawn at one
+    level, the roomiest at which all of the deck's slides of that layout
+    fit; levels, when given, is filled with the level each layout took. A
+    slide that fits at none raises LayoutError, as the figure's problems
+    raise topic_deck_render.FigureError, before anything is written."""
+    cls = page_class(deck, page_html, art)
+    levels = {} if levels is None else levels
+    while True:
+        try:
+            return r.render_deck(deck, out, page_cls=cls, renderers=renderers(levels), cover=_render_cover)
+        except LayoutError as e:
+            s = next((s for s in deck.slides if str(e).startswith(f"{s.where}:")), None)
+            if s is None or s.layout not in LEVELLED:
+                raise
+            if levels.get(s.layout, 0) == len(LEVELS) - 1:
+                raise LayoutError(_cut_hint(str(e))) from None
+            levels[s.layout] = levels.get(s.layout, 0) + 1
 
 
 # ---------------------------------------------------------------------------
@@ -762,6 +884,8 @@ def _case_step_overflow_reported(tmp: Path) -> None:
     e = _layout_error(lambda: render_deck(deck, out, page_html=bb.BPAGE, art=_art(tmp)),
                       "content would end at", "in of height left")
     assert s.where in str(e), e
+    # It was refused at the tightest sizes, and says how much to cut.
+    assert re.search(r"at the tightest sizes; cut about \d+ lines? of text \(some \d+ words\)", str(e)), e
     assert not out.exists(), "a refused render left a file"
     # Control: a full step from a real page, its prose at the limit, a
     # long analogy, a one-line reason and two words, renders and verifies.
@@ -1044,6 +1168,122 @@ def _case_stats_fit_every_page(tmp: Path) -> None:
     _layout_error(lambda: render_deck(deck, tmp / "long.pptx", page_html=bb.BPAGE, art=_art(tmp)), s.where)
 
 
+def _sizes_in(slide, name: str) -> set[float]:
+    return {run.font.size.pt for sh in _named(slide, name) for p in sh.text_frame.paragraphs for run in p.runs}
+
+
+def _load_step(s) -> None:
+    """Fill step slide s as full as the fullest real outlines' steps."""
+    s.heading = "The attacker flooded the worker's phone with prompts until one got through"
+    s.paragraphs = [_words(35)]
+    s.items["picture"] = [[_words(30)]]
+    s.items["why"] = [[_words(22)]]
+    s.items["word"] = [[t, _words(17)] for t in ("MFA fatigue", "Social engineering", "Push prompt")]
+
+
+def _case_levels_per_deck(tmp: Path) -> None:
+    """A deck draws every slide of a beginner layout at one level: the
+    roomiest at which all of them fit. One full step slide takes every step
+    slide to the level it needs, side by side panels and all, and leaves
+    the other layouts where they were."""
+    deck = bb._deck()
+    got: dict[str, int] = {}
+    slides = _slides(render_deck(deck, tmp / "plain.pptx", page_html=bb.BPAGE, art=_art(tmp), levels=got))
+    # Control: the sample fits at the roomiest sizes.
+    assert got == {}, got
+    steps = [_at(deck, "step", i) for i in range(4)]
+    assert all(_sizes_in(slides[k], "step-text") == {LOOK["step_pt"]} for k in steps)
+    _load_step([x for x in deck.slides if x.layout == "step"][1])
+    out = render_deck(deck, tmp / "tight.pptx", page_html=bb.BPAGE, art=_art(tmp), levels=got)
+    level = got.get("step", 0)
+    assert set(got) == {"step"} and level >= 3, got
+    sz = sizes(level)
+    slides = _slides(out)
+    assert all(_sizes_in(slides[k], "step-text") == {sz["step_pt"]} for k in steps)
+    # Steps 1 and 2 carry a why line: both set it beside the analogy, under the words.
+    for k in steps[:2]:
+        pic, why, terms = _one(slides[k], "picture-box"), _one(slides[k], "why"), _named(slides[k], "word-term")
+        assert pic.top == why.top and pic.left + pic.width < why.left, (pic.left, pic.width, why.left)
+        assert pic.height == why.height and all(_bottom(t) <= pic.top for t in terms)
+    ideas = slides[_at(deck, "ideas")]
+    assert all(len(sh.text_frame.paragraphs) == 2 for sh in _named(ideas, "idea")), "the ideas left their level"
+    assert verify_pptx(out, deck, page_html=bb.BPAGE) == [], verify_pptx(out, deck, page_html=bb.BPAGE)
+    # The level is the roomiest that fits: one level roomier overflows.
+    cls = page_class(deck, bb.BPAGE, _art(tmp))
+    _layout_error(lambda: r.render_deck(deck, tmp / "roomier.pptx", page_cls=cls,
+                                        renderers=renderers({"step": level - 1}), cover=_render_cover),
+                  "content would end at")
+
+
+CHAOSDB_STATS = [
+    ["Several thousand", "Azure customers exposed", "many of them Fortune 500 companies"],
+    ["About 48 hours", "from the report", "to Microsoft switching the feature off"],
+    ["Open for months", "before the researchers found it, Wiz says",
+     "and a stolen key could keep working after the fix"],
+    ["What broke", "the wall between customers", "which customers cannot check for themselves"],
+]
+
+
+def _case_stats_row_of_four(tmp: Path) -> None:
+    """Four stats take two rows of two; when those cannot fit above the
+    slide's prose at any level, one row of four. Tiles too tall for either
+    are refused, saying so."""
+    deck = bb._deck()
+    k = _at(deck, "stats")
+    s = deck.slides[k - 2]
+    s.items = {"stat": [list(x) for x in CHAOSDB_STATS]}
+    # Control: with no prose, two rows of two.
+    s.paragraphs = []
+    tiles = _named(_slides(_render(tmp, deck, "two.pptx"))[k], "stat-tile")
+    assert len({t.top for t in tiles}) == 2 and len({t.left for t in tiles}) == 2
+    s.paragraphs = [_words(14), _words(12), _words(12)]
+    got: dict[str, int] = {}
+    out = render_deck(deck, tmp / "row.pptx", page_html=bb.BPAGE, art=_art(tmp), levels=got)
+    tiles = _named(_slides(out)[k], "stat-tile")
+    assert len({t.top for t in tiles}) == 1 and len(tiles) == 4, [(t.left, t.top) for t in tiles]
+    assert got.get("stats") == max(i for i, lv in enumerate(LEVELS) if lv.get("stats_row_of_four")), got
+    assert verify_pptx(out, deck, page_html=bb.BPAGE) == [], verify_pptx(out, deck, page_html=bb.BPAGE)
+    s.items = {"stat": [[v, _words(14), _words(14)] for v, _l, _d in CHAOSDB_STATS]}
+    s.paragraphs = [_words(30), _words(30)]
+    e = _layout_error(lambda: _render(tmp, deck, "tall.pptx"), "the stat tiles need")
+    assert s.where in str(e) and "shorten the longest labels and details, or the prose" in str(e), e
+
+
+# Five ideas as full as a real outline's.
+LONG_IDEAS = [
+    ["Tenant", "A company's own space in a cloud service, with its own accounts, settings and data. One "
+     "company can have several."],
+    ["Test environment", "Systems for building or testing software, not for running the real business, "
+     "which is called production. They often get weaker security."],
+    ["MFA (multi-factor authentication)", "A second check at sign-in on top of the password, such as a "
+     "code on your phone or a physical security key."],
+    ["OAuth app", "A program registered with a company's sign-in service and given permissions, like "
+     "reading email. It keeps them until someone removes them."],
+    ["Credentials", "The secret values that prove who you are to a system: a password for a person, or "
+     "a key for a program."],
+]
+
+
+def _case_ideas_inline_when_tight(tmp: Path) -> None:
+    """Five ideas as full as a real outline's set each name in bold at the
+    start of its line; the sample's short ideas keep the name over it."""
+    deck = bb._deck()
+    k = _at(deck, "ideas")
+    plain = _named(_slides(_render(tmp, deck))[k], "idea")[0].text_frame.paragraphs
+    assert [run.font.bold for run in plain[0].runs] == [True] and len(plain) == 2
+    s = deck.slides[k - 2]
+    s.items = {"idea": [list(x) for x in LONG_IDEAS]}
+    got: dict[str, int] = {}
+    out = render_deck(deck, tmp / "ideas.pptx", page_html=bb.BPAGE, art=_art(tmp), levels=got)
+    assert sizes(got.get("ideas", 0))["idea_name_inline"], got
+    boxes = _named(_slides(out)[k], "idea")
+    assert len(boxes) == 5
+    for box, (name, line) in zip(boxes, s.items["idea"]):
+        (para,) = box.text_frame.paragraphs
+        assert [(run.text, bool(run.font.bold)) for run in para.runs] == [(f"{name}: ", True), (line, False)]
+    assert verify_pptx(out, deck, page_html=bb.BPAGE) == [], verify_pptx(out, deck, page_html=bb.BPAGE)
+
+
 def _case_map_render_from_subfolder(tmp: Path) -> None:
     """Playwright end to end: a beginner page sits two folders down and
     names root-relative stylesheets, so its map renders only when the tree
@@ -1101,6 +1341,9 @@ RENDER_CASES: list = [
     ("defense_cards", _case_defense_cards),
     ("step_colors", _case_step_colors),
     ("stats_fit_every_page", _case_stats_fit_every_page),
+    ("levels_per_deck", _case_levels_per_deck),
+    ("stats_row_of_four", _case_stats_row_of_four),
+    ("ideas_inline_when_tight", _case_ideas_inline_when_tight),
     ("map_render_from_subfolder", _case_map_render_from_subfolder),
     ("build_path_end_to_end", _case_build_path_end_to_end),
 ]
