@@ -10,7 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-beginner-kill-chain-decks-design.md`. Read it with this plan; the plan argues from it.
 
-**Scope:** tooling, hubs, registrations and the Uber pilot. The remaining 76 decks get their own rollout plan, written after the pilot (spec, Rollout step 3).
+**Scope:** tooling, hubs, registrations and the Uber pilot. The remaining 76 decks get their own rollout plan, written right after the pilot and executed at once.
+
+**No stops:** Shawn asked for every deck to be built without prompts. Nothing in this plan or the rollout waits for him: the fact review and the Google render check replace his per-deck approval; upload, the public folder, sharing, `--record` and `--stamp` go ahead unasked; the pull request is opened unasked and never merged. Trashing Drive files still waits for his go.
 
 **Where:** the worktree `/Users/shawn/csoh.org/.claude/worktrees/beginner-decks`, branch `csoh/beginner-decks`. Run everything from there. `python3` (the pyenv shim) has python-pptx and Playwright.
 
@@ -26,7 +28,7 @@
 - Facts about the incident come only from the beginner page. Definitions come from the page first, else the site's `glossary.html` entry (spec, "Words the page does not explain").
 - No ATT&CK technique ID on any slide except as the label of one of the page's own Primary Sources on the sources slide; in notes, only IDs the page gives (for a step slide, only that step's).
 - Commits name their paths (`git add -- <paths>`), never `git add -A` or `git add .`. No CI-skip token in any commit message. End each message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- Uploading, sharing publicly, creating a public folder and trashing Drive files each wait for Shawn's explicit go in chat. Commit locally; push only on his word.
+- Uploading, creating the public folder and sharing decks view-only to anyone with the link go ahead without asking (Shawn's instruction). Trashing Drive files waits for his go. Never push to main; the branch is pushed only to open its pull request, which is never merged.
 - Run every generator twice; the second run must change nothing. Plant a known defect before believing any clean result, then restore.
 - Comments state the current rule, never history or dates.
 
@@ -337,22 +339,20 @@ The outline follows the spec's Deck shape for Uber's six steps: At a glance (`st
 
 ---
 
-### Task 10: Publish the Uber pilot (four stops for Shawn)
+### Task 10: Publish the Uber pilot
 
 **Files:**
 - Modify: `tools/decks/beginner/published.json`, `breaches/beginner/uber.html`, `breach-timeline.html`, `breach-kill-chain-decks.html`
 - Create: `docs/superpowers/plans/2026-12-19-beginner-kill-chain-decks-pilot-notes.md`
 
-- [ ] **Stop A: ask Shawn's go to upload** `tools/decks/beginner/build/uber.pptx` (size stated) to the private staging folder "CSOH deck staging (private)" (`1cLxplXUFPiJSZNvbu8l8nGYzz55yghA_`) as a Google Slides file titled "Uber 2022: beginner kill chain".
-- [ ] **Step 1: Upload** on his go with the Drive connector's `create_file` (`base64Content: sha256:<hash>:<abs path>`, pptx MIME type, `parentId` the staging folder); confirm with `get_file_metadata` that the file is in staging and owner-only. If the connector refuses the file reference, use the Chrome picker route in memory `breach-deck-workflow`.
-- [ ] **Step 2: Render check** in Google's own render: `read_slide_page_thumbnail` LARGE for every slide (at most two checks at once), download, contact-sheet, and check fonts, overflow, the map picture, the step bands and the contrast of every label. Fix in the outline, rebuild, and replace the upload only on a new go from Shawn.
-- [ ] **Stop B: show Shawn** the staging deck's link, the fact review's findings and what was fixed, the reworded hand-off sentence (Task 7), the prose diff (Task 8) and the page findings. Ask him to approve the deck.
-- [ ] **Stop C: ask Shawn's go** to create the public folder "CSOH beginner breach decks", share it and the deck view-only with anyone who has the link, and move the deck into it.
-- [ ] **Step 3: On his go,** create the folder, `share_file` both (`anyoneWithLink`, reader), move the deck (`update_file` `parentId`, or the Slides editor's Move button), and confirm with `get_file_metadata`.
+- [ ] **Step 0: Upload** `tools/decks/beginner/build/uber.pptx` to the private staging folder "CSOH deck staging (private)" (`1cLxplXUFPiJSZNvbu8l8nGYzz55yghA_`) as a Google Slides file titled "Uber 2022: beginner kill chain".
+- [ ] **Step 1: Upload** with the Drive connector's `create_file` (`base64Content: sha256:<hash>:<abs path>`, pptx MIME type, `parentId` the staging folder); confirm with `get_file_metadata` that the file is in staging and owner-only. If the connector refuses the file reference, use the Chrome picker route in memory `breach-deck-workflow`.
+- [ ] **Step 2: Render check** in Google's own render: `read_slide_page_thumbnail` LARGE for every slide (at most two checks at once), download, contact-sheet, and check fonts, overflow, the map picture, the step bands and the contrast of every label. Fix in the outline, rebuild and upload again; leave the superseded file in staging and list it in the pilot notes.
+- [ ] **Step 3: Publish.** Create the public folder "CSOH beginner breach decks" (once), `share_file` both (`anyoneWithLink`, reader), move the deck (`update_file` `parentId`, or the Slides editor's Move button), and confirm with `get_file_metadata`.
 - [ ] **Step 4: Record and stamp.** `python3 tools/build_beginner_decks.py --record uber <PRES_ID>`; run it a second time and see no change. `python3 tools/sync_breach_deck_index.py` twice (the second reports up to date). Check: the Uber card on breach-timeline.html leads with the beginner deck and links the technical PDF; the deck list's Uber card leads with it; `breaches/beginner/uber.html` carries one `data-beginner-deck` line after its stats.
 - [ ] **Step 5: Folder buttons.** On breach-kill-chain-decks.html and the timeline's "Slides for every kill chain" paragraph, add a button for the beginner folder beside the existing one, worded "Open the beginner decks folder", and rename the existing one "Open the technical decks folder".
 - [ ] **Step 6: Gates.** All pass: every deck tool's `--self-test` and `--check`, `sync_breach_deck_index.py --check`, `check_faq_jsonld_parity.py --check`, `check_csp.py`, `sync_beginner_links.py --check`, `register_kill_chain.py --check`, `check_readme_coverage.py --check`, `sync_chrome.py --check`, and `check_page.py uber`. Then lychee on the beginner page's two deck links (`lychee --config .lychee.toml breaches/beginner/uber.html`): both OK.
 - [ ] **Step 7: Verify the pages** on localhost under production's CSP (Playwright `route.fulfill` adding the `content-security-policy` header), with scripts on and off, in light and dark: the beginner page's deck line, the timeline card's strip and preview, and the deck list card all render and their links resolve.
 - [ ] **Step 8: Pilot notes.** Write the notes: measured tokens for writing, fact review and render check against the 40M-token estimate scaled to 77; time per stage; page findings; the skill change; what to change in the tooling, the writer brief or the review checklist before the batches.
 - [ ] **Step 9: Commit** the mapping, the stamped pages, the deck list, the folder buttons and the pilot notes with "Beginner decks: publish the Uber pilot".
-- [ ] **Stop D: ask Shawn** how to land the branch (push to main, or a pull request) and whether to start the batches after reading the pilot notes. Push only on his word; write the rollout plan only after his go.
+- [ ] **Step 10: Checkpoint.** Apply what the pilot notes say to change (tooling, writer brief, review checklist), then write the rollout plan for the other 76 decks and execute it without stopping. Open the pull request when the rollout is done; never merge it.
