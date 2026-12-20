@@ -44,7 +44,9 @@ label of one of the page's Primary Sources on the row linking it, and the
 notes give only IDs the page gives (a step slide's notes, only that step's);
 there is one step slide per page step, in the page's order, each phase:
 the step's label; the ideas and defense labels are the page's, all of
-them, in order; the route has as many points as the map legend; every
+them, in order, and where the page gives one label to several defenses,
+each line pairs with a different one of them, in order, by the words they
+share (a writer shortens a defense, so not word for word); the route has as many points as the map legend; every
 word is one the page defines or a glossary.html term; the one figure
 slide shows the map with no caption; every link is a Primary Source, the
 technical page or a csoh.org page in the tree, and one links the
@@ -81,6 +83,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import permutations
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -136,6 +139,9 @@ class BeginnerPage:
     links: set[str]
     # The visible main text, whitespace collapsed, quotes straightened.
     text: str
+    # Each defense's def-step label and its text after the label, in page
+    # order (what defenses lists the labels of).
+    defense_items: list[tuple[str, str]] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -322,13 +328,14 @@ def parse_beginner_page(html: str, path: str) -> BeginnerPage:
     legend = [_plain(li) for box in _inner(main, "ol", "plain-legend") for li in LI_RE.findall(box)]
     base = bbd.SITE + path
     text = _plain(main)
+    defense_items = _defense_rows(main)
     return BeginnerPage(
         path=path,
         steps=steps,
         ideas=ideas,
         words=words,
         legend=legend,
-        defenses=[label for label, _rest in _defense_rows(main)],
+        defenses=[label for label, _rest in defense_items],
         sources={bbd.normalize_url(href, base): label for href, label in _source_rows(main)},
         numbers=bbd.number_tokens(text),
         techniques=bbd.technique_ids(text),
@@ -337,6 +344,7 @@ def parse_beginner_page(html: str, path: str) -> BeginnerPage:
             if h.strip() and not h.strip().startswith(("#", "mailto:", "javascript:"))
         },
         text=text,
+        defense_items=defense_items,
     )
 
 
@@ -523,11 +531,15 @@ def _sequence_findings(where: str, what: str, got: list[str], want: list[str], l
     out: list[str] = []
     missing = Counter(want) - Counter(got)
     extra = Counter(got) - Counter(want)
-    if missing:
-        names = [show(x) for x in dict.fromkeys(want) if x in missing]
-        many = len(names) > 1
-        out.append(f"{where}: the page's {what}{'s' if many else ''} {_and(names)} "
+    absent = [show(x) for x in dict.fromkeys(want) if x in missing and x not in got]
+    short = [show(x) for x in dict.fromkeys(want) if x in missing and x in got]
+    if absent:
+        many = len(absent) > 1
+        out.append(f"{where}: the page's {what}{'s' if many else ''} {_and(absent)} "
                    f"{'have' if many else 'has'} no {line}")
+    if short:
+        out.append(f"{where}: {what} {_and(short)} {'have' if len(short) > 1 else 'has'} fewer {line}s "
+                   "than the page has entries for it")
     if extra:
         names = [show(x) for x in dict.fromkeys(got) if x in extra]
         out.append(f"{where}: {what} {_and(names)} {'have' if len(names) > 1 else 'has'} more {line}s "
@@ -535,6 +547,84 @@ def _sequence_findings(where: str, what: str, got: list[str], want: list[str], l
     if not missing and not extra:
         out.append(f"{where}: the {line}s run {', '.join(map(show, got))}; the page's order is "
                    f"{', '.join(map(show, want))}")
+    return out
+
+
+# Words that say nothing about which defense a line is.
+STOPWORDS = frozenset("""
+about after also and any are because been before being both but can cannot could did does doing each
+even every for from had has have how into its just may might more most must not now off once only other
+our out over own same should since some still such than that the their them then there these they this
+those too under until very was way were what when where which while who why will with would you your
+""".split())
+
+
+def _content_words(text: str) -> set[str]:
+    """text's words that carry meaning: lower-cased, three letters or more,
+    stopwords dropped."""
+    return {w for w in re.findall(r"[a-z0-9]+", text.translate(STRAIGHTEN).lower())
+            if len(w) > 2 and w not in STOPWORDS}
+
+
+def _lead(text: str) -> str:
+    """A defense's first sentence, its "what", to name it in a message."""
+    first = sentences(text)
+    return (first[0] if first else text)[:80]
+
+
+def _defense_pairing_findings(slides: list[bbd.BSlide], page: BeginnerPage) -> list[str]:
+    """For each def-step label the page gives to two or more defenses, and
+    the deck to as many lines: pair each line (its what and how) with the
+    page defense sharing the most content words, one for one. A writer
+    shortens and rewords a defense, so the words decide, never the exact
+    text. One finding per label when two lines pair with the same page
+    defense or a line pairs with none (a defense shown twice or dropped),
+    and one when the pairs run out of the page's order."""
+    rows = [(s, _norm(r[0]), " ".join(r[1:3])) for s in slides for r in s.items.get("defense", [])]
+    out: list[str] = []
+    for label in dict.fromkeys(page.defenses):
+        items = [text for lbl, text in page.defense_items if lbl == label]
+        mine = [(s, text) for s, lbl, text in rows if lbl == label]
+        if len(items) < 2 or len(mine) != len(items):
+            continue
+        item_words = [_content_words(t) for t in items]
+        cands: list[set[int]] = []
+        for _s, text in mine:
+            scores = [len(_content_words(text) & w) for w in item_words]
+            best = max(scores)
+            cands.append({j for j, n in enumerate(scores) if n == best} if best else set())
+        pairings = [perm for perm in permutations(range(len(items)))
+                    if all(perm[i] in cands[i] for i in range(len(items)))]
+        if tuple(range(len(items))) in pairings:
+            continue
+        if pairings:
+            perm = pairings[0]
+            i = next(i for i, j in enumerate(perm) if j != i)
+            out.append(f"{mine[i][0].where}: the {label!r} defense lines run out of the page's order: "
+                       f"{_lead(mine[i][1])!r} is its {label!r} defense {perm[i] + 1} of {len(items)}; the "
+                       f"page's order is {', '.join(repr(_lead(t)) for t in items)}")
+            continue
+        parts: list[str] = []
+        first_bad = None
+        taken: dict[int, int] = {}
+        for i, cand in enumerate(cands):
+            if not cand:
+                parts.append(f"{_lead(mine[i][1])!r} shares no words with any of them")
+                first_bad = first_bad if first_bad is not None else i
+            elif len(cand) == 1:
+                j = next(iter(cand))
+                if j in taken:
+                    a, b = _lead(mine[taken[j]][1]), _lead(mine[i][1])
+                    who = "two lines" if a == b else f"{a!r} and {b!r}"
+                    parts.append(f"{who} both match {_lead(items[j])!r}")
+                    first_bad = first_bad if first_bad is not None else i
+                else:
+                    taken[j] = i
+        matched = set().union(*cands)
+        parts += [f"the page's {_lead(items[j])!r} has no line" for j in range(len(items)) if j not in matched]
+        s = mine[first_bad if first_bad is not None else 0][0]
+        out.append(f"{s.where}: the {label!r} defense lines do not pair one for one with the page's {label!r} "
+                   f"defenses: {'; '.join(parts) or 'several lines match the same defenses equally'}")
     return out
 
 
@@ -618,6 +708,7 @@ def beginner_page_findings(deck: bbd.BDeck, html: str, today: date | None = None
     labels = [_norm(r[0]) for s in by["defenses"] for r in s.items.get("defense", [])]
     out += _sequence_findings(where, "defense", [x for x in labels if x in page.defenses], page.defenses,
                               "defense line")
+    out += _defense_pairing_findings(by["defenses"], page)
 
     points = sum(len(s.items.get("point", [])) for s in by["route"])
     if points != len(page.legend):
@@ -1468,6 +1559,115 @@ def _case_defense_multi_step_label(tmp: Path) -> None:
     assert any("'Steps 2 to 3'" in f for f in found), found
 
 
+def _exactly_one(found: list[str], *needles: str) -> None:
+    assert len(found) == 1 and all(n in found[0] for n in needles), (needles, found)
+
+
+DEF_1 = ("defense: Step 1 | Check workers' devices before they connect. | A health check can spot "
+         "password-stealing software.")
+DEF_23 = ("defense: Steps 2 and 3 | Use a login check that cannot be worn down. | Matching a number on the screen "
+          "stops a flood of prompts.")
+DEF_DIVIDE = "defense: Step 3 | Divide the network. | A worker's login should reach only what the role needs."
+DEF_NEVER = ("defense: Step 4 | Never write passwords into files. | Programs should ask the vault for a "
+             "short-lived login.")
+DEF_NEVER_3 = DEF_NEVER.replace("Step 4 |", "Step 3 |")
+
+
+def _two_step3() -> tuple[str, str]:
+    """BPAGE with its Step 4 defense labelled Step 3, so two defenses share
+    a label, and BOUTLINE with the same change: a clean pair."""
+    html = _plant(BPAGE, '<span class="def-step">Step 4</span>', '<span class="def-step">Step 3</span>')
+    return html, _plant(BOUTLINE, DEF_NEVER, DEF_NEVER_3)
+
+
+def _case_defense_same_label_clean(tmp: Path) -> None:
+    html, text = _two_step3()
+    assert parse_beginner_page(html, BPATH).defenses.count("Step 3") == 2
+    assert _gate(tmp / "a", text, html) == []
+    # Writers shorten and reword a defense: lines in the page's order pass.
+    reworded = _plant(text, DEF_DIVIDE, "defense: Step 3 | Split the network into zones. | "
+                      "Then a worker's login reaches only the systems the role needs.")
+    reworded = _plant(reworded, DEF_NEVER_3, "defense: Step 3 | Keep passwords out of files. | "
+                      "A program should get a short-lived login from the vault.")
+    assert _gate(tmp / "b", reworded, html) == []
+
+
+def _case_defense_shown_twice_sibling_dropped(tmp: Path) -> None:
+    html, text = _two_step3()
+    found = _gate(tmp, _plant(text, DEF_NEVER_3, DEF_DIVIDE), html)
+    _exactly_one(found, "'Step 3'", "do not pair", "two lines both match 'Divide the network.'",
+                 "'Never write passwords into files.' has no line")
+
+
+def _case_defense_same_label_swapped(tmp: Path) -> None:
+    html, text = _two_step3()
+    swapped = _plant(_plant(_plant(text, DEF_DIVIDE, "@@"), DEF_NEVER_3, DEF_DIVIDE), "@@", DEF_NEVER_3)
+    found = _gate(tmp, swapped, html)
+    _exactly_one(found, "'Step 3'", "out of the page's order", "'Never write passwords into files.' is its "
+                 "'Step 3' defense 2 of 2")
+
+
+def _case_defense_same_label_short(tmp: Path) -> None:
+    html, text = _two_step3()
+    found = _gate(tmp, _plant(text, DEF_NEVER_3 + "\n", ""), html)
+    _exactly_one(found, "defense 'Step 3' has fewer defense lines than the page has entries for it")
+
+
+def _case_defense_line_matches_nothing(tmp: Path) -> None:
+    html, text = _two_step3()
+    found = _gate(tmp, _plant(text, DEF_NEVER_3, "defense: Step 3 | Lock the door. | A lock stops a stranger."), html)
+    _exactly_one(found, "'Lock the door.' shares no words", "'Never write passwords into files.' has no line")
+
+
+def _case_defense_labels_swapped(tmp: Path) -> None:
+    _one(tmp, DEF_1 + "\n" + DEF_23, DEF_23 + "\n" + DEF_1,
+         "the defense lines run 'Steps 2 and 3', 'Step 1', 'Step 3'", "the page's order is 'Step 1', 'Steps 2 and 3'")
+
+
+def _case_ideas_swapped(tmp: Path) -> None:
+    first = "idea: Password and login | The secret details that prove who you are. Whoever has them can log in."
+    second = "idea: Second login check | A check after the password, often a prompt on your phone."
+    _one(tmp, first + "\n" + second, second + "\n" + first,
+         "the idea lines run 'Second login check', 'Password and login'")
+
+
+def _case_step_repeated(tmp: Path) -> None:
+    _one(tmp, STEP4_SLIDE, STEP4_SLIDE + STEP4_SLIDE, "step 04", "more step slides")
+
+
+def _case_map_missing_from_page(tmp: Path) -> None:
+    html = BPAGE.replace("pl-map-title", "pl-chart-title")
+    assert html != BPAGE
+    _exactly_one(_gate(tmp, html=html), "no figure titled pl-map-title")
+
+
+def _case_technique_in_notes_not_step(tmp: Path) -> None:
+    _one(tmp, "Let the group answer.", "Let the group answer. The page calls this T1566 Phishing.",
+         "notes name technique T1566", "not on the page")
+
+
+def _case_number_in_title(tmp: Path) -> None:
+    _one(tmp, "title: Test Chain\n", "title: Test Chain in 17 days\n", "title", "number 17")
+
+
+def _case_number_in_promise(tmp: Path) -> None:
+    _one(tmp, "cloud in 3 days.", "cloud in 17 days.", "promise", "number 17")
+
+
+def _case_no_answer_slide(tmp: Path) -> None:
+    answer = ("== Answers\nlayout: answer\nOne approval let the attacker in, and the shared folders held the "
+              "vault's password.\nnotes:\nThe page says each step needed the one before.\n\n")
+    _one(tmp, answer, "", "no answer slide")
+
+
+def _case_slide_text_grade_too_high(tmp: Path) -> None:
+    _one(tmp, "Why did one approved prompt matter so much?", " ".join([HEAVY] * 3), "slide text", "grade")
+
+
+def _case_notes_sentence_too_long(tmp: Path) -> None:
+    _one(tmp, "Let the group answer.", LONG_SENTENCE, "notes", "-word sentence")
+
+
 def _case_quote_curly_and_apostrophe(tmp: Path) -> None:
     """Quoted words are checked in curly and straight quotes alike, and an
     apostrophe is never read as a quote."""
@@ -1666,6 +1866,21 @@ CASES = [
     ("word_from_glossary_ok", _case_word_from_glossary_ok),
     ("defense_multi_step_label", _case_defense_multi_step_label),
     ("quote_curly_and_apostrophe", _case_quote_curly_and_apostrophe),
+    ("defense_same_label_clean", _case_defense_same_label_clean),
+    ("defense_shown_twice_sibling_dropped", _case_defense_shown_twice_sibling_dropped),
+    ("defense_same_label_swapped", _case_defense_same_label_swapped),
+    ("defense_line_matches_nothing", _case_defense_line_matches_nothing),
+    ("defense_same_label_short", _case_defense_same_label_short),
+    ("defense_labels_swapped", _case_defense_labels_swapped),
+    ("ideas_swapped", _case_ideas_swapped),
+    ("step_repeated", _case_step_repeated),
+    ("map_missing_from_page", _case_map_missing_from_page),
+    ("technique_in_notes_not_step", _case_technique_in_notes_not_step),
+    ("number_in_title", _case_number_in_title),
+    ("number_in_promise", _case_number_in_promise),
+    ("no_answer_slide", _case_no_answer_slide),
+    ("slide_text_grade_too_high", _case_slide_text_grade_too_high),
+    ("notes_sentence_too_long", _case_notes_sentence_too_long),
     ("reading_measure_matches_check_page", _case_reading_measure_matches_check_page),
     ("glossary_terms", _case_glossary_terms),
     ("hash_ignores_generated_regions", _case_hash_ignores_generated_regions),
