@@ -78,11 +78,12 @@ The fix round cleared each one in a single pass.
 
 ## Page findings
 
-The writers and the reviewers logged about 480 notes on the beginner pages
+The writers and the reviewers logged 481 notes on the beginner pages
 themselves: wrong glossary targets, claims with no matching source, ATT&CK
 IDs a step never describes, and wording a newcomer could misread. The decks
-follow the pages as written. The full list is in the plan workspace
-(`page-findings.md`) for a separate pass over the pages.
+follow the pages as written. The full list is in
+[the page findings](2026-12-19-beginner-kill-chain-decks-page-findings.md),
+for a separate pass over the pages.
 
 ## Known limits, for the final review
 
