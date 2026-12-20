@@ -699,3 +699,156 @@ folder: build, upload privately to the staging folder, check every picture in
 Google's render, fact-review the slides against the sections they cite, get
 the owner's approval, then on the owner's go share it publicly, move it into
 "CSOH topic decks", run `--record SLUG PRES_ID`, run `--check` and commit. Topic decks are CC BY-NC 4.0 and the pages stay CC BY-NC-ND 4.0.
+
+# Beginner kill chain decks
+
+Each page in `breaches/beginner/` can have a slide deck, written as a
+plain-text outline in `tools/decks/beginner/`, built into a .pptx, published
+to Google Slides and linked from one line at the end of the page's
+`inc-header`. A chain with a published beginner deck leads with it on the
+breach hubs; its technical deck stays linked beside it.
+
+The beginner tool is the breach tool's machinery run with a different
+`DeckKind`: the parser, style limits, mapping, stamping, staleness and build
+loop live once in `tools/build_breach_decks.py`, and every function that
+reads a kind-specific value takes a `kind`. `tools/build_beginner_decks.py`
+adds the beginner page model, the page gate, the reading-level check and the
+deck line. `tools/beginner_deck_render.py` draws every shared layout through
+`breach_deck_render.py` and the map through `topic_deck_render.py`, and adds
+the five beginner layouts.
+
+```bash
+python3 tools/build_beginner_decks.py --self-test    # run the built-in cases
+python3 tools/build_beginner_decks.py --check        # CI gate
+python3 tools/build_beginner_decks.py --extract SLUG  # the page as text, for drafting and review
+python3 tools/build_beginner_decks.py --build SLUG [SLUG ...]   # render outlines to tools/decks/beginner/build/
+python3 tools/build_beginner_decks.py --self-test-render        # run the renderer cases
+python3 tools/build_beginner_decks.py --stale [--published-only]  # decks whose outline or page changed
+python3 tools/build_beginner_decks.py --status       # outline and publish state
+python3 tools/build_beginner_decks.py --stamp        # rewrite deck lines and hub strips from the mapping
+python3 tools/build_beginner_decks.py --record SLUG PRES_ID
+```
+
+`--self-test`, `--check` and `--extract` use the standard library only, so CI
+runs them without python-pptx, Pillow or Playwright. `--build` and
+`--self-test-render` need python-pptx and Pillow, plus Playwright with
+Chromium to render the map. `--check` with no outlines exits 0;
+`--stale --published-only` with none published exits 1, which the CI step
+reports as a warning and never as a failure.
+
+## Reading a page: `--extract`
+
+`--extract SLUG` prints a beginner page's parts in page order: the title, the
+page path and the technical page's URL, the summary, the stats, the ideas to
+know first, the map's numbered route (the legend), then each step as
+`## Step N: <label>` with its title, all its text, its new words, its closing
+line and its ATT&CK IDs, each defense with its step label, the "Ready for the
+technical version?" box, and the Primary Sources with their labels. Drafters
+and reviewers read this, never the page's HTML. The facts on a slide come
+only from it.
+
+## Beginner outline format
+
+An outline is `tools/decks/beginner/<slug>.deck`, where `<slug>` is the
+beginner page's file name without `.html`.
+
+```text
+title: Uber
+page: breaches/beginner/uber.html
+as-of: YYYY-MM-DD
+promise: <one plain sentence>
+
+== <slide heading>
+layout: step
+stage: 01
+phase: Getting a Password
+What happened, in prose.
+picture: Picture a door code copied and put up for sale.
+why: A password works for whoever types it.
+word: Infostealer | harmful software that copies saved passwords.
+notes:
+The script, ending with the page's own line for the step.
+```
+
+- The header holds exactly `title`, `page`, `as-of` and `promise`, each once.
+  `page:` must be `breaches/beginner/<slug>.html` for the outline's slug.
+- Control lines are `layout`, `stage`, `phase`, `figure` and `caption`.
+  Layouts: `text`, `stats`, `step`, `ideas`, `route`, `words`, `defenses`,
+  `figure`, `compare`, `question`, `answer` and `links`. The five beginner
+  layouts are refused in breach and topic outlines.
+- Every slide has notes. A step slide's `stage:` is the page's two-digit step
+  number and its `phase:` is the step's label after "Step N: ".
+
+| Layout | Typed lines | Example |
+|---|---|---|
+| `step` | `picture` once, `why` 0 to 1, `word` 0 to 3: `term \| meaning`; prose required (35 words, 30 per field); needs `stage:` and `phase:` | `picture: Picture a door code copied and put up for sale.` |
+| `ideas` | `idea` 2 to 5: `name \| one plain line` (22 words per field) | `idea: VPN \| A secure connection that puts an outside computer on the company network.` |
+| `route` | `point` 3 to 8 (20 words each) | `point: The worker approves one prompt.` |
+| `words` | `word` 3 to 8: `term \| meaning` (20 words per field) | `word: MFA fatigue \| sending prompts until a worn-out person approves one.` |
+| `defenses` | `defense` 2 to 4: `step label \| what \| how` (24 words per field) | `defense: Steps 2 and 3 \| Use a login check that cannot be worn down. \| Matching a number on the screen stops a flood of prompts.` |
+
+`figure` takes `figure: pl-map-title` and `caption: none`; the route slide
+carries the map's legend. The shared layouts keep their breach format.
+Limits: 16 to 28 slides counting the generated cover, how-to-use and closing
+slides, notes of at most 220 words, no U+2013 or U+2014 and no spaced hyphen
+used as a dash.
+
+## Beginner gate, staleness and the deck line
+
+- `--check` parses every outline, applies the style limits and holds each deck
+  to its beginner page. Every number in digits and every quoted phrase of two
+  or more words (straight or curly double quotes, an apostrophe never a
+  quote) is on the page. The title and promise, which the cover shows, are
+  held to it too.
+- No ATT&CK technique ID shows on a slide except as the label of one of the
+  page's Primary Sources, on the row that links it. Notes give only IDs the
+  page gives, and a step slide's notes only that step's.
+- There is one step slide per page step, in the page's order, each `phase:`
+  the step's label. The `ideas` and `defenses` slides carry the page's ideas
+  and defenses, all of them, in order; a defense label reads exactly as the
+  page's, including "Steps 2 and 3" and "Steps 2 to 4". The route slides have
+  as many `point:` lines as the map legend.
+- A `word:` is a term the page defines (its ideas and New words) or a
+  `glossary.html` term. The one `figure` slide shows the map with no caption.
+  Every link is a Primary Source, the technical page or a csoh.org page in the
+  tree, and a `links` slide links the technical page. There is a `question`
+  slide and an `answer` slide.
+- Slide text and, separately, notes read at Flesch-Kincaid grade 9.5 or
+  lower with no sentence over 38 words, measured as the
+  add-beginner-kill-chain skill's `check_page.py` measures a page. The Wiz
+  disclosure rule is the topic decks'.
+- `tools/decks/beginner/published.json` maps each slug to exactly `id`,
+  `outline_sha256`, `page_sha256` and `published`, and `--check` validates it.
+  The page hash covers the page's visible `<main>` text without its deck line,
+  reading-level switch, page finder, pager or glossary link markup, so a
+  cross-linking run or a finder rewrite never marks a deck stale. `--stale`
+  prints one line per reason: the outline changed (the public deck needs
+  re-publishing) or the page changed (review the deck against the page).
+- The deck line is `<p class="page-meta u-mt-075" data-beginner-deck>` worded
+  like the technical deck line, alone on its line at the end of the page's
+  `inc-header`, after the stats. `--check` wants exactly one for a mapped
+  page, none for an unmapped one, and no other Google Slides link on the page.
+  The glossary cross-linker skips it.
+- On `breach-timeline.html`, a chain with a published beginner deck shows the
+  beginner deck's PDF, editable copy and closed preview in its card's
+  `data-breach-hub-deck` strip, plus "Technical slides (PDF)" for the
+  technical deck. Both deck tools write the strip through one function,
+  `timeline_plan`, so re-stamping from either tool keeps the same strip and
+  the strip has one writer. `breach-kill-chain-decks.html` leads each card
+  with the beginner deck and is rewritten by `tools/sync_breach_deck_index.py`
+  after every `--record`.
+
+## Beginner build
+
+`--build SLUG` writes `tools/decks/beginner/build/<slug>.pptx`, refusing an
+outline with any `--check` finding, and verifies the saved file as the breach
+build does, with the map picture allowed. The body text is at least 18 pt,
+small labels at least 14 pt, and every run reaches 4.5:1 against its own
+fill. A `LayoutError` names the slide whose content would end below the room
+it has; shorten that slide's text. Publishing follows the breach steps (see
+[Public deck folders](#public-deck-folders)), ending in the "CSOH breach
+decks" folder: build, upload privately to the staging folder, check every
+picture in Google's render, fact-review the slides against the page's
+`--extract`, then share it publicly, move it into the public folder, run
+`--record SLUG PRES_ID` and `--stamp`, run `sync_breach_deck_index.py` and
+`--check`.

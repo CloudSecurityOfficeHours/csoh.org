@@ -114,6 +114,11 @@ on:
       # topic pages (covered by `**.html`) with this tool, on top of the
       # breach deck builder above.
       - 'tools/build_topic_decks.py'
+      # The beginner deck gate reads its outlines (under tools/decks/**) and the
+      # beginner pages (covered by `**.html`) with this tool and its renderer,
+      # on top of the breach deck builder above.
+      - 'tools/build_beginner_decks.py'
+      - 'tools/beginner_deck_render.py'
       - 'tools/decks/**'
       # The deck list gate renders from the same outlines and mapping, and
       # imports the outline parser from build_breach_decks.py.
@@ -645,6 +650,57 @@ jobs:
           while IFS= read -r line; do
             echo "::warning title=Topic deck needs review::$line"
           done < stale-topic-decks-list.log
+
+      # Beginner deck outlines in tools/decks/beginner/ must obey the style
+      # limits and say nothing their beginner page does not, at the reading
+      # level the page is held to; a page that carries the Wiz disclosure must
+      # show it on the first slide that shows Wiz. A deck line with no mapping
+      # entry, a mapping entry with no line, a second line, or a line holding
+      # a different id points readers at the wrong deck. Unconditional: a page
+      # edit can move a number or a step out from under an outline with no
+      # outline in the diff. The self-test runs first as the control, and
+      # --check runs even when it fails so the finding that names the outline
+      # line still shows.
+      - name: Assert beginner deck outlines and links
+        id: beginner-decks
+        run: |
+          set -o pipefail
+          status=0
+          python3 tools/build_beginner_decks.py --self-test 2>&1 | tee check-beginner-decks.log || status=1
+          python3 tools/build_beginner_decks.py --check 2>&1 | tee -a check-beginner-decks.log || status=1
+          exit "$status"
+
+      # A published beginner deck whose outline or beginner page changed since
+      # it was recorded still shows the old slides. Re-publishing needs the
+      # owner's go, so this step reports and never fails: each stale deck, with
+      # what changed, is a warning on the run and a line in the job summary. A
+      # tool error is itself only a warning, which includes the stale check
+      # exiting 1 while no beginner deck is published.
+      - name: Report published beginner decks that need review
+        if: ${{ !cancelled() }}
+        run: |
+          if ! python3 tools/build_beginner_decks.py --stale --published-only > stale-beginner-decks.log 2>&1; then
+            cat stale-beginner-decks.log
+            echo "::warning title=Beginner decks::build_beginner_decks.py --stale could not run; see this step's log"
+            printf '### Beginner decks that need review\n\nThe stale check could not run; see the step log.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cat stale-beginner-decks.log
+          grep -v '^stale check: ' stale-beginner-decks.log > stale-beginner-decks-list.log || true
+          {
+            echo "### Beginner decks that need review"
+            echo
+            if [ -s stale-beginner-decks-list.log ]; then
+              sed 's/^/- /' stale-beginner-decks-list.log
+            else
+              echo "None: every published beginner deck matches its outline and its page."
+            fi
+            echo
+            grep '^stale check: ' stale-beginner-decks.log || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do
+            echo "::warning title=Beginner deck needs review::$line"
+          done < stale-beginner-decks-list.log
 
       # breach-kill-chain-decks.html lists every published breach deck. The
       # list is rendered from tools/decks/breaches/published.json, each deck's
