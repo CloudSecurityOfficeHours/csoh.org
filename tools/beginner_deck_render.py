@@ -6,9 +6,13 @@ verify it.
 
 Every layout the beginner kind shares with the breach decks (text, stats,
 compare, question, answer, links) is breach_deck_render.py's, drawn by its
-render_deck; the figure layout, which places the page's map as a picture,
-is topic_deck_render.py's. This module adds:
+render_deck. This module adds:
 
+- figure: the page's map as a picture. With prose, no caption and a map
+  no wider than FIGURE_SIDE_MAX_RATIO, the prose sits in a column on the
+  left and the map on its panel on the right, as tall as the slide allows
+  under the heading; otherwise it is topic_deck_render.py's figure, the
+  prose across the slide and the map under it;
 - step: a band across the top reading "STEP <n> · <PHASE>" in the step's
   accent, the number on a tile beside the heading, the prose, the "Picture
   it like this" analogy in a panel that echoes the page's (an amber edge on
@@ -183,6 +187,16 @@ def sizes(level: int) -> dict:
     return out
 # How many items one column takes before a layout goes to two.
 IDEAS_PER_COLUMN, WORDS_PER_COLUMN, ROUTE_PER_COLUMN = 3, 4, 5
+# The map slide, when it has prose and its picture is no wider than
+# FIGURE_SIDE_MAX_RATIO (width over height): the prose in a column
+# FIGURE_PROSE_W wide on the left, the picture on its panel in the rest of
+# the width, at least FIGURE_COL_GAP to the right of it. At this ratio the
+# picture beside the prose still comes out at least as tall as it would
+# under a single line of prose across the slide; a wider one is drawn
+# stacked, the prose across the slide and the picture under it.
+FIGURE_SIDE_MAX_RATIO = 1.4
+FIGURE_PROSE_W = 5.2
+FIGURE_COL_GAP = 0.4
 # A stat value's size: the largest of these at which every value on the
 # slide fits its tile on one line, down to STAT_ONE_LINE_PT, else the
 # largest at which each fits in two lines, and the tiles fit the room left.
@@ -614,6 +628,49 @@ def _render_defenses(page, s, sz: dict) -> None:
         y += h + sz["card_gap"]
 
 
+def _render_figure(page, s) -> None:
+    """The map. With prose, no caption and a picture no wider than
+    FIGURE_SIDE_MAX_RATIO, two columns under the heading: the prose on the
+    left, FIGURE_PROSE_W wide at topic_deck_render's lead size, and the
+    picture on its panel on the right, as tall as the room from under the
+    heading to the floor allows and as wide as the rest of the width
+    allows. The prose starts at the content's left edge and the panel ends
+    at its right edge, the heading's two edges, and any width the picture
+    does not take falls between them. Anything else is topic_deck_render's
+    figure: the prose across the slide, the picture under it and any
+    caption under that."""
+    fig = page.ctx.page.figures.get(s.figure)
+    path = page.ctx.art.get(s.figure)
+    if fig is None or path is None or btd.slide_caption(fig, s) or not (s.paragraphs or s.bullets):
+        tdr._render_figure(page, s)
+        return
+    px_w, px_h = tdr._checked(s.where, path)
+    if px_w / px_h > FIGURE_SIDE_MAX_RATIO:
+        tdr._render_figure(page, s)
+        return
+    look = tdr.LOOK
+    pad = look["panel_pad"]
+    area = r._heading(page, s.heading, Y) + STYLE["block_gap"]
+    room = page.floor - area - 2 * pad
+    if room < look["min_picture_h"]:
+        raise LayoutError(f"{s.where}: the figure has {room:.2f} in of height left, under "
+                          f"{look['min_picture_h']} in; shorten the heading or the prose")
+    w, h = tdr._fit(px_w, px_h, W - FIGURE_PROSE_W - FIGURE_COL_GAP - 2 * pad, room)
+    top = area + (room - h) / 2
+    x = X + W - pad - w
+    panel_h = h + 2 * pad
+    # The prose is centred on the panel's middle line, in a box as tall as
+    # the panel; prose taller than the panel runs down from its top.
+    items = list(s.paragraphs) + [f"• {b}" for b in s.bullets]
+    pt = look["lead_pt"]
+    page.box("body", X, top, FIGURE_PROSE_W, max(panel_h, r._block_h(items, FIGURE_PROSE_W, pt)),
+             [r._p(t, pt, STYLE["light"] if page.dark else STYLE["text"]) for t in items],
+             gap=r.LOOK["para_gap"], anchor=MSO_ANCHOR.MIDDLE)
+    page.box("figure-panel", x - pad, top, w + 2 * pad, panel_h, fill=look["panel"],
+             line=(look["panel_line"], look["panel_line_pt"]))
+    page.picture("figure", path, x, top + pad, w, h, fig.title)
+
+
 def _render_cover(page) -> None:
     """The BEGINNER label on the amber accent, then the breach cover's
     title, promise and lines under it."""
@@ -643,13 +700,13 @@ assert set(DRAW) == set(LEVELLED)
 
 
 def renderers(levels: dict[str, int] | None = None) -> dict:
-    """Every layout's renderer: the breach ones, the topic figure, and the
-    beginner ones drawn at the level levels names for each (0 when it names
-    none)."""
+    """Every layout's renderer: the breach ones, the beginner figure, and
+    the beginner ones drawn at the level levels names for each (0 when it
+    names none)."""
     levels = levels or {}
     return {
         **r.RENDERERS,
-        "figure": tdr._render_figure,
+        "figure": _render_figure,
         **{k: functools.partial(_drawn, draw, sizes(levels.get(k, 0))) for k, draw in DRAW.items()},
     }
 
@@ -965,6 +1022,88 @@ def _case_map_picture_alt(tmp: Path) -> None:
 
     f = verify_pptx(_replanted(out, tmp / "alt.pptx", k + 1, realt), deck, page_html=bb.BPAGE)
     assert any(f"slide {k + 1}" in x and "alt text" in x for x in f), f
+
+
+def _figure_shapes(path: Path, k: int) -> list[tuple]:
+    return [(sh.name, sh.left, sh.top, sh.width, sh.height) for sh in _slides(path)[k].shapes]
+
+
+def _stacked(deck, tmp: Path, name: str, art: dict[str, Path]) -> Path:
+    """deck rendered with topic_deck_render's figure in place of the
+    beginner one."""
+    cls = page_class(deck, bb.BPAGE, art)
+    return r.render_deck(deck, tmp / name, page_cls=cls, renderers={**renderers(), "figure": tdr._render_figure},
+                         cover=_render_cover)
+
+
+def _case_map_beside_prose(tmp: Path) -> None:
+    """A map no wider than FIGURE_SIDE_MAX_RATIO sits on its panel right of
+    the prose, from just under the heading to the floor, taller than it
+    would be under the prose, the prose centred on the panel's middle line
+    and nothing below the floor. A wider map, a slide with no prose, and a
+    slide that prints a caption are drawn exactly as topic_deck_render
+    draws them."""
+    deck = bb._deck()
+    k = _at(deck, "figure")
+    s = deck.slides[k - 2]
+    floor = Inches(STYLE["bottom_limit"] - r.LOOK["footer_gap"])
+    chrome = {r.BAR_SHAPE, "footer-left", "footer-right"}
+
+    def side(art: dict[str, Path], name: str):
+        out = render_deck(deck, tmp / name, page_html=bb.BPAGE, art=art)
+        sl = _slides(out)[k]
+        body, panel, pic = _one(sl, "body"), _one(sl, "figure-panel"), _one(sl, "figure")
+        assert pic.left > body.left + body.width and panel.left >= body.left + body.width, (
+            body.left + body.width, panel.left, pic.left)
+        assert body.left == Inches(X) and abs(panel.left + panel.width - Inches(X + W)) <= r.EMU_SLACK
+        assert abs(2 * body.top + body.height - 2 * panel.top - panel.height) <= 2 * r.EMU_SLACK
+        assert body.text_frame.vertical_anchor == MSO_ANCHOR.MIDDLE
+        low = [(sh.name, _bottom(sh)) for sh in sl.shapes if sh.name not in chrome and _bottom(sh) > floor]
+        assert not low, (low, floor)
+        assert verify_pptx(out, deck, page_html=bb.BPAGE) == [], verify_pptx(out, deck, page_html=bb.BPAGE)
+        stacked = _one(_slides(_stacked(deck, tmp, f"stacked-{name}", art))[k], "figure")
+        return sl, pic, stacked
+
+    # A map shaped like the real square ones: the panel runs from just
+    # under the heading to the floor.
+    square = {bb.MAP_FIGURE: tdr._png(tmp / "art" / "square.png", 1080, 1104)}
+    sl, pic, stacked = side(square, "square.pptx")
+    panel, heading = _one(sl, "figure-panel"), _one(sl, "heading")
+    assert panel.top - _bottom(heading) <= Inches(STYLE["block_gap"]) + r.EMU_SLACK
+    assert floor - _bottom(panel) <= r.EMU_SLACK, (_bottom(panel), floor)
+    assert pic.height > stacked.height, (pic.height, stacked.height)
+    # At the threshold, under one line of prose, the picture is still no
+    # shorter than stacked.
+    assert len(s.paragraphs) == 1 and r._rows(s.paragraphs[0], r._per_line(W, tdr.LOOK["lead_pt"])) == 1
+    edge_w = round(1000 * FIGURE_SIDE_MAX_RATIO)
+    edge = {bb.MAP_FIGURE: tdr._png(tmp / "art" / "edge.png", edge_w, 1000)}
+    _sl, pic, stacked = side(edge, "edge.pptx")
+    assert pic.height >= stacked.height, (pic.height, stacked.height)
+    # Control: a slide that prints the page's caption, a wide map, and a
+    # map slide with no prose are the stacked layout shape for shape.
+    s.caption = None
+    out = render_deck(deck, tmp / "caption.pptx", page_html=bb.BPAGE, art=square)
+    assert _figure_shapes(out, k) == _figure_shapes(_stacked(deck, tmp, "caption-stacked.pptx", square), k)
+    assert _named(_slides(out)[k], "figure-caption")
+    assert verify_pptx(out, deck, page_html=bb.BPAGE) == [], verify_pptx(out, deck, page_html=bb.BPAGE)
+    s.caption = "none"
+    for name, size in (("over", (edge_w + 2, 1000)), ("wide", (1600, 800))):
+        wide = {bb.MAP_FIGURE: tdr._png(tmp / "art" / f"{name}.png", *size)}
+        got = _figure_shapes(render_deck(deck, tmp / f"{name}.pptx", page_html=bb.BPAGE, art=wide), k)
+        assert got == _figure_shapes(_stacked(deck, tmp, f"{name}-stacked.pptx", wide), k), (name, got)
+        body, pic = (_one(_slides(tmp / f"{name}.pptx")[k], n) for n in ("body", "figure"))
+        assert body.width == Inches(W) and pic.top > _bottom(body), name
+    s.paragraphs = []
+    got = _figure_shapes(render_deck(deck, tmp / "bare.pptx", page_html=bb.BPAGE, art=square), k)
+    assert got == _figure_shapes(_stacked(deck, tmp, "bare-stacked.pptx", square), k), got
+    # Control: a heading that leaves the map too little height is refused,
+    # in topic_deck_render's words, naming the slide.
+    s.paragraphs = ["Follow the numbers."]
+    s.heading = _words(70)
+    e = _layout_error(lambda: render_deck(deck, tmp / "short.pptx", page_html=bb.BPAGE, art=square),
+                      "in of height left, under")
+    assert str(e).startswith(f"{s.where}: the figure has ") and "shorten the heading or the prose" in str(e), e
+    assert not (tmp / "short.pptx").exists()
 
 
 def _case_generated_words(tmp: Path) -> None:
@@ -1333,6 +1472,7 @@ RENDER_CASES: list = [
     ("footer_says_beginner", _case_footer_says_beginner),
     ("cover_label_contrast", _case_cover_label_contrast),
     ("map_picture_alt", _case_map_picture_alt),
+    ("map_beside_prose", _case_map_beside_prose),
     ("generated_words", _case_generated_words),
     ("verify_clean_and_planted", _case_verify_clean_and_planted),
     ("ideas_columns", _case_ideas_columns),
