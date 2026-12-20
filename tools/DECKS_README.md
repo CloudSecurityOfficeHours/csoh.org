@@ -397,7 +397,9 @@ and last slides carry "Cloud Security Office Hours, csoh.org" and the licence.
 `breach-timeline.html` and `topics.html` each open with a callout
 (`.deck-folder`) whose button links a Google Drive folder holding every deck
 of that kind: "CSOH how-to decks", "CSOH breach decks" (from both breach
-pages) and "CSOH topic decks". All three folders are shared view-only with
+pages) and "CSOH topic decks". The two breach pages carry a second button
+beside the first (`.deck-folder-buttons`), for "CSOH beginner breach decks",
+which holds the beginner decks. All four folders are shared view-only with
 anyone who has the link, so anything placed in them is public
 at once and appears in the folder a reader is browsing. A deck that
 has not passed its render check and review must never be there.
@@ -842,12 +844,16 @@ used as a dash.
 
 `--build SLUG` writes `tools/decks/beginner/build/<slug>.pptx`, refusing an
 outline with any `--check` finding, and verifies the saved file as the breach
-build does, with the map picture allowed. The body text is at least 18 pt,
+build does, with the map picture allowed. On the map slide the prose sits in
+a 5.2 in column on the left and the map fills the slide's height on the
+right, when the map is no wider than 1.4 times its height; a wider map, a
+slide with no prose, or one with a caption keeps the stacked layout of the
+other decks. The body text is at least 18 pt,
 small labels at least 14 pt, and every run reaches 4.5:1 against its own
 fill. A `LayoutError` names the slide whose content would end below the room
 it has; shorten that slide's text. Publishing follows the breach steps (see
-[Public deck folders](#public-deck-folders)), ending in the "CSOH breach
-decks" folder: build, upload privately to the staging folder, check every
+[Public deck folders](#public-deck-folders)), ending in the "CSOH beginner
+breach decks" folder: build, upload privately to the staging folder, check every
 picture in Google's render, fact-review the slides against the page's
 `--extract`, then share it publicly, move it into the public folder, run
 `--record SLUG PRES_ID` and `--stamp`, run `sync_breach_deck_index.py` and
