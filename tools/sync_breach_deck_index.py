@@ -27,6 +27,12 @@ index of the decks by incident year, each entry linking its card. The slide
 count and as-of tags carry data-finder-skip, because every card has them and
 a search for this year's number would otherwise match every deck.
 
+A chain with a beginner deck (tools/decks/beginner/published.json) leads its
+card with that deck: the beginner promise, slide count, as-of date, PDF, copy
+link and preview, then the technical deck's PDF and both page links. A beginner
+entry whose chain has no listed technical deck is a finding. The line above the
+finder also says how many chains have a beginner deck.
+
 The line above the finder says whether every kill chain on the timeline has a
 deck. While some do not, it says "so far" and a note below the cards tells
 readers a missing deck is still being written. Once every one has a deck, the
@@ -59,7 +65,7 @@ import json
 import re
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -70,6 +76,7 @@ from build_breach_decks import (  # noqa: E402
     PRES_ID_RE,
     parse_outline_text,
 )
+from build_beginner_decks import BEGINNER  # noqa: E402
 from breach_industries import INDUSTRIES, read_line, render_line, synonym_map  # noqa: E402
 from card_finder import Entry, render_finder  # noqa: E402
 from card_finder import splice as splice_region  # noqa: E402
@@ -78,6 +85,7 @@ REPO = Path(__file__).resolve().parent.parent
 PAGE = "breach-kill-chain-decks.html"
 TIMELINE = "breach-timeline.html"
 DECKS_DIR = Path("tools") / "decks" / "breaches"
+BEGINNER_DIR = Path("tools") / "decks" / "beginner"
 
 START = "<!--breach-decks:start-->"
 END = "<!--breach-decks:end-->"
@@ -104,6 +112,13 @@ class Deck:
     provider: str
     industries: tuple[str, ...] = ()
     beginner: bool = False  # breaches/beginner/<slug>.html exists
+    # The chain's beginner slide deck, when one is published. The card leads
+    # with it and takes its promise, slide count and as-of date from the
+    # beginner outline.
+    beginner_id: str | None = None
+    beginner_promise: str = ""
+    beginner_as_of: str = ""
+    beginner_slides: int = 0
 
 
 def timeline_order(timeline_html: str) -> dict[str, tuple[int, str, str, tuple[str, ...]]]:
@@ -186,9 +201,61 @@ def collect(root: Path) -> tuple[list[Deck], list[str], int]:
         )))
     placed.sort(key=lambda p: p[0])
     decks = [d for _, d in placed]
+    decks = _with_beginner_decks(root, decks, findings)
     listed = {d.slug for d in decks}
     missing = sum(1 for slug in order if slug not in listed)
     return decks, findings, missing
+
+
+def _with_beginner_decks(root: Path, decks: list[Deck], findings: list[str]) -> list[Deck]:
+    """decks with each published beginner deck attached to its chain's deck.
+    A beginner entry that cannot be listed, or whose chain has no listed
+    technical deck, is a finding."""
+    mapping_path = root / BEGINNER_DIR / "published.json"
+    rel = mapping_path.relative_to(root)
+    try:
+        mapping = json.loads(mapping_path.read_text(encoding="utf-8")) if mapping_path.exists() else {}
+    except (OSError, ValueError) as e:
+        findings.append(f"{rel}: cannot be read as JSON: {e}")
+        return decks
+    if not isinstance(mapping, dict):
+        findings.append(f"{rel}: must be a JSON object keyed by slug")
+        return decks
+    by_slug = {d.slug: d for d in decks}
+    out = dict(by_slug)
+    for slug in sorted(mapping):
+        entry = mapping[slug]
+        pres_id = entry.get("id") if isinstance(entry, dict) else None
+        if not (isinstance(pres_id, str) and PRES_ID_RE.fullmatch(pres_id)):
+            findings.append(f"{slug}: {rel} has no well-formed presentation id")
+            continue
+        if slug not in by_slug:
+            findings.append(f"{slug}: has a beginner deck but no listed technical deck, so the card has no place in the list")
+            continue
+        outline = root / BEGINNER_DIR / f"{slug}.deck"
+        if not outline.exists():
+            findings.append(f"{slug}: beginner deck published, but {outline.relative_to(root)} does not exist")
+            continue
+        try:
+            deck = parse_outline_text(outline.read_text(encoding="utf-8"), f"{slug}.deck", BEGINNER)
+        except OutlineError as e:
+            findings.append(f"{slug}: beginner outline does not parse: {e}")
+            continue
+        page = f"breaches/beginner/{slug}.html"
+        if deck.page != page:
+            findings.append(f"{slug}: beginner outline names {deck.page}, expected {page}")
+            continue
+        if not (root / page).is_file():
+            findings.append(f"{slug}: beginner deck published, but {page} does not exist")
+            continue
+        out[slug] = replace(
+            by_slug[slug],
+            beginner_id=pres_id,
+            beginner_promise=deck.promise,
+            beginner_as_of=deck.as_of,
+            beginner_slides=len(deck.slides) + GENERATED_SLIDES,
+        )
+    return [out[d.slug] for d in decks]
 
 
 def _text(s: str) -> str:
@@ -199,7 +266,41 @@ def _attr(s: str) -> str:
     return htmllib.escape(s, quote=True)
 
 
+def render_beginner_card(d: Deck) -> list[str]:
+    """A card that leads with the chain's beginner deck: its promise, slide
+    count, as-of date, links and preview, with the technical deck's PDF and
+    the technical page beside them."""
+    base = f"https://docs.google.com/presentation/d/{d.beginner_id}"
+    tech = f"https://docs.google.com/presentation/d/{d.pres_id}"
+    tags = [(t, searched) for t, searched in ((d.year, True), (d.provider, True),
+                                              (f"{d.beginner_slides} slides", False),
+                                              (f"As of {d.beginner_as_of}", False)) if t]
+    return [
+        f'<div class="resource-card resource-card--deck" id="deck-{d.slug}" data-icon="📑">',
+        f"    <h3>{_text(d.title)}</h3>",
+        f'    <p><span class="no-glossary">{_text(d.beginner_promise)}</span></p>',
+        *(["    " + render_line(d.industries)] if d.industries else []),
+        '    <div class="resource-tags">',
+        *[f'        <span class="tag no-glossary"{"" if searched else " data-finder-skip"}>{_text(t)}</span>'
+          for t, searched in tags],
+        "    </div>",
+        '    <div class="deck-actions">',
+        f'        <a class="card-action" href="{base}/export/pdf" {EXT}>Download the PDF</a>',
+        f'        <a class="card-action" href="{base}/copy" {EXT}>Make your own copy</a>',
+        f'        <a class="card-action" href="{tech}/export/pdf" {EXT}>Technical slides (PDF)</a>',
+        f'        <a class="card-action" href="breaches/beginner/{d.slug}.html">Read the kill chain</a>',
+        f'        <a class="card-action" href="breaches/{d.slug}.html" data-technical>Technical version</a>',
+        "    </div>",
+        '    <div class="deck-frame">',
+        f'        <iframe src="{base}/embed" title="{_attr(d.title)} beginner slide deck" loading="lazy" allowfullscreen></iframe>',
+        "    </div>",
+        "</div>",
+    ]
+
+
 def render_card(d: Deck) -> list[str]:
+    if d.beginner_id:
+        return render_beginner_card(d)
     base = f"https://docs.google.com/presentation/d/{d.pres_id}"
     # (text, searched): every card has a slide count and an as-of date, so the
     # finder leaves them out of the search.
@@ -253,16 +354,28 @@ def render_index(decks: list[Deck]) -> list[str]:
     )
 
 
+def count_line(n: int, b: int, missing: int) -> str:
+    """The sentence above the finder. `n` chains are listed, `b` of them with
+    a beginner deck, and `missing` chains on the timeline have no listed deck."""
+    noun = "deck" if n == 1 else "decks"
+    if missing or b == 0:
+        count = f"{n} {noun} so far" if missing else f"{n} {noun}, one for every kill chain"
+        return f"{count}, newest incident first."
+    if b < n:
+        also = "1 of them also has a beginner deck so far." if b == 1 else f"{b} of them also have a beginner deck so far."
+        return f"{n} {noun}, one for every kill chain, newest incident first. {also}"
+    return f"{n} kill chains, each with a beginner deck and a technical deck, newest incident first."
+
+
 def render_region(decks: list[Deck], missing: int) -> list[str]:
     """The lines between the markers, before indentation. `missing` is how
     many kill chains on the timeline have no listed deck."""
     if not decks:
         return ['<p><span class="no-glossary">No decks are published yet.</span></p>']
     n = len(decks)
-    noun = "deck" if n == 1 else "decks"
-    count = f"{n} {noun} so far" if missing else f"{n} {noun}, one for every kill chain"
+    count = count_line(n, sum(1 for d in decks if d.beginner_id), missing)
     lines = [
-        f'<p><span class="no-glossary">{count}, newest incident first.</span></p>',
+        f'<p><span class="no-glossary">{count}</span></p>',
         *render_index(decks),
         '<div class="resource-grid">',
     ]
@@ -353,6 +466,22 @@ def _fixture(tmp: Path, mapping: dict, timeline: list[tuple], titles: dict[str, 
     return root
 
 
+BEGINNER_OUTLINE = """title: {slug}
+page: breaches/beginner/{slug}.html
+as-of: 2026-12-19
+promise: Beginner promise for {slug}.
+
+== One
+notes:
+Notes.
+
+== Two
+notes:
+Notes.
+"""
+
+ID_BEG = "1" + "B" * 43
+ID_BEG2 = "1" + "C" * 43
 ID_A = "1ExOZRRQkI7J50ZcIsKXauhiBhmZU_5Sw4M8mL9Gbtgg"
 ID_B = "1Aty73b-UmRXItQ-dC51cEAYf56ZvseqmrfUzMNpwP3c"
 
@@ -501,6 +630,85 @@ def self_test() -> int:
                "a pressed industry matches only the cards' industries lines")
         expect(sync(root, check=False) == 0 and (root / PAGE).read_text(encoding="utf-8") == page,
                "a second run with industries changes nothing")
+
+        # Beginner decks. aaa and bbb are chains with technical decks.
+        def with_beginner(sub, slugs, timeline=None):
+            r = _fixture(tmp / sub, {"aaa": {"id": ID_A}, "bbb": {"id": ID_B}},
+                         timeline or [("bbb", "2026"), ("aaa", "2024")])
+            (r / "breaches" / "beginner").mkdir()
+            (r / BEGINNER_DIR).mkdir(parents=True, exist_ok=True)
+            m = {}
+            for slug, pid in slugs.items():
+                (r / "breaches" / "beginner" / f"{slug}.html").write_text("x", encoding="utf-8")
+                (r / BEGINNER_DIR / f"{slug}.deck").write_text(
+                    BEGINNER_OUTLINE.format(slug=slug), encoding="utf-8")
+                m[slug] = {"id": pid}
+            (r / BEGINNER_DIR / "published.json").write_text(json.dumps(m), encoding="utf-8")
+            return r
+
+        root = with_beginner("11", {"aaa": ID_BEG})
+        expect(sync(root, check=False) == 0, "a chain with a beginner deck rewrites cleanly")
+        page = (root / PAGE).read_text(encoding="utf-8")
+        card_a = page[page.index('id="deck-aaa"'):]
+        card_b = page[page.index('id="deck-bbb"'):page.index('id="deck-aaa"')]
+        actions = re.findall(r'<a class="card-action" href="([^"]+)"[^>]*>([^<]+)</a>', card_a)
+        expect(actions == [
+            (f"https://docs.google.com/presentation/d/{ID_BEG}/export/pdf", "Download the PDF"),
+            (f"https://docs.google.com/presentation/d/{ID_BEG}/copy", "Make your own copy"),
+            (f"https://docs.google.com/presentation/d/{ID_A}/export/pdf", "Technical slides (PDF)"),
+            ("breaches/beginner/aaa.html", "Read the kill chain"),
+            ("breaches/aaa.html", "Technical version"),
+        ], "card_leads_with_beginner_deck: actions run beginner PDF, copy, technical PDF, beginner page, technical page")
+        expect(f'src="https://docs.google.com/presentation/d/{ID_BEG}/embed"' in card_a
+               and 'title="AAA beginner slide deck"' in card_a and ID_A + "/embed" not in card_a,
+               "card_leads_with_beginner_deck: the iframe shows the beginner deck")
+        expect("Beginner promise for aaa." in card_a and "What AAA did." not in card_a
+               and f"{2 + GENERATED_SLIDES} slides" in card_a and "As of 2026-12-19" in card_a
+               and 'data-technical>Technical version' in card_a,
+               "card_leads_with_beginner_deck: promise, slide count and as-of come from the beginner outline")
+        expect(sync(root, check=False) == 0 and (root / PAGE).read_text(encoding="utf-8") == page,
+               "idempotent_with_beginner: a second sync changes nothing")
+        expect(sync(root, check=True) == 0, "idempotent_with_beginner: --check passes after a rewrite")
+        expect("2 decks, one for every kill chain, newest incident first. 1 of them also has a beginner deck so far."
+               in page, "count_line_states: one of two has a beginner deck")
+
+        # A card with no beginner deck is what the tool writes without any
+        # beginner mapping.
+        plain = _fixture(tmp / "11p", {"aaa": {"id": ID_A}, "bbb": {"id": ID_B}}, [("bbb", "2026"), ("aaa", "2024")])
+        sync(plain, check=False)
+        plain_page = (plain / PAGE).read_text(encoding="utf-8")
+        expect(card_b == plain_page[plain_page.index('id="deck-bbb"'):plain_page.index('id="deck-aaa"')],
+               "card_without_beginner_unchanged: a card with no beginner deck is byte-equal to the plain card")
+
+        # The count line in each state.
+        expect(count_line(3, 0, 0) == "3 decks, one for every kill chain, newest incident first."
+               and count_line(3, 0, 2) == "3 decks so far, newest incident first.",
+               "count_line_states: no beginner deck, with and without chains missing")
+        expect(count_line(3, 2, 1) == "3 decks so far, newest incident first.",
+               "count_line_states: chains still missing keep today's line")
+        expect(count_line(3, 2, 0)
+               == "3 decks, one for every kill chain, newest incident first. 2 of them also have a beginner deck so far."
+               and count_line(3, 1, 0)
+               == "3 decks, one for every kill chain, newest incident first. 1 of them also has a beginner deck so far.",
+               "count_line_states: some chains have a beginner deck")
+        expect(count_line(3, 3, 0) == "3 kill chains, each with a beginner deck and a technical deck, newest incident first.",
+               "count_line_states: every chain has both decks")
+        root = with_beginner("12", {"aaa": ID_BEG, "bbb": ID_BEG2})
+        sync(root, check=False)
+        both = (root / PAGE).read_text(encoding="utf-8")
+        expect("2 kill chains, each with a beginner deck and a technical deck, newest incident first." in both
+               and "so far" not in both, "count_line_states: rendered when every chain has both")
+
+        # A beginner entry whose chain has no listed technical deck.
+        root = with_beginner("13", {"zzz": ID_BEG})
+        (root / "breaches" / "zzz.html").write_text("x", encoding="utf-8")
+        expect(sync(root, check=False) == 1, "beginner_without_technical_reported")
+        root = with_beginner("14", {"aaa": ID_BEG})
+        (root / BEGINNER_DIR / "aaa.deck").unlink()
+        expect(sync(root, check=False) == 1, "a beginner deck with no outline is a finding")
+        root = with_beginner("15", {"aaa": ID_BEG})
+        (root / "breaches" / "beginner" / "aaa.html").unlink()
+        expect(sync(root, check=False) == 1, "a beginner deck with no beginner page is a finding")
 
         # No decks: the region says so rather than rendering an empty grid.
         root = _fixture(tmp / "9", {}, [("aaa", "2026")])

@@ -192,8 +192,12 @@ def _route(root: Path):
     return handle
 
 
-def _render_pngs(page: Path, wanted: dict[str, Path]) -> None:
-    """Screenshot each target's <svg> on page into its path."""
+def _render_pngs(page: Path, wanted: dict[str, Path], root: Path | None = None) -> None:
+    """Screenshot each target's <svg> on page into its path. The tree under
+    root (the page's own folder when None) is served at ORIGIN, so a page in
+    a subfolder of root loads the root-relative stylesheets it names."""
+    root = (root or page.parent).resolve()
+    rel = page.resolve().relative_to(root).as_posix()
     try:
         from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import sync_playwright
@@ -205,8 +209,8 @@ def _render_pngs(page: Path, wanted: dict[str, Path]) -> None:
             try:
                 pg = browser.new_page(device_scale_factor=DEVICE_SCALE, color_scheme="light",
                                       viewport={"width": 1280, "height": 900})
-                pg.route("**/*", _route(page.parent))
-                pg.goto(f"{ORIGIN}/{page.name}", wait_until="networkidle")
+                pg.route("**/*", _route(root))
+                pg.goto(f"{ORIGIN}/{rel}", wait_until="networkidle")
                 if not pg.evaluate(STYLESHEET_JS):
                     raise FigureError(f"{page.name}: its stylesheet (style.css) did not load, so its "
                                       "pictures would render unstyled")
@@ -234,18 +238,20 @@ def _render_pngs(page: Path, wanted: dict[str, Path]) -> None:
         raise FigureError(f"{page.name}: Playwright could not render it: {e}") from None
 
 
-def render_figure_pngs(page: Path, targets: list[str], out: Path) -> dict[str, Path]:
+def render_figure_pngs(page: Path, targets: list[str], out: Path, root: Path | None = None) -> dict[str, Path]:
     """PNGs of the targets on page (figure ids, or "hero"), at
     out/<page stem>/<target>-<first 12 of its SVG hash>.png. One browser
     renders every target not already there; a cached PNG is never rendered
-    again."""
+    again. root is the folder served as the site's root, the page's own
+    folder when None; a page in a subfolder (breaches/beginner/) needs the
+    repository root."""
     html = page.read_text(encoding="utf-8")
     paths = {
         t: out / page.stem / f"{t}-{_target_sha(html, t, page)[:12]}.png" for t in dict.fromkeys(targets)
     }
     todo = {t: p for t, p in paths.items() if not p.is_file()}
     if todo:
-        _render_pngs(page, todo)
+        _render_pngs(page, todo, root)
     return paths
 
 

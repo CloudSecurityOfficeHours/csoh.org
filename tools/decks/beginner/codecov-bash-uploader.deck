@@ -1,0 +1,256 @@
+title: Codecov Bash Uploader 2021
+page: breaches/beginner/codecov-bash-uploader.html
+as-of: 2026-12-19
+promise: In 2021 an attacker added one line to a small program from Codecov that tens of thousands of organizations ran every time they built their software, and the line sent their secrets out until a customer noticed.
+
+== At a glance
+layout: stats
+stat: 2 months | before anyone noticed | January 31 to April 1, 2021
+stat: One line | was the attacker's whole change to the script | a script is a small program, here one from Codecov
+stat: Found by a customer | who checked the script | not by monitoring
+stat: Also affected | HashiCorp, Twilio, Rapid7 and Confluent | each company said it was affected
+notes:
+Here is the story in four tiles. Codecov is a company. One of its products was the Bash Uploader. It is a script, which means a small program. Tens of thousands of organizations ran it each time they built their software.
+First tile: two months passed before anyone noticed. That was from January 31 to April 1, 2021.
+Second: the attacker's entire change to the script was one line.
+Third: the attack was found by a customer who checked the script. It was not found by monitoring.
+Fourth: other companies were hit too. HashiCorp, Twilio, Rapid7 and Confluent each said they were affected. Step three comes back to them.
+
+== What happened
+layout: text
+In 2021 an attacker secretly changed the Bash Uploader, a small program from Codecov. Tens of thousands of organizations ran it each time they built their software. With a leaked key, the attacker added one line that sent secrets out.
+notes:
+The attacker changed the script in Codecov's own storage, where pipelines downloaded it from. This deck tells the story in five steps. Steps one to three are the attacker's. Step four is how the attack was found, and step five is the damage.
+In 2021 an attacker secretly changed the Bash Uploader, a small program from the company Codecov that tens of thousands of organizations ran every time they built their software. A mistake in how Codecov built a Docker image, a packaged copy of software, exposed a key to the storage holding that program. The attacker used the key to add one line, which sent each build's secrets to the attacker's own server. It ran for two months before a customer noticed that the file had changed.
+
+== Ideas to know first
+layout: ideas
+idea: Build pipeline | Automation that turns code into software, tests it and delivers it. Each run is a build. It also runs other firms' scripts.
+idea: Credentials | Secrets proving who a person or program is, like a password, key or token. Whoever copies them can act as their owner.
+idea: Environment variables | Named values a running program can read. Builds commonly get credentials this way, so every program a build runs can read them.
+idea: Container image | A packaged copy of a program and all it needs, ready to run elsewhere. Docker is a common tool for building them.
+idea: Bucket | A named store for files in cloud storage. Codecov kept the Bash Uploader in one, and pipelines downloaded it from there.
+notes:
+A build pipeline is automation. It turns a company's code into working software, tests it and delivers it, each time the code changes. Each run is called a build. Pipelines also run small programs, called scripts, from outside companies. One was Codecov's Bash Uploader. It reports how much of the code the tests checked.
+Credentials are secret values that prove who a person or program is. For a person it is a password. For a program it is a key or token. Anyone who copies them can act as their owner. The attacker got in with one stolen credential and used it to take many more.
+Environment variables are named values that a running program can read. Pipelines commonly give a build its credentials this way. So every program the build runs can read all of them.
+A container image is a packaged copy of a program and everything it needs, ready to start on another computer. Docker is a common tool for building them, so people also say Docker image.
+A bucket is a named store for files in cloud storage. Codecov kept the Bash Uploader in a bucket on Google Cloud Storage, Google's storage service. Pipelines downloaded it from there each time they ran it.
+
+== The whole attack on one map
+layout: figure
+figure: pl-map-title
+caption: none
+Follow the numbers. Everything inside the dashed box belongs to Codecov. The attacker and the customers' pipelines, the real target, sit outside it.
+notes:
+Follow the numbers on the map. Everything inside the dashed box belongs to Codecov. That is its Docker image, which had a key left in it, and its storage bucket, which serves the uploader.
+The attacker starts outside the box at the top left. The customers' pipelines, the real target, sit outside it at the bottom left. The attacker's own server sits outside it too.
+The next slide walks the route one number at a time.
+
+== The route, number by number
+layout: route
+point: The attacker gets a storage key out of Codecov's Docker image and leaves with it.
+point: With that key, the attacker adds one line to the Bash Uploader in Codecov's storage bucket.
+point: Customers' pipelines download the script on every build and run the changed one whenever it is in place.
+point: The added line sends each build's environment variables, credentials included, to the attacker's server.
+notes:
+One. The attacker gets a storage key out of Codecov's Docker image, and the key goes back out with the attacker.
+Two. With that key, the attacker adds one line to the Bash Uploader in Codecov's storage bucket.
+Three. Customers' pipelines download the script on every build. They run the changed one whenever it is in place.
+Four. The added line sends each build's environment variables, credentials included, to the attacker's server.
+Next come the five steps, one at a time.
+
+== An error in building Codecov's Docker image let a storage key out
+layout: step
+stage: 01
+phase: Getting the Storage Key
+On January 31, 2021, an error in how Codecov built its Docker image let the attacker get a key out. The key could change files in the bucket serving the Bash Uploader.
+picture: A firm locks its master sheet in a cabinet and sends workshops copies. By mistake, it packs the key in a kit. Whoever finds it can change every later copy.
+why: Anyone with a copy of an image can take out what was left in it. One key was enough, because pipelines ran the file without checking it.
+word: Initial access | The step where an attacker first gets a foothold in someone else's system. Here, one key taken from an image.
+notes:
+On January 31, 2021, an attacker used an error in how Codecov built its Docker image to get a key out of it.
+Codecov's error was of this kind: images are built in layers, and a secret used in an early layer can still be dug out after a later layer deletes it.
+The key was for Google Cloud Storage. It could change the files in the bucket that served the Bash Uploader. The attacker needed no flaw in Codecov's product itself. That one key was the attacker's initial access. And it could change a script that tens of thousands of organizations downloaded and ran on every build.
+Picture an outside firm with a master instruction sheet in a locked cabinet. At the end of every shift, it hands a fresh copy to thousands of workshops. By mistake, the firm leaves the cabinet key inside a kit it packed. Whoever gets the key out can change the master sheet, and every copy made after it.
+The last line of each step gives the technical version's name for it, with its code from MITRE ATT&CK. That is a public catalogue of attacker techniques.
+On the technical page this step is Initial Access. T1552.001 Credentials In Files T1078.004 Valid Accounts: Cloud Accounts
+
+== The attacker added one line that sent each build's secrets out
+layout: step
+stage: 02
+phase: Changing the Script
+The attacker added one line to the Bash Uploader that sent the build's environment variables out. The script already sent out coverage data, a test report, so one more message was close to invisible.
+picture: Someone adds one line to the master sheet: copy every key on your ring and post the copies here. Workers already post a tally, so it looks normal.
+why: Pipelines downloaded the script fresh on every build and ran it at once, without checking it was the file Codecov meant to publish.
+word: Supply-chain attack | Changing software on its way from a supplier to its users, so the harm arrives through a channel they trust.
+notes:
+With the key, the attacker changed the Bash Uploader. The change was one added line. It sent the build's environment variables to the attacker's own server. There was nothing else: no disguise and no second program.
+The script's normal job was to send coverage data over the network. Coverage data is a report on how much code the tests checked. So one more message going out was close to invisible.
+The harm rode along inside a supplier's software. That makes this a supply-chain attack. Here the supplier was Codecov.
+The attacker made the change again and again over the two months, not just once. That suggests the attacker was putting the line back each time Codecov's own updates replaced the file.
+Pipelines downloaded the script fresh on every build and ran it at once. They did not check that it was the file Codecov meant to publish. So whether it was safe depended on what Codecov's storage held that day.
+On the technical page this step is Supply Chain. T1195.002 Compromise Software Supply Chain
+
+== The same uploader, before and after one added line
+layout: compare
+col: The script Codecov wrote | The pipeline runs the uploader. | The uploader sends the coverage data. | Codecov gets the coverage report.
+col: With the attacker's line | The pipeline runs the uploader. | The uploader also sends the environment variables. | The attacker gets every credential the build holds.
+notes:
+Here is the same uploader, before and after one added line.
+On the left is the script Codecov wrote. The pipeline runs the uploader. The uploader sends the coverage data. Codecov gets the coverage report.
+On the right is the script with the attacker's line. The pipeline runs the uploader, just as before. But now the uploader also sends the environment variables to the attacker's server. The attacker gets every credential the build holds.
+
+== Every build that ran the changed script sent out all its credentials
+layout: step
+stage: 03
+phase: Collecting Every Secret
+The uploader runs late, when a build holds everything it needed. The added line took it all: cloud keys, signing keys, database logins, tokens. Codecov counts 108 windows of time when the changed script ran.
+picture: By the end of a shift, the worker carries every key the job needed, plus the workshop's seal. The extra line has the worker post copies of them all.
+why: The build kept every credential where any program it ran could read them, outside tools included. So stealing them took one added line, not a break-in.
+word: Exfiltration | Copying data out of a system to somewhere the attacker controls. Here every build did the copying itself.
+word: Signing key | A secret key used to stamp software so users can check it came from its maker. Whoever holds a copy can stamp fakes.
+word: Credential access | The step of an attack where passwords, keys or tokens are stolen.
+notes:
+The uploader runs late in a build. By then the build holds everything it needed to build, test and deliver the software. That includes what it needs to sign the software as genuine.
+The added line took all of it at once. That meant keys to cloud accounts, signing keys, logins for databases, and tokens for other services. This exfiltration happened on every build that ran the changed script.
+The changed version came and went, as step two described. Codecov counts 108 windows of time between January 31 and April 1 when builds were running it.
+HashiCorp is a company that makes tools many cloud teams use. It disclosed that the exposed data included its GPG signing key. GPG is a widely used signing tool. HashiCorp used that key to sign its software releases so users could check them. HashiCorp had to replace the key. Twilio, Rapid7 and Confluent also said they were affected. Rapid7 confirmed source code was exposed.
+In the workshop picture, one workshop later said publicly that its seal was among the copies.
+On the technical page this step is Credential Access. T1552.007 Unsecured Credentials: Container API T1041 Exfiltration Over C2 Channel
+
+== The uploader's job, and what it could read
+layout: compare
+col: What the uploader is for | Send the coverage data to Codecov.
+col: What the build let it read | Keys to cloud accounts | Signing keys | Logins for databases | Tokens for other services
+notes:
+Here is the uploader's job beside what it could read.
+The uploader is for one thing: sending the coverage data to Codecov.
+But the build let it read much more. It could read keys to cloud accounts, signing keys, logins for databases, and tokens for other services.
+
+== A customer checked the script's hash, and it did not match
+layout: step
+stage: 04
+phase: How It Was Found
+On April 1, 2021, a customer worked out the hash of their copy of the Bash Uploader. They compared it with the value published on GitHub, a site for sharing code. It did not match.
+picture: A fingerprint of the real sheet hangs on a public board, with instructions to compare. Almost no workshop does. After two months, one does, and the sheet does not match.
+word: Hash | A short fingerprint worked out from a file, such as a SHA-256 hash. Change one character and the hash comes out completely different.
+word: Dwell time | How long an attacker has access before anyone notices. Here it was two months.
+notes:
+On April 1, 2021, a customer checked the copy of the Bash Uploader they had downloaded. They worked out its hash, a short fingerprint calculated from the file. The method they used is called SHA-256. Then they compared it with the value published on GitHub, a site where code is shared. The two did not match. Codecov investigated, and two months of credentials being sent out came to an end.
+The published value sat on GitHub. It was not in the storage the attacker's key could change. Codecov's documentation offered this check, and almost nobody did it. It worked perfectly, but it was optional. So it caught the attack sixty days late, after two months of dwell time.
+Codecov told the public on April 15. From April 29 it told affected organizations which environment variables may have leaked.
+On the technical page this step is Detection. It has no ATT&CK code, because it is the defenders' side of the story.
+
+== The damage landed on customers, wherever their stolen credentials reached
+layout: step
+stage: 05
+phase: Counting the Damage
+The blast radius covered customers' builds and every system their stolen credentials could open. Codecov did not say how many customers were affected. Most had no credential inventory, so they had to rotate every secret.
+picture: Each copied key opens doors somewhere else. Every workshop now has to change every lock its keys open, and most never wrote down which keys were on the ring.
+why: Customers trusted Codecov's script with everything their builds held. So one change at Codecov reached every build that ran the changed script.
+word: Blast radius | How far the damage spreads from one stolen key or broken system.
+word: Credential rotation | Replacing a credential with a new one and cancelling the old one, so a stolen copy stops working.
+word: Credential inventory | A list of every credential an organization has, who owns it and what it opens.
+notes:
+Codecov's own systems were barely the point. The blast radius spread across its customers' builds. It also spread across every system their stolen credentials could open. Codecov did not say how many customers were affected. For many organizations, nobody could say which of their own systems were exposed.
+Each affected organization needed a credential inventory. That is a list of every secret that had ever passed through its builds. Most found out during the incident that they had none. So the response meant credential rotation for every secret. That is expensive when nobody has planned for it.
+Each copied key opens doors somewhere else: a cloud account, a database, a store of code.
+On the technical page this step is Impact. T1199 Trusted Relationship
+
+== Words to know
+layout: words
+word: Build pipeline | Automation that turns code into working software, tests it and delivers it.
+word: Credentials | Secrets that prove who a person or program is, like a password, key or token.
+word: Environment variables | Named values a running program can read, often a build's credentials.
+word: Container image | A packaged copy of a program and all it needs.
+word: Bucket | A named store for files in cloud storage.
+word: Initial access | The step where an attacker first gets a foothold.
+word: Supply-chain attack | Changing software on its way from a supplier to its users.
+word: Exfiltration | Copying data out to somewhere the attacker controls.
+notes:
+Here are the words this deck has used, in the order we met them. This slide has the five ideas from the start and the words from steps one to three.
+A build pipeline is automation that turns code into working software, tests it and delivers it. Credentials are secrets that prove who a person or program is. Environment variables are named values a running program can read. Builds commonly get their credentials this way. A container image is a packaged copy of a program and all it needs. A bucket is a named store for files in cloud storage.
+Initial access is the step where an attacker first gets a foothold in someone else's system. A supply-chain attack changes software on its way from a supplier to its users. Exfiltration is copying data out of a system to somewhere the attacker controls.
+
+== More words to know
+layout: words
+word: Signing key | A secret key that stamps software so users can check who made it.
+word: Credential access | The step of an attack where passwords, keys or tokens are stolen.
+word: Hash | A short fingerprint worked out from a file.
+word: Dwell time | How long an attacker has access before anyone notices.
+word: Blast radius | How far the damage spreads from one stolen key or broken system.
+word: Credential rotation | Replacing a credential and cancelling the old one.
+word: Credential inventory | A list of every credential, who owns it and what it opens.
+notes:
+These are the words from steps three, four and five.
+A signing key is a secret key used to stamp software, so its users can check that it really came from its maker. Credential access is the step of an attack where passwords, keys or tokens are stolen.
+A hash is a short fingerprint worked out from a file. Change even one character of the file and the hash comes out completely different. Dwell time is how long an attacker has access before anyone notices.
+Blast radius is how far the damage spreads from one stolen key or broken system. Credential rotation means replacing a credential with a new one and cancelling the old one, so a stolen copy stops working. A credential inventory is a list of every credential an organization has, who owns it and what it opens.
+
+== How this could have been stopped
+layout: defenses
+defense: Step 1 | Keep credentials out of container images. | Give builds secrets in a way that never stores them in the image. Treat any secret ever in an image as exposed.
+defense: Step 2 | Never run a downloaded script without checking it first. | Check its hash before every run and stop the build if it does not match. The customer who found this proved it works.
+defense: Step 3 | Keep long-lived credentials out of the build. | Use credentials that expire within minutes, and give outside tools a separate part of the build with no credentials to steal.
+notes:
+There are six defenses, each tied to a step.
+Step 1. Keep credentials out of container images. Give a build its secrets in a way that never stores them in the image. Scan finished images for any that slip in. Treat any secret that was ever in an image as exposed, even if a later layer deleted it.
+Step 2. Never run a downloaded script without checking it first. Keep a copy of a known version. Check its hash before every run, and stop the build if it does not match. The customer who found this attack proved that the check works.
+Step 3. Keep long-lived credentials out of the build. Use credentials that are made for a single run and expire within minutes. Give each part of a build only the secrets it needs. Run outside tools in a separate part that holds no credentials they could steal.
+
+== How this could have been stopped, continued
+layout: defenses
+defense: Step 3 | Let build machines send data only where they need to. | Block outgoing connections except to a short list of known services. The attacker's one line would then have failed to send anything.
+defense: Steps 2 and 4 | Check from outside that a published file is still the right one. | Codecov did not notice for two months that its script had changed. Keep comparing what you serve with what you meant to serve.
+defense: Step 5 | Keep a list of every secret each pipeline holds. | Record who owns each one, what it opens and how to replace it. Then practise replacing them all.
+notes:
+Also step 3. Let build machines send data only where they need to. Block outgoing connections from builds except to a short list of known services, and alert on anything else. The attacker's one line would then have failed to send anything.
+Steps 2 and 4. Check from outside that a published file is still the right one. Codecov did not notice for two months that its own script had been changed. A company whose customers download and run its files should keep comparing what it serves with what it meant to serve.
+Step 5. Keep a list of every secret each pipeline holds. Record who owns each one, what it opens and how to replace it. Then practise replacing them all. An organization that can do that in an afternoon faces an incident like this very differently.
+
+== Talk it over
+layout: question
+Why could the Bash Uploader read every credential a build held? Why did the changed script go unnoticed for two months?
+notes:
+Take a few minutes on these. Both answers are on slides we have already seen: the idea of environment variables, and steps two and four.
+
+== Answers
+layout: answer
+Builds commonly get credentials as environment variables, so every program a build runs can read them. Pipelines ran the script without checking it, and almost nobody did the hash check Codecov offered.
+notes:
+First question. Pipelines commonly give a build its credentials as environment variables. So every program the build runs can read all of them, outside tools like the uploader included.
+Second question. Pipelines downloaded the script fresh on every build and ran it at once, without checking it. Codecov's documentation offered a hash check, and almost nobody did it. Codecov itself did not notice for two months that its own script had been changed.
+
+== Talk it over again
+layout: question
+What did the customer compare to find the attack? What would have happened to the attacker's line if builds could only send data to a short list of known services?
+notes:
+Two more questions. The first one is answered in step four. The second one is answered in the defenses.
+
+== Answers
+layout: answer
+The customer compared the hash of their copy of the script with the value published on GitHub, and the two did not match. The attacker's one line would have failed to send anything.
+notes:
+First question. The customer worked out the hash of the copy of the Bash Uploader they had downloaded. They compared it with the value published on GitHub, which the attacker's key could not change. The two did not match.
+Second question. If builds could send data only to a short list of known services, the attacker's one line would have failed to send anything.
+
+== Want the detail?
+layout: links
+The technical page covers the same five steps with more detail: how image layers can keep a deleted secret, customer counts, Mercari's account of what stolen credentials reached, and later attacks. It has its own slide deck.
+link: The technical version | https://csoh.org/breaches/codecov-bash-uploader.html
+notes:
+This deck stays at the beginner level. The technical version covers the same five steps with the details left out here. It explains how image layers can keep a deleted secret, and the build settings that keep secrets out of images. It gives customer counts from Codecov and GitGuardian. It has Mercari's account of what stolen credentials reached. It also covers the later attacks that repeated this pattern.
+The technical page has its own slide deck too.
+
+== Sources
+layout: links
+link: Codecov: Bash Uploader security update | https://about.codecov.io/security-update/
+link: GitGuardian: Supply chain breach breakdown | https://blog.gitguardian.com/codecov-supply-chain-breach/
+link: CyberArk: Breaking down the Codecov attack | https://web.archive.org/web/20260519003036/https://www.cyberark.com/resources/blog/breaking-down-the-codecov-attack-finding-a-malicious-needle-in-a-code-haystack
+link: CNCF TAG Security: Codecov catalog entry | https://tag-security.cncf.io/community/catalog/compromises/2021/codecov/
+link: MITRE T1195.002 | https://attack.mitre.org/techniques/T1195/002/
+link: Mercari incident report | https://about.mercari.com/en/press/news/articles/20210521_incident_report/
+notes:
+These are the primary sources for this story.
+The first is Codecov's own security update.

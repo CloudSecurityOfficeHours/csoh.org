@@ -45,7 +45,12 @@ tools/decks/breaches/published.json holds, per slug, the Google Slides id,
 the outline hash, the hash of the page's <main> text and the publish date. A
 deck is stale when its outline or its page changed since it was recorded.
 --stamp writes each mapped page's one deck line (data-breach-deck) right
-after the last pm-link line in inc-header.
+after the last pm-link line in inc-header, and each breach-timeline.html
+card's deck strip. The strip reads both this mapping and the beginner decks'
+(tools/decks/beginner/published.json, read from disk): where a chain's
+beginner deck is published it leads the strip and the technical deck's PDF
+follows. build_beginner_decks.py writes the strip through the same
+timeline_plan, so either tool's --stamp or --record leaves it the same.
 
 --build renders an outline to tools/decks/breaches/build/<slug>.pptx with
 tools/breach_deck_render.py, the one breach deck module that imports
@@ -81,7 +86,7 @@ import re
 import sys
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from urllib.parse import urldefrag, urljoin, urlsplit
@@ -157,6 +162,8 @@ class LayoutSpec:
     # Control lines that must be present.
     requires: tuple[str, ...] = ()
     max_prose_words: int = MAX_PROSE_WORDS
+    # The most words one typed field may hold.
+    max_field_words: int = MAX_FIELD_WORDS
 
 
 # Every layout either kind can use; a DeckKind's `layouts` says which of
@@ -205,7 +212,23 @@ LAYOUTS: dict[str, LayoutSpec] = {
     # how-to outlines write it, drawn in the how-to renderer's code box.
     # Only the topic kind takes it.
     "code": LayoutSpec({}, "optional", ("code",)),
+    # The beginner kind's layouts. A step slide reuses stage: (the page's
+    # two-digit step number) and phase: (the step's label after "Step N: ").
+    "step": LayoutSpec(
+        {"picture": (1, 1, 1, 1), "why": (0, 1, 1, 1), "word": (0, 3, 2, 2)},
+        "required",
+        ("stage", "phase"),
+        max_prose_words=35,
+        max_field_words=30,
+    ),
+    "ideas": LayoutSpec({"idea": (2, 5, 2, 2)}, "optional", max_field_words=22),
+    "route": LayoutSpec({"point": (3, 8, 1, 1)}, "optional", max_field_words=20),
+    "words": LayoutSpec({"word": (3, 8, 2, 2)}, "optional", max_field_words=20),
+    "defenses": LayoutSpec({"defense": (2, 4, 3, 3)}, "optional", max_field_words=24),
 }
+
+# The layouts only the beginner kind takes; every other kind subtracts them.
+BEGINNER_LAYOUTS: frozenset[str] = frozenset({"step", "ideas", "route", "words", "defenses"})
 
 @dataclass
 class BSlide:
@@ -315,7 +338,9 @@ class DeckKind:
 # The breach timeline: each kill chain card whose chain has a published deck
 # ends, after its link, with the deck's links and a closed slide preview. The
 # preview is titled with the incident's name, the card title's part before
-# " - ".
+# " - ". Where the chain's beginner deck is published it leads the strip (its
+# PDF, copy and preview) and the technical deck's PDF follows; see
+# timeline_plan.
 BREACH_HUB = CardHub(
     page="breach-timeline.html",
     attr="data-breach-hub-deck",
@@ -325,6 +350,8 @@ BREACH_HUB = CardHub(
     name_re=re.compile(r'<h2\b[^>]*\bclass="breach-card-title"[^>]*>(?P<name>.*?)</h2\s*>', re.S),
     noun="kill chain",
     short_name=lambda name: name.split(" - ", 1)[0],
+    lead_label="Technical slides (PDF)",
+    lead_word="beginner",
 )
 
 BREACH = DeckKind(
@@ -335,7 +362,7 @@ BREACH = DeckKind(
     header_keys=HEADER_KEYS,
     page_re=PAGE_RE,
     # Breach slides carry no pictures and no code.
-    layouts=frozenset(LAYOUTS) - {"figure", "list", "code"},
+    layouts=frozenset(LAYOUTS) - {"figure", "list", "code"} - BEGINNER_LAYOUTS,
     control_keys=frozenset(CONTROL_KEYS),
     min_slides=MIN_SLIDES,
     max_slides=MAX_SLIDES,
@@ -351,8 +378,8 @@ BREACH = DeckKind(
     entry_keys=("id", "outline_sha256", "page_sha256", "published"),
     page_state=lambda deck, html: {"page_sha256": page_sha256(html)},
     page_changes=lambda deck, entry, html: _page_hash_changes(entry, html),
-    extra_plan=lambda mapping: BREACH_HUB.plan(ROOT, mapping),
-    extra_findings=lambda mapping: BREACH_HUB.check(ROOT, mapping),
+    extra_plan=lambda mapping: _breach_timeline_plan(mapping),
+    extra_findings=lambda mapping: _breach_timeline_findings(mapping),
 )
 
 
@@ -713,9 +740,9 @@ def slide_findings(s: BSlide, kind: DeckKind = BREACH) -> list[str]:
 
     fields = [f for rows in s.items.values() for row in rows for f in row]
     for f in fields:
-        if _words(f) > MAX_FIELD_WORDS:
+        if _words(f) > spec.max_field_words:
             out.append(
-                f"{s.where}: field {f[:30]!r} is {_words(f)} words; the limit is {MAX_FIELD_WORDS}"
+                f"{s.where}: field {f[:30]!r} is {_words(f)} words; the limit is {spec.max_field_words}"
             )
 
     columns = s.items.get("columns", [[]])[0] if s.items.get("columns") else []
@@ -1354,7 +1381,10 @@ def link_findings(slug: str, html: str, mapping: dict, kind: DeckKind = BREACH) 
 def read_mapping(kind: DeckKind = BREACH) -> tuple[dict, str | None]:
     """The mapping and None, or {} and why it cannot be read. A missing file
     is an empty mapping."""
-    path = mapping_path(kind)
+    return _read_mapping_file(mapping_path(kind))
+
+
+def _read_mapping_file(path: Path) -> tuple[dict, str | None]:
     if not path.exists():
         return {}, None
     try:
@@ -1364,6 +1394,52 @@ def read_mapping(kind: DeckKind = BREACH) -> tuple[dict, str | None]:
     if not isinstance(mapping, dict):
         return {}, f"{_rel(path)}: must be a JSON object keyed by slug"
     return mapping, None
+
+
+# The beginner decks' mapping, relative to ROOT. build_beginner_decks.py
+# imports this module, so this module reads that mapping from disk rather
+# than import its kind.
+BEGINNER_MAPPING = Path("tools") / "decks" / "beginner" / "published.json"
+
+
+def beginner_mapping() -> tuple[dict, str | None]:
+    """The beginner decks' mapping and None, or {} and why it cannot be
+    read. A missing file is an empty mapping."""
+    return _read_mapping_file(ROOT / BEGINNER_MAPPING)
+
+
+def _lead_ids(beginner: dict) -> dict[str, str]:
+    """slug -> beginner deck id, for every entry whose id is well formed."""
+    return {slug: pres_id for slug, entry in beginner.items() if (pres_id := _entry_id(entry))}
+
+
+def timeline_plan(technical: dict, beginner: dict) -> tuple[dict[Path, str], list[str]]:
+    """The timeline as --stamp writes it from both mappings: each card's
+    strip leads with the chain's beginner deck where one is published, and
+    is the technical deck's alone where only that one is. Both deck tools
+    stamp the timeline through this, so either writes the same strip."""
+    return BREACH_HUB.plan(ROOT, technical, lead=_lead_ids(beginner))
+
+
+def timeline_findings(technical: dict, beginner: dict) -> list[str]:
+    """Where the timeline differs from what timeline_plan writes."""
+    return BREACH_HUB.check(ROOT, technical, lead=_lead_ids(beginner))
+
+
+def _breach_timeline_plan(technical: dict) -> tuple[dict[Path, str], list[str]]:
+    """timeline_plan for the technical tool. An unreadable beginner mapping
+    stops --stamp, because stamping without it would drop every beginner
+    deck from the timeline."""
+    beginner, problem = beginner_mapping()
+    return ({}, [problem]) if problem else timeline_plan(technical, beginner)
+
+
+def _breach_timeline_findings(technical: dict) -> list[str]:
+    """timeline_findings for the technical tool. An unreadable beginner
+    mapping is reported in place of the timeline, which every lead strip
+    would otherwise fail."""
+    beginner, problem = beginner_mapping()
+    return [problem] if problem else timeline_findings(technical, beginner)
 
 
 def save_mapping(mapping: dict, kind: DeckKind = BREACH) -> None:
@@ -3097,6 +3173,150 @@ def _case_crosslink_skips_timeline_strip(tmp: Path) -> None:
         cp.REPO_ROOT = old
 
 
+ID_C = "1" + "C" * 43
+TL_ATTR = BREACH_HUB.attr
+TL_EXT = 'target="_blank" rel="noopener noreferrer"'
+
+
+def _tl_strip(lead: str | None, own: str | None, title: str) -> list[str]:
+    """A timeline card's two strip lines, spelled out from the plan's table:
+    the lead deck's PDF and copy (or the card's own when there is no lead),
+    the card's own PDF last when both are published, and the preview of the
+    deck that leads."""
+    from build_howto_decks import preview_html
+
+    first = lead or own
+    base = f"https://docs.google.com/presentation/d/{first}"
+    links = f'<a href="{base}/export/pdf" {TL_EXT}>PDF</a> <a href="{base}/copy" {TL_EXT}>Editable copy</a>'
+    if lead and own:
+        links += f' <a href="https://docs.google.com/presentation/d/{own}/export/pdf" {TL_EXT}>Technical slides (PDF)</a>'
+    ind = " " * 12
+    return [f'{ind}<p class="deck-actions" {TL_ATTR}><strong>Slides:</strong> {links}</p>',
+            ind + preview_html(first, TL_ATTR, title)]
+
+
+def _tl_cards() -> str:
+    return _timeline(_timeline_card("aa", "Aa Corp - Stolen keys"), _timeline_card("bb", "Bb - y"))
+
+
+def _strip_of(html: str) -> list[str]:
+    return [ln for ln in html.splitlines() if TL_ATTR in ln]
+
+
+def _case_hub_strip_lead_and_own(tmp: Path) -> None:
+    """A card whose chain has both decks leads with the lead deck's PDF, copy
+    and preview, and links its own deck's PDF last."""
+    plain = _tl_cards()
+    out = BREACH_HUB.stamp(plain, {"aa": {"id": ID_A}}, lead={"aa": ID_B})
+    strip = _strip_of(out)
+    assert strip == _tl_strip(ID_B, ID_A, "Preview of the Aa Corp beginner slides"), strip
+    lines = out.splitlines()
+    i = lines.index(strip[0])
+    assert lines[i - 1] == "            </a>" and lines[i + 2] == "        </li>", lines[i - 2: i + 3]
+    assert "\n".join(ln for ln in lines if ln not in strip) + "\n" == plain
+    assert out.count(ID_A) == 1 and out.count(ID_B) == 4, out
+
+
+def _case_hub_strip_lead_only(tmp: Path) -> None:
+    """A card whose chain has only the lead deck shows that deck alone."""
+    plain = _tl_cards()
+    out = BREACH_HUB.stamp(plain, {}, lead={"aa": ID_B})
+    assert _strip_of(out) == _tl_strip(ID_B, None, "Preview of the Aa Corp beginner slides"), _strip_of(out)
+    assert "Technical slides" not in out and out.count(ID_B) == 4, out
+
+
+def _case_hub_strip_own_only_unchanged(tmp: Path) -> None:
+    """With no lead deck for a card, its strip is the one the timeline has
+    always carried, whether lead is left out, None, empty or names another
+    card."""
+    plain = _tl_cards()
+    m = {"aa": {"id": ID_A}}
+    today = BREACH_HUB.stamp(plain, m)
+    assert _strip_of(today) == _tl_strip(None, ID_A, "Preview of the Aa Corp slides"), _strip_of(today)
+    for lead in (None, {}):
+        assert BREACH_HUB.stamp(plain, m, lead=lead) == today, lead
+        assert BREACH_HUB.findings(today, m, lead=lead) == [], lead
+    other = BREACH_HUB.stamp(plain, m, lead={"bb": ID_B})
+    assert other.split('id="bb-card"')[0] == today.split('id="bb-card"')[0], other
+    # An id that is not a Drive file id never reaches the page.
+    assert BREACH_HUB.stamp(plain, m, lead={"aa": 'X" onmouseover="alert(1)'}) == today
+
+
+def _case_hub_stamp_idempotent_with_lead(tmp: Path) -> None:
+    plain = _tl_cards()
+    m, lead = {"aa": {"id": ID_A}, "bb": {"id": ID_C}}, {"aa": ID_B}
+    once = BREACH_HUB.stamp(plain, m, lead=lead)
+    assert BREACH_HUB.stamp(once, m, lead=lead) == once
+    assert BREACH_HUB.findings(once, m, lead=lead) == []
+    # Without the lead deck the strip goes back to today's; without both
+    # decks the card goes back to plain.
+    assert BREACH_HUB.stamp(once, m) == BREACH_HUB.stamp(plain, m)
+    assert BREACH_HUB.stamp(once, {}) == plain
+    lead_only = BREACH_HUB.stamp(plain, {}, lead=lead)
+    assert BREACH_HUB.stamp(lead_only, {}, lead=lead) == lead_only
+    assert BREACH_HUB.stamp(lead_only, {}) == plain
+    swapped = BREACH_HUB.stamp(once, m, lead={"aa": ID_C})
+    assert ID_B not in swapped and swapped == BREACH_HUB.stamp(plain, m, lead={"aa": ID_C}), swapped
+
+
+def _case_hub_findings_lead_mismatch(tmp: Path) -> None:
+    plain = _tl_cards()
+    m, lead = {"aa": {"id": ID_A}}, {"aa": ID_B}
+    good = BREACH_HUB.stamp(plain, m, lead=lead)
+    assert BREACH_HUB.findings(good, m, lead=lead) == []
+    for html, mm, ll, needles in (
+        (good, m, {"aa": ID_C}, ("aa", "wrong")),
+        (good, m, None, ("aa", "wrong")),
+        (BREACH_HUB.stamp(plain, m), m, lead, ("aa", "wrong")),
+        (good, {}, lead, ("aa", "wrong")),
+        (plain, {}, lead, ("aa", "no deck")),
+        (BREACH_HUB.stamp(plain, {}, lead=lead), {}, None, ("aa", "not published")),
+        (good, m, {**lead, "zz": ID_C}, ("zz", "no card")),
+    ):
+        found = BREACH_HUB.findings(html, mm, lead=ll)
+        assert len(found) == 1 and all(n in found[0] for n in needles), (needles, found)
+
+
+def _case_timeline_reads_beginner_mapping(tmp: Path) -> None:
+    """The technical tool's --stamp, --record and --check read the beginner
+    mapping from disk: a chain whose beginner deck is published keeps it
+    leading the timeline strip, an id that is not a Drive file id is left
+    out, and an unreadable beginner mapping stops --stamp and is what
+    --check reports. The full round trip through both tools is the beginner
+    tool's timeline_stamp_from_either_tool."""
+    pages = {"aa": PM_PAGE, "bb": PM_PAGE}
+    _tree(tmp, {s: _build_outline(s) for s in pages}, pages, {s: _entry(ID_A) for s in pages})
+    beginner = tmp / BEGINNER_MAPPING
+    beginner.parent.mkdir(parents=True)
+    on_disk = {"aa": {"id": ID_B}, "bb": {"id": "short"}}
+    beginner.write_text(json.dumps(on_disk), encoding="utf-8")
+    tl = tmp / "breach-timeline.html"
+    plain = tl.read_text(encoding="utf-8")
+    both = {"aa": {"id": ID_A}, "bb": {"id": ID_A}}
+    with _rooted(tmp):
+        assert beginner_mapping() == (on_disk, None), beginner_mapping()
+        rc, out = _capture(stamp_all, BREACH)
+        assert rc == 0 and tl.read_text(encoding="utf-8") == BREACH_HUB.stamp(plain, both, lead={"aa": ID_B}), out
+        rc, out = _capture(stamp_all, BREACH)
+        assert rc == 0 and out == "", out
+        rc, out = _capture(check_all, BREACH)
+        assert "breach-timeline.html" not in out, out
+        rc, out = _capture(record, "aa", ID_C, BREACH)
+        moved = {**both, "aa": {"id": ID_C}}
+        assert rc == 0 and tl.read_text(encoding="utf-8") == BREACH_HUB.stamp(plain, moved, lead={"aa": ID_B}), out
+        beginner.write_text("{not json", encoding="utf-8")
+        before = _snapshot(tmp)
+        rc, out = _capture(stamp_all, BREACH)
+        assert rc == 1 and "tools/decks/beginner/published.json" in out and _snapshot(tmp) == before, out
+        rc, out = _capture(check_all, BREACH)
+        assert rc == 1 and "tools/decks/beginner/published.json" in out, out
+        # Control: with no beginner mapping the strip is today's again.
+        beginner.unlink()
+        assert beginner_mapping() == ({}, None)
+        rc, out = _capture(stamp_all, BREACH)
+        assert rc == 0 and tl.read_text(encoding="utf-8") == BREACH_HUB.stamp(plain, moved), out
+
+
 def _case_record_writes_both_hashes(tmp: Path) -> None:
     pages = {"aa": "<main><p>no header</p></main>\n", "bb": PM_PAGE}
     _tree(tmp, {s: _build_outline(s) for s in pages}, pages, {})
@@ -3140,7 +3360,64 @@ def _case_record_refuses_findings(tmp: Path) -> None:
     assert rc == 0, out
 
 
+def _beginner_findings(*lines: str) -> tuple[BSlide, list[str]]:
+    """Parse one slide under a kind that takes every layout, with its findings."""
+    kind = replace(BREACH, layouts=frozenset(LAYOUTS))
+    deck = parse_outline_text(_outline(_slide_text(*lines)), "d.deck", kind)
+    s = deck.slides[0]
+    return s, slide_findings(s, kind)
+
+
+def _case_layout_field_limit_per_layout(tmp: Path) -> None:
+    def step(words: int) -> list[str]:
+        return _beginner_findings(
+            "layout: step", "stage: 01", "phase: Getting a Password",
+            f"picture: {' '.join(['word'] * words)}", "why: Because.",
+            "A short plain sentence.",
+        )[1]
+
+    assert step(30) == [], step(30)
+    _only(step(31), "the limit is 30")
+    stats = _findings_of("layout: stats", f"stat: 1 | {' '.join(['w'] * 15)} | x", "stat: 2 | b | c")
+    _only(stats, "the limit is 14")
+
+
+def _case_step_parses(tmp: Path) -> None:
+    lines = [
+        "layout: step", "stage: 01", "phase: Getting a Password",
+        "picture: A phone with a login box", "why: It is how the attack began.",
+        "word: Infostealer | harmful software that steals saved passwords",
+        "word: Credential | a username and password pair",
+        "A short plain sentence.",
+    ]
+    s, found = _beginner_findings(*lines)
+    assert s.layout == "step" and s.stage == "01" and s.phase == "Getting a Password"
+    assert s.items["word"] == [
+        ["Infostealer", "harmful software that steals saved passwords"],
+        ["Credential", "a username and password pair"],
+    ], s.items["word"]
+    assert s.items["picture"] == [["A phone with a login box"]]
+    assert found == [], found
+    bare = _beginner_findings("layout: step", "stage: 01", "phase: P", "why: Because.", "Prose.")[1]
+    assert any("0 picture lines on a step slide; it takes 1" in f for f in bare), bare
+
+
+def _case_beginner_layouts_refused_for_breach(tmp: Path) -> None:
+    import build_topic_decks as btd
+
+    assert BEGINNER_LAYOUTS == {"step", "ideas", "route", "words", "defenses"}
+    for name in sorted(BEGINNER_LAYOUTS):
+        assert name in LAYOUTS, name
+        body = _body("== S", f"layout: {name}")
+        _raises(lambda: _parse(body), "unknown layout")
+        topic = btd.THEADER + body
+        _raises(lambda: parse_outline_text(topic, "d.deck", btd.TOPIC), "unknown layout")
+
+
 CASES: list = [
+    ("layout_field_limit_per_layout", _case_layout_field_limit_per_layout),
+    ("step_layout_parses", _case_step_parses),
+    ("beginner_layouts_refused_for_breach", _case_beginner_layouts_refused_for_breach),
     ("parse_ok", _case_parse_ok),
     ("missing_header", _case_missing_header),
     ("unknown_header_key", _case_unknown_header_key),
@@ -3223,6 +3500,12 @@ CASES: list = [
     ("timeline_findings", _case_timeline_findings),
     ("timeline_wired_into_stamp_and_check", _case_timeline_wired_into_stamp_and_check),
     ("crosslink_skips_timeline_strip", _case_crosslink_skips_timeline_strip),
+    ("hub_strip_lead_and_own", _case_hub_strip_lead_and_own),
+    ("hub_strip_lead_only", _case_hub_strip_lead_only),
+    ("hub_strip_own_only_unchanged", _case_hub_strip_own_only_unchanged),
+    ("hub_stamp_idempotent_with_lead", _case_hub_stamp_idempotent_with_lead),
+    ("hub_findings_lead_mismatch", _case_hub_findings_lead_mismatch),
+    ("timeline_reads_beginner_mapping", _case_timeline_reads_beginner_mapping),
     ("record_writes_both_hashes", _case_record_writes_both_hashes),
     ("record_refuses_findings", _case_record_refuses_findings),
 ]
