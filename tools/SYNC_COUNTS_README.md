@@ -29,7 +29,7 @@ Nothing is configured. Each number is derived from the thing it describes:
 | `breaches` | `breaches/*.html` files on disk |
 | `howto_guides` | `howto/*.html` files on disk |
 | `review_chains` | Per breach year review (`YEAR_REVIEWS`): distinct `breaches/` pages linked from that review's one chain table |
-| `decks` | Entries in the three `tools/decks/**/published.json` records (how-to, breach and topic decks that are published; speaker decks on `presentations.html` are not counted) |
+| `decks` | Entries in the four `tools/decks/**/published.json` records (how-to, breach, topic and beginner decks that are published; speaker decks on `presentations.html` are not counted) |
 | `feeds` | Length of the `FEEDS` list in `update_news.py` |
 | `glossary_terms` | `id="term-…"` anchors in `glossary.html` |
 | `ctfs` / `conferences` | `.resource-card` articles on that directory page |

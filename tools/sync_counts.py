@@ -747,7 +747,7 @@ def session_digests() -> int:
 
 
 def deck_count() -> int:
-    """Published slide decks we build: how-to, breach and topic decks.
+    """Published slide decks we build: how-to, breach, topic and beginner decks.
 
     Each family records its published decks in a `published.json` keyed by
     slug, written by that family's `build_*_decks.py --record`. An outline
@@ -757,7 +757,7 @@ def deck_count() -> int:
     """
     decks = REPO / "tools" / "decks"
     return sum(len(json.loads((decks / sub / "published.json").read_text(encoding="utf-8")))
-               for sub in ("", "breaches", "topics"))
+               for sub in ("", "breaches", "topics", "beginner"))
 
 
 def workflow_count() -> int:

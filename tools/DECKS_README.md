@@ -826,7 +826,7 @@ used as a dash.
   cross-linking run or a finder rewrite never marks a deck stale. `--stale`
   prints one line per reason: the outline changed (the public deck needs
   re-publishing) or the page changed (review the deck against the page).
-- The deck line is `<p class="page-meta u-mt-075" data-beginner-deck>` worded
+- The deck line is `<p class="u-mt-075" data-beginner-deck>` worded
   like the technical deck line, alone on its line at the end of the page's
   `inc-header`, after the stats. `--check` wants exactly one for a mapped
   page, none for an unmapped one, and no other Google Slides link on the page.

@@ -123,6 +123,9 @@ class BStep:
     techniques: set[str] = field(default_factory=set)
     # Its "New words" (term, definition), in page order.
     words: list[tuple[str, str]] = field(default_factory=list)
+    # The label on its plain-why paragraph ("Why it worked"), or "" when the
+    # step has none. A deck's why panel always reads "Why it worked".
+    why_label: str = ""
 
 
 @dataclass
@@ -162,6 +165,8 @@ BEGINNER_DECK_LINE_RE = bbd.deck_line_re(BEGINNER_DECK_ATTR)
 PRIMER_ICON_RE = re.compile(r"<span\b[^>]*" + btd._class_re("primer-icon") + r"[^>]*>.*?</span\s*>", re.S | re.I)
 LABEL_SPAN_RE = re.compile(r"<span\b[^>]*" + btd._class_re("plain-label") + r"[^>]*>(.*?)</span\s*>", re.S | re.I)
 # "Step 3: Looking Around Inside", once its icon is dropped.
+# The one label a deck's why panel can carry.
+WHY_WORKED = "Why it worked"
 STEP_LABEL_RE = re.compile(r"Step\s+(\d+)\s*:\s*(.+)")
 LI_RE = re.compile(r"<li\b[^>]*>(.*?)</li\s*>", re.S | re.I)
 DT_DD_RE = re.compile(r"<dt\b[^>]*>(.*?)</dt\s*>\s*<dd\b[^>]*>(.*?)</dd\s*>", re.S | re.I)
@@ -270,6 +275,10 @@ def _step(label_html: str, chunk: str, path: str) -> BStep:
         for box in _inner(chunk, "div", "plain-words")
         for dt, dd in DT_DD_RE.findall(box)
     ]
+    why = _inner(chunk, "p", "plain-why")
+    why_label = ""
+    if why and (lm := LABEL_SPAN_RE.search(why[0])) is not None:
+        why_label = _plain(lm.group(0))
     return BStep(
         num=num.group(1),
         label=m.group(2).strip(),
@@ -277,6 +286,7 @@ def _step(label_html: str, chunk: str, path: str) -> BStep:
         text=_plain(chunk),
         techniques=bbd.technique_ids(" ".join(_plain(p) for p in pro)),
         words=words,
+        why_label=why_label,
     )
 
 
@@ -656,6 +666,9 @@ def _slide_findings(s: bbd.BSlide, page: BeginnerPage, glossary: set[str], techn
         elif s.phase and _norm(s.phase) != step.label:
             out.append(f"{s.where}: phase {_norm(s.phase)!r} is not step {s.stage}'s label on the page, "
                        f"{step.label!r}")
+    if step is not None and s.items.get("why") and step.why_label != WHY_WORKED:
+        out.append(f"{s.where}: step {s.stage} has a why: line, but the page labels that reason "
+                   f"{step.why_label!r}; the why panel reads {WHY_WORKED!r}, so keep a different reason in the notes")
     for row in s.items.get("idea", []):
         if _norm(row[0]) not in page.ideas:
             out.append(f"{s.where}: idea {_norm(row[0])!r} is not one of the page's ideas to know first")
@@ -1456,6 +1469,20 @@ def _case_quote_not_on_page(tmp: Path) -> None:
          "press yes to stop it")
 
 
+def _case_why_label_not_worked(tmp: Path) -> None:
+    html = BPAGE.replace("Why it worked</span>A password works", "Why it failed</span>A password works", 1)
+    assert html != BPAGE, "plant did nothing"
+    with _rooted(_scratch(tmp, True)):
+        found = beginner_page_findings(_deck(), html, today=TODAY)
+    assert len(found) == 1 and "step 01" in found[0] and "Why it failed" in found[0], found
+
+
+def _case_why_label_worked_ok(tmp: Path) -> None:
+    found = _gate(tmp)
+    assert found == [], found
+    assert parse_beginner_page(BPAGE, BPATH).steps["01"].why_label == WHY_WORKED
+
+
 def _case_technique_on_slide(tmp: Path) -> None:
     _one(tmp, "why: A password works for whoever types it.",
          "why: A password works for whoever types it (T1078).", "technique T1078")
@@ -2033,6 +2060,8 @@ CASES = [
     ("clean_outline_style", _case_clean_outline_style),
     ("number_not_on_page", _case_number_not_on_page),
     ("quote_not_on_page", _case_quote_not_on_page),
+    ("why_label_not_worked", _case_why_label_not_worked),
+    ("why_label_worked_ok", _case_why_label_worked_ok),
     ("technique_on_slide", _case_technique_on_slide),
     ("technique_in_notes_wrong_step", _case_technique_in_notes_wrong_step),
     ("step_unknown", _case_step_unknown),
