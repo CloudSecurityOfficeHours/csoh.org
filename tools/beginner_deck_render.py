@@ -1280,7 +1280,6 @@ def _case_stats_fit_every_page(tmp: Path) -> None:
     tiles = _named(_slides(_render(tmp, deck))[k], "stat-tile")
     assert [t.text_frame.paragraphs[0].text for t in tiles] == ["3 days", "40 servers"]
     assert len({t.top for t in tiles}) == 1
-    template = deck.slides[k - 2]
     pages = sorted((bbd.ROOT / bb.BEGINNER.page_dir).glob("*.html"))
     assert pages, "no beginner pages to read"
     deck.slides = []
