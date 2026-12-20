@@ -16,7 +16,10 @@ Each card takes its title, promise and as-of date from the deck's outline,
 its slide count from the outline plus the slides the renderer generates (the
 cover, "how to use this deck" and the closing), its presentation id from the
 mapping, and its incident year, platform and "Industries hit" line from the
-deck's card on breach-timeline.html. The finder offers a button for each
+deck's card on breach-timeline.html. Its "Read the kill chain" link opens the
+beginner version when breaches/beginner/<slug>.html exists, with a "Technical
+version" link beside it, as tools/sync_beginner_links.py does on the rest of
+the page; otherwise it opens the technical page. The finder offers a button for each
 industry the listed decks carry (tools/breach_industries.py). Cards follow the timeline's order, newest incident
 first, so the list reads like the hub it comes from. Above the cards sits a
 card finder (tools/card_finder.py, card-finder.js): a search field and an
@@ -100,6 +103,7 @@ class Deck:
     year: str
     provider: str
     industries: tuple[str, ...] = ()
+    beginner: bool = False  # breaches/beginner/<slug>.html exists
 
 
 def timeline_order(timeline_html: str) -> dict[str, tuple[int, str, str, tuple[str, ...]]]:
@@ -178,6 +182,7 @@ def collect(root: Path) -> tuple[list[Deck], list[str], int]:
             year=year,
             provider=provider,
             industries=industries,
+            beginner=(root / "breaches" / "beginner" / f"{slug}.html").is_file(),
         )))
     placed.sort(key=lambda p: p[0])
     decks = [d for _, d in placed]
@@ -212,7 +217,12 @@ def render_card(d: Deck) -> list[str]:
         '    <div class="deck-actions">',
         f'        <a class="card-action" href="{base}/export/pdf" {EXT}>Download the PDF</a>',
         f'        <a class="card-action" href="{base}/copy" {EXT}>Make your own copy</a>',
-        f'        <a class="card-action" href="breaches/{d.slug}.html">Read the kill chain</a>',
+        # The beginner version is the default, as on every breach hub page
+        # (tools/sync_beginner_links.py), with the technical page beside it.
+        *([f'        <a class="card-action" href="breaches/beginner/{d.slug}.html">Read the kill chain</a>',
+           f'        <a class="card-action" href="breaches/{d.slug}.html" data-technical>Technical version</a>']
+          if d.beginner else
+          [f'        <a class="card-action" href="breaches/{d.slug}.html">Read the kill chain</a>']),
         "    </div>",
         # The preview shows without a toggle; loading="lazy" holds each
         # iframe back until its card nears the viewport.
@@ -401,6 +411,31 @@ def self_test() -> int:
         expect("\n        <div class=\"resource-grid\">\n" in first, "the region takes the start marker's indent")
         for link in (f"{ID_A}/export/pdf", f"{ID_A}/copy", f"{ID_A}/embed", 'href="breaches/aaa.html"'):
             expect(link in first, f"the card links {link}")
+
+        expect('Technical version' not in first and 'breaches/beginner/' not in first,
+               "a chain with no beginner page links only its technical page")
+
+        # A chain with a beginner page: the card opens it, with the technical
+        # page beside it, and a second run changes nothing.
+        root = _fixture(tmp / "1b", {"aaa": {"id": ID_A}, "bbb": {"id": ID_B}}, [("bbb", "2026"), ("aaa", "2024")])
+        (root / "breaches" / "beginner").mkdir()
+        (root / "breaches" / "beginner" / "aaa.html").write_text("x", encoding="utf-8")
+        expect(sync(root, check=True) == 1 and sync(root, check=False) == 0, "a beginner page is picked up")
+        page = (root / PAGE).read_text(encoding="utf-8")
+        card_b, card_a = page[page.index('id="deck-bbb"'):page.index('id="deck-aaa"')], page[page.index('id="deck-aaa"'):]
+        expect('<a class="card-action" href="breaches/beginner/aaa.html">Read the kill chain</a>' in card_a
+               and '<a class="card-action" href="breaches/aaa.html" data-technical>Technical version</a>' in card_a,
+               "a chain with a beginner page opens it, with the technical page beside it")
+        expect('<a class="card-action" href="breaches/bbb.html">Read the kill chain</a>' in card_b
+               and "Technical version" not in card_b, "a chain without one keeps the technical page alone")
+        expect(sync(root, check=True) == 0, "--check passes once the beginner link is written")
+
+        # A timeline card that opens the beginner page is read by its
+        # technical line (tools/sync_beginner_links.py writes both).
+        order = timeline_order('<li class="breach-card" id="q"><a class="breach-card-link" '
+                               'href="breaches/beginner/q.html"><span class="inc-year">2023</span></a>\n'
+                               '<p class="breach-card-alt"><a href="breaches/q.html" data-technical>T</a></p></li>')
+        expect(list(order) == ["q"], "a card opening the beginner page is read by its technical link")
 
         # One deck while another kill chain waits: singular count.
         root = _fixture(tmp / "2", {"aaa": {"id": ID_A}}, [("aaa", "2026"), ("zzz", "2025")])

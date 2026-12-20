@@ -731,7 +731,9 @@ def review_chains() -> dict:
         tables = re.findall(r"<table\b.*?</table>", text, re.DOTALL)
         if len(tables) != 1:
             raise SystemExit(f"{page}: expected one chain table, found {len(tables)}")
-        out[key] = len(set(re.findall(r'href="(?:\.\./)?breaches/([^"#?]+)', tables[0])))
+        # A chain counts once whether the table links its technical page or
+        # its beginner version (tools/sync_beginner_links.py), or both.
+        out[key] = len(set(re.findall(r'href="(?:\.\./)?breaches/(?:beginner/)?([^"#?/]+)', tables[0])))
     return out
 
 

@@ -25,6 +25,13 @@ breaches/:
     breach-lessons.html lacks its list entry (an <li>) or its table row (a <tr>)
     its incident year is 2021 or later and no year-in-review page links it
         (any year's review counts: some chains are reviewed in a later year)
+
+On breach-lessons.html and the year pages a link to the chain's beginner
+version (breaches/beginner/<slug>.html) counts as a link to the chain:
+tools/sync_beginner_links.py points those pages at the beginner version
+wherever one exists. A timeline card that opens the beginner version still
+carries the technical href on its "Technical version" line, so cards are
+read by that href.
     tools/decks/breaches/published.json has no deck for it
 
 The prose (page, card, README row, lessons entry, year-review row, preview
@@ -287,6 +294,7 @@ def check(root: Path) -> list[str]:
     for slug in pages:
         page = _read(root / "breaches" / f"{slug}.html")
         link = f"breaches/{slug}.html"
+        either = rf"breaches/(?:beginner/)?{re.escape(slug)}\.html"  # technical or beginner version
         image = f"{SITE}/img/og/breaches/{slug}.jpg"
         if f'("{link}"' not in og_list:
             findings.append(f"{slug}: tools/generate_og_images.py has no preview-image tuple for it")
@@ -300,10 +308,10 @@ def check(root: Path) -> list[str]:
         if f"csoh.org/{link}" not in readme:
             findings.append(f"{slug}: README.md has no row linking it")
         for tag, what in (("li", "list entry"), ("tr", "table row")):
-            if not re.search(rf"<{tag}\b[^>]*>(?:(?!</{tag}>).)*?{re.escape(link)}", lessons, re.S):
+            if not re.search(rf"<{tag}\b[^>]*>(?:(?!</{tag}>).)*?{either}", lessons, re.S):
                 findings.append(f"{slug}: breach-lessons.html has no {what} for it")
         year = years.get(slug, "")
-        if year.isdigit() and int(year) >= FIRST_REVIEWED_YEAR and not any(link in r for r in reviews):
+        if year.isdigit() and int(year) >= FIRST_REVIEWED_YEAR and not any(re.search(either, r) for r in reviews):
             findings.append(f"{slug}: no {REVIEW_GLOB} page links it")
         if slug not in decks:
             findings.append(f"{slug}: tools/decks/breaches/published.json has no deck for it")
@@ -494,6 +502,25 @@ def self_test() -> int:
                                           edit(r, "cloud-breach-year-in-review.html", "</a>",
                                                '</a><a href="breaches/mid-one.html">m</a>')))
         expect(has(f, "mid-one", "year-in-review"), "a link from the review hub alone does not count")
+
+        # The hub pages open each chain's beginner version where one exists
+        # (tools/sync_beginner_links.py): those links count, and a timeline
+        # card is read by the technical href on its "Technical version" line.
+        def beginner_links(r: Path) -> None:
+            for rel in ("breach-lessons.html", "cloud-breach-year-in-review-2026-h1.html"):
+                p = r / rel
+                p.write_text(p.read_text(encoding="utf-8").replace('href="breaches/', 'href="breaches/beginner/'),
+                             encoding="utf-8")
+            edit(r, "breach-timeline.html", '<a class="breach-card-link" href="breaches/mid-one.html">\n',
+                 '<a class="breach-card-link" href="breaches/beginner/mid-one.html">\n')
+            edit(r, "breach-timeline.html", '            </a>\n        </li>\n        <li class="breach-card" id="old-one">',
+                 '            </a>\n            <p class="breach-card-alt"><a href="breaches/mid-one.html" '
+                 'data-technical>Technical version</a></p>\n        </li>\n        <li class="breach-card" id="old-one">')
+        f = planted("beginner", beginner_links)
+        expect(f == [], f"beginner-version links on the lessons, review and timeline pages count ({f})")
+        f = planted("beginneronly", lambda r: (beginner_links(r), edit(
+            r, "breach-lessons.html", '<li><a href="breaches/beginner/mid-one.html">', '<li><a href="x.html">')))
+        expect(has(f, "mid-one", "list entry"), "control: a lessons entry with neither link is still a finding")
         f = planted("nodeck", lambda r: (r / "tools/decks/breaches/published.json").write_text(
             json.dumps({"new-one": {}, "old-one": {}}), encoding="utf-8"))
         expect(has(f, "mid-one", "deck"), "a chain with no published deck is a finding")

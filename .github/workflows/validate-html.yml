@@ -131,6 +131,9 @@ on:
       # The attack map gate: its tool copies each beginner page's map onto the
       # technical page, and the pages it reads are covered by `**.html`.
       - 'tools/sync_attack_maps.py'
+      # The beginner link gate: its tool decides where each hub page's kill
+      # chain links point, from which beginner pages exist.
+      - 'tools/sync_beginner_links.py'
       # The kill chain registration gate, and the files it reads that no
       # other pattern here covers: the sitemap, the breach preview images and
       # the list that generates them.
@@ -707,6 +710,23 @@ jobs:
           status=0
           python3 tools/sync_attack_maps.py --self-test 2>&1 | tee check-attack-maps.log || status=1
           python3 tools/sync_attack_maps.py --check 2>&1 | tee -a check-attack-maps.log || status=1
+          exit "$status"
+
+      # The breach hub pages (the timeline, breach-lessons.html,
+      # threat-research.html, the deck page and the year-in-review pages) open
+      # each kill chain's beginner version wherever one exists, and each
+      # timeline card for such a chain carries a "Technical version" line. A
+      # beginner page added without re-running the tool leaves every hub
+      # pointing at the technical page. Unconditional, because a new file in
+      # breaches/beginner/ changes the verdict with no hub page in the diff.
+      # The self-test runs first as the control.
+      - name: Assert the breach hubs open the beginner versions
+        id: beginner-links
+        run: |
+          set -o pipefail
+          status=0
+          python3 tools/sync_beginner_links.py --self-test 2>&1 | tee check-beginner-links.log || status=1
+          python3 tools/sync_beginner_links.py --check 2>&1 | tee -a check-beginner-links.log || status=1
           exit "$status"
 
       # Every page in breaches/ must appear everywhere a kill chain is listed
