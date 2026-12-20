@@ -81,7 +81,7 @@ import re
 import sys
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from urllib.parse import urldefrag, urljoin, urlsplit
@@ -157,6 +157,8 @@ class LayoutSpec:
     # Control lines that must be present.
     requires: tuple[str, ...] = ()
     max_prose_words: int = MAX_PROSE_WORDS
+    # The most words one typed field may hold.
+    max_field_words: int = MAX_FIELD_WORDS
 
 
 # Every layout either kind can use; a DeckKind's `layouts` says which of
@@ -205,7 +207,23 @@ LAYOUTS: dict[str, LayoutSpec] = {
     # how-to outlines write it, drawn in the how-to renderer's code box.
     # Only the topic kind takes it.
     "code": LayoutSpec({}, "optional", ("code",)),
+    # The beginner kind's layouts. A step slide reuses stage: (the page's
+    # two-digit step number) and phase: (the step's label after "Step N: ").
+    "step": LayoutSpec(
+        {"picture": (1, 1, 1, 1), "why": (0, 1, 1, 1), "word": (0, 3, 2, 2)},
+        "required",
+        ("stage", "phase"),
+        max_prose_words=35,
+        max_field_words=30,
+    ),
+    "ideas": LayoutSpec({"idea": (2, 5, 2, 2)}, "optional", max_field_words=22),
+    "route": LayoutSpec({"point": (3, 8, 1, 1)}, "optional", max_field_words=20),
+    "words": LayoutSpec({"word": (3, 8, 2, 2)}, "optional", max_field_words=20),
+    "defenses": LayoutSpec({"defense": (2, 4, 3, 3)}, "optional", max_field_words=24),
 }
+
+# The layouts only the beginner kind takes; every other kind subtracts them.
+BEGINNER_LAYOUTS: frozenset[str] = frozenset({"step", "ideas", "route", "words", "defenses"})
 
 @dataclass
 class BSlide:
@@ -335,7 +353,7 @@ BREACH = DeckKind(
     header_keys=HEADER_KEYS,
     page_re=PAGE_RE,
     # Breach slides carry no pictures and no code.
-    layouts=frozenset(LAYOUTS) - {"figure", "list", "code"},
+    layouts=frozenset(LAYOUTS) - {"figure", "list", "code"} - BEGINNER_LAYOUTS,
     control_keys=frozenset(CONTROL_KEYS),
     min_slides=MIN_SLIDES,
     max_slides=MAX_SLIDES,
@@ -713,9 +731,9 @@ def slide_findings(s: BSlide, kind: DeckKind = BREACH) -> list[str]:
 
     fields = [f for rows in s.items.values() for row in rows for f in row]
     for f in fields:
-        if _words(f) > MAX_FIELD_WORDS:
+        if _words(f) > spec.max_field_words:
             out.append(
-                f"{s.where}: field {f[:30]!r} is {_words(f)} words; the limit is {MAX_FIELD_WORDS}"
+                f"{s.where}: field {f[:30]!r} is {_words(f)} words; the limit is {spec.max_field_words}"
             )
 
     columns = s.items.get("columns", [[]])[0] if s.items.get("columns") else []
@@ -3140,7 +3158,64 @@ def _case_record_refuses_findings(tmp: Path) -> None:
     assert rc == 0, out
 
 
+def _beginner_findings(*lines: str) -> tuple[BSlide, list[str]]:
+    """Parse one slide under a kind that takes every layout, with its findings."""
+    kind = replace(BREACH, layouts=frozenset(LAYOUTS))
+    deck = parse_outline_text(_outline(_slide_text(*lines)), "d.deck", kind)
+    s = deck.slides[0]
+    return s, slide_findings(s, kind)
+
+
+def _case_layout_field_limit_per_layout(tmp: Path) -> None:
+    def step(words: int) -> list[str]:
+        return _beginner_findings(
+            "layout: step", "stage: 01", "phase: Getting a Password",
+            f"picture: {' '.join(['word'] * words)}", "why: Because.",
+            "A short plain sentence.",
+        )[1]
+
+    assert step(30) == [], step(30)
+    _only(step(31), "the limit is 30")
+    stats = _findings_of("layout: stats", f"stat: 1 | {' '.join(['w'] * 15)} | x", "stat: 2 | b | c")
+    _only(stats, "the limit is 14")
+
+
+def _case_step_parses(tmp: Path) -> None:
+    lines = [
+        "layout: step", "stage: 01", "phase: Getting a Password",
+        "picture: A phone with a login box", "why: It is how the attack began.",
+        "word: Infostealer | harmful software that steals saved passwords",
+        "word: Credential | a username and password pair",
+        "A short plain sentence.",
+    ]
+    s, found = _beginner_findings(*lines)
+    assert s.layout == "step" and s.stage == "01" and s.phase == "Getting a Password"
+    assert s.items["word"] == [
+        ["Infostealer", "harmful software that steals saved passwords"],
+        ["Credential", "a username and password pair"],
+    ], s.items["word"]
+    assert s.items["picture"] == [["A phone with a login box"]]
+    assert found == [], found
+    bare = _beginner_findings("layout: step", "stage: 01", "phase: P", "why: Because.", "Prose.")[1]
+    assert any("0 picture lines on a step slide; it takes 1" in f for f in bare), bare
+
+
+def _case_beginner_layouts_refused_for_breach(tmp: Path) -> None:
+    import build_topic_decks as btd
+
+    assert BEGINNER_LAYOUTS == {"step", "ideas", "route", "words", "defenses"}
+    for name in sorted(BEGINNER_LAYOUTS):
+        assert name in LAYOUTS, name
+        body = _body("== S", f"layout: {name}")
+        _raises(lambda: _parse(body), "unknown layout")
+        topic = btd.THEADER + body
+        _raises(lambda: parse_outline_text(topic, "d.deck", btd.TOPIC), "unknown layout")
+
+
 CASES: list = [
+    ("layout_field_limit_per_layout", _case_layout_field_limit_per_layout),
+    ("step_layout_parses", _case_step_parses),
+    ("beginner_layouts_refused_for_breach", _case_beginner_layouts_refused_for_breach),
     ("parse_ok", _case_parse_ok),
     ("missing_header", _case_missing_header),
     ("unknown_header_key", _case_unknown_header_key),
