@@ -445,11 +445,11 @@ credential path, and **none may be relaxed**:
    git; a step that needs a token is passed it explicitly.
 
 Property 3 matters more than it looks because `csoh-ci` is on the `Main`
-ruleset's bypass list with mode "Always" and holds the Workflows permission
-(see [App configuration](#app-configuration)), so a leaked installation token
-is a direct push to `main`, workflow files included, not just a PR. The token
-`open-pr` mints asks for `contents` and `pull_requests` only, so that one can
-push but cannot carry a change to a workflow file.
+ruleset's bypass list with mode "Always" (see
+[App configuration](#app-configuration)), so a leaked installation token is a
+direct push to `main`, not just a PR. The token `open-pr` mints asks for
+`contents` and `pull_requests` only, like every job that opens a pull
+request, so that one can push but cannot carry a change to a workflow file.
 
 **What reaches production without a person.** The pull request
 `update-resources.yml` opens can contain only the `resources-*.html` category
@@ -487,12 +487,13 @@ A GitHub App fixes all four:
 
 4. **Automatic rotation.** Tokens rotate every hour with no human intervention. The only long-lived secret is the App's RSA private key, which only needs rotating when you suspect it's compromised (or as part of a periodic key-rotation hygiene pass).
 
-In numbers: a leaked installation token is good for about an hour, on what the App can reach, instead of everything a human's PAT can touch until someone revokes it. An hour is still enough to do lasting damage here, because the App can push to `main` past review and can change workflow files, including the one that deploys.
+In numbers: a leaked installation token is good for about an hour, on what the App can reach, instead of everything a human's PAT can touch until someone revokes it. An hour is still enough to do lasting damage here, because every token the App mints can push to `main` past review. Each workflow asks for less than the App holds (see [App configuration](#app-configuration)), so only the token `promote-qa.yml` mints can also change workflow files, including the one that deploys.
 
 ### App configuration
 
 - **Installation:** `csoh-ci` is meant to be installed on `CloudSecurityOfficeHours/csoh.org` only, not org-wide. A repository-scoped token cannot read that: check it under Organization settings, GitHub Apps, or with `gh api orgs/CloudSecurityOfficeHours/installations` using a token that has `admin:org`.
-- **Repository permissions:** `contents: write`, `pull_requests: write`, `workflows: write`, `metadata: read`. Read them with `gh api apps/csoh-github-ci --jq .permissions`. The Workflows permission is what lets a push carry changes under `.github/workflows/`. Combined with the bypass below, a leaked installation token can change the deploy workflow on `main`.
+- **Repository permissions:** `contents: write`, `pull_requests: write`, `workflows: write`, `metadata: read`. Read them with `gh api apps/csoh-github-ci --jq .permissions`. The Workflows permission is what lets a push carry changes under `.github/workflows/`. Combined with the bypass below, a token that carries it can change the deploy workflow on `main`.
+- **Token scopes:** each workflow's token step names `permission-*` inputs, which limit that token to the permissions named. The jobs that open pull requests ask for `contents` and `pull_requests`, the housekeeping pushes for `contents` alone, and `promote-qa.yml` for `contents` and `workflows`, because fast-forwarding `main` to `qa` carries any workflow change made on `qa`. A token step that names none gets everything the App holds; zizmor's `github-app` audit reports one. A token without `workflows` also cannot rebuild a pull request branch on a `main` that has since gained a workflow change, so if a bot pull request is still open across such a change, that job's next run fails until the pull request is merged, or closed and its branch deleted.
 - **Events:** the App subscribes to none (`gh api apps/csoh-github-ci --jq .events` prints an empty list). It is purely an authentication identity.
 - **Branch protection / rulesets:** `csoh-ci` is on the main-branch ruleset bypass list with mode "Always," because `site-update-deploy.yml` and `update-counts.yml` commit housekeeping results straight to `main` (SRI hashes, sitemap dates, normalized URLs, generated preview images, counts), each marked with a CI-skip token so it does not start another run, and `promote-qa.yml` fast-forwards `main`. PRs opened by the other workflows go through the normal merge path and don't need the bypass.
 
@@ -779,8 +780,8 @@ so start there before changing any of them.
    the token checkout used sits in `.git/config` as an `http.extraheader` for
    the rest of the job, readable by a plain file read from any later step.
 4. **In `update-resources.yml` the model and the App token live in different
-   jobs.** `csoh-ci` is on the `Main` ruleset bypass list and can change
-   workflow files, so its token is a direct push to `main`. It must not exist
+   jobs.** `csoh-ci` is on the `Main` ruleset bypass list, so its token
+   is a direct push to `main` however the job scopes it. It must not exist
    on a machine where the model read the web, and the job that holds it takes
    nothing from the model's job except the eight category pages, by name.
 5. **The WIF subject pin stays.** GCP must require `assertion.sub` to name an
@@ -855,7 +856,7 @@ been done, not something the rest of this document quietly covers.
 |------|-------|
 | Rate limiting | There is no rate-limit rule. None is declared in `infra/terraform/cloudflare/`, so a request the edge cache cannot answer always reaches an origin. |
 | Two-factor authentication on the GitHub organization | Not required by the organization (`gh api orgs/CloudSecurityOfficeHours --jq .two_factor_requirement_enabled` prints `false`). |
-| The CI App's Workflows permission | `csoh-ci` holds `workflows: write` and bypasses the `Main` ruleset, so its installation token can change the deploy workflow on `main`. |
+| The CI App's Workflows permission | `csoh-ci` holds `workflows: write` and bypasses the `Main` ruleset. Only `promote-qa.yml` asks for that permission, so only its token can change the deploy workflow on `main`, but the App's private key can mint a token that carries it. |
 | Auto-approved pull requests | Several scheduled workflows, one of them model-written from web pages, open pull requests that `CSOH_PAT` approves and GitHub auto-merges. No person reads those diffs before they deploy. |
 | A blocked security review is reported at the next daily run, not at once | `security-impact-review.yml` runs on `pull_request_target`, which GitHub allows on a public repository only while an Actions policy permits it. If that policy is missing or changed, each run ends as `startup_failure` with no job and no pull request comment. The `watch-startup` job in `pr-preview.yml` reads the run list once a day and keeps a tracking issue labeled `workflow-startup`, so a pull request opened before that run has no review and no alert yet. Nothing reports if `pr-preview.yml` is itself rejected or its schedule stops. The check is in CLAUDE.md, "The security review needs an Actions policy". |
 | Private vulnerability reporting | GitHub's private reporting is off for this repository. Email is the private channel. |
