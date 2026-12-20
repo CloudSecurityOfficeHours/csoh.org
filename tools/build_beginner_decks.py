@@ -56,6 +56,12 @@ with no sentence over SENTENCE_LIMIT words, measured as the
 add-beginner-kill-chain skill's check_page.py measures the page; and the
 Wiz disclosure rule of the topic decks.
 
+--stamp writes the deck line (data-beginner-deck) on its own line at the
+end of the page's inc-header, after the stats, and rewrites the
+breach-timeline.html strips through build_breach_decks.timeline_plan, which
+reads both mappings: a chain's beginner deck leads its strip and the
+technical deck's PDF follows.
+
 published.json maps each slug to its id, outline_sha256, page_sha256 and
 the publish date. The page hash covers the page's visible main text
 without its deck line, reading-level switch, page finder, pager or glossary
@@ -78,6 +84,7 @@ Usage:
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sys
 from collections import Counter
@@ -812,12 +819,44 @@ def extract(slug: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# The deck line, and --check before any outline exists.
+# The deck line, the timeline strip, and --check before any outline exists.
 # ---------------------------------------------------------------------------
+
+STATS_OPEN_RE = re.compile(r"^([ \t]*)<div\b[^>\n]*" + btd._class_re("inc-stats") + r"[^>\n]*>", re.M)
 
 
 def insert_deck_line(html: str, pres_id: str) -> str:
-    raise NotImplementedError("the beginner deck line has no place on the page yet")
+    """The page with the deck line at the end of inc-header, after the
+    stats: on its own line just before the line that closes inc-header,
+    indented as the inc-stats line is. inc-header must open on a line of its
+    own and close on a line starting with its own indentation and </div>,
+    and hold an inc-stats; otherwise this raises ValueError."""
+    head = bbd.HEADER_OPEN_RE.search(html)
+    if head is None:
+        raise ValueError('no <div class="inc-header"> opening on its own line to put the deck line in')
+    close = re.compile(r"^" + re.escape(head.group(1)) + r"</div>", re.M).search(html, head.end())
+    if close is None:
+        raise ValueError("inc-header has no closing </div> line at its own indentation")
+    stats = STATS_OPEN_RE.search(html, head.end(), close.start())
+    if stats is None:
+        raise ValueError('no <div class="inc-stats"> inside inc-header to put the deck line after')
+    line = bbd.deck_line_html(pres_id, stats.group(1), BEGINNER)
+    return html[: close.start()] + line + "\n" + html[close.start():]
+
+
+def _timeline_plan(beginner: dict) -> tuple[dict[Path, str], list[str]]:
+    """The timeline as both deck tools write it. An unreadable technical
+    mapping stops --stamp, because stamping without it would drop every
+    technical deck from the timeline."""
+    technical, problem = bbd.read_mapping(bbd.BREACH)
+    return ({}, [problem]) if problem else bbd.timeline_plan(technical, beginner)
+
+
+def _timeline_findings(beginner: dict) -> list[str]:
+    """Where the timeline differs from what both deck tools write; an
+    unreadable technical mapping is reported in its place."""
+    technical, problem = bbd.read_mapping(bbd.BREACH)
+    return [problem] if problem else bbd.timeline_findings(technical, beginner)
 
 
 def check_all() -> int:
@@ -845,7 +884,7 @@ def check_all() -> int:
 BEGINNER = bbd.DeckKind(
     name="beginner",
     outline_dir=Path("tools") / "decks" / "beginner",
-    mapping_path=Path("tools") / "decks" / "beginner" / "published.json",
+    mapping_path=bbd.BEGINNER_MAPPING,
     deck_attr=BEGINNER_DECK_ATTR,
     header_keys=("title", "page", "as-of", "promise"),
     page_re=re.compile(r"breaches/beginner/[a-z0-9][a-z0-9-]*\.html"),
@@ -868,6 +907,8 @@ BEGINNER = bbd.DeckKind(
     entry_keys=("id", "outline_sha256", "page_sha256", "published"),
     page_state=lambda deck, html: {"page_sha256": beginner_page_sha256(html)},
     page_changes=lambda deck, entry, html: _page_changes(entry, html),
+    extra_plan=_timeline_plan,
+    extra_findings=_timeline_findings,
 )
 
 
@@ -1829,6 +1870,160 @@ def _case_check_before_any_outline(tmp: Path) -> None:
         assert rc == 1 and "nothing was checked" in out, out
 
 
+ID_B = "1" + "B" * 43
+ID_C = "1" + "C" * 43
+ID_D = "1" + "D" * 43
+STATS_END = "40 servers</strong> reached, as one firm reported</div>\n    </div>\n"
+
+
+def _deck_line(pres_id: str = ID_A, indent: str = "    ") -> str:
+    return bbd.deck_line_html(pres_id, indent, BEGINNER)
+
+
+def _refused(html: str, needle: str) -> None:
+    """insert_deck_line, and --stamp through it, refuse the page."""
+    for fn in (lambda: insert_deck_line(html, ID_A), lambda: bbd.stamp_page(html, ID_A, BEGINNER)):
+        try:
+            fn()
+        except ValueError as e:
+            assert needle in str(e), (needle, str(e))
+            continue
+        raise AssertionError(f"the deck line went onto a page it should refuse ({needle})")
+
+
+def _case_stamp_after_stats(tmp: Path) -> None:
+    """--stamp puts the deck line on its own line at the end of inc-header,
+    after the stats, indented as the inc-stats line is."""
+    out = bbd.stamp_page(BPAGE, ID_A, BEGINNER)
+    line = _deck_line()
+    assert line.startswith('    <p class="u-mt-075" data-beginner-deck><strong>Slides:</strong> '), line
+    assert [ln for ln in out.split("\n") if BEGINNER_DECK_ATTR in ln] == [line], out
+    assert out == _plant(BPAGE, STATS_END, STATS_END + line + "\n"), out
+    lines = out.split("\n")
+    i = lines.index(line)
+    assert lines[i - 1] == "    </div>" and lines[i + 1] == "  </div>", lines[i - 2: i + 2]
+    # Control: the line follows the inc-stats line's indentation.
+    deeper = _plant(BPAGE, '    <div class="inc-stats">', '      <div class="inc-stats">')
+    assert _deck_line(indent="      ") + "\n  </div>\n" in bbd.stamp_page(deeper, ID_A, BEGINNER)
+
+
+def _case_stamp_idempotent(tmp: Path) -> None:
+    once = bbd.stamp_page(BPAGE, ID_A, BEGINNER)
+    assert bbd.stamp_page(once, ID_A, BEGINNER) == once
+    swapped = bbd.stamp_page(once, ID_B, BEGINNER)
+    assert swapped == bbd.stamp_page(BPAGE, ID_B, BEGINNER) and ID_A not in swapped, swapped
+    # A deck line anywhere else, or a second one, goes back to the one place.
+    line = _deck_line() + "\n"
+    moved = _plant(_plant(once, line, ""), '  <div class="inc-header">\n', '  <div class="inc-header">\n' + line)
+    extra = _plant(once, "    </main>\n", line + "    </main>\n")
+    for planted in (moved, extra):
+        assert bbd.stamp_page(planted, ID_A, BEGINNER) == once, planted
+
+
+def _case_stamp_remove(tmp: Path) -> None:
+    assert bbd.stamp_page(bbd.stamp_page(BPAGE, ID_A, BEGINNER), None, BEGINNER) == BPAGE
+    assert bbd.stamp_page(BPAGE, None, BEGINNER) == BPAGE
+
+
+def _case_stamp_refuses_no_header(tmp: Path) -> None:
+    """No inc-header opening on its own line, or no inc-stats inside it,
+    leaves nowhere to put the deck line."""
+    no_stats = BPAGE.replace('<div class="inc-stats">', '<div class="inc-figures">')
+    primer = '  <section class="plain-section" aria-labelledby="plain-primer">\n'
+    for html, needle in (
+        (BPAGE.replace('<div class="inc-header">', '<div class="inc-top">'), "inc-header"),
+        (_plant(BPAGE, '<div class="inc-header">\n    <div class="inc-meta">',
+                '<div class="inc-header"><div class="inc-meta">'), "inc-header"),
+        (no_stats, "inc-stats"),
+        (_plant(no_stats, primer, primer + '    <div class="inc-stats">\n    </div>\n'), "inc-stats"),
+    ):
+        _refused(html, needle)
+
+
+def _case_link_findings_missing_line(tmp: Path) -> None:
+    mapping = {"test-chain": {"id": ID_A}}
+    found = bbd.link_findings("test-chain", BPAGE, mapping, BEGINNER)
+    assert len(found) == 1 and BPATH in found[0] and "no deck line" in found[0], found
+    good = bbd.stamp_page(BPAGE, ID_A, BEGINNER)
+    assert bbd.link_findings("test-chain", good, mapping, BEGINNER) == []
+    line = _deck_line() + "\n"
+    moved = _plant(_plant(good, line, ""), '  <div class="inc-header">\n', '  <div class="inc-header">\n' + line)
+    found = bbd.link_findings("test-chain", moved, mapping, BEGINNER)
+    assert len(found) == 1 and "not where --stamp puts it" in found[0] and "after the stats" in found[0], found
+    found = bbd.link_findings("test-chain", good, {}, BEGINNER)
+    assert len(found) == 1 and "not in the mapping" in found[0], found
+
+
+def _case_check_page_untouched_marker(tmp: Path) -> None:
+    """The stamped page holds neither marker check_page.py forbids on a
+    beginner page (post-mortem links and the technical deck line)."""
+    good = bbd.stamp_page(BPAGE, ID_A, BEGINNER)
+    assert BEGINNER_DECK_ATTR in bbd._main_html(good), "control: the deck line is inside <main>"
+    assert "data-breach-deck" not in good and "pm-link" not in good, good
+
+
+def _entry_json(pres_id: str) -> dict:
+    return {"id": pres_id, "outline_sha256": "0" * 64, "page_sha256": "1" * 64, "published": "2026-12-02"}
+
+
+def _both_tree(root: Path, technical: dict, beginner: dict) -> Path:
+    """A scratch repository holding both decks of test-chain: the technical
+    outline, page and mapping, a timeline with the chain's card, and the
+    beginner page, outline and mapping."""
+    bbd._tree(root, {"test-chain": bbd._build_outline("test-chain")}, {"test-chain": bbd.PM_PAGE}, technical)
+    (root / "glossary.html").write_text(GLOSSARY, encoding="utf-8")
+    (root / "breaches" / "beginner").mkdir()
+    (root / BPATH).write_text(BPAGE, encoding="utf-8")
+    decks = root / BEGINNER.outline_dir
+    decks.mkdir()
+    (decks / "test-chain.deck").write_text(BOUTLINE, encoding="utf-8")
+    (decks / "published.json").write_text(json.dumps(beginner, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return root
+
+
+def _case_timeline_stamp_from_either_tool(tmp: Path) -> None:
+    """Either tool's --stamp and --record writes the same timeline: the
+    beginner deck leads the chain's strip and the technical deck's PDF stays
+    beside it. Each tool's --check reads the strip, and each refuses to
+    stamp while the other's mapping cannot be read."""
+    hub = bbd.BREACH_HUB
+    _both_tree(tmp, {"test-chain": _entry_json(ID_A)}, {"test-chain": _entry_json(ID_B)})
+    tl = tmp / "breach-timeline.html"
+    plain = tl.read_text(encoding="utf-8")
+    assert BEGINNER.mapping_path == bbd.BEGINNER_MAPPING
+
+    def want(own: str, lead: str) -> str:
+        return hub.stamp(plain, {"test-chain": {"id": own}}, lead={"test-chain": lead})
+
+    with _rooted(tmp):
+        rc, out = _capture(bbd.stamp_all, bbd.BREACH)
+        assert rc == 0 and tl.read_text(encoding="utf-8") == want(ID_A, ID_B), out
+        rc, out = _capture(bbd.stamp_all, BEGINNER)
+        assert rc == 0 and "breach-timeline.html" not in out and tl.read_text(encoding="utf-8") == want(ID_A, ID_B), out
+        assert _deck_line(ID_B) in (tmp / BPATH).read_text(encoding="utf-8")
+        rc, out = _capture(bbd.record, "test-chain", ID_C, bbd.BREACH)
+        assert rc == 0 and tl.read_text(encoding="utf-8") == want(ID_C, ID_B), out
+        rc, out = _capture(bbd.record, "test-chain", ID_D, BEGINNER)
+        assert rc == 0 and tl.read_text(encoding="utf-8") == want(ID_C, ID_D), out
+        for name, run in (("technical", lambda: bbd.check_all(bbd.BREACH)), ("beginner", check_all)):
+            rc, out = _capture(run)
+            assert "breach-timeline.html" not in out, (name, out)
+        decked = tl.read_text(encoding="utf-8")
+        tl.write_text(_plant(decked, f"d/{ID_D}/embed", f"d/{ID_C}/embed"), encoding="utf-8")
+        for name, run in (("technical", lambda: bbd.check_all(bbd.BREACH)), ("beginner", check_all)):
+            rc, out = _capture(run)
+            assert rc == 1 and "breach-timeline.html" in out and "test-chain" in out, (name, out)
+        tl.write_text(decked, encoding="utf-8")
+        for kind, other in ((BEGINNER, bbd.BREACH), (bbd.BREACH, BEGINNER)):
+            path = bbd.mapping_path(other)
+            kept = path.read_text(encoding="utf-8")
+            path.write_text("{not json", encoding="utf-8")
+            before = bbd._snapshot(tmp)
+            rc, out = _capture(bbd.stamp_all, kind)
+            assert rc == 1 and bbd._rel(path) in out and bbd._snapshot(tmp) == before, (kind.name, out)
+            path.write_text(kept, encoding="utf-8")
+
+
 CASES = [
     ("parse_synthetic_page", _case_parse_synthetic_page),
     ("parse_step_paragraphs_and_comparison", _case_parse_step_paragraphs_and_comparison),
@@ -1888,6 +2083,13 @@ CASES = [
     ("extract_order", _case_extract_order),
     ("check_wired", _case_check_wired),
     ("check_before_any_outline", _case_check_before_any_outline),
+    ("stamp_after_stats", _case_stamp_after_stats),
+    ("stamp_idempotent", _case_stamp_idempotent),
+    ("stamp_remove", _case_stamp_remove),
+    ("stamp_refuses_no_header", _case_stamp_refuses_no_header),
+    ("link_findings_missing_line", _case_link_findings_missing_line),
+    ("check_page_untouched_marker", _case_check_page_untouched_marker),
+    ("timeline_stamp_from_either_tool", _case_timeline_stamp_from_either_tool),
 ]
 
 

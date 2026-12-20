@@ -571,7 +571,13 @@ class CardHub:
     tag at the same indent, so nothing read from one card can run into the
     next. A card is read when slug_re finds the page it is for; others are
     left alone. A decked card's last two inner lines are the strip: a
-    .deck-actions line and a closed .deck-preview, both carrying attr."""
+    .deck-actions line and a closed .deck-preview, both carrying attr.
+
+    A hub may also take a lead deck per card: another deck about the same
+    page, passed to stamp, findings, plan and check as lead (slug to
+    presentation id). Where a card has one, its strip leads with that deck's
+    PDF, copy and preview, and links the card's own deck's PDF last, worded
+    lead_label. With no lead the strip is the card's own deck alone."""
 
     page: str  # the hub, relative to the repository root
     attr: str
@@ -581,21 +587,42 @@ class CardHub:
     name_re: re.Pattern[str]  # group "name", the card's title
     noun: str  # what a card is for, in messages: "guide", "kill chain"
     short_name: Callable[[str], str] = _first_part  # the name the preview's title uses
+    lead_label: str = ""  # the link text for a card's own deck's PDF when a lead deck leads its strip
+    lead_word: str = ""  # the word the lead preview's title adds: "Preview of the X <word> slides"
 
     def _start_re(self) -> re.Pattern[str]:
         return re.compile(
             r"^(?P<ind>[ \t]*)<" + self.tag + r'\b[^>\n]*\bclass="' + re.escape(self.card_class)
             + r'"[^>\n]*>[ \t]*\n', re.M)
 
-    def _strip(self, pres_id: str, ind: str, name: str) -> str:
-        base = f"https://docs.google.com/presentation/d/{pres_id}"
+    def _strip(self, pres_id: str | None, ind: str, name: str, lead_id: str | None = None) -> str:
+        """The two strip lines for a card whose own deck is pres_id and whose
+        lead deck is lead_id; at least one is given."""
+        first = lead_id or pres_id
+        base = f"https://docs.google.com/presentation/d/{first}"
         ext = 'target="_blank" rel="noopener noreferrer"'
         title = self.short_name(name).replace('"', "&quot;")
+        if lead_id and self.lead_word:
+            title += f" {self.lead_word}"
+        own = ""
+        if lead_id and pres_id:
+            own = (f' <a href="https://docs.google.com/presentation/d/{pres_id}/export/pdf" {ext}>'
+                   f"{self.lead_label}</a>")
         return (
             f'{ind}    <p class="deck-actions" {self.attr}><strong>Slides:</strong> '
-            f'<a href="{base}/export/pdf" {ext}>PDF</a> <a href="{base}/copy" {ext}>Editable copy</a></p>\n'
-            f'{ind}    {preview_html(pres_id, self.attr, f"Preview of the {title} slides")}\n'
+            f'<a href="{base}/export/pdf" {ext}>PDF</a> <a href="{base}/copy" {ext}>Editable copy</a>{own}</p>\n'
+            f'{ind}    {preview_html(first, self.attr, f"Preview of the {title} slides")}\n'
         )
+
+    def _leads(self, lead: dict[str, str] | None) -> dict[str, str]:
+        """The lead decks whose ids are well formed. A hub with no lead_label
+        has no words for the card's own deck beside a lead, so it takes none."""
+        if not lead:
+            return {}
+        if not self.lead_label:
+            raise ValueError(f"{self.page}: this hub takes no lead deck (it has no lead_label)")
+        return {slug: pid for slug, pid in lead.items()
+                if isinstance(pid, str) and PRES_ID_RE.fullmatch(pid)}
 
     def _cards(self, html: str) -> list[_HubCard]:
         cards: list[_HubCard] = []
@@ -633,9 +660,11 @@ class CardHub:
                                   m.group(0) + "".join(keep), close.group(0) if close else "", decked))
         return cards
 
-    def _card_html(self, c: _HubCard, pres_id: str | None) -> str:
-        """The card as it is written for pres_id: decked, or plain when None."""
-        return c.head + (self._strip(pres_id, c.ind, c.name) if pres_id else "") + c.tail
+    def _card_html(self, c: _HubCard, pres_id: str | None, lead_id: str | None = None) -> str:
+        """The card as it is written for its own deck pres_id and its lead
+        deck lead_id: decked when either is given, plain when neither is."""
+        strip = self._strip(pres_id, c.ind, c.name, lead_id) if (pres_id or lead_id) else ""
+        return c.head + strip + c.tail
 
     def _stray(self, html: str, cards: list[_HubCard]) -> bool:
         """The deck attribute anywhere but inside a card. A card of neither
@@ -647,11 +676,12 @@ class CardHub:
         rest.append(html[pos:])
         return self.attr in "".join(rest)
 
-    def stamp(self, html: str, mapping: dict) -> str:
+    def stamp(self, html: str, mapping: dict, lead: dict[str, str] | None = None) -> str:
         """The hub with every card whose page is in the mapping (with a
-        well-formed id) decked, and every other card plain. A card of
-        neither form, or the deck attribute outside a card, is an error:
-        rewriting around it would guess at what to keep."""
+        well-formed id) or in lead decked, and every other card plain. A
+        card of neither form, or the deck attribute outside a card, is an
+        error: rewriting around it would guess at what to keep."""
+        leads = self._leads(lead)
         cards = self._cards(html)
         for c in cards:
             if c.decked is None:
@@ -661,15 +691,17 @@ class CardHub:
             raise ValueError(f"{self.page}: {self.attr} appears outside a {self.noun} card")
         out, pos = [], 0
         for c in cards:
-            out += [html[pos: c.start], self._card_html(c, _entry_id(mapping.get(c.slug)))]
+            out += [html[pos: c.start], self._card_html(c, _entry_id(mapping.get(c.slug)), leads.get(c.slug))]
             pos = c.end
         out.append(html[pos:])
         return "".join(out)
 
-    def findings(self, html: str, mapping: dict) -> list[str]:
-        """Where the hub disagrees with the mapping: one finding per card
-        that differs from what stamp writes, each published page with no
-        card to carry its deck, and any Google Slides link outside a strip."""
+    def findings(self, html: str, mapping: dict, lead: dict[str, str] | None = None) -> list[str]:
+        """Where the hub disagrees with the mapping and the lead decks: one
+        finding per card that differs from what stamp writes, each published
+        page with no card to carry its deck, and any Google Slides link
+        outside a strip."""
+        leads = self._leads(lead)
         found: list[str] = []
         cards = self._cards(html)
         for c in cards:
@@ -677,9 +709,10 @@ class CardHub:
                 found.append(f"{self.page}: the card for {c.slug} ({c.name!r}) is malformed: neither a plain "
                              "card nor a decked card, so its deck markup cannot be read")
                 continue
-            want = _entry_id(mapping.get(c.slug))
-            if html[c.start: c.end] == self._card_html(c, want):
+            own, first = _entry_id(mapping.get(c.slug)), leads.get(c.slug)
+            if html[c.start: c.end] == self._card_html(c, own, first):
                 continue
+            want = own or first
             if want and not c.decked:
                 found.append(f"{self.page}: the card for {c.slug} has no deck; its deck is published")
             elif want:
@@ -687,8 +720,8 @@ class CardHub:
             else:
                 found.append(f"{self.page}: the card for {c.slug} carries a deck, but its deck is not published")
         on_hub = {c.slug for c in cards}
-        for slug in sorted(mapping):
-            if _entry_id(mapping[slug]) and slug not in on_hub:
+        for slug in sorted(set(mapping) | set(leads)):
+            if (_entry_id(mapping.get(slug)) or slug in leads) and slug not in on_hub:
                 found.append(f"{self.page}: {slug} is published but has no card on the hub (one "
                              f'<{self.tag} class="{self.card_class}"> per {self.noun})')
         if self._stray(html, cards):
@@ -704,19 +737,19 @@ class CardHub:
         except OSError as e:
             raise ValueError(f"{self.page}: cannot be read ({e.strerror or e})") from None
 
-    def plan(self, root: Path, mapping: dict) -> tuple[dict[Path, str], list[str]]:
+    def plan(self, root: Path, mapping: dict, lead: dict[str, str] | None = None) -> tuple[dict[Path, str], list[str]]:
         """The hub's new text when --stamp would change it, or why it cannot
         be stamped. Nothing is written."""
         try:
             html = self._read(root)
-            new = self.stamp(html, mapping)
+            new = self.stamp(html, mapping, lead)
         except ValueError as e:
             return {}, [str(e)]
         return ({root / self.page: new} if new != html else {}), []
 
-    def check(self, root: Path, mapping: dict) -> list[str]:
+    def check(self, root: Path, mapping: dict, lead: dict[str, str] | None = None) -> list[str]:
         try:
-            return self.findings(self._read(root), mapping)
+            return self.findings(self._read(root), mapping, lead)
         except ValueError as e:
             return [str(e)]
 
