@@ -30,7 +30,7 @@
 # the same filter that build the upload for the S3 and Azure origins. So one
 # file decides what is public on all three origins. The script also refuses to
 # continue if a secret-shaped file reached the output.
-FROM nginx:1.31-alpine-slim@sha256:c293b28729906d97fa5302fce3bd79bd27a3ea9a5d9604e21c6ff0ebf14549fc AS public
+FROM nginx:1.31-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865 AS public
 RUN apk add --no-cache bash rsync
 # .dockerignore keeps secrets, git metadata and bulk out of this COPY. It is a
 # guard on the build context, not the definition of what is published.
@@ -40,7 +40,7 @@ RUN /src/tools/stage_site.sh /public
 # -----------------------------------------------------------------------------
 # Stage 2: the image that ships
 # -----------------------------------------------------------------------------
-FROM nginx:1.31-alpine-slim@sha256:c293b28729906d97fa5302fce3bd79bd27a3ea9a5d9604e21c6ff0ebf14549fc
+FROM nginx:1.31-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
 
 # Refresh Alpine's packages on top of the pinned base. The digest fixes the
 # starting bytes; the packages inside it age, and this picks up their security
