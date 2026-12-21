@@ -115,7 +115,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 | Directory | What it holds |
 |---|---|
 | `breaches/` | <!--count:breaches-->77<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
-| `breaches/beginner/` | Beginner versions of kill chains, one per chain that has one, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
+| `breaches/beginner/` | Beginner versions of kill chains, one per chain, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
 | `meetings/` | <!--count:meetings-->126<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
 | `howto/` | <!--count:howto_guides-->25<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |
