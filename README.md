@@ -413,7 +413,7 @@ Comprehensive catalog of **<!--count:resources_floor-->850+<!--/count--> cloud s
 - **Blue Team Labs**: Hands-on security scenarios
 - ...and the rest of the section (OWASP, HackTheBox, TryHackMe, etc.)
 
-#### 🧪 Hands-On Labs & Training Platforms (<!--count:cat_labs_floor-->90+<!--/count--> entries)
+#### 🧪 Hands-On Labs & Training Platforms (<!--count:cat_labs_floor-->100+<!--/count--> entries)
 - **Cybr**: Free AWS security labs
 - **Digital Cloud Training**: Comprehensive challenge labs
 - **AWS Well-Architected Security Labs**: Official AWS security training
