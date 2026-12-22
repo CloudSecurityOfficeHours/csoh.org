@@ -629,8 +629,8 @@ All <!--count:breaches-->77<!--/count--> reconstructions, one row each. Key Tech
 | [wfx-loot / WFX Phantom](https://csoh.org/breaches/wfx-loot-github-actions.html) | 2026 | GitHub Actions / AWS / Azure | T1078, T1677, T1003.007, T1098.001 |
 | [Miasma / Azure durabletask](https://csoh.org/breaches/miasma-microsoft-github-repos.html) | 2026 | GitHub / Developer Tools | T1078.004, T1036.005, T1546, T1567.001 |
 | [Rackspace Spot](https://csoh.org/breaches/rackspace-spot.html) | 2026 | Managed Kubernetes | T1078, T1078.004, T1613, T1610 |
-| [1Password](https://csoh.org/breaches/1password-github-backend.html) | 2026 | GitHub / CI/CD / SaaS Backend | T1078.004, T1213.003, T1213 |
-| [Hex.pm](https://csoh.org/breaches/hexpm-registry-rce.html) | 2026 | Package Registry / GCP / AWS | T1190, T1059 |
+| [1Password](https://csoh.org/breaches/1password-github-backend.html) | 2026 | GitHub / CI/CD / SaaS Backend | T1204.002, T1528, T1677, T1213.006 |
+| [Hex.pm](https://csoh.org/breaches/hexpm-registry-rce.html) | 2026 | Package Registry / GCP / AWS | T1190, T1059, T1082, T1552 |
 | [Cursor / Tampered Claude Code Extension](https://csoh.org/breaches/cursor-marketplace-claude-code.html) | 2026 | Developer Tools / Extension Marketplace | T1199, T1195.002, T1098.004, T1572 |
 | [Azure API Management Classic](https://csoh.org/breaches/azure-apim-classic-secrets.html) | 2026 | Azure | T1190, T1555.006 |
 | [Lightdash Cloud](https://csoh.org/breaches/lightdash-cloud.html) | 2026 | BI SaaS / Google Cloud | T1595, T1585, T1190, T1550.001 |
