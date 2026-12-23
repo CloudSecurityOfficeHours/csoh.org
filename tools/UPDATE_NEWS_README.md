@@ -13,7 +13,7 @@ The [News page](https://csoh.org/news.html) is updated **automatically every 3 h
 7. It then writes fresh article cards to `news.html` (title, date, summary, source, link), regenerates `feed.xml` (the RSS feed), rebuilds the `CollectionPage`/ItemList JSON-LD block on `news.html` (the top 20 articles as `NewsArticle` items), and refreshes `<lastmod>` dates in `sitemap.xml` (delegated to `tools/update_sitemap.py`, best-effort).
 8. Instead of pushing changes directly, it **creates a Pull Request** (a proposed change) so a maintainer can review it before it goes live.
 9. If the only files changed are `news.html`, `feed.xml`, and `sitemap.xml`, the PR is **automatically merged** - no human review needed for routine news updates.
-10. The merge is a push to `main` touching `*.html`, which independently starts two workflows: **site-update-deploy.yml** (housekeeping - SRI hashes, sitemap dates, previews) and **deploy.yml**, which builds the site once and publishes it active/active to the AWS, GCP, and Azure origins behind Cloudflare, then purges the edge.
+10. The merge is a push to `main` touching `*.html`, which independently starts several workflows. Two do most of the work: **site-update-deploy.yml** (housekeeping - SRI hashes, sitemap dates, previews) and **deploy.yml**, which builds the site from one commit and publishes it active/active to the AWS, GCP, and Azure origins behind Cloudflare, then purges the edge.
 
 **The end result:** the News page always has fresh, relevant cloud security articles without anyone lifting a finger.
 
@@ -153,7 +153,7 @@ Schedule (every 3 hours) or manual trigger
          v
    The merge is a push to main touching *.html, which starts
    site-update-deploy.yml (housekeeping) and deploy.yml
-   (build once -> AWS + GCP + Azure -> purge Cloudflare)
+   (build from one commit -> AWS + GCP + Azure -> purge Cloudflare)
 ```
 
 ### Triggers

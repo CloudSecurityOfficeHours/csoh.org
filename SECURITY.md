@@ -20,7 +20,7 @@ GitHub's private vulnerability reporting is not enabled on this repository, so e
 
 csoh.org is a **pure static site** - no server-side code, no database, no user accounts, no cookies, no sessions. This eliminates entire classes of vulnerabilities (SQL injection, RCE, auth bypass, session hijacking, CSRF).
 
-**Hosting is multi-cloud: the same static site is served active/active from three origins** - AWS (private S3 + CloudFront), GCP (Cloud Run), and Azure (Blob static website) - behind a single **Cloudflare** edge that terminates TLS (Full strict to every origin), caches, runs the WAF and security headers, applies legacy redirects, and load-balances across the origins with health-check failover. GitHub Actions builds the site once and publishes to all three via **keyless OIDC** (GCP Workload Identity Federation, an AWS IAM role, an Azure Entra federated credential) - there is no long-lived cloud credential anywhere. The full architecture, cost, and cutover runbook are in [infra/README.md](infra/README.md); the layer-by-layer security walkthrough is the public [cloud-deployment.html](cloud-deployment.html).
+**Hosting is multi-cloud: the same static site is served active/active from three origins** - AWS (private S3 + CloudFront), GCP (Cloud Run), and Azure (Blob static website) - behind a single **Cloudflare** edge that terminates TLS (Full strict to every origin), caches, runs the WAF and security headers, applies legacy redirects, and load-balances across the origins with health-check failover. GitHub Actions builds the site from one commit and publishes to all three via **keyless OIDC** (GCP Workload Identity Federation, an AWS IAM role, an Azure Entra federated credential) - no long-lived key for any of the three is stored. The one credential the deploy does store is a Cloudflare token that can only purge the cache. The full architecture, cost, and cutover runbook are in [infra/README.md](infra/README.md); the layer-by-layer security walkthrough is the public [cloud-deployment.html](cloud-deployment.html).
 
 ---
 
@@ -96,9 +96,10 @@ In addition to CSP, the following cross-origin isolation headers are set:
 ### Edge header drift is a CI gate
 
 The `csoh-security-headers` ruleset in `rules.tf` carries
-`lifecycle { ignore_changes = [rules] }`, a deliberate workaround for a
-cloudflare v4 provider bug that returns the multi-header block in a
-non-deterministic order. **Know what that workaround costs:** `rules` is the
+`lifecycle { ignore_changes = [rules] }`, a deliberate workaround for the
+cloudflare v4 provider, which expects a rule's header blocks sorted
+alphabetically by name. Ours are in a different order, so without it every plan
+would show a diff. **Know what that workaround costs:** `rules` is the
 only meaningful attribute of a `cloudflare_ruleset`, so ignoring it leaves the
 resource inert after creation. You can tighten the CSP in Git, run
 `terraform apply`, get a clean plan, and ship nothing - while the diff, the
@@ -685,7 +686,7 @@ state. Both are listed under
 
 ### Multi-cloud deploy
 
-`deploy.yml` builds the site once and publishes it active/active to three cloud origins on every push to `main` that touches site files.
+`deploy.yml` builds the site from one commit and publishes it active/active to three cloud origins on every push to `main` that touches site files.
 
 **Authentication - keyless OIDC to every cloud, no stored credential:**
 - GitHub Actions mints an OIDC token for the run; each cloud exchanges it for short-lived (~1 hour) access, gated by a policy that requires the token's subject to equal `repo:CloudSecurityOfficeHours/csoh.org:environment:production`. So only a job that declares `environment: production` (and therefore only on `main`, per that environment's branch policy) can trade the token in. AWS and Azure accept that one subject and nothing else; GCP accepts two more, each narrower, described below:
@@ -869,5 +870,5 @@ been done, not something the rest of this document quietly covers.
 | Origins answer directly | All three origin hostnames answer anyone who learns them, bypassing the edge. The content is public; what a direct request skips is the WAF, the redirects and, on Azure, the security headers. The CloudFront hostname also accepts TLS 1.0, which the edge refuses. |
 | Azure origin sets no security headers | Azure Blob static websites cannot emit custom response headers. That origin relies entirely on the Cloudflare edge ruleset; the other two set their own. Revisit if the origin is ever fronted by Azure Front Door or a Function. |
 | nginx header copy has no CI gate | The edge and the CloudFront origin are asserted after every deploy; `nginx-security-headers.conf` is kept in step by hand. |
-| Cloudflare header ruleset is inert to `terraform apply` | `lifecycle { ignore_changes = [rules] }` in `infra/terraform/cloudflare/rules.tf`, for a cloudflare v4 provider ordering bug. `tools/check_edge_headers.py` compensates by failing the deploy on live drift. Remove both on the v5 provider upgrade. |
+| Cloudflare header ruleset is inert to `terraform apply` | `lifecycle { ignore_changes = [rules] }` in `infra/terraform/cloudflare/rules.tf`, because the cloudflare v4 provider expects header blocks sorted alphabetically by name and ours are not. `tools/check_edge_headers.py` compensates by failing the deploy on live drift. Remove both on the v5 provider upgrade. |
 | `http://flaws.cloud` link | Intentional. That AWS security training site only serves over HTTP. |
