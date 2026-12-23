@@ -1,6 +1,6 @@
 title: The Cloud Detection Engineer Role
 page: cloud-security-detection-engineer.html
-as-of: 2026-12-22
+as-of: 2026-12-23
 promise: One of the most technically demanding roles in cloud security: writing rules that catch real attackers while log sources and techniques keep changing.
 
 == The role at a glance
@@ -60,7 +60,7 @@ Traditional detection engineering matured with endpoint agents on every host, ne
 
 The most important telemetry records what happened to the cloud API: CloudTrail, Azure Activity Logs and GCP Audit Logs. On an ephemeral Fargate task or a serverless function there may be no host to put an EDR agent on, so reading API-call logs fluently is as fundamental here as reading process-creation events is for an endpoint engineer.
 
-The dominant attacks are a credential obtained and then used to call APIs: role assumption chaining, key abuse, OAuth consent phishing, token replay. They often leave no trace in endpoint telemetry, so the page says roughly 60-70% of your coverage should be on identity techniques.
+Attacks often run on a valid credential, obtained and then used to call APIs: role assumption chaining, key abuse, OAuth consent phishing, token replay. They often leave no trace in endpoint telemetry, so the page says roughly 60-70% of your coverage should be on identity techniques.
 
 Other twists: every provider and service structures logs differently; rules silently rot when schemas change; ephemeral workloads narrow the evidence window, so pipeline latency matters, with sub-five-minute latency achievable on streaming ingestion and thirty-plus minutes common with batch; detection-as-code is the baseline; and the ATT&CK Cloud matrix keeps growing.
 
@@ -73,7 +73,7 @@ row: Source | What matters for detection
 row: AWS CloudTrail | Management events; opt-in data events with far more volume
 row: Azure | Activity Logs, plus Entra ID sign-in and audit logs as separate streams
 row: GCP Audit Logs | Admin Activity always on; Data Access must be enabled per API, except BigQuery
-row: Kubernetes audit logs | Every kubectl command, RBAC change, pod creation and exec
+row: Kubernetes audit logs | API requests such as RBAC changes, pod creation and exec
 row: Container runtime | Falco or GuardDuty Runtime Monitoring add process-level visibility
 You cannot write good detections for events you haven't spent time reading in volume.
 notes:
@@ -81,18 +81,18 @@ CloudTrail is the spine of AWS detection. Management events record control-plane
 
 In Azure, Activity Logs are the control-plane equivalent, and Entra ID sign-in and audit logs are the identity plane, often the most detection-rich source for identity attacks. They need separate ingestion into Sentinel, and a common gap is ingesting Activity Logs but not Entra ID audit logs. KQL fluency is the differentiating skill in Azure-heavy environments.
 
-GCP Audit Logs have four types. Admin Activity is always on; Data Access must be enabled per API except for BigQuery. Google SecOps uses YARA-L, and service-account key creation is among the highest-fidelity attack signals in GCP.
+GCP Audit Logs have four types. Admin Activity is always on; Data Access, which also holds reads of configuration, must be enabled per API except for BigQuery. Google SecOps uses YARA-L, and service-account key creation is among the highest-fidelity attack signals in GCP.
 
-Kubernetes audit logs are often overlooked and extremely high-value, but schemas differ between managed providers, and CI/CD volume makes naive alerting noisy. Runtime tools add process-level visibility and complement control-plane detections rather than replacing them.
+Kubernetes audit logs are often overlooked and extremely high-value, but the audit policy decides what they keep, on EKS they are off until you enable them, schemas differ between managed providers, and CI/CD volume makes naive alerting noisy. Runtime tools add process-level visibility and complement control-plane detections rather than replacing them.
 
 == Six identity detections to have running
 layout: figure
 section: identity-detections
 figure: identity-detection-patterns
 caption: Legitimate pipelines assume roles too, so the detection has to notice the unusual hour, source, or sequence.
-Identity-based attacks dominate cloud intrusions, so detecting them is the core cloud detection skill. These are the patterns that matter most.
+Cloud intrusions often run on valid identities, so detecting that is the core cloud detection skill. These are the patterns that matter most.
 notes:
-Because identity-based attacks dominate cloud intrusions, the page goes deeper on the detection patterns that matter most. These are the techniques you will meet in purple-team exercises, incident investigations and threat intelligence reports on cloud breaches.
+Because cloud intrusions so often run on valid identities, the page goes deeper on the detection patterns that matter most. These are the techniques you will meet in purple-team exercises, incident investigations and threat intelligence reports on cloud breaches.
 
 The figure shows six identity detections to have running: role chaining, stolen keys, OAuth consent, metadata credentials used off the instance, data-store reconnaissance, and tampering with a function.
 
@@ -107,35 +107,36 @@ row: Stolen keys | A key used from a novel location, ASN or call pattern
 row: OAuth consent | Grants of high-privilege Graph permissions
 row: Metadata credentials | Instance-profile credentials used outside the EC2 range
 row: Data stores | Enumeration, then high-volume GetObject by new identities
-row: Functions | UpdateFunctionConfiguration changing role or environment
+row: Functions | UpdateFunctionConfiguration20150331v2: a different role, or an unexpected caller
 notes:
 Role chaining: attackers chain sts:AssumeRole calls to higher-privilege roles. Legitimate CI/CD pipelines do the same at high volume, so the rule looks for a human doing it at unusual hours, from unusual IPs or in an unusual sequence. Cross-account assumptions are particularly high-signal.
 
 Stolen keys: baseline each key or role's normal source ASN, API call mix and time of day, and alert on significant deviation. The false-positive surface is developer travel and new CI runners, so use baseline windows and suppression for known-good patterns rather than hard IP allowlists.
 
-OAuth consent: in Azure and GCP, attackers increasingly abuse consent flows for persistent access without touching managed cloud resources. The signal is in Entra ID audit logs and GCP SetIamPolicy calls. The page says this is often missing from libraries built primarily around CloudTrail, because it is an Azure-first pattern.
+OAuth consent: in Azure and GCP, attackers increasingly abuse consent flows for persistent access without touching managed cloud resources. The signal is in Entra ID audit logs and Google Workspace's OAuth log events. For service account abuse, look in GCP Audit Logs for google.iam.admin.v1.SetIAMPolicy. The page says consent abuse is often missing from libraries built primarily around CloudTrail, because it is an Azure-first pattern.
 
 Metadata credentials: IMDS abuse was the core technique in the Capital One breach. IMDSv2 mitigates the common SSRF path, but detection is still valuable, and precise IP matching keeps the false-positive rate low.
 
-Data stores: enumeration followed by access from new principals is the canonical exfiltration pattern. It needs the data event tier, which many teams skip for cost.
+Data stores: enumeration followed by access from new principals is the canonical exfiltration pattern. It needs object-level logging, which many teams skip for cost.
 
-Functions: changing a Lambda's execution role or its environment variables shows up in UpdateFunctionConfiguration.
+Functions: CloudTrail puts a version in the logged name, so changing a Lambda's execution role or its environment variables shows up as UpdateFunctionConfiguration20150331v2. The event names the new role but leaves out the variables, so alert on an unexpected caller and read the new values from the function itself.
 
 == The learning treadmill, and how people keep up
 layout: table
 section: treadmill
 row: Cadence | What practitioners do
-row: Weekly | Skim new ATT&CK additions, new SigmaHQ rules, provider release notes
+row: Weekly | Check new SigmaHQ rules and provider release notes
 row: Monthly | Run a purple-team exercise against one technique category
 row: Quarterly | Replay historical benign and attack traffic through every detection
-row: Community | fwd:cloudsec, SANS CloudSecNext, the CTID cloud analytics project
+row: Apr, Oct | Compare each ATT&CK release with the coverage map
+row: Community | fwd:cloudsec, SANS CloudSecNext, Center for Threat-Informed Defense
 New services, schema changes, new ATT&CK techniques, adapting attackers and SIEM changes all move at once. The engineers who stay current build a system rather than reading everything.
 notes:
 Every cloud security role has a treadmill, but detection engineering has an especially relentless version: the attack surface and the telemetry that covers it move at the same time, independently, in directions you do not control.
 
 Every new managed service is a detection gap until you close it, and attackers learn to exploit new services months before defenders write rules for them. Event schemas change without warning. ATT&CK Cloud adds techniques. Attacker tradecraft evolves to evade cloud detections: the rule for CreateRole with an inline policy does not catch the attacker who waits 48 hours between steps. And when an org migrates SIEMs, you re-translate the whole library.
 
-The engineers who stay current build a system: weekly reading, a monthly purple-team exercise, and a quarterly rule-staleness audit that replays historical traffic and confirms the results match expectations.
+The engineers who stay current build a system: weekly reading, a monthly purple-team exercise, a look at each ATT&CK release, and a quarterly rule-staleness audit that replays historical traffic and confirms the results match expectations.
 
 The ones who survive long-term have automated the triage layer: filtered feeds, staleness monitoring that flags rules before they silently fail, and a library that traces which log source each rule depends on, so a format change finds every affected rule in seconds. The adversary learns too, so staying current means reading the offensive research as well as the defensive literature.
 
@@ -149,7 +150,7 @@ event: Thursday | EKS audit logs configured but not shipped to Splunk
 event: Friday | A rule silent for 31 days: a field rename broke it
 The calendar looks more like a software engineer's than a SOC analyst's.
 notes:
-This is the page's representative week for a senior detection engineer at a scale-up on AWS with Splunk. Your stack and org size will change the proportions, but the shape repeats.
+This is the page's representative week for a senior detection engineer at a scale-up on AWS, with Splunk as the main SIEM and a Sentinel workspace for Entra ID logs. Your stack and org size will change the proportions, but the shape repeats.
 
 Monday, the weekly ATT&CK gap review turns up T1578.005, Modify Cloud Compute Configurations, and existing rules miss the region opt-in case. Tuesday is purple-team day: the detection fires 40 minutes after the event because of indexing lag, against the 10 minutes being targeted. Wednesday is heads-down rule work on OAuth consent abuse in Azure, tested against the last 30 days of audit logs, with the two remaining matches documented as accepted baseline. Thursday, a review of a platform team's Terraform before go-live finds EKS audit logs not shipped, a one-hour engagement that prevents a three-month gap. Friday, monitoring flags a rule that has not fired in 31 days, and a field rename turns out to be the cause.
 
@@ -232,13 +233,13 @@ row: Category | Examples on the page
 row: SIEM and analytics | Sentinel (KQL), Splunk ES (SPL), Google SecOps (YARA-L), Elastic, Panther
 row: Rule authoring | SigmaHQ, and pySigma or sigma-cli to compile rules
 row: Simulation | Stratus Red Team, Atomic Red Team, Pacu, ROADtools
-row: Coverage mapping | ATT&CK Navigator, CTID Cloud Analytics
+row: Coverage mapping | ATT&CK Navigator, CTID Cloud Analytics (Azure, Google Cloud)
 row: Provider-native | CloudTrail, GuardDuty, Entra ID logs, Defender for Cloud, Security Command Center
 Know the category before the product: you'll change products more often than you change categories.
 notes:
 You will not use all of these everywhere. The specific products vary by org, and the categories are stable.
 
-On SIEMs, Sentinel uses KQL with deep Azure and Entra ID integration. Splunk Enterprise Security uses SPL, as a premium layer on top of core Splunk. Google SecOps uses YARA-L with native GCP integration. Elastic Security offers EQL and KQL with a self-hosted option. Panther is detection-as-code-first, with Python-based rules.
+On SIEMs, Sentinel uses KQL with deep Azure and Entra ID integration. Splunk Enterprise Security uses SPL, as a premium layer on top of core Splunk. Google SecOps uses YARA-L with native GCP integration. Elastic Security offers EQL, ES|QL and Kibana's KQL, which is unrelated to Microsoft's, with a self-hosted option. Panther, part of Databricks since August 2026, is detection-as-code-first, with Python-based rules.
 
 SigmaHQ is the community rule repository and the first stop for whether a rule already exists, and pySigma and sigma-cli compile Sigma to SPL, KQL, YARA-L and others. For simulation, Stratus Red Team covers AWS, Azure, GCP and Kubernetes techniques with clean cleanup, Atomic Red Team has broader ATT&CK coverage, Pacu is an AWS exploitation framework, and ROADtools covers Entra ID.
 
@@ -338,7 +339,7 @@ Almost nobody enters cloud detection engineering cold. Almost everyone arrives f
 
 The SOC analyst at Tier 2/3 who has written or tuned SIEM queries is the most natural pivot and the one hiring managers look for first. A threat hunter who has turned a successful hunt into a repeatable alert has already done detection engineering. A generalist who has built SIEM detections and triaged GuardDuty alerts has cloud context that takes SOC analysts months to build. A developer or data engineer fluent in event-stream pipelines faces a lower technical barrier than it seems, and fills the gap with CloudGoat, Stratus Red Team and the ATT&CK matrix. A threat intel analyst learns one SIEM query language, builds the lab and writes Sigma rules for techniques they already know.
 
-On credentials, GCTD maps most directly to this role, alongside blue-team SANS certs and cloud certs such as AWS Security Specialty and SC-200. The page says a blue-team cert plus a cloud provider cert plus a public portfolio is the strongest package, and none of the three alone is sufficient.
+On credentials, GCTD maps most directly to this role, alongside GCDA and GCIA for general blue-team skills and cloud certs such as AWS Security Specialty and SC-200. The page says a blue-team cert plus a cloud provider cert plus a public portfolio is the strongest package, and none of the three alone is sufficient.
 
 The realistic timeline from an adjacent role, with dedicated part-time effort, is three to four months to build the lab, run the key scenarios, publish two or three write-ups and contribute one Sigma rule. The full senior ramp typically takes two to three years in the role.
 
@@ -379,14 +380,14 @@ A rule that fires 50 times a day for a technique an attacker uses once a quarter
 
 Provider-native ML findings are useful enrichment, not a substitute for custom detections. The techniques that matter most are often too environment-specific or too new for the provider's ML. Without automated monitoring for suspiciously low or zero event volume, you do not know when a schema change has broken coverage. If your alerts are being disabled for noise, you are generating work, so build the relationship with the SOC. And a detection engineer who has not run Stratus Red Team against their own SIEM in the last quarter has a coverage map they cannot trust.
 
-The other three: a CloudTrail rule does not translate automatically to Azure Activity Logs. Data-access logs are expensive, but a significant portion of exfiltration happens there, so ingest selectively rather than not at all. And rules deployed without automated testing are infrastructure without tests.
+The other three: a CloudTrail rule does not translate automatically to Azure Activity Logs, and Sigma carries a rule between SIEMs, not between clouds. Data-access logs are expensive, but a significant portion of exfiltration happens there, so ingest selectively rather than not at all. And rules deployed without automated testing are infrastructure without tests.
 
 == How AI is changing the role
 layout: compare
 section: ai-impact
 col: AI as a tool | Drafts first Sigma rules | Translates between query languages | Explains unfamiliar log structures
 col: AI as attack surface | New credential patterns | New data access paths | Model endpoints as new log sources and principals
-col: Not changing | AI cannot simulate an attack to validate a rule | Which gaps are acceptable stays your call
+col: Not changing | A drafted rule still needs a simulated attack | Which gaps are acceptable stays your call
 A confident but subtly wrong AI-generated rule is a coverage gap that looks like coverage. Review everything.
 notes:
 Two things are happening at once, and they point in different directions.
