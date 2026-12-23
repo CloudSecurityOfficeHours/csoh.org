@@ -1,6 +1,6 @@
 title: Shared Responsibility Model
 page: shared-responsibility-model.html
-as-of: 2026-11-25
+as-of: 2026-12-22
 promise: Most cloud breaches are misunderstandings of where the line sits.
 
 == The 30-second version
@@ -42,7 +42,7 @@ section: by-service-model
 figure: srm-figure
 The customer's share shrinks as you move up the stack.
 notes:
-The chart shows five service models and how the customer-versus-provider line shifts from on-premises to SaaS. On-prem is fully customer-owned, IaaS is roughly 70 percent customer, PaaS is split, FaaS is mostly provider, and SaaS is almost entirely provider.
+The chart shows five service models and how the customer-versus-provider line shifts from on-premises to SaaS. On-prem is fully customer-owned, IaaS is roughly 70 percent customer, PaaS is split, FaaS is mostly provider, and SaaS is almost entirely provider. The percentages are illustrative, not measured.
 
 The caption carries the key point: the line shifts as you move up the stack, but data, identity and configuration always stay yours.
 
@@ -85,9 +85,9 @@ item: Sharing and collaboration settings
 item: Third-party app integrations and OAuth grants
 item: Audit log review
 notes:
-On SaaS you do not see the runtime, pick the version or care about the OS, but you still own a lot. Every M365 admin without MFA is your incident waiting to happen. Salesforce will not stop your sales rep from emailing customer lists. Open-by-default link sharing in OneDrive or Drive is the source of constant data leaks.
+On SaaS you do not see the runtime, pick the version or care about the OS, but you still own a lot. Every M365 admin without MFA is your incident waiting to happen. Salesforce will not stop your sales rep from emailing customer lists. Open link sharing in OneDrive or Drive is a constant source of data leaks.
 
-You also own the OAuth grants you forgot about. Providers will keep the logs, but whether anyone is watching them is on you.
+You also own the OAuth grants you forgot about. Providers will keep the logs for a limited time, but whether anyone is watching them is on you.
 
 == Snowflake and UNC5537
 layout: text
@@ -96,7 +96,7 @@ UNC5537 used infostealer-harvested credentials on accounts without MFA enforceme
 - Pre-2024 default: MFA available, not required
 - After the incidents, new MFA defaults and a phased mandate moved more responsibility to Snowflake
 notes:
-Snowflake is an instructive case. It is SaaS: Snowflake patches the database, runs the infrastructure and manages the underlying clouds. But customers could leave MFA off per account, and the pre-2024 default was MFA available but not required.
+Snowflake is an instructive case. It is SaaS: Snowflake patches the database, runs the infrastructure and manages the underlying cloud resources. But customers could leave MFA off per account, and the pre-2024 default was MFA available but not required.
 
 That choice put MFA enforcement on the customer's side of the line, and the UNC5537 campaign exploited it. The 2024 wave is the canonical SaaS-side breach pattern: customers using Snowflake without MFA enforcement, and an attacker using infostealer-harvested credentials to log in and exfiltrate data. About 165 customer organizations were notified as potentially exposed. Mandiant and Snowflake found no evidence that Snowflake's own platform was breached. The weak point was customer account configuration.
 
@@ -107,11 +107,11 @@ layout: text
 section: by-service-model
 The provider owns the OS and runtime. The code, dependencies, function IAM permissions and event sources are yours.
 - You cannot run an EDR agent on Lambda
-- CWPP coverage relies almost entirely on provider telemetry: CloudTrail, function logs, X-Ray
+- CWPP coverage relies mostly on provider telemetry, plus security extensions or libraries you add
 notes:
 For Lambda, Cloud Run functions and Azure Functions, the OS, the runtime and, for fully managed serverless, even much of the network is the provider's. But the code is yours, the dependencies are yours, the function's IAM permissions are yours, and the event sources you wire up, such as S3 buckets, API Gateways and queues, are yours.
 
-You cannot run an EDR agent on Lambda. CWPP coverage of serverless workloads relies almost entirely on provider-side telemetry: CloudTrail, function logs and X-Ray. There is no syscall stream to monitor. That shifts more of the practical detection burden onto the provider's logging without explicitly shifting the contractual responsibility.
+You cannot run an EDR agent on Lambda. CWPP coverage of serverless workloads relies mostly on provider-side telemetry, meaning CloudTrail, function logs and X-Ray, plus any security extension or library you add to the function. That shifts more of the practical detection burden onto the provider's logging without explicitly shifting the contractual responsibility.
 
 == Reading across AWS, Azure and GCP
 layout: figure
@@ -136,7 +136,7 @@ AWS coined "security of the cloud" versus "security in the cloud" and publishes 
 
 Microsoft publishes a tiered diagram. Entra ID is a Microsoft-managed identity service, but you configure conditional access, MFA, privileged role assignments and OAuth app permissions. Defender for Cloud and Sentinel being built in does not mean they are on.
 
-Google extends the standard model with the shared fate framing, with examples such as Assured Workloads and opinionated organization-policy defaults. VPC Service Controls offer a service perimeter that the page says catches data exfiltration at a layer AWS and Azure have no equivalent for.
+Google extends the standard model with the shared fate framing, with examples such as Assured Workloads and opinionated organization-policy defaults. VPC Service Controls offer a service perimeter that helps reduce data exfiltration from Google's managed services. Azure has Network Security Perimeter, and AWS documents how to build a data perimeter.
 
 == What is always yours
 layout: checklist
@@ -153,7 +153,7 @@ Across IaaS, PaaS, SaaS, every provider and every service tier, these stay on th
 
 The provider cannot tell you which data is sensitive. Who gets in, with what permissions and what authentication strength, is yours. So is account configuration: public versus private, encryption on or off, logging on or off. Every OAuth grant, connected app and API key you issue is yours.
 
-The provider offers MFA, encryption and logging, and turning them on is yours. The provider gives raw compliance data and you assemble it for your auditor. The provider may detect an incident, but coordinating comms, notifications and disclosure is yours.
+The provider offers MFA, encryption and logging, and turning them on is usually yours. The provider gives raw compliance data and you assemble it for your auditor. The provider may detect an incident, but coordinating comms, notifications and disclosure is yours.
 
 == What is always the provider's
 layout: list
@@ -180,20 +180,20 @@ item: "We offer" is not "we do"
 item: Subprocessors: your SaaS vendor's own vendors
 item: Region-specific data residency obligations
 notes:
-Two services with "managed" in the name can have vastly different splits. EKS means AWS manages the control plane while you still manage worker nodes, workload security and pod-level config. Aurora Serverless v2 means AWS manages essentially everything below the schema. Assumptions do not transfer.
+Two services with "managed" in the name can have vastly different splits. EKS means AWS manages the control plane while you still manage workload security, pod-level config and usually the worker nodes. Aurora Serverless v2 means AWS manages essentially everything below the schema. Assumptions do not transfer.
 
-Most providers ship features that are available, not enabled: encryption at rest, audit logging, MFA enforcement, access logging, anomaly detection. The provider's responsibility is to provide the feature; yours is to use it. Likewise Conditional Access, IAM Access Analyzer and Security Command Center do nothing until you turn them on, configure them and respond to their findings.
+Most providers ship features that are available, not enabled. These usually require configuration: customer-managed encryption keys, audit logging, MFA enforcement, access logging, anomaly detection. The provider's responsibility is to provide the feature; yours is to use it. Likewise Conditional Access, IAM Access Analyzer and Security Command Center often do little until you turn them on, configure them and respond to their findings.
 
 SaaS vendors use other SaaS vendors, so your CRM's email-delivery vendor's security sits one layer further down the chain. For region residency, the provider keeps a region in that region, and you ensure your services, replication and support tickets respect it.
 
 == Storm-0558, a provider-side breach
 layout: text
 section: gotchas
-Most cloud breaches are customer-side. In Storm-0558 (2023), a compromised 2016 Microsoft consumer signing key let the attacker forge tokens and read victims' mail. Customers still had to investigate, at first without the logs they needed.
+Most cloud breaches are customer-side. In Storm-0558 (2023), a compromised 2016 Microsoft consumer signing key let the attacker forge tokens and read victims' mail. Many customers struggled to investigate: the logs that showed it came only with premium licenses.
 notes:
 Storm-0558 is one of the few high-profile exceptions to the rule that most cloud breaches are customer-side. A 2016 Microsoft consumer signing key was compromised, allowing the attacker to forge tokens for victim accounts and read their mail through Outlook Web Access.
 
-Microsoft owned the failure. Even so, the customer-side investigation question, did the attacker access our mailboxes, was left to customers because Microsoft initially did not have the logging customers needed. That experience caused Microsoft to change which audit-log fields are available without paid tiers.
+Microsoft owned the failure. Even so, the customer-side investigation question, did the attacker access our mailboxes, was hard for many customers to answer, because the logs that showed it came only with Microsoft's premium licenses. That experience caused Microsoft to change which audit-log fields are available without paid tiers.
 
 == The contractual layer
 layout: figure
@@ -241,12 +241,12 @@ Consider the control plane and the worker nodes separately.
 notes:
 This is the first question in the page's FAQ. Ask it and let the room answer before showing the answer.
 
-== Roughly PaaS for the control plane, IaaS for workers
+== Roughly PaaS for the control plane, usually IaaS for workers
 layout: answer
 section: faq
-Managed Kubernetes (EKS, AKS, GKE) is roughly PaaS for the control plane and IaaS for the workers. Pod security, Network Policies, RBAC and admission control are all yours.
+Managed Kubernetes (EKS, AKS, GKE) is roughly PaaS for the control plane and usually IaaS for the workers. Pod security, Network Policies, RBAC and admission control are all yours.
 notes:
-The provider patches the API server. You patch the worker node images and operate the workloads. Pod-level security, Network Policies, RBAC and admission control are all yours.
+The provider patches the API server and builds patched node images. GKE and new AKS clusters roll them out by default, while on EKS managed node groups you start each update. You operate the workloads. Pod-level security, Network Policies, RBAC and admission control are all yours.
 
 == Who is responsible if I get DDoSed?
 layout: question

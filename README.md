@@ -50,7 +50,7 @@ The curriculum, written by practitioners. The site nav has five groups: **Learn*
 | 📚 [What is Cloud Security?](https://csoh.org/what-is-cloud-security.html) | Plain-English foundation: shared responsibility, threats, tool landscape |
 | ⚖️ [Shared Responsibility Model](https://csoh.org/shared-responsibility-model.html) | What the cloud provider secures vs. what you secure (AWS / Azure / GCP) |
 | 🛠️ [CSPM vs CNAPP vs CWPP vs CIEM vs DSPM](https://csoh.org/cspm-vs-cnapp.html) | The acronym soup decoded: when you need each tool |
-| ✅ [Cloud Security Best Practices](https://csoh.org/cloud-security-best-practices.html) | The controls that actually prevent breaches, ranked by real incidents |
+| ✅ [Cloud Security Best Practices](https://csoh.org/cloud-security-best-practices.html) | The controls that actually prevent breaches, in our order of priority |
 | 🗺️ [Vendor Landscape](https://csoh.org/vendor-landscape.html) | <!--count:vendors_floor-->320+<!--/count--> cloud-security vendors across <!--count:vendor_categories-->32<!--/count--> categories. No rankings, just orientation |
 | 📖 [Glossary](https://csoh.org/glossary.html) | <!--count:glossary_terms-->512<!--/count--> cloud-security terms, plain-English, every cross-reference hyperlinked |
 | ❓ [FAQ](https://csoh.org/faq.html) | Format, mailing list, recording policy, contributing, presenter pitches (FAQ schema) |
@@ -274,7 +274,7 @@ Free-tier setups across AWS / Azure / GCP, budget guardrails, kill-switches, and
 Side-by-side comparison of the major cloud security certifications: CCSK, CCSP, AWS Security Specialty, Microsoft SC-500/SC-100, Google PCSE, and CKS. Includes a comparison table, recommended paths by role (career switcher / established engineer / senior architect / detection specialist), and an FAQ.
 
 ### ✅ Cloud Security Best Practices ([`cloud-security-best-practices.html`](https://csoh.org/cloud-security-best-practices.html))
-Practitioner's checklist of the controls that actually prevent breaches, ordered by what shows up as root cause in our breach kill chains. Covers identity, configuration, network, data, detection, supply chain, workloads, AI, governance, plus an explicit "anti-patterns" section.
+Practitioner's checklist of the controls that actually prevent breaches, in our order of priority. Covers identity, configuration, network, data, detection, supply chain, workloads, AI, governance, plus an explicit "anti-patterns" section.
 
 ### ⚖️ Shared Responsibility Model ([`shared-responsibility-model.html`](https://csoh.org/shared-responsibility-model.html))
 What the cloud provider secures vs. what you secure across IaaS, PaaS, SaaS, and FaaS. Includes the AWS / Azure / GCP differences (and Google's "shared fate" extension), a per-service-tier table, the contractual layer, and the gotchas behind every "who's responsible for X?" argument.
@@ -286,7 +286,7 @@ The acronym soup decoded. Side-by-side comparison of cloud-security tool categor
 Two narrower head-to-heads for the questions the big comparison page gets asked repeatedly: posture vs. workload protection (CSPM vs CWPP), and where CNAPP ends and XDR/CDR begins.
 
 ### 🧭 From CNAPP to AI-APP ([`cnapp-to-ai-app.html`](https://csoh.org/cnapp-to-ai-app.html))
-A case study of one platform's move past CNAPP: Wiz joining source control, SOC logs and runtime, and developer workstations to its cloud graph, with Red, Green and Blue AI agents on top. The author works at Wiz, so the page states that up front, dates every capability with its GA or preview status, names the other vendors converging on the same design, and gives the risks a full section.
+A case study of one platform's move past CNAPP: Wiz joining source control, SOC logs and runtime, and developer workstations to its cloud graph, with Red, Green and Blue AI agents on top. The author works at Wiz, so the page states that up front, says its capability claims are Wiz's own account, labels the features Wiz's posts announce as previews, names the other vendors converging on the same design, and gives the risks a full section.
 
 ### 📦 Containers & Cloud Security ([`containers.html`](https://csoh.org/containers.html))
 Guide to containers in the cloud: what they actually are, why the boundary is process-isolation rather than tenant-isolation, the real escape paths (privileged flags, kernel CVEs, hostPath, docker.sock), identity chaining via the instance metadata service, flat networking, supply chain, minimal/hardened base images (Chainguard, Minimus, Wiz, Distroless), runtime detection, and an AWS/Azure/GCP service comparison.
@@ -470,7 +470,7 @@ Comprehensive catalog of **<!--count:resources_floor-->880+<!--/count--> cloud s
 #### 📰 Cloud Security News
 - **Latest articles**: the 120 most recent, sorted by publication date (newest first)
 - **Multi-source aggregation**: SecurityWeek, KrebsOnSecurity, CrowdStrike, AWS Security Blog, Microsoft Security Blog, SANS ISC, The Register, BleepingComputer, Dark Reading, Palo Alto Unit 42, CISA, and more
-- **Searchable & filterable** by source, topic, date
+- **Searchable**, filterable by source and topic, with articles grouped by date
 - **Auto-updated every 3 hours** via Python news aggregation script
 - **Rich snippet optimization** for featured search results
 
@@ -507,7 +507,7 @@ Archive of past Zoom session presentations:
 - Direct video links
 
 ### 📝 Meeting Recaps ([`meetings.html`](https://csoh.org/meetings.html))
-Topic-by-topic recaps of every weekly session:
+Topic-by-topic recaps of weekly sessions since March 2024:
 - **<!--count:meetings-->126<!--/count--> meeting recaps** with per-topic summaries and speaker notes
 - Searchable, filterable by tag (AWS, Azure, AI, supply chain, conferences, etc.)
 - **Speaker filter**: auto-detects recurring community members across recaps and surfaces a one-click filter row (Shawn, Neil, Jay, Matt, etc.) with appearance counts
@@ -542,7 +542,7 @@ The mission-and-ethos page: who we are, why CSOH is free and independent, and ho
 Community standards for every CSOH-organized space: Friday Zoom session, mailing list, GitHub repo. Covers expected and unacceptable behavior, reporting, and enforcement. Adapted from the Contributor Covenant.
 
 ### 🔐 Privacy Policy ([`privacy.html`](https://csoh.org/privacy.html))
-Plain-English privacy policy. Short version: no cookies, no marketing or cross-site trackers, only cookieless page-view analytics (GoatCounter), never sell or share data. The only personal data we hold is your mailing-list email. External links are scrubbed of tracking parameters before publication.
+Plain-English privacy policy. Short version: no cookies, no marketing or cross-site trackers, only cookieless page-view analytics (GoatCounter), never sell or share data. The personal data we hold includes your mailing-list email and IP addresses in our server logs. External links are scrubbed of common tracking parameters.
 
 ### 🔒 Security Policy ([`security-policy.html`](https://csoh.org/security-policy.html))
 RFC 9116-compliant vulnerability disclosure policy. The machine-readable copy is served from both `/.well-known/security.txt` (the RFC canonical location) and `/security.txt`.
@@ -552,7 +552,7 @@ Curated directory of primary sources for cloud-focused threat intel: vendor rese
 
 ## 🔗 Breach Kill Chains ([`breach-timeline.html`](https://csoh.org/breach-timeline.html))
 
-A community-maintained library of **step-by-step cloud breach reconstructions**, mapped to MITRE ATT&CK Cloud techniques and sourced from official post-mortems.
+A community-maintained library of **step-by-step cloud breach reconstructions**, mapped to MITRE ATT&CK techniques and sourced from post-mortems, original security research, official advisories and court documents.
 
 ### Current incidents covered
 
@@ -649,7 +649,7 @@ To add a kill chain or nominate an incident, see [CONTRIBUTING_KILL_CHAINS.md](C
 Kill chain entries require:
 - A real post-mortem or official technical disclosure (vendor blog, CISA advisory, court documents)
 - Step-by-step technical detail, not just a summary
-- Every step mapped to a MITRE ATT&CK Cloud technique
+- Every step mapped to a MITRE ATT&CK technique
 - Actionable defender recommendations tied to specific controls
 
 This is intentionally high-bar. A small number of deeply researched entries is more valuable than many shallow ones.
