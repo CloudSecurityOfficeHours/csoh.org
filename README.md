@@ -200,7 +200,7 @@ Cross-cutting entry points that sit outside the topic menus (everything else liv
 
 | Resource | What it is |
 |---|---|
-| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->870+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
+| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->880+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
 | 🔍 [Site-wide Search](https://csoh.org/search.html) | MiniSearch full-text index across every page, with section-anchor results and synonym expansion |
 
 ## 🎓 Getting Started
@@ -403,7 +403,7 @@ Version-control fundamentals (branching, commits, pull requests, and history hyg
 The site's own security model as a worked example: the strict CSP and the rest of the security-header set, SRI on every shared asset, analytics without tracking, the dependency and build supply chain, keyless OIDC deploys with no long-lived cloud credentials, the CI security gates, and how to verify each claim yourself. It is the fourth "Behind the Scenes" page, the security counterpart to the deploy, Actions, and Terraform explainers.
 
 ### 📚 Resources ([`resources.html`](https://csoh.org/resources.html))
-Comprehensive catalog of **<!--count:resources_floor-->870+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
+Comprehensive catalog of **<!--count:resources_floor-->880+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
 
 #### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->90+<!--/count--> entries)
 - **CloudGoat**: Open-source, AWS vulnerable environments by Rhino Security Labs
