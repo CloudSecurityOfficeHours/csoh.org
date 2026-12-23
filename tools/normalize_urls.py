@@ -206,6 +206,8 @@ AUTH_WALL_PATH_MARKERS = (
     # endpoint into `.../user/new/count`, which records nothing.
     '/user/new',
     '/_layouts/15/authenticate.aspx',
+    # X answers a signed-out visit to a search or profile with this flow.
+    '/i/jf/onboarding',
 )
 
 # "Come back here once you have signed in" parameters. Requiring one is what
@@ -901,6 +903,11 @@ def self_test():
                  "https://web.archive.org/web/2020/https://example.co",
                  "https://example.co?ref=x", "https://example.co#top"):
         check(kept in out, f"control: {kept} is a different URL and is left alone")
+
+    print("sign-in pages")
+    check(is_auth_wall("https://x.com/i/jf/onboarding/web?redirect_after_login=%2Fsearch%3Fq%3DExample&mode=login"),
+          "X's sign-in flow is a sign-in page")
+    check(not is_auth_wall("https://x.com/example/status/1"), "control: a post on X is not")
 
     print("permanent redirects only")
     moved = "https://new.example/page"
