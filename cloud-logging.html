@@ -29,7 +29,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-10-18">
-    <meta property="article:modified_time" content="2026-10-18">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Cloud Security Topics">
     <meta property="article:tag" content="cloud logging">
@@ -66,7 +66,7 @@
         "logo": { "@type": "ImageObject", "url": "https://csoh.org/banner.png" }
       },
       "datePublished": "2026-10-18",
-      "dateModified": "2026-10-18",
+      "dateModified": "2026-12-22",
       "mainEntityOfPage": "https://csoh.org/cloud-logging.html",
       "image": "https://csoh.org/img/og/cloud-logging.jpg"
     }
@@ -281,7 +281,7 @@
 
     <main class="container contribute-article" id="main-content">
 
-        <p class="page-meta"><time datetime="2026-10-18">Last updated <strong>2026-10-18</strong></time> &middot; <a href="about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/cloud-logging.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+        <p class="page-meta"><time datetime="2026-12-22">Last updated <strong>2026-12-22</strong></time> &middot; <a href="about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/cloud-logging.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
         <p class="page-meta" data-topic-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/1mfxJStmfAinY-nHRNFLxO9i304ZmGJFHF_Fn3jbIguM/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/1mfxJStmfAinY-nHRNFLxO9i304ZmGJFHF_Fn3jbIguM/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
         <details class="deck-preview" data-topic-deck><summary>Preview the slides</summary><div class="deck-frame"><iframe data-src="https://docs.google.com/presentation/d/1mfxJStmfAinY-nHRNFLxO9i304ZmGJFHF_Fn3jbIguM/embed" title="Preview of this page's slides" allowfullscreen></iframe></div><noscript><p class="deck-preview-link"><a href="https://docs.google.com/presentation/d/1mfxJStmfAinY-nHRNFLxO9i304ZmGJFHF_Fn3jbIguM/embed" target="_blank" rel="noopener noreferrer">Open the slides in Google Slides</a> (the preview here needs JavaScript).</p></noscript></details>
 
@@ -346,7 +346,7 @@
         <section id="control">
             <h2>Control plane, first</h2>
             <p>If you do nothing else, do this. A trail, a diagnostic setting, or an audit-log sink that covers every account in the organization, lands in a logging account the application teams cannot administer, and cannot be stopped by someone who has compromised a single workload.</p>
-            <p>On AWS that is an organization CloudTrail, written to a <a class="glossary-link" href="glossary.html#term-bucket">bucket</a> in a separate account, with the trail's own <code>StopLogging</code> and the bucket's <code>DeleteObject</code> outside the permissions of the accounts being watched. On Azure it is Activity Log diagnostic settings at the subscription, preferably collected by an Azure Policy initiative so a new subscription does not arrive silent. On GCP it is Admin Activity audit logs, which are on by default, exported from the organization to a sink the project owners do not control. Data Access audit logs are <em>not</em> on by default. That distinction matters, and it belongs to the data-plane section, not this one.</p>
+            <p>On AWS that is an organization CloudTrail, written to a <a class="glossary-link" href="glossary.html#term-bucket">bucket</a> in a separate account, with the trail's own <code>StopLogging</code> and the bucket's <code>DeleteObject</code> outside the permissions of the accounts being watched. On Azure it is Activity Log diagnostic settings at the subscription, preferably collected by an Azure Policy initiative so a new subscription does not arrive silent. On GCP it is Admin Activity audit logs, which are on by default, exported from the organization to a sink the project owners do not control. Data Access audit logs, except BigQuery's, are <em>not</em> on by default. That distinction matters, and it belongs to the data-plane section, not this one.</p>
             <p>Two properties matter more than the brand of the log store. The log must exist before you need it, and the person who can change the resource must not be the person who can erase the record of that change. Object lock, a retention policy, or a bucket policy that denies delete from the source account is the control. A dashboard that "monitors whether logging is on" is a consolation prize for not having the control.</p>
         </section>
 
@@ -354,14 +354,14 @@
             <h2>Identity, second</h2>
             <p>Control-plane logs tell you an access key was used. They do not tell you that the human behind the federated role had their session stolen at the IdP an hour earlier, or that someone consented an OAuth application with mail-read and then never signed into the cloud at all. <a class="glossary-link" href="glossary.html#term-iam">IAM</a> abuse that never touches the cloud API is invisible to CloudTrail.</p>
             <p>Collect, at the IdP: interactive and non-interactive sign-ins, <a class="glossary-link" href="glossary.html#term-mfa">MFA</a> challenges and their result, legacy-protocol authentication, new application consents, credential registration (a new FIDO key, a new authenticator), and role or group changes. Keep the cloud side too: <code>AssumeRole</code>, service-account key creation, managed-identity assignment, and any event that mints a long-lived credential. The two together tell the story, and either half alone is a fragment.</p>
-            <p><a class="glossary-link" href="glossary.html#term-service-account">Workload identity</a> belongs in the same bucket of attention even though it is not a person. A new role trust that allows a GitHub repository, a <a class="glossary-link" href="glossary.html#term-kubernetes">Kubernetes</a> service account, or an external <a class="glossary-link" href="glossary.html#term-oidc">OIDC</a> issuer is a standing authentication decision. Log the change when the trust is created. You will not get a useful "sign-in" for it later, because the workload presents a token and the cloud says yes.</p>
+            <p><a class="glossary-link" href="glossary.html#term-service-account">Workload identity</a> belongs in the same bucket of attention even though it is not a person. A new role trust that allows a GitHub repository, a <a class="glossary-link" href="glossary.html#term-kubernetes">Kubernetes</a> service account, or an external <a class="glossary-link" href="glossary.html#term-oidc">OIDC</a> issuer is a standing authentication decision. Log the change when the trust is created. The cloud can log each later token exchange (<code>AssumeRoleWithWebIdentity</code> in AWS), but it looks like any other success, because the workload presents a token and the cloud says yes.</p>
         </section>
 
         <section id="data-network">
             <h2>Data plane and network, on purpose</h2>
             <p>Data events answer "who read this object." You want that answer for the buckets, tables, and secrets that would hurt if they left. You do not want it for every build artifact, every temporary object, and every health-check GET. The failure mode is flipping data events on at the organization and discovering the bill, then flipping them off everywhere, including the one bucket that mattered.</p>
             <p>Pick the crown jewels by name. Production data stores, the <a class="glossary-link" href="glossary.html#term-secrets-manager">secrets manager</a>, the logging bucket itself, and anything holding customer data or <a class="glossary-link" href="glossary.html#term-credentials">credentials</a>. Sample or exclude the rest. Revisit the list when a new store is created, which is an argument for a tagging convention (<code>data-class=restricted</code> turns data events on) rather than a wiki page nobody updates.</p>
-            <p>Network logs are the same shape of decision. Flow logs are how you prove a path existed, or that it did not. Full-fidelity flow logs from every interface, ingested into a SIEM priced per gigabyte, are how a logging program gets cancelled. Keep flow logs for the sensitive subnets in the SIEM or in the detection pipeline. Keep the rest, sampled, in cheap object storage for the investigation you do not know you will have. DNS query logs are worth more per byte than flow logs for command-and-callback questions, and they are still not free. Turn them on where the workloads can make arbitrary outbound calls, not on a network that already denies <a class="glossary-link" href="glossary.html#term-ingress">egress</a>.</p>
+            <p>Network logs are the same shape of decision. Flow logs are how you show a path was used; an empty result does not prove that it was not. Full-fidelity flow logs from every interface, ingested into a SIEM priced per gigabyte, are how a logging program gets cancelled. Keep flow logs for the sensitive subnets in the SIEM or in the detection pipeline. Keep the rest, sampled, in cheap object storage for the investigation you do not know you will have. DNS query logs are worth more per byte than flow logs for command-and-callback questions, and they are still not free. Turn them on where the workloads can make arbitrary outbound calls, and on a network that denies <a class="glossary-link" href="glossary.html#term-ingress">egress</a> too: AWS security groups and Google Cloud firewall rules do not block queries to the cloud's own DNS resolver.</p>
         </section>
 
         <section id="not">
@@ -382,7 +382,7 @@
             <p><strong>Hot</strong> is the window you detect in. Days to a few weeks, in whatever system runs the rules. You pay for ingest and for query speed. Put the control plane and the identity logs here in full. Put a filtered slice of data and network logs here.</p>
             <p><strong>Cold</strong> is the window you investigate and comply in. Many programs land on a year because a framework, a contract, or an insurer asked for a year. Object storage in the logging account is the cheap place for that copy. You do not need to ask a SIEM a question about February in order to still <em>have</em> February. When you do need it, you replay the slice into the hot store or query it in place.</p>
             <p>The number that surprises people is not storage. Storage of compressed logs is close to free at the scale of a single organization trail. The number is <em>ingest into a tool that charges per gigabyte analyzed</em>. Data events and flow logs dominate that number. If a vendor quote assumes "all logs," ask which plane. A quote that does not separate control plane from data plane is not a quote you can compare.</p>
-            <p>Retention also has an integrity problem. An attacker who can delete the trail has deleted the evidence of deleting the trail, unless the trail's storage refuses the delete. Set the retention on the bucket or the sink, not as a hope inside the SIEM. And log the logging: an event that stops the trail, deletes a sink, or changes a diagnostic setting is itself a control-plane event, and it belongs in the first-alert list.</p>
+            <p>Retention also has an integrity problem. An attacker who can delete the trail's stored logs can leave you with only the provider's own control-plane history (90 days in AWS and Azure, 400 in Google Cloud), unless the trail's storage refuses the delete. Set the retention on the bucket or the sink, not as a hope inside the SIEM. And log the logging: an event that stops the trail, deletes a sink, or changes a diagnostic setting is itself a control-plane event, and it belongs in the first-alert list.</p>
         </section>
 
         <section id="first-events">
@@ -424,7 +424,7 @@
                 <li>A human signed in without MFA, or registered a new factor, or consented an application with broad scopes.</li>
                 <li>A trust policy, workload identity binding, or federated issuer changed. Someone just decided who is allowed to become this role.</li>
                 <li>A network path opened that was closed: <code>0.0.0.0/0</code> or a public IP on a port that speaks administration, or a bucket or storage account that became anonymous.</li>
-                <li>The logging bucket, the secrets store, or a production data store was read by an identity that does not usually read it. This one needs the data-plane log, which is why the crown-jewel list exists.</li>
+                <li>The logging bucket, the secrets store, or a production data store was read by an identity that does not usually read it. This one needs the data-plane log, which is why the crown-jewel list exists. AWS Secrets Manager is the exception: its reads are management events.</li>
             </ul>
             <p>Each of these fails closed in a useful way: if the log is missing, the absence is the alert, because you already decided the control plane is non-optional. A detection that only fires when a particular field is present will sit quiet through the week someone turned the trail off.</p>
             <p>What you do with the alert is a different page. A finding that says "this identity can read production" is not, by itself, an incident. <a href="working-a-finding.html">Working a finding</a> is the four questions to ask before you open the ticket.</p>
