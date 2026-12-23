@@ -1,14 +1,14 @@
 title: The Cloud IAM / Identity Architect
 page: cloud-security-iam-architect.html
-as-of: 2026-11-28
+as-of: 2026-12-23
 promise: The IAM / Identity Architect decides who and what can do what in the cloud, proves it is true at any moment, and builds the system that keeps it true.
 
 == The role in numbers
 layout: stats
 section: top | what
-stat: 10:1 | Machine vs. human identities | in most orgs
+stat: 109:1 | Machine vs. human identities | AI agents included, in one 2026 survey
 stat: 3 models | Deeply different IAM systems to master | AWS, Azure and GCP
-The role sits on the critical path of almost every cloud breach kill chain. Base pay, mid to senior (US): $160-260K. Numbers are US-centric, 2026, and approximate.
+Most of the breach kill chains this site has documented involve an identity failure. Base pay, mid to senior (US): $160-260K. Numbers are US-centric, 2026, and approximate.
 notes:
 The page opens with the person in the room who understands why a cross-account role trust relationship is dangerous, why granting sts:AssumeRole without a condition block is a problem, and how a workload-identity federation misconfiguration let a CI pipeline assume a production admin role.
 
@@ -18,7 +18,7 @@ Strip away the title and the work is deciding who and what can do what in the cl
 
 The page's headline numbers follow. Base pay for mid to senior roles in the US is $160-260K. The page says its numbers are US-centric, 2026, and approximate, and that outside the US you should halve them and add a question mark.
 
-The page puts machine identities against human identities at 10:1 in most orgs. There are three deeply different IAM systems to master: AWS, Azure and GCP. And the role sits on the critical path of almost every cloud breach kill chain, which the next slides explain.
+The page puts machine identities against human identities at 109:1, AI agents included, from one 2026 survey. There are three deeply different IAM systems to master: AWS, Azure and GCP. And identity fails somewhere in most of the breach kill chains this site has documented, which the next slides explain.
 
 == Designer, engineer and governor at once
 layout: text
@@ -34,7 +34,7 @@ On a typical week the work spans:
 notes:
 The IAM architect designs, builds and governs identity across the environment; reviewing other people's policies is not the main part of the job.
 
-Policy and role design means designing role structures for new services before they ship, knowing the minimum permissions, the trust boundary and the privilege escalation paths before the first line of Terraform. Federation architecture connects the enterprise IdP, such as Okta, Entra ID, Ping or Google Workspace, to the cloud, and the page says getting it wrong is often how human admin access becomes the breach path. Workload identity covers every Lambda execution role, pod service account and deploying GitHub Actions workflow, and there are usually ten times more of these than human users.
+Policy and role design means designing role structures for new services before they ship, knowing the minimum permissions, the trust boundary and the privilege escalation paths before the first line of Terraform. Federation architecture connects the enterprise IdP, such as Okta, Entra ID, Ping or Google Workspace, to the cloud, and the page says getting it wrong is often how human admin access becomes the breach path. Workload identity covers every Lambda execution role, pod service account and deploying GitHub Actions workflow, and there are usually far more of these than human users.
 
 Least privilege drifts the moment it is granted, so the architect runs the access reviews and unused-permission reporting that keep right-sizing it. Guardrails such as service control policies, Azure Policies and GCP Org Policies keep the model resilient when someone makes a mistake. When GuardDuty, Entra ID Risky Sign-ins or Security Command Center fire on an identity finding, the architect is in the response loop. And writing IAM policies is not the bottleneck; getting 200 engineers to write them correctly is.
 
@@ -43,11 +43,11 @@ The work that lasts is in code. The page says a Terraform module that enforces a
 == Identity is the perimeter
 layout: text
 section: cloud-twists
-The most consequential actions are single authenticated API calls that no firewall separates from a valid credential, so the IAM model is the primary control. Nearly every high-profile cloud breach in the last five years pivoted on an IAM failure.
+The most consequential actions are single authenticated API calls that, by default, no firewall separates from a valid credential, so the IAM model is the primary control. Most of the cloud breaches this site has documented involve an identity failure.
 notes:
-On-prem environments layer network boundaries, host-based controls and physical access restrictions under identity. In cloud you give up most of that layering. Reading every object in a storage bucket, snapshotting a database or spinning up 500 EC2 instances for a crypto miner are each a single authenticated API call.
+On-prem environments layer network boundaries, host-based controls and physical access restrictions under identity. In cloud you give up most of that layering. Spinning up compute, reading any object in a bucket and snapshotting a database are each a single authenticated API call.
 
-The page gives examples of the IAM failures those breaches pivoted on: an over-permissioned Lambda execution role, a leaked AWS access key with AdministratorAccess, a misconfigured OIDC trust policy that let any GitHub repository in any org assume a production role, and a service account key left in a public repo.
+The page gives examples of the identity failures in those chains: an over-permissioned role, a leaked AWS access key, a stolen session token, a wrongly defined OIDC trust, and a secret left in a public repo.
 
 The architect sits on the critical path of the most common cloud breach kill chains. The page calls that both the weight of the role and the reason it commands the compensation it does.
 
@@ -56,13 +56,13 @@ layout: table
 section: cloud-twists
 row: Cloud | Privilege escalation example
 row: AWS | iam:PassRole + lambda:CreateFunction + lambda:InvokeFunction
-row: Azure | Managed Identity assignment, with Owner or User Access Administrator
+row: Azure | Managed Identity assignment, held by Contributor or Owner
 row: GCP | Attaching a privileged service account via iam.serviceAccounts.actAs
 The three IAM models are architecturally distinct. Hold each provider's privilege escalation graph as a mental model, not as a lookup table.
 notes:
 AWS has identity-based policies attached to principals and resource-based policies attached to resources. Its evaluation logic, which also weighs permission boundaries, SCPs, session policies and VPC endpoint policies, is a documented decision tree you need to internalize. Azure uses RBAC inherited from management groups down through subscriptions and resource groups, plus Conditional Access evaluated at authentication time. GCP has a resource hierarchy of org, folder, project and resource, with bindings inherited downward and IAM Conditions adding attribute-based access control.
 
-The page says these differences are not cosmetic. In AWS, chaining iam:PassRole, lambda:CreateFunction and lambda:InvokeFunction lets you become any role a Lambda can assume. In Azure the path runs through Managed Identity assignment, via Microsoft.ManagedIdentity/userAssignedIdentities/assign/action, with Owner or User Access Administrator. In GCP it is attaching a privileged service account via iam.serviceAccounts.actAs.
+The page says these differences are not cosmetic. In AWS, chaining iam:PassRole, lambda:CreateFunction and lambda:InvokeFunction lets you become any role a Lambda can assume. In Azure the path runs through Managed Identity assignment, via Microsoft.ManagedIdentity/userAssignedIdentities/assign/action, held by Contributor, Owner, or Managed Identity Operator with write access to the compute resource. In GCP it is attaching a privileged service account via iam.serviceAccounts.actAs.
 
 == Machine identities outnumber humans
 layout: list
@@ -84,13 +84,13 @@ layout: checklist
 section: cloud-twists
 The enterprise IdP is the authoritative source of identity and the cloud is a relying party. Designing that is trust chain design, not only SSO configuration.
 check: Map each SAML attribute to exactly the right role
-check: Validate the OIDC audience claim precisely
+check: Validate the OIDC audience and subject claims
 check: Trust a specific repo and ref, not any subject in an org
 check: Keep Conditional Access in step with device compliance signals
 notes:
 The enterprise does not want 500 cloud users with native passwords. It wants its existing IdP, such as Okta, Entra ID, Ping or Google Workspace, to be the authoritative source of identity, and the cloud to be a relying party.
 
-The page treats that as a trust chain design problem. The SAML attribute that maps to a role must be exactly right, because a misconfiguration can grant the wrong person admin access at the next login. The OIDC audience claim an external workload identity provider sends must be validated precisely. A too-permissive trust condition, such as trusting any subject in an org rather than a specific repo and ref, is the pattern behind several high-profile CI/CD privilege escalation incidents. And the Conditional Access policies that gate which federation subjects can log into sensitive roles must be maintained as the IdP's device compliance signals evolve.
+The page treats that as a trust chain design problem. The SAML attribute that maps to a role must be exactly right, because a misconfiguration can grant the wrong person admin access at the next login. The OIDC audience and subject claims an external workload identity provider sends must be validated precisely. A too-permissive trust condition, such as trusting any subject in an org rather than a specific repo and ref, lets the wrong workflow assume the role. In 2023 Datadog found real AWS roles that any GitHub repository could assume, and in October 2026 an intruder at Railway got cloud credentials through a wrongly defined OIDC binding. And the Conditional Access policies that gate which federation subjects can log into sensitive roles must be maintained as the IdP's device compliance signals evolve.
 
 The page calls this the work only the IAM architect fully owns.
 
@@ -101,9 +101,9 @@ Least privilege is a continuous property, not a one-time design. Roles start dri
 notes:
 The moment a role is created it starts drifting. An engineer adds a permission to unblock themselves. A Terraform module bumps a role to Administrator during a deadline crunch because it was the path of least resistance. A pipeline gets a new scope and nobody removes the old one.
 
-AWS IAM Access Analyzer's unused permissions findings, GCP's Policy Analyzer and third-party CIEM tools show the same pattern everywhere: permissions granted vastly exceed permissions used. Left alone, the gap compounds over months and years until a single credential compromise means full account access.
+AWS IAM Access Analyzer's unused permissions findings, GCP's IAM Recommender and third-party CIEM tools show the same pattern everywhere: permissions granted vastly exceed permissions used. Left alone, the gap compounds over months and years until a single credential compromise means full account access.
 
-Separately, every new managed service brings new IAM actions, a new resource-policy syntax, new service-linked roles and often escalation paths the community has not fully documented, so the architect needs to be in the conversation when a service is being adopted.
+Separately, every new managed service brings new IAM actions, and many add resource policies, service-linked roles and escalation paths the community has not fully documented, so the architect needs to be in the conversation when a service is being adopted.
 
 The page sums up the section this way: in cloud, the network perimeter is optional, and the identity perimeter is not.
 
@@ -118,9 +118,9 @@ row: Provider defaults | Existing workloads may depend on the old default
 row: CIEM tooling | Capabilities change monthly, and products can disappear
 Providers ship new services, and researchers document new attack paths. Tooling for detecting and preventing them lags the research by months.
 notes:
-The page says the IAM architect's treadmill runs in two directions at once. Providers ship new services that bring new IAM actions, resource-policy semantics and escalation paths. On top of that, the security community keeps documenting new attack paths, and the tooling lags the research by months.
+The page says the IAM architect's treadmill runs in two directions at once. Providers ship new services that bring new IAM actions, and often new resource-policy semantics and escalation paths. On top of that, the security community keeps documenting new attack paths, and the tooling lags the research by months.
 
-When a team adopts Amazon Bedrock, AWS Step Functions or Amazon Q, the architect reasons from first principles about what the new actions can do and which can be chained, before the service is in production. Research groups such as Rhino Security Labs and Bishop Fox, and independent researchers, keep publishing escalation paths, and staying current is how you know whether your role design is safe. GitHub Actions OIDC, HCP Terraform dynamic credentials, GitLab CI and CircleCI each have subtleties in how their audience and subject claims work.
+When a team adopts Amazon Bedrock or AWS Step Functions, the architect reasons from first principles about what the new actions can do and which can be chained, before the service is in production. Research groups such as Rhino Security Labs and Bishop Fox, and independent researchers, keep publishing escalation paths, and staying current is how you know whether your role design is safe. GitHub Actions OIDC, HCP Terraform dynamic credentials, GitLab CI and CircleCI each have subtleties in how their audience and subject claims work.
 
 Providers periodically change defaults, such as S3 block-public-access, EC2 IMDSv2 enforcement and the GCP default service account permission reduction. The architect needs to know whether existing workloads depend on the old default, and whether the change closes a gap or opens a new one. CIEM tools add capabilities monthly, and products can disappear outright: Microsoft retired Entra Permissions Management, formerly CloudKnox, on 1 November 2025.
 
@@ -135,7 +135,7 @@ Hiring managers in this space ask: what is the most interesting IAM thing you le
 notes:
 The page says the architects who stay current without burning out follow a deliberate system rather than trying to read everything.
 
-They subscribe to the AWS, Azure and GCP IAM-specific release note feeds: the filtered IAM and security-services tracks, not the firehose. They follow the research blogs that matter; the page's list includes Rhino Security Labs, Datadog Security Labs and CloudSecDocs. They keep a personal multi-cloud lab account for poking at new IAM patterns hands-on. And they lean on the community, such as the CSOH Friday sessions, the identity channels in cloud security Discords and fwd:cloudsec talks, to triage what is worth their time.
+They subscribe to the AWS, Azure and GCP IAM-specific release note feeds: the filtered IAM and security-services tracks, not the firehose. They follow the research blogs that matter; the page's list includes Rhino Security Labs and Datadog Security Labs, plus the curated notes at CloudSecDocs. They keep a personal multi-cloud lab account for poking at new IAM patterns hands-on. And they lean on the community, such as the CSOH Friday sessions, the identity channels in cloud security Discords and fwd:cloudsec talks, to triage what is worth their time.
 
 The interview question is a real one because the answer tells a hiring manager whether you have a sustainable system or are pattern-matching on what is famous.
 
@@ -158,13 +158,13 @@ section: week
 Replacing long-lived AWS keys with GitHub Actions OIDC. The first three PRs using the template had the subject check commented out.
 check: Audience check
 check: Subject check: a specific repo and branch ref, no wildcards
-check: Condition limiting the token to the CI/CD role
+check: Condition limiting the token to the deployment workflow
 check: README explaining why each condition is there
 check: CI check that fails if the subject condition is missing
 notes:
 Wednesday is a deep work day. The engineering org is onboarding GitHub Actions OIDC tokens for deployment pipelines to replace long-lived AWS access keys.
 
-You write the trust policy template: an audience check, a subject check that requires a specific repo and a specific branch ref rather than wildcards, and a condition that limits the token to the CI/CD role only. It goes into the internal Terraform module registry with a README that explains why each condition is there.
+You write the trust policy template: an audience check, a subject check that requires a specific repo and a specific branch ref rather than wildcards, and a condition that limits the token to the deployment workflow (job_workflow_ref). It goes into the internal Terraform module registry with a README that explains why each condition is there.
 
 Then you review the first three PRs that use it. All three had the subject claim check commented out because an engineer did not understand it. You write a short explainer in the PR comment and add a CI check that fails if the subject condition is missing. The page calls this the systematic work that prevents the misconfiguration from shipping at scale.
 
@@ -272,16 +272,16 @@ The page says the technical screen for this role is almost always live and hands
 
 Live policy review is the most common format. You are handed an IAM policy, a trust policy or a SAML or OIDC configuration and narrate what it grants, what is wrong and how you would fix it. Common inputs are an AWS role with iam:* and no condition, a cross-account trust policy trusting *, an OIDC provider with a subject condition of repo:org/*, and a GCP service account binding with roles/editor.
 
-In the escalation scenario, candidates who walk a novel permission set through the escalation graph from first principles beat those who memorized the famous paths. In federation design, a strong candidate draws the trust chain and names the security properties of each decision. The incident scenario starts from a GuardDuty finding, a Lambda function assuming a role 400 times in the last hour, and tests the CloudTrail query, the blast radius and the immediate actions. A take-home lab of 15 roles should produce something you would hand an engineering team to action, not a research paper. The system design question wants a system: findings piped into ticketing, a remediation SLA, an exception process, a quarterly review cycle for sensitive roles, and metrics that prove it works.
+In the escalation scenario, candidates who walk a novel permission set through the escalation graph from first principles beat those who memorized the famous paths. In federation design, a strong candidate draws the trust chain and names the security properties of each decision. The incident scenario starts from a custom CloudTrail alert, a Lambda function assuming a role 400 times in the last hour, and tests the CloudTrail query, the blast radius and the immediate actions. A take-home lab of 15 roles should produce something you would hand an engineering team to action, not a research paper. The system design question wants a system: findings piped into ticketing, a remediation SLA, an exception process, a quarterly review cycle for sensitive roles, and metrics that prove it works.
 
 == Architecture review: the answer that wins
 layout: compare
 section: interview
-col: Wins | Propose IRSA or GKE Workload Identity | Scope S3 to specific buckets and prefixes | Principal tag condition for one namespace | Explain how you would audit usage
+col: Wins | On EKS, propose IRSA or EKS Pod Identity | Scope S3 to specific buckets and prefixes | Limit the role to one namespace | Explain how you would audit usage
 col: Loses | A service account with an access key | The key put in Kubernetes secrets
 A team wants their Kubernetes cluster to reach your production S3 buckets. How do you design the identity?
 notes:
-This is the architecture review format. The answer that wins proposes IRSA, or GKE Workload Identity, explains the trust binding from the pod service account to the IAM role, scopes the S3 permission to specific buckets and prefixes, adds a condition on the AWS principal tag to limit it to pods in a specific namespace, and explains how you would audit usage.
+This is the architecture review format. For an EKS cluster, the answer that wins proposes IRSA, or EKS Pod Identity, explains the trust binding from the pod service account to the IAM role, scopes the S3 permission to specific buckets and prefixes, limits the role to one namespace and service account, and explains how you would audit usage. IRSA sets that limit in the trust policy's subject condition; EKS Pod Identity sets session tags such as kubernetes-namespace that a policy can test as principal tags.
 
 The answer that loses is creating a service account with an access key and putting it in Kubernetes secrets.
 
@@ -297,9 +297,9 @@ check: A CIEM tool evaluated in a lab
 notes:
 The page says the best IAM portfolio demonstrates deep identity knowledge, beyond showing that you can configure things. Pick two or three, do them well, and publish the writeup.
 
-It calls the CloudGoat IAM scenarios, such as IAM Privilege Escalation by Rollback, OIDC Provider Takeover and EC2 SSRF, the most credible portfolio artifact for an IAM role. The writeup should include the kill chain, the IAM design flaw that enabled it and the specific fix. A multi-account AWS Organization with SCPs that prevent disabling CloudTrail, creating IAM users without MFA or leaving public access open on S3, explained condition by condition, shows systematic IAM thinking. A GitHub Actions OIDC to AWS pattern, with the provider configuration, the trust policy with subject claim validation, the scoped deployment role and a published Terraform module, covers a pattern found in almost every modern cloud deployment.
+It calls the CloudGoat IAM scenarios, such as IAM Privilege Escalation by Rollback, Federated Console Takeover and EC2 SSRF, the most credible portfolio artifact for an IAM role. The writeup should include the kill chain, the IAM design flaw that enabled it and the specific fix. A multi-account AWS Organization with SCPs that prevent disabling CloudTrail, creating IAM users or turning off S3 Block Public Access, explained condition by condition, shows systematic IAM thinking. A GitHub Actions OIDC to AWS pattern, with the provider configuration, the trust policy with subject claim validation, the scoped deployment role and a published Terraform module, covers a pattern found in almost every modern cloud deployment.
 
-An IAM-focused Prowler or Access Analyzer audit of your own account, with the remediations turned into Terraform, tells a before-and-after story. Evaluating a CIEM tool such as Veza or C1 in a lab, and documenting what it finds, what it misses and how it fits an access review workflow, shows practical judgment about tooling.
+An IAM-focused audit of your own account with Prowler, for privilege escalation paths, or Access Analyzer, for external and unused access, with the remediations turned into Terraform, tells a before-and-after story. Evaluating a CIEM tool such as Veza or C1 in a lab, and documenting what it finds, what it misses and how it fits an access review workflow, shows practical judgment about tooling. Anyone opening a new AWS account for these should choose the advanced sign-up: the simplified one leaves out AWS Organizations and IAM Access Analyzer.
 
 == Ways in from adjacent roles
 layout: table
@@ -330,7 +330,7 @@ The role sits near the top of the cloud security IC value chain, so where it lea
 notes:
 The page says the IAM / Identity Architect is already near the top of the cloud security IC value chain, so the question is less about escaping the role and more about the directions it can expand from within it.
 
-The most common trajectory is Cloud Security Architect or Staff+ IC. After 6-8 years of deep IAM experience, the IAM architect often has the most complete understanding of the threat model of any cloud security practitioner in the org, because every attack chain runs through identity. The move means broadening scope to network, data, application and supply chain security while keeping the identity model as the foundation. The page calls this the natural staff/principal path.
+The most common trajectory is Cloud Security Architect or Staff+ IC. After 6-8 years of deep IAM experience, the IAM architect often has the most complete understanding of the threat model of any cloud security practitioner in the org, because most of the attack chains this site has documented run through identity. The move means broadening scope to network, data, application and supply chain security while keeping the identity model as the foundation. The page calls this the natural staff/principal path.
 
 CISO or VP Security is less common but not unusual. It takes strategic communication, program management and cross-functional influence skills as well: the depth is a credential, and the breadth has to be built separately.
 
@@ -355,7 +355,7 @@ These are the mistakes the page lists.
 
 Reviewing individual role requests and closing CIEM tickets all day leaves the design work undone. The work that lasts is the system that makes requests unnecessary: role templates, self-service vending, automated right-sizing and preventive policies. Orgs rarely run on one cloud, and multi-cloud depth takes time, so start building it early. The page calls drift the most common failure in IAM programs: a careful permission model, checked a year later, has been expanded back toward AdministratorAccess through a hundred well-intentioned exceptions. Build the right-sizing loop before you declare success.
 
-Knowing that iam:PassRole plus lambda:CreateFunction is an escalation path is necessary but insufficient; you also need to know which permission boundaries, SCPs, Access Analyzer policies and CI checks would have caught it. A trust policy condition that seems arbitrary will be simplified by a well-meaning engineer unless the rationale is written next to it. Machine identities now represent the majority of the identity surface in most cloud environments, and they lack the human review cycle. And you cannot design a robust IAM architecture without understanding how attackers use the permissions you grant, so work the CloudGoat scenarios, read the escalation research and try to break your own designs in a lab.
+Knowing that iam:PassRole plus lambda:CreateFunction plus lambda:InvokeFunction is an escalation path is necessary but insufficient; you also need to know which permission boundaries, SCPs, Access Analyzer policies and CI checks would have caught it. A trust policy condition that seems arbitrary will be simplified by a well-meaning engineer unless the rationale is written next to it. Machine identities now represent the majority of the identity surface in most cloud environments, and they lack the human review cycle. And you cannot design a robust IAM architecture without understanding how attackers use the permissions you grant, so work the CloudGoat scenarios, read the escalation research and try to break your own designs in a lab.
 
 == How AI is changing the role
 layout: compare

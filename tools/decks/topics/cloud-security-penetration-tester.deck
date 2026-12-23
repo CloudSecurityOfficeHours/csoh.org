@@ -1,6 +1,6 @@
 title: Cloud Penetration Tester / Red Team
 page: cloud-security-penetration-tester.html
-as-of: 2026-12-22
+as-of: 2026-12-23
 promise: Cloud pentesting is a small market with high ceiling pay, and the path in almost always runs through traditional pentesting first.
 
 == The role in brief
@@ -38,7 +38,7 @@ Strip away the mystique and the job is this: you are hired to attack a cloud env
 
 Reconnaissance starts from a set of initial credentials, or sometimes none, for assumed-breach or external-initial-access scenarios. You map the roles, the trust policies that govern them, the services in scope and where over-permissioned configurations sit. The tools are iam:List*, iam:Get*, sts:GetCallerIdentity and API calls that look legitimate from the outside, rather than Nmap.
 
-Privilege escalation runs through IAM policies, trust relationships, cross-account configurations and service-linked roles rather than kernel exploits. Lateral movement uses role assumptions, resource-based policies and the way managed services connect: SQS triggering Lambda triggering S3 triggering RDS is a chain, and every link is a potential pivot.
+Privilege escalation runs through IAM policies, trust relationships, cross-account configurations and the service roles you can pass to compute rather than kernel exploits. Lateral movement uses role assumptions, resource-based policies and the way managed services connect: SQS triggering a Lambda function that writes to S3 and RDS is a chain, and every link is a potential pivot.
 
 Impact demonstration reaches an objective, such as access to sensitive data or exfiltration of secrets from a key management service, to prove the path is real, not theoretical. The report walks the reader from initial foothold to impact, with exact API calls, affected principals and risk-ranked remediation for each step.
 
@@ -49,7 +49,7 @@ row: Setting | What the work looks like
 row: Boutique consultancy | Time-boxed engagements, 3-12 clients in the queue, broad exposure
 row: Big-4 or large firm | Cloud often a subset, with traditional pentesting alongside
 row: Internal red team, large tech | Highest comp, longer campaigns, more purple-team work
-row: Internal red team, non-tech | Testing as a SOC 2, PCI or FedRAMP requirement
+row: Internal red team, non-tech | Testing for PCI DSS, FedRAMP or customers
 row: Government and contractors | A separate track; a security clearance is required
 Consultants typically run engagements of one to four weeks per client. Internal red teams run longer, more realistic campaigns, often with a purple-team debrief.
 notes:
@@ -67,21 +67,21 @@ At a non-tech enterprise in financial services, healthcare or critical infrastru
 layout: table
 section: cloud-twists
 row: Twist | What changes
-row: Attack surface | IAM and the provider's API, not open ports
+row: Attack surface | Mainly IAM and the provider's API, not open ports
 row: Privilege escalation | Role assumption and trust policies, not local exploits
 row: New managed services | New attack paths nobody has mapped yet
-row: Living off the cloud | No malware: every action is a legitimate API call
+row: Living off the cloud | No malware needed: every action can be a legitimate API call
 row: Metadata and SSRF | IMDS hands out credentials for the attached role
 row: Provider rules | Acceptable use policies constrain what you can test
 Traditional pentesting asks what is running and whether it is patched. Cloud pentesting asks what these credentials can do, and where that chain leads.
 notes:
 People assume cloud pentesting is traditional pentesting plus a few AWS-specific modules. The page says it isn't: the attack surface, the tooling, the techniques, the rules of engagement and what a good report looks like are all different.
 
-Nmap finds almost nothing useful. An EC2 instance with an attached role that has iam:PassRole and ec2:RunInstances is a privilege-escalation path to arbitrary code execution, with no CVE and no exploit: the vulnerability is a configuration. A common escalation pattern: a developer credential with iam:PassRole and the ability to create a Lambda function assigns a highly privileged execution role to it, invokes it and harvests the temporary credentials.
+Nmap finds almost nothing useful in a provider's control plane. An EC2 instance with an attached role that has iam:PassRole and ec2:RunInstances is a privilege-escalation path to arbitrary code execution, with no CVE and no exploit: the vulnerability is a configuration. A common escalation pattern: a developer credential with iam:PassRole and the ability to create and invoke a Lambda function assigns a highly privileged execution role to it, invokes it and harvests the temporary credentials.
 
-Every new managed service ships an IAM model that is, initially, poorly understood by defenders and attackers alike. With no payload, endpoint detection misses most of the activity, and the only log trail is CloudTrail or its equivalent.
+Every new managed service ships an IAM model that is, initially, poorly understood by defenders and attackers alike. When there is no payload, endpoint detection misses most of the activity, and the main log trail is CloudTrail or its equivalent.
 
-The instance metadata service at 169.254.169.254 is a credential dispenser, so an SSRF in a web application that makes that call is a direct path to cloud credentials. The Capital One breach was this pattern at scale.
+The instance metadata service at 169.254.169.254 is a credential dispenser, so an SSRF in a web application that makes that call is a direct path to cloud credentials where IMDSv1 is still allowed; IMDSv2's session token blocks most SSRF. The Capital One breach was this pattern at scale.
 
 Finally, you can test resources you own or have explicit written permission to test, never the provider's own infrastructure. Denial-of-service testing is prohibited on AWS and Azure, and on AWS, DDoS simulation runs under its own policy, while covert red-team exercises, any testing that includes command and control, phishing simulations and malware tests need AWS's approval, requested at least two weeks ahead. Violations can result in account suspension. A cloud pentester who doesn't start every engagement by reviewing the current rules of engagement from each provider in scope is running legal and contractual risk.
 
@@ -113,9 +113,9 @@ This composite follows a senior consultant at a boutique cloud security firm on 
 notes:
 The shape of the week depends heavily on whether you are at a consultancy or an internal red team. This composite is a senior consultant at a boutique firm on a two-week AWS red team for a fintech client, and the specific findings are illustrative, not transcripts.
 
-Monday is a two-hour kickoff: three AWS accounts in scope, no production databases in scope for data access, and an objective: can an attacker with access to a compromised developer laptop reach production data? You confirm the rules of engagement, the emergency contact chain and the notification requirement for a critical finding. Nothing has happened yet, but the setup is the work.
+Monday is a two-hour kickoff: three AWS accounts in scope, no production databases in scope for data access, and an objective: can an attacker with access to a compromised developer laptop reach production data? You confirm the rules of engagement, AWS's approval for the phishing simulation, the emergency contact chain and the notification requirement for a critical finding. Nothing has happened yet, but the setup is the work.
 
-Tuesday starts from developer IAM access keys from a simulated phishing compromise. Reconnaissance turns up a custom inline policy with iam:PassRole and lambda:CreateFunction. Two hours in, there are four potential escalation paths. Tracing one by hand catches a condition key that Pacu missed.
+Tuesday starts from developer IAM access keys from a simulated phishing compromise. Reconnaissance turns up a custom inline policy with iam:PassRole, lambda:CreateFunction and lambda:InvokeFunction. Two hours in, there are four potential escalation paths. Tracing one by hand catches a condition key that Pacu missed.
 
 Thursday shows that the harvested credentials authenticate to the production RDS endpoint, staying within scope with no actual data access, and captures a screenshot and a CloudTrail excerpt. Then the cleanup starts: remove the Lambda function, revoke the escalated session tokens and document every resource created for the client's cleanup runbook. The afternoon goes to a one-page executive summary, which is what the CISO reads.
 
@@ -133,29 +133,29 @@ Every step is a legitimate API call. The whole week has no port scanning, no CVE
 - Secrets Manager read
 - Production credentials
 notes:
-On Wednesday you create a Lambda function, assign it an execution role with broad IAM permissions, invoke it and harvest the session token from the execution context. The escalated credentials have cross-account AssumeRole access to a staging account, which is messier and richer than production, as staging accounts almost always are.
+On Wednesday you create a Lambda function, assign it an execution role with broad IAM permissions, invoke it and harvest the session token from the execution context. The escalated credentials have cross-account AssumeRole access to a staging account, one of the three in scope, which is messier and richer than production, as staging accounts almost always are.
 
-There, an EC2 instance has an instance profile with read access to a Secrets Manager path holding production database credentials. That path technically stays in scope, because it is a secrets value, not a database query, and it goes in the report as a critical finding. You write the kill chain while the details are fresh. The page counts it as six steps, all legitimate API calls, no exploit, no CVE.
+There, you find an EC2 instance you are allowed to open a session on, whose instance profile has read access to a Secrets Manager path holding production database credentials. That path technically stays in scope, because it is a secrets value, not a database query, and it goes in the report as a critical finding. You write the kill chain while the details are fresh. The page counts it as six steps, all legitimate API calls, no exploit, no CVE.
 
 The entire engagement is API calls, IAM analysis and writing. The technical depth required is substantial, but it is the depth of cloud IAM rather than the depth of exploit development.
 
 == The anatomy of a cloud attack path
 layout: timeline
 section: attack-paths
-event: Initial access | The first credential: leaked keys, SSRF, stolen tokens
+event: Initial access | The first credential: software exploits, leaked keys, stolen tokens
 event: Enumerate | Call IAM and STS APIs to map what you can see
 event: Escalate | The core skill: Rhino Security Labs documents over twenty AWS IAM paths
 event: Move | Cross-account and service-to-service trust
 event: Impact | Reach the objective, or show it could be reached if scope permitted
 The structure holds regardless of provider. Knowing it helps you run engagements and write reports defenders can act on.
 notes:
-Common initial access vectors are exposed access keys committed to GitHub, SSRF that hits the instance metadata endpoint, which is the Capital One pattern, stolen credentials from a developer's laptop or CI/CD environment, public storage buckets holding credential files, and compromised CI/CD pipeline tokens. Red team engagements usually specify the starting credential as part of scope: the initial access vector is assumed or provided rather than demonstrated, unless the engagement is a full-cycle adversary simulation.
+Common initial access vectors are exploited internet-facing software, exposed access keys committed to GitHub, SSRF that hits the instance metadata endpoint, which is the Capital One pattern, stolen credentials from a developer's laptop or CI/CD environment, public storage buckets holding credential files, and compromised CI/CD pipeline tokens. Red team engagements usually specify the starting credential as part of scope: the initial access vector is assumed or provided rather than demonstrated, unless the engagement is a full-cycle adversary simulation.
 
 Enumeration is where cloud differs most from on-prem: you're calling APIs, not scanning a network. Pacu, ScoutSuite and enumerate-iam automate the broad sweep; manual review finds the non-obvious paths the tools miss.
 
 Privilege escalation is the core technical skill. The Rhino Security Labs research documents over twenty distinct paths in AWS IAM alone. The canonical ones are iam:CreatePolicyVersion on an existing policy, iam:PassRole combined with the ability to create compute, iam:SetDefaultPolicyVersion, and iam:AttachUserPolicy or iam:AttachRolePolicy without resource-level constraints. Identifying without a tool which path applies to an observed permission set shows real IAM depth.
 
-For lateral movement, a role in account A that trusts a principal in account B is exploitable if you control any principal in account B. In a poorly governed multi-account structure, one compromised developer account can chain into an administrative role in the root account.
+For lateral movement, a role in account A that trusts account B is exploitable if you control a principal in account B that is allowed to assume it. In a poorly governed multi-account structure, one compromised developer account can chain into an administrative role in the organization's management account.
 
 The classic impact objectives include reading a sensitive bucket or database, exfiltrating secrets, creating a backdoor IAM user or access key, or showing you could delete or corrupt production. The report shows which objective was reached, or could be reached if the engagement scope permitted it: "here is the credential we could use to authenticate to the production database" is a complete finding even if you stopped before running the query.
 
@@ -190,7 +190,7 @@ row: Multi-cloud | Stratus Red Team, ScoutSuite
 row: Practice labs | CloudGoat, IAM-Vulnerable, AWSGoat, AzureGoat, GCPGoat, Pwned Labs
 Cloud offensive tooling is younger and more fragmented than the on-prem toolkit. Expect to write custom scripts to fill the gaps.
 notes:
-Pacu, the open-source AWS exploitation framework from Rhino Security Labs, is the starting point for any AWS engagement, though its modules vary in currency: understand what each one does before running it in a client environment. enumerate-iam brute-forces which API actions a credential set can call, noisy but thorough, so it suits a permissive scope or a baseline before targeted enumeration. PMapper graphs IAM relationships and escalation paths, and its visualization is the clearest way to show a client a multi-hop path. For any chain more than three steps, a custom Python script against boto3 is cleaner and easier to clean up than discrete CLI commands.
+Pacu, the open-source AWS exploitation framework from Rhino Security Labs, is the starting point for any AWS engagement, though its modules vary in currency: understand what each one does before running it in a client environment. enumerate-iam brute-forces which read-only API calls a credential set can make, noisy but thorough, so it suits a permissive scope or a baseline before targeted enumeration. PMapper graphs IAM relationships and escalation paths, and its visualization is the clearest way to show a client a multi-hop path, but it was last updated in 2022 and an open issue reports that it fails to run on Python 3.10. For any chain more than three steps, a custom Python script against boto3 is cleaner and easier to clean up than discrete CLI commands.
 
 On Azure, ROADtools, Dirk-jan Mollema's toolkit for Entra ID enumeration and attack, is essential for any engagement with an identity component, which is all of them. AADInternals covers Azure AD and Microsoft 365 attacks, MicroBurst covers service enumeration and post-exploitation, and AzureHound extends BloodHound's graph to Azure RBAC and Entra ID. On GCP, Rhino's GCP-IAM-Privilege-Escalation research is the starting reference, and the same rule holds: for multi-step chains, write a script.
 
@@ -207,9 +207,9 @@ Test only what you own or have written authorization to test. Violations, even a
 notes:
 All three major providers have customer agreements that govern testing. These are the practical rules as of 2026.
 
-On AWS you may test resources you own or have explicit written authorization to test. Some activities are prohibited outright, including DNS zone walking via Route 53, denial of service, and port, protocol and request flooding. DDoS simulation has its own policy, and covert red-team exercises, any testing that includes command and control, phishing simulations and malware tests need AWS's approval, requested at least two weeks ahead. Social engineering of AWS support is not permitted. Read the AWS Customer Agreement and the AWS Penetration Testing FAQ before every engagement.
+On AWS you may test resources you own or have explicit written authorization to test. Some activities are prohibited outright, including DNS zone walking via Route 53, denial of service, and port, protocol and request flooding. DDoS simulation has its own policy, and covert red-team exercises, any testing that includes command and control, phishing simulations and malware tests need AWS's approval, requested at least two weeks ahead. Social engineering of AWS employees is off-limits too, under AWS's separate vulnerability disclosure rules. Read the AWS Penetration Testing page and the AWS Customer Agreement before every engagement.
 
-On Azure, Microsoft's Unified Penetration Testing Rules of Engagement are a separate document requiring review. Microsoft has not required pre-approval since 2017 and no longer requires notification, but the Rules prohibit, among other things, denial-of-service testing of any kind, using credentials that aren't yours (even leaked ones), and using Microsoft services to phish others. As on AWS, you test what you own or have authorization for, with no attacks on Microsoft infrastructure itself.
+On Azure, Microsoft's Security Testing Rules of Engagement are a separate document requiring review. Microsoft has not required pre-approval since 2017 and no longer requires notification, but the Rules prohibit, among other things, denial-of-service testing of any kind, using credentials that aren't yours (even leaked ones), and using Microsoft services to phish others. As on AWS, you test what you own or have authorization for, with no attacks on Microsoft infrastructure itself.
 
 Google does not require you to contact it before testing your own Google Cloud projects, provided the testing follows its Acceptable Use Policy and Terms of Service and affects only your own projects; ask first if a test needs phishing, malware or denial of service. Review both before every engagement.
 
@@ -251,9 +251,9 @@ col: Not this | "Step 1: enumerate IAM. Step 2: run Pacu module." | Title: "IAM 
 col: This | A narrative that reads like a breach post-mortem | Title: "Developer role with iam:PassRole enables Lambda privilege escalation to AdminAccess" | Fix: remove iam:PassRole from the dev-role policy, or restrict PassRole to non-administrative roles
 Map each narrative step to a MITRE ATT&CK for Cloud technique. End with the five things to fix first, ordered by exploitability times impact.
 notes:
-The attack path narrative should read like a breach post-mortem. The page's example: the tester compromised a developer credential via simulated phishing, found an inline policy granting iam:PassRole and lambda:CreateFunction, used them to create a Lambda function whose execution role could assume a role in the production account, and harvested production Secrets Manager values from that execution context. A numbered list of commands, such as enumerating IAM, running a Pacu module and escalating privileges, is not a narrative. Map each step to its MITRE ATT&CK for Cloud technique and the tactic it serves.
+The attack path narrative should read like a breach post-mortem. The page's example: the tester compromised a developer credential via simulated phishing, found an inline policy granting iam:PassRole, lambda:CreateFunction and lambda:InvokeFunction, used them to create a Lambda function whose execution role could assume a role in the production account, and harvested production Secrets Manager values from that execution context. A numbered list of commands, such as enumerating IAM, running a Pacu module and escalating privileges, is not a narrative. Map each step to its MITRE ATT&CK for Cloud technique and the tactic it serves.
 
-Each finding needs a clear title, a risk rating with a brief rationale, the affected principals with ARNs or object IDs, proof of exploitation such as a CloudTrail excerpt, an API call log or a screenshot, and remediation specific enough to implement. "Restrict IAM permissions" is not a remediation. Removing iam:PassRole from the dev-role managed policy, or adding a resource-level condition restricting PassRole to non-administrative roles, is.
+Each finding needs a clear title, a risk rating with a brief rationale, the affected principals with ARNs or object IDs, proof of exploitation such as a CloudTrail excerpt, an API call log or a screenshot, and remediation specific enough to implement. "Restrict IAM permissions" is not a remediation. Removing iam:PassRole from the dev-role managed policy, or listing only approved non-administrative roles in the Resource element of its iam:PassRole statement, is.
 
 The remediation roadmap at the end lists the five things to fix first, ordered by exploitability times impact, with time estimates. It is the part the security engineering team reads. Without it, the team prioritizes by whichever finding they read first, which is rarely the most important one.
 
@@ -267,11 +267,11 @@ Start with AWS, by default. Once you can exploit its IAM paths from memory, Azur
 notes:
 Cloud pentesting is AWS pentesting, Azure pentesting and GCP pentesting, each with a distinct IAM model, distinct tooling and distinct escalation patterns. Someone who advertises "multi-cloud" without specific depth in at least two providers is usually a generalist in reconnaissance with specialist-level gaps in exploitation.
 
-AWS IAM is explicit, so misconfiguration almost always looks like overly broad grants rather than implicit permissions. The most productive vectors are iam:PassRole, iam:CreatePolicyVersion, iam:AttachUserPolicy and EC2 instance metadata abuse, and cross-account trust via Organizations creates lateral movement paths unique to AWS.
+AWS IAM is explicit, so misconfiguration almost always looks like overly broad grants rather than implicit permissions. The most productive vectors are iam:PassRole, iam:CreatePolicyVersion, iam:AttachUserPolicy and EC2 instance metadata abuse, and cross-account role trust, including the access role that AWS Organizations puts in the member accounts it creates, opens lateral movement paths between accounts.
 
 On Azure every resource has an identity layer, with Azure RBAC on top of Entra ID. ROADtools and AADInternals are the primary tools. Managed Identity abuse is analogous to EC2 instance profiles, and the IMDS endpoint is the same IP as on AWS, with Azure-specific credential chains. A compromised Azure credential often opens paths into Exchange, SharePoint and Teams, a scope question to clarify upfront.
 
-That GCP's IAM model is arguably the cleanest doesn't mean it is unexploitable: misconfigurations tend to be more deliberate and less accidental. Its escalation research is less mature and less publicly documented, which gives a practitioner who invests an asymmetric knowledge advantage. Admin Activity audit logs are always written and kept for 400 days, against 90 days of management events in CloudTrail's default event history, which raises the bar for evasion.
+That GCP's IAM model is arguably the cleanest doesn't mean it is unexploitable: some misconfigurations come from defaults. The default service accounts can automatically get the Editor role unless an organization policy blocks it. Its escalation research is less mature and less publicly documented, which gives a practitioner who invests an asymmetric knowledge advantage. Admin Activity audit logs are always written and kept for 400 days, against 90 days of management events in CloudTrail's default event history, which raises the bar for evasion.
 
 AWS is the default first choice, for the largest job market and the most mature tooling and research. Adding Azure means mapping concepts, not starting from zero. The practitioners who command the highest consulting rates are fluent in at least two providers, not surface-level familiar with all three.
 
@@ -427,11 +427,11 @@ Consider where the attack surface sits, how privilege escalation works, and what
 notes:
 This is the second question from the page's quick answers. Again, ask it before showing the answer.
 
-== The surface is IAM and the provider's API
+== The main surface is IAM and the provider's API
 layout: answer
 section: faq
-There is no Nmap scan and no CVE to exploit. Privilege escalation runs through role assumptions and trust policies, every action is a legitimate API call, and provider rules of engagement constrain what you can test.
+There is little for Nmap to find, and often no CVE to exploit. Privilege escalation runs through role assumptions and trust policies, many actions are legitimate API calls, and provider rules of engagement constrain what you can test.
 notes:
-The attack surface is entirely in the IAM layer and the provider's API: there is no Nmap scan and no CVE to exploit. Privilege escalation runs through role assumptions and trust policies, not kernel exploits.
+The main attack surface is the IAM layer and the provider's API: there is little for Nmap to find, and often no CVE to exploit. Privilege escalation runs through role assumptions and trust policies, not kernel exploits.
 
-Every action is a legitimate API call made with stolen or assumed credentials. And provider rules of engagement constrain what you can test and how.
+Many actions are legitimate API calls made with stolen or assumed credentials. And provider rules of engagement constrain what you can test and how.
