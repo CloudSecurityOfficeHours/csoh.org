@@ -1,6 +1,6 @@
 title: Storm-3168 / JADEPUFFER Azure Destruction
 page: breaches/storm-3168-jadepuffer-azure.html
-as-of: 2026-11-22
+as-of: 2026-12-22
 promise: Per Microsoft, two compromised Azure service principals moved from hours of reads to 100+ storage deletion attempts in about seven minutes; how they were compromised is unconfirmed.
 
 == At a glance
@@ -32,7 +32,7 @@ Microsoft published this account on September 25, 2026, describing activity from
 
 One principal spent about 15 and a half hours on reconnaissance. The other ran discovery, then a destructive burst of about seven minutes covering more than 100 storage account deletion attempts plus a Key Vault, a Function App and an App Service plan, along with attempts to strip recovery locks. It then collected storage keys.
 
-The page adds that the operations followed the identities' existing Azure role assignments.
+The page adds that the second principal's operations followed its existing Azure role assignments.
 
 Two caveats come with this summary, and the slide after next sets them out: how the principals were compromised is unconfirmed, and the evidence does not directly show an AI agent at work.
 
@@ -87,7 +87,7 @@ When you present this deck, keep Sysdig's ransom table with Sysdig's environment
 
 == The kill chain on one slide
 layout: flow
-step: 01 | Possible Initial Access | Secret in a public issue | T1552.001
+step: 01 | Possible Initial Access | Secret in a public issue | T1593.003
 step: 02 | Discovery | Hours of reads | T1580
 step: 03 | Credential Access | Configuration stores | T1552
 step: 04 | Impact | Bulk deletion | T1485
@@ -107,13 +107,13 @@ The next slides take each stage in turn.
 layout: stage
 stage: 01
 phase: Possible Initial Access
-technique: T1552.001 | Unsecured Credentials: Credentials In Files
+technique: T1593.003 | Search Open Websites/Domains: Code Repositories
 fact: Posted | client ID, client secret and tenant ID, in plaintext
 fact: Posted by | an employee of the affected organization
 fact: Removed | from the issue, and still in the public edit history
 Microsoft could not confirm this secret was used, and says it is unclear how the principal was first compromised.
 notes:
-Stage 01 is the page's possible initial access, and the word possible matters. The page maps it to T1552.001, Unsecured Credentials: Credentials In Files.
+Stage 01 is the page's possible initial access, and the word possible matters. The page maps it to T1593.003, Search Open Websites/Domains: Code Repositories.
 
 An employee of the affected organization had posted a service principal's client ID, client secret and tenant ID in plaintext in a public GitHub issue. The secret was later removed from the issue, and it stayed in the public edit history.
 
@@ -201,14 +201,14 @@ layout: stage
 stage: 04
 phase: Impact
 technique: T1485 | Data Destruction
-fact: Storage | 100+ deletion attempts, most of which succeeded
+fact: Storage | 100+ deletion attempts, most targeted accounts deleted
 fact: Also deleted | one Key Vault, one Function App, one App Service plan
 fact: Failed | parallel SQL database deletions, on an unsupported API version
 Resource locks and deletion protection blocked deletion for a few storage accounts: the controls that visibly worked in this incident.
 notes:
 Stage 04 is the destructive burst, which the page maps to T1485, Data Destruction.
 
-It lasted about seven minutes and included more than 100 storage account deletion attempts, most of which succeeded. One Key Vault, one Function App and one App Service plan in the same resource group were deleted as well. A Key Vault is Azure's store for keys, secrets and certificates.
+It lasted about seven minutes and included more than 100 storage account deletion attempts, with most of the targeted accounts deleted. One Key Vault, one Function App and one App Service plan in the same resource group were deleted as well. A Key Vault is Azure's store for keys, secrets and certificates.
 
 Multiple parallel SQL database deletion attempts all failed, because the requests used an unsupported API version.
 
@@ -220,13 +220,13 @@ The next slide shows the principal's roles and tokens.
 layout: compare
 col: Roles the principal held | Storage Account Contributor, granted through a group | Contributor, assigned directly | SQL DB Contributor, assigned directly
 col: Tokens it used | Five unique tokens | Four for deletion, one for inventory and key retrieval | Two deletion tokens active in the same 70-second window
-The page says three ordinary role assignments were enough for this entire chain.
+The page says three ordinary role assignments on one service principal were enough for the deletions and the key collection.
 notes:
-The principal behind the burst held ordinary roles: Storage Account Contributor, granted through a group, plus Contributor and SQL DB Contributor, both assigned directly. These are Azure built-in roles. The page says the operations followed the identities' existing Azure role assignments.
+The principal behind the burst held ordinary roles: Storage Account Contributor, granted through a group, plus Contributor and SQL DB Contributor, both assigned directly. These are Azure built-in roles. The page says the second principal's operations followed its existing Azure role assignments.
 
 It used five unique tokens: four for deletion, and one for inventory and key retrieval. Two of the deletion tokens were active in the same 70-second window.
 
-The page draws the lesson in its defenses: three ordinary role assignments were enough for this entire chain, and group-granted roles are easy to miss in a per-identity review.
+The page draws the lesson in its defenses: three ordinary role assignments on one service principal were enough for the deletions and the key collection, and group-granted roles are easy to miss in a per-identity review.
 
 The next slide explains resource locks in general terms.
 
@@ -290,12 +290,12 @@ phase: Credential Access
 technique: T1552 | Unsecured Credentials
 fact: When | about 30 minutes after the last destruction
 fact: Keys returned | for storage accounts including Site Recovery related ones
-fact: Spared, then targeted | a similarly named account in the same resource group
+fact: Spared, then targeted | an account named like the deleted Key Vault, Function App and App Service plan
 Those keys work independently of the service principal, so disabling it does not revoke them.
 notes:
 The page says the final phase reversed the usual order. About 30 minutes after the last destruction, the second principal listed storage accounts and made more than 30 successful ListKeys requests. They returned access keys for storage accounts including Site Recovery related ones. The page maps this to T1552, Unsecured Credentials.
 
-A similarly named account in the same resource group had been spared from deletion, and was then targeted for key retrieval.
+A storage account named like the deleted Key Vault, Function App and App Service plan, in the same resource group, had been spared from deletion, and was then targeted for key retrieval.
 
 Those keys work independently of the service principal, so disabling it does not revoke them. Microsoft notes that the collection could enable future data access.
 
@@ -324,7 +324,7 @@ layout: matrix
 columns: 01 | 02 | 03 | 04 | 05 | 06
 row: Treat posted credentials as compromised | 01
 row: Workload identity instead of client secrets | 01
-row: Keep Contributor from automation that does not need it | 04
+row: Keep Contributor from automation that does not need it | 04 | 06
 row: Resource locks and independent recovery | 04 | 05
 row: Disable shared key access | 06
 row: Alert on the shift from reading to deleting | 04
@@ -332,11 +332,11 @@ No defense on the page cites a fact from stage 02 or stage 03.
 notes:
 This matrix sets the page's six defenses against its six stages. A cell is marked only where the defense's own words cite a fact from that stage.
 
-Treating a posted credential as compromised names the issue and its edit history, from stage 01. The page calls workload identity the durable answer to this initial access path. Keeping Contributor from automation names stage 04's roles, among them a group-granted one. Locks and independent recovery cite the few deletions locks blocked at stage 04 and the failed attempts on recovery locks at stage 05. Disabling shared key access cites stage 06's ListKeys calls. The read-to-delete alert describes bulk deletion and the seven minutes of stage 04.
+Treating a posted credential as compromised names the issue and its edit history, from stage 01. The page calls workload identity the durable answer to this initial access path. Keeping Contributor from automation names stage 04's roles, among them a group-granted one, and stage 06's key collection. Locks and independent recovery cite the few deletions locks blocked at stage 04 and the failed attempts on recovery locks at stage 05. Disabling shared key access cites stage 06's ListKeys calls. The read-to-delete alert describes bulk deletion and the seven minutes of stage 04.
 
 Microsoft's recommended Defender for Cloud plans name services, not stages, so they mark no cell.
 
-Now look at the empty columns. No defense cites a fact from stage 02, the hours of reads, or stage 03, the configuration-store listing, though the page says three ordinary role assignments were enough for this entire chain. That gap is a discussion question at the end.
+Now look at the empty columns. No defense cites a fact from stage 02, the hours of reads, or stage 03, the configuration-store listing. That gap is a discussion question at the end.
 
 == Treat a posted secret as compromised, and retire client secrets
 layout: compare
@@ -354,13 +354,13 @@ Keep the stage's hedge with these defenses: Microsoft could not confirm that the
 
 == Keep Contributor away from automation that does not need it
 layout: text
-The page says three ordinary role assignments were enough for this entire chain.
+Three ordinary role assignments on one principal were enough for the deletions and key collection.
 - Restrict each service principal to what its workload requires, at the narrowest scope.
 - Review group-granted roles, which are easy to miss in a per-identity review.
 notes:
-This defense cites stage 04, where the principal held Storage Account Contributor through a group, and Contributor and SQL DB Contributor assigned directly.
+This defense cites the deletions of stage 04 and the key collection of stage 06. The principal held Storage Account Contributor through a group, and Contributor and SQL DB Contributor assigned directly.
 
-The page says three ordinary role assignments were enough for this entire chain. Restrict each service principal to what its workload requires, at the narrowest scope.
+The page says three ordinary role assignments on one service principal were enough for the deletions and the key collection. Restrict each service principal to what its workload requires, at the narrowest scope.
 
 Review group-granted roles too. The page says they are easy to miss in a per-identity review, and one of the three roles here came through a group.
 
@@ -453,13 +453,13 @@ Let the group propose ideas before you show the answer slide. Ask each proposal 
 == The page's defenses cite no fact from stages 02 and 03
 layout: answer
 Your proposals are your own. Three points come near:
-- Least privilege, because three ordinary role assignments were enough for the entire chain.
+- Least privilege: three ordinary role assignments were enough for the deletions and key collection.
 - The alert on bulk deletion seconds after a burst of reads.
 - Microsoft's recommended Defender for Cloud plans.
 notes:
 Be clear that the page stops here. No defense cites a fact from stage 02 or stage 03, and this deck adds none of its own.
 
-Three points in two of the page's defenses come near. The least-privilege defense says three ordinary role assignments were enough for this entire chain. The read-to-delete alert describes a service principal with no history of deletion, deleting in bulk, seconds after a burst of reads. In the same defense, Microsoft recommends Defender for Cloud plans for Resource Manager, Storage, Key Vault, App Service and Databases. The group may argue that these reach stages 02 and 03; that argument is the group's own.
+Three points in two of the page's defenses come near. The least-privilege defense says three ordinary role assignments on one service principal were enough for the deletions and the key collection. The read-to-delete alert describes a service principal with no history of deletion, deleting in bulk, seconds after a burst of reads. In the same defense, Microsoft recommends Defender for Cloud plans for Resource Manager, Storage, Key Vault, App Service and Databases. The group may argue that these reach stages 02 and 03; that argument is the group's own.
 
 Test each proposal against the facts the page reports: hours of reads from one principal, a five-second enumeration from the other, the shared user agent, and the listing of App Service configuration stores.
 

@@ -1,6 +1,6 @@
 title: Miasma / Azure durabletask
 page: breaches/miasma-microsoft-github-repos.html
-as-of: 2026-11-24
+as-of: 2026-12-22
 promise: On June 5, 2026 a commit in the name of a Microsoft contributor whose account was used in May (StepSecurity, Tenable) put files on an old Azure/durabletask branch that run a Miasma stealer when four developer tools open the folder.
 
 == At a glance
@@ -26,7 +26,7 @@ Microsoft says it notified a small number of customers who may have pulled down 
 layout: timeline
 event: May 12 | TeamPCP publishes Mini Shai-Hulud's source (Tenable, CSA)
 event: May 19 | durabletask 1.4.1 to 1.4.3 reach PyPI through a contributor's account
-event: June 1 | Miasma, a Mini Shai-Hulud rebrand, first appears in Red Hat npm packages
+event: June 1 | Miasma, a Mini Shai-Hulud rebrand, first reported in Red Hat npm packages
 event: June 5, 12:40 UTC | Issue #1365 opened; the commit is public
 event: June 5, from 16:00:50 UTC | GitHub disables 73 Microsoft repositories in 105 seconds
 event: June 8 to 11 | Some or all return, by source; #1365 closed, "new protections" undescribed
@@ -36,7 +36,7 @@ Every date on this slide is one the page gives. All are 2026, and the markers ar
 
 On May 12 TeamPCP published Mini Shai-Hulud's source under the MIT licence, per Tenable, with the CSA note giving the date and licence. On May 19 three malicious versions of Microsoft's durabletask package, 1.4.1 to 1.4.3, reached PyPI within 35 minutes, through a contributor's GitHub account.
 
-Miasma, a rebrand of Mini Shai-Hulud, first appeared on June 1 in npm packages under Red Hat's scope, per BleepingComputer. From June 3 the campaign also pushed commits straight into GitHub source repositories, per SafeDep.
+Miasma, a rebrand of Mini Shai-Hulud, was first reported on June 1, in npm packages under Red Hat's scope, per BleepingComputer. From June 3 the campaign also pushed commits straight into GitHub source repositories, per SafeDep.
 
 The exact push time has not been published. The commit was public by 12:40 UTC on June 5, when Adnan Khan, an independent security researcher, opened issue #1365 asking whether a maintainer account had been compromised again. Between 16:00:50 and 16:02:35 UTC GitHub disabled 73 Microsoft repositories.
 
@@ -198,7 +198,7 @@ All four run .github/setup.js. StepSecurity: "Cloning the repository is safe. Op
 notes:
 StepSecurity lists the four files. For Claude Code, .claude/settings.json holds a SessionStart hook that runs the setup script with Node. Gemini CLI's file has an identical structure. For Cursor, .cursor/rules/setup.mdc is an always-applied rule that, in StepSecurity's words, instructs the Cursor AI agent to execute the payload. For VS Code, .vscode/tasks.json holds a task set to run when the folder opens.
 
-Three of the four are hooks, settings that tell a tool to run a command at a set moment. The Cursor rule is different: it is text the editor adds to its AI agent's instructions, and it works only if the agent obeys it, which is why StepSecurity calls it a prompt injection. VS Code is not an AI tool, and its task runs on folder open whether or not an agent is involved. None of the sources says whether these tools' workspace-trust prompts would have stopped any of the four.
+Three of the four are hooks, settings that tell a tool to run a command at a set moment. The Cursor rule is different: it is text the editor adds to its AI agent's instructions, and it works only if the agent obeys it, which is why StepSecurity calls it a prompt injection. The VS Code trigger needs no AI agent: its task runs on folder open whether or not one is involved. None of the sources says whether these tools' workspace-trust prompts would have stopped any of the four.
 
 The hooks are not new: the site's Mini Shai-Hulud and CHAINDROP pages document the same Claude Code and VS Code triggers, and SafeDep says this build adds Gemini CLI and Cursor. ATT&CK lists Mini Shai-Hulud's edits to AI coding agents' settings among its examples for Event Triggered Execution, where the page maps all four.
 
@@ -232,7 +232,7 @@ SafeDep took the dropper apart in the sample from a sibling repository in the sa
 
 SafeDep says it did not repeat the full payload analysis for this wave, so most of what the page describes from here to stage 10 comes from samples of the family.
 
-On the page's reading, carrying its own runtime means the stealer needs only Node to start. StepSecurity gives its C2 dependency, command and control, as none: the payload is embedded in the repository. The page maps the dropper to JavaScript and its encoding to Obfuscated Files or Information.
+On the page's reading, fetching its own runtime means the stealer does not need Bun already installed: Node starts it, and in SafeDep's sample the download step calls curl and unzip. StepSecurity gives its C2 dependency, command and control, as none: the payload is embedded in the repository. The page maps the dropper to JavaScript and its encoding to Obfuscated Files or Information.
 
 == Looking for the monitors, in the samples
 layout: stage
@@ -250,7 +250,7 @@ This stage rests on three sources, none tied to the Azure file by hash; that is 
 
 ThreatLocker's write-up of the Microsoft wave says the campaign explicitly targets StepSecurity's Harden-Runner, searching for its container names and for the tool's domains. ThreatLocker does not say which sample it examined, and its indicators include the May PyPI payload. Dataminr describes a hasHostileEDR() check in the purported source. Microsoft's analysis of the Red Hat sample says it modifies /etc/hosts for DNS redirection, in code commented as neutralizing security product monitoring.
 
-On the page's explanation, hosts-file entries override DNS for every program on the machine, security agents included.
+On the page's explanation, hosts-file entries override DNS for programs that use the system's own name lookup, which can include security agents.
 
 The page maps the /etc/hosts edit in Microsoft's Red Hat sample to Disable or Modify Tools, under Defense Impairment in ATT&CK v19, and the search for monitoring on its own to Security Software Discovery. Its detection suggestions: file-integrity monitoring on /etc/hosts, and an alert when a security agent cannot reach its service.
 
@@ -287,7 +287,7 @@ layout: stage
 stage: 08
 phase: Exfiltration
 technique: T1567.001 | Exfiltration to Code Repository
-technique: T1102.002 | Web Service: Bidirectional Communication
+technique: T1102.001 | Web Service: Dead Drop Resolver
 fact: Drop | JSON under results/ in a new public repository (Microsoft)
 fact: Description | "Miasma: The Spreading Blight" (Microsoft); a "Hades" variant (The Hacker News)
 fact: Encoding | encrypted blobs (CSA); double-Base64 tokens (Microsoft)
@@ -300,7 +300,7 @@ The CSA note says encrypted credential blobs were uploaded as repository artifac
 
 For commands, the code searches GitHub commits for a marker string, in the build ThreatLocker describes, and checks each command against a public key it carries; the CSA note says instructions are verified by RSA-PSS signature.
 
-On the page's reading, all of it travels to and from github.com, which developer networks rarely block. The page maps the drop to Exfiltration to Code Repository and the commit-search channel to Bidirectional Communication. Its detection suggestions: search your accounts for repositories with these descriptions, and watch for a new public repository created with a developer's token by an unfamiliar process.
+On the page's reading, stolen data and the search for commands travel to and from github.com, which developer networks rarely block. Microsoft's sample also carries a disabled sender to api.anthropic.com. The page maps the drop to Exfiltration to Code Repository and the commit-search channel to Dead Drop Resolver. Its detection suggestions: search your accounts for repositories with these descriptions, and watch for a new public repository created with a developer's token by an unfamiliar process.
 
 == Every repository a stolen token can write
 layout: stage
@@ -396,14 +396,14 @@ The next three slides take the five defenses in turn.
 == Close what the account can do; protect every branch
 layout: compare
 col: Close everything the account can do | After May 19, the fixes on record were PyPI-side | Revoke its tokens, OAuth grants, SSH keys, sessions; suspend pushes | SafeDep, another account: a January OAuth token still worked in June
-col: Protect every branch, delete unused ones | Default-branch protection alone would not have covered this push | StepSecurity: "requiring PR reviews for all commits" | One rule for all branches: * misses names with a slash, ** does not
+col: Protect every branch, delete unused ones | Default-branch protection alone would not have covered this push | StepSecurity: "requiring PR reviews for all commits" | A * rule misses names with a slash: add release/*, or release/**/*
 Revoking, suspending and deleting unused branches are the page's suggestions.
 notes:
 Two defenses for the account and the branch.
 
 Close everything a compromised account can do, not only the secret that leaked. After May 19 the published fixes were on the PyPI side: the versions were yanked, PyPI quarantined the project and suspended the maintainer accounts, and releases moved to an internal Microsoft process. None of the statements on record mentions the contributor's GitHub account. When an account has been used in a compromise, the page suggests revoking its personal access tokens, OAuth app grants, SSH keys and sessions, and suspending its push rights until the owner's machines are cleared. SafeDep's case, in a different account caught up in the same campaign, of a January OAuth token still working in June shows why the grants matter.
 
-Protect every branch, and delete the ones nobody uses. StepSecurity recommends branch protection requiring pull request reviews for all commits. GitHub lets one rule cover all current and future branches with the pattern *, though * does not match a slash, so names like release/x need **; the rule's option against bypassing applies it to administrators too. The page suggests automatic deletion of head branches after a merge, and a pass through GitHub's list of stale branches, those with no commits in three months.
+Protect every branch, and delete the ones nobody uses. StepSecurity recommends branch protection requiring pull request reviews for all commits. GitHub lets one rule cover all current and future branches with the pattern *, though * does not match a slash, so names like release/x need release/*, or release/**/* for names with more slashes; the rule's option against bypassing applies it to administrators too. The page suggests automatic deletion of head branches after a merge, and a pass through GitHub's list of stale branches, those with no commits in three months.
 
 == Treat tool settings as code; isolate before you rotate
 layout: compare
