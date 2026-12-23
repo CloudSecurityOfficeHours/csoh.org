@@ -562,7 +562,7 @@ All <!--count:breaches-->77<!--/count--> reconstructions, one row each. Key Tech
 |---|---|---|---|
 | [Mitnick / Novell](https://csoh.org/breaches/mitnick-novell.html) | 1994 | On-Prem | War dialing, pretexting, voicemail trap, watched honeypot |
 | [event-stream / npm](https://csoh.org/breaches/event-stream-npm.html) | 2018 | npm | T1684.001, T1195.002, T1195.001, T1027 |
-| [Capital One](https://csoh.org/breaches/capital-one.html) | 2019 | AWS | T1190, T1552.005, T1619, T1530 |
+| [Capital One](https://csoh.org/breaches/capital-one.html) | 2019 | AWS | T1190, T1552.005, T1580, T1530 |
 | [SolarWinds](https://csoh.org/breaches/solarwinds.html) | 2020 | Azure AD / AWS | T1195.002, T1071.004, T1606.002, T1114.002 |
 | [ChaosDB / Cosmos DB](https://csoh.org/breaches/chaosdb-cosmos.html) | 2021 | Azure Cosmos DB | T1580, T1686.001, T1552 |
 | [Codecov Bash Uploader](https://csoh.org/breaches/codecov-bash-uploader.html) | 2021 | CI / Docker | T1552.001, T1078.004, T1195.002, T1552.007 |
@@ -595,7 +595,7 @@ All <!--count:breaches-->77<!--/count--> reconstructions, one row each. Key Tech
 | [npm debug / chalk](https://csoh.org/breaches/npm-debug-chalk-phishing.html) | 2025 | npm | T1566.002, T1111, T1195.002, T1059.007 |
 | [Nx / s1ngularity](https://csoh.org/breaches/nx-s1ngularity.html) | 2025 | npm / GitHub Actions | T1059.004, T1190, T1552.007, T1070 |
 | [Oracle EBS / Cl0p](https://csoh.org/breaches/oracle-ebs-cl0p.html) | 2025 | Oracle EBS | T1588.006, T1190, T1059, T1213 |
-| [Shai-Hulud npm Worm](https://csoh.org/breaches/shai-hulud-npm-worm.html) | 2025 | npm | T1566.002, T1111, T1195.002, T1059.007 |
+| [Shai-Hulud npm Worm](https://csoh.org/breaches/shai-hulud-npm-worm.html) | 2025 | npm | T1566.002, T1111, T1195.001, T1059.007 |
 | [SharePoint ToolShell](https://csoh.org/breaches/sharepoint-toolshell.html) | 2025 | SharePoint / on-prem | T1190, T1505.003, T1552.004, T1606 |
 | [UNC6040 / Salesforce Vishing](https://csoh.org/breaches/unc6040-salesforce-vishing.html) | 2025 | Salesforce / SaaS | T1566.004, T1684.001, T1204.001, T1528 |
 | [Storm-0501 / Azure Cloud Ransomware](https://csoh.org/breaches/storm-0501-cloud-ransomware.html) | 2025 | Azure / Entra ID | T1098, T1098.003, T1490, T1486 |

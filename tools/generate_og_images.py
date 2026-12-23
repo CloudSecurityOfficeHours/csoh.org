@@ -487,7 +487,7 @@ PAGES = [
     # ── Breach kill chains ──────────────────────────────────────────────────
     ("breaches/capital-one.html",
      "Capital One 2019 Breach Kill Chain",
-     "SSRF → IMDSv1 → over-privileged IAM role → 106M-record S3 exfiltration. Step-by-step kill chain with defenses.",
+     "SSRF → IMDSv1 → over-privileged IAM role → S3 exfiltration of data on 106M people. Step-by-step kill chain with defenses.",
      "Breach Kill Chain"),
     ("breaches/solarwinds.html",
      "SolarWinds 2020 Breach Kill Chain",
@@ -759,7 +759,7 @@ PAGES = [
      "Breach Kill Chain"),
     ("breaches/shai-hulud-npm-worm.html",
      "Shai-Hulud npm Worm 2025 Kill Chain",
-     "Phished maintainer tokens → TruffleHog turned on the developer → self-replication across 500+ packages, no attacker in the loop.",
+     "Stolen maintainer tokens → TruffleHog turned on the developer → self-replication across 500+ packages, no attacker needed at each hop.",
      "Breach Kill Chain"),
     ("breaches/oracle-ebs-cl0p.html",
      "Oracle EBS / Cl0p 2025 Kill Chain",
