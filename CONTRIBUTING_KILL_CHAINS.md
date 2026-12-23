@@ -8,7 +8,7 @@ Thank you for helping grow the CSOH Breach Kill Chain resource! This guide expla
 
 ## What is a kill chain entry?
 
-A kill chain is a **step-by-step reconstruction of a real cloud security breach**, from the attacker's first move to the moment of discovery. It's not a news summary. It's a structured breakdown of *exactly how* the attack progressed, mapped to MITRE ATT&CK Cloud techniques, so security professionals can learn from it and defend against it.
+A kill chain is a **step-by-step reconstruction of a real cloud security breach**, from the attacker's first move to the moment of discovery. It's not a news summary. It's a structured breakdown of *exactly how* the attack progressed, mapped to MITRE ATT&CK techniques, so security professionals can learn from it and defend against it.
 
 Each entry has:
 - A numbered sequence of attack steps (typically 4-8 steps)

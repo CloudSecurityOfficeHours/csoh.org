@@ -60,7 +60,7 @@ PAGES = [
      "Roadmap"),
     ("cloud-security-best-practices.html",
      "Cloud Security Best Practices",
-     "The controls that actually prevent breaches - ranked by what shows up as root cause in real incident reports.",
+     "The controls that actually prevent breaches, in our order of priority, with trade-offs called out.",
      "Practitioner Guide"),
     ("shared-responsibility-model.html",
      "The Shared Responsibility Model",
