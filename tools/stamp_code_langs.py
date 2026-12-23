@@ -88,7 +88,7 @@ SHELL_CMDS = (
 OVERRIDES: dict[str, str] = {
     # Genuine regular-expression samples on the regex guide. No heuristic can
     # separate these from shell without also mislabelling real scripts.
-    '404123edfae7': 'regex',   # the three too-broad / too-narrow URL patterns
+    'e26018153a7a': 'regex',   # the three too-broad / too-narrow URL patterns
     'e02184c59e86': 'regex',   # the A/B/C/D catastrophic-backtracking exercise
     # Tool OUTPUT rather than input: labelling these bash invites a reader to
     # paste them into a shell.

@@ -10,7 +10,7 @@ You need the opa binary. Step 5 also needs Conftest and Terraform, with your own
 
 == How the guide was checked
 section: How to use this guide
-Every policy, test and command, answers included, ran with OPA 1.22.2, Conftest 0.71.1 and Regal 0.43.0 on an Apple silicon Mac; step 5's plan used dummy credentials, touching no AWS account.
+Every policy, test and command, answers included, ran with OPA 1.23.3, Conftest 0.71.1 and Regal 0.45.0 on an Apple silicon Mac; step 5's plan used dummy credentials, touching no AWS account.
 
 Not run: brew install lines, which install software machine-wide.
 
@@ -52,7 +52,7 @@ opa eval --format pretty -d bucket.rego -i bucket.json 'data.storage.deny'
 
 == Step 3: watch undefined bite you, then fix it
 section: 3. Watch undefined bite you
-Make bucket.json {"name": "prod-invoices", "public": true}: the command prints [], so a bucket without encryption passes. Put this rule into bucket.rego; the not keyword succeeds when its expression is false or undefined, so unencrypted and missing both give a message.
+Make bucket.json {"name": "prod-invoices", "public": true}: the command prints [], so a bucket without encryption passes. Put this rule into bucket.rego; the not keyword succeeds when its comparison is false or undefined, so unencrypted and missing both give a message.
 ```rego
 deny contains msg if {
     not input.encryption.enabled == true        # true for false AND for missing
@@ -100,7 +100,7 @@ This is the rest of policy/s3.rego. The block_public_acls setting makes S3 refus
     # change.after == null; reading a field off null is undefined, and
     # `not` turns undefined into a match, so without this line deleting
     # the resource would be reported as a violation.
-    not "delete" in rc.change.actions
+    rc.change.after != null
 
     not rc.change.after.block_public_acls == true
     msg := sprintf("%v does not block public ACLs", [rc.address])
@@ -153,7 +153,7 @@ Testing == "optional" catches only the bad value and misses an absent block, the
 deny contains msg if {
     some rc in input.resource_changes
     rc.type == "aws_instance"
-    not "delete" in rc.change.actions
+    rc.change.after != null
     not rc.change.after.metadata_options[0].http_tokens == "required"
     msg := sprintf("%v does not require IMDSv2", [rc.address])
 }

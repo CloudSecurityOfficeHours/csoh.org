@@ -1525,7 +1525,7 @@ def _case_excerpt_file_basic(tmp: Path) -> None:
 def _case_excerpt_file_real(tmp: Path) -> None:
     page = "howto/panther-python-detections.html"
     html = (ROOT / page).read_text(encoding="utf-8")
-    first = "# Each of these calls stops, removes or narrows what CloudTrail records."
+    first = "# Each of these calls can stop or narrow what CloudTrail records."
     got = excerpt_file(html, [first])
     assert got == "rules/trail_tampering.py", (
         f"{page} no longer has the fixture line {first!r} inside its "

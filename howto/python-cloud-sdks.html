@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-11-03">
-    <meta property="article:modified_time" content="2026-11-06">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="How-To">
     <meta property="article:tag" content="python">
@@ -62,7 +62,7 @@
       "totalTime": "PT2H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-11-03",
-      "dateModified": "2026-11-06",
+      "dateModified": "2026-12-22",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -125,7 +125,7 @@
           "@type": "HowToStep",
           "position": 8,
           "name": "Test the event patterns that route findings",
-          "text": "Use EventBridge's TestEventPattern to see which GuardDuty findings each pattern would pass on, and why exact severity values and a one-letter typo pass on nothing."
+          "text": "Use EventBridge's TestEventPattern to see which GuardDuty findings each pattern would pass on, and why exact severity values miss findings and a one-letter typo passes on nothing."
         }
       ]
     }
@@ -358,7 +358,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-11-06">Last updated <strong>2026-11-06</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-22">Last updated <strong>2026-12-22</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
 <div class="info-box--blue">
     <p><strong>Time:</strong> ~2 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Beginner &nbsp;&middot;&nbsp; <strong>You need:</strong> a terminal, Python 3.10 or newer, and some practice reading code in any language. No AWS account: the lab runs on your computer, and nothing on this page talks to AWS.</p>
     <p class="u-mt-075"><strong>How this page was checked:</strong> a script extracted every code block from this page and ran it in order, in zsh on macOS, with boto3 1.43.123 and moto 5.2.5 on Python 3.12.16 and 3.13.18. Every output shown is pasted from that run, and a planted error made the same script fail, so the check can fail. The Azure and Google Cloud notes were checked against azure-identity 1.27.0, azure-mgmt-resource-subscriptions 1.0.0, google-auth 2.62.1 and google-cloud-compute 1.56.0 with their network calls replaced by fakes, and against Microsoft's and Google's documentation. They were not run against a real subscription or project. The EventBridge results come from moto's pattern matcher, which the lab connects to <code>TestEventPattern</code>; they match what EventBridge's documentation gives for those patterns, and were not run against EventBridge.</p>
@@ -451,7 +451,7 @@ Marker: None</pre></div>
     <p>The management account holds what the scripts audit. In <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> (Identity and Access Management) it has 137 roles, which are identities that people and programs take on for a while, and six users, each with access keys (the key pairs scripts sign their requests with) of various ages. It has security groups in four Regions, one of them an opt-in Region, and four <a class="glossary-link" href="../glossary.html#term-s3">S3</a> (Simple Storage Service) buckets, one of which your audit identity is not allowed to read. GuardDuty, AWS's threat detection service, is turned on in five Regions, with the EventBridge rules that the section after the walk-through tests. You audit it all as a user called <code>auditor</code>.</p>
 
     <h3>1. Install boto3 and moto</h3>
-    <p>Run <code>python3 --version</code> first. boto3 and moto need Python 3.10 or newer, and the <code>python3</code> that comes with macOS is older. If yours is, install a newer Python from python.org or your package manager and use its name (for example <code>python3.12</code>) instead of <code>python3</code> on the second line.</p>
+    <p>Run <code>python3 --version</code> first. boto3 and moto need Python 3.10 or newer, and the <code>python3</code> that comes with Apple's developer tools on a Mac is older. If yours is, install a newer Python from python.org or your package manager and use its name (for example <code>python3.12</code>) instead of <code>python3</code> on the second line.</p>
 <div class="code-block" data-lang="bash"><pre>mkdir -p ~/sdk-lab &amp;&amp; cd ~/sdk-lab
 python3 -m venv .venv &amp;&amp; . .venv/bin/activate
 pip install --quiet 'boto3==1.43.123' 'moto[server]==5.2.5'
@@ -693,7 +693,7 @@ python3 lab.py</pre></div>
     <p>The lab listens only on your own computer, at <code>localhost</code> port 8101 (moto's usual port, 5000, is often taken on a Mac by macOS's AirPlay Receiver). It builds the organization, then writes four files beside itself: an AWS config file and credentials file under <code>aws/</code>, <code>build-bot.env</code>, which step 3 uses, and <code>lab.env</code>, which points every AWS tool in a terminal at the lab. Five parts of it change moto rather than fill it: moto lists every Region as usable and ignores the difference between default and opt-in Regions, it cannot create an access key that is already old, it gives new accounts random IDs, it does not answer EventBridge's <code>TestEventPattern</code> call, and once it checks permissions it refuses GuardDuty's read calls with a signature error. The lab corrects all five so the walk-through behaves like a real account and your output matches this page. The last setting before the files makes moto check every request against the caller's IAM policies, so an AccessDenied in the lab is a real refusal.</p>
 
     <h3 id="step-identity">3. Find out who you are (identity)</h3>
-    <p>Leave the lab running and open a second terminal. Everything from here on runs there. The last command on the first line loads <code>lab.env</code>, which clears any AWS settings already in that terminal and points boto3 at the lab. Skip it and these scripts read whatever AWS account your own credentials point at.</p>
+    <p>Leave the lab running and open a second terminal. Everything from here on runs there. The last command on the first line loads <code>lab.env</code>, which clears the usual AWS key, profile and Region variables already in that terminal and points boto3 at the lab. Skip it and these scripts read whatever AWS account your own credentials point at.</p>
 <div class="code-block" data-lang="bash"><pre>cd ~/sdk-lab &amp;&amp; . .venv/bin/activate &amp;&amp; . ./lab.env
 cat &gt; whoami.py &lt;&lt;'EOF'
 import boto3
@@ -907,7 +907,7 @@ dev (222222222222): 2 roles
 sandbox (333333333333): NOT CHECKED, AccessDenied
 exit code: 1</pre></div>
     <p><code>session_in()</code> returns a boto3 session for any account: the one you are in already, or a new session built from the role's temporary credentials. The auditor's own policy lets it assume the audit role in prod and dev only. sandbox joined later, nobody added it, so AWS refused the role and the script says so. <a class="glossary-link" href="../glossary.html#term-assumerole">AssumeRole</a> is also refused when the role does not exist under that exact name (role names are case sensitive when you assume one), when its trust policy does not name you, or when you fail one of its conditions, and <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_roles.html" target="_blank" rel="noopener noreferrer">IAM's troubleshooting guide</a> lists what to check. Write that loop with <code>except Exception: continue</code> and it prints three accounts and exits 0.</p>
-    <p>Three details from the AWS documentation shape this loop. First, read <code>State</code> and not <code>Status</code>: AWS said it would retire the account <code>Status</code> field from the <a href="https://docs.aws.amazon.com/organizations/latest/APIReference/API_Account.html" target="_blank" rel="noopener noreferrer">Organizations API</a> on 9 September 2026. A script that tests <code>account.get("Status") != "ACTIVE"</code> gets <code>None</code> once the field is gone, and its "skip inactive accounts" line then skips every account. Second, <code>list_accounts</code> works only from the management account or from a member account that is a delegated administrator, so an audit that runs from a separate security account needs that account registered as one. Third, accounts created through Organizations come with a role named <code>OrganizationAccountAccessRole</code> by default, but it grants full administrator access, and <a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_accounts_create-cross-account-role.html" target="_blank" rel="noopener noreferrer">accounts invited into the organization do not get it</a> unless someone creates it. Many organizations deploy their own read-only audit role to every account instead, as the lab does. Then every account that joins later needs the role, and in the lab it also needs adding to the auditor's policy.</p>
+    <p>Three details from the AWS documentation shape this loop. First, read <code>State</code> and not <code>Status</code>: AWS says it will retire the account <code>Status</code> field from the <a href="https://docs.aws.amazon.com/organizations/latest/APIReference/API_Account.html" target="_blank" rel="noopener noreferrer">Organizations API</a> on 9 December 2027. A script that tests <code>account.get("Status") != "ACTIVE"</code> gets <code>None</code> once the field is gone, and its "skip inactive accounts" line then skips every account. Second, <code>list_accounts</code> works only from the management account or from a member account that is a delegated administrator, so an audit that runs from a separate security account needs that account registered as one. Third, accounts created through Organizations come with a role named <code>OrganizationAccountAccessRole</code> by default, but it grants full administrator access, and <a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_accounts_create-cross-account-role.html" target="_blank" rel="noopener noreferrer">accounts invited into the organization do not get it</a> unless someone creates it. Many organizations deploy their own read-only audit role to every account instead, as the lab does. Then every account that joins later needs the role, and in the lab it also needs adding to the auditor's policy.</p>
     <p>On Azure, the subscription is the boundary: <code>SubscriptionClient(credential).subscriptions.list()</code> lists the subscriptions your credential can see, and the rest of a script runs per subscription. In azure-mgmt-resource 25.0.0 that client moved into its own package, azure-mgmt-resource-subscriptions, which azure-mgmt-resource does not install for you. Older scripts that import it from <code>azure.mgmt.resource</code> fail until you install that package and import from <code>azure.mgmt.resource.subscriptions</code>. On Google Cloud the project is the boundary, and <code>ProjectsClient().search_projects()</code> in google-cloud-resource-manager lists the projects you can see. On both clouds a subscription or project your identity cannot see is missing from that list, with no error at all, so compare the count with what the organization says it has.</p>
 </section>
 
@@ -993,7 +993,7 @@ python3 stale_keys.py</pre></div>
 <div class="code-block" data-lang="text"><pre>bob: last used 120 days ago
 dave: never used, created 150 days ago</pre></div>
             <p>dave's key is the one a first attempt misses. <a href="https://docs.aws.amazon.com/IAM/latest/APIReference/API_AccessKeyLastUsed.html" target="_blank" rel="noopener noreferrer">For a key that has never been used, AWS leaves <code>LastUsedDate</code> out</a> and sets <code>ServiceName</code> and <code>Region</code> to <code>"N/A"</code>. So <code>used["LastUsedDate"]</code> crashes on it, which is loud and fine, while <code>if used.get("LastUsedDate") and ...</code> quietly treats a key that has sat unused for 150 days as not stale. A never-used key is measured from its <code>CreateDate</code>, which is why carol's five-day-old key is not on the list. dave's second key is inactive and is skipped, since it cannot sign anything until someone turns it back on. The times boto3 returns carry a time zone, so <code>now</code> must have one too (<code>datetime.timezone.utc</code>): subtracting a time without one from a time with one raises <code>TypeError</code>.</p>
-            <p>For a large account, IAM's credential report (<code>generate_credential_report</code>, then <code>get_credential_report</code>) gives the same dates for every user in one CSV (comma-separated values) file instead of three calls per key, and writes <code>N/A</code> where a key was never used. IAM makes a new report at most every four hours, so it can be up to four hours behind.</p>
+            <p>For a large account, IAM's credential report (<code>generate_credential_report</code>, then <code>get_credential_report</code>) gives the same dates for every user in one CSV (comma-separated values) file instead of one call per user and another per active key, and writes <code>N/A</code> where a key was never used. IAM makes a new report at most every four hours, so it can be up to four hours behind.</p>
         </details>
     </div>
 

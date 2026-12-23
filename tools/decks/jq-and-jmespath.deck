@@ -4,9 +4,9 @@ promise: Learn jq and JMESPath, two query languages for JSON, including the mist
 
 == Who it is for and what you need
 section: How to use this guide
-Beginners new to jq and JMESPath who can use a terminal should allow about 90 minutes.
+For terminal users new to jq and JMESPath. Allow about 90 minutes.
 
-You need jq. Steps 7 and 8 run the AWS CLI (command-line interface) against a real account; without one, read them without running them.
+You need jq, and Python 3 for step 6. Steps 7 and 8 run the AWS CLI (command-line interface) against a real account; without one, read them.
 
 == How to follow the guide
 section: How to use this guide
@@ -21,7 +21,7 @@ mkdir -p ~/jq-lab && cd ~/jq-lab
 
 == What jq and JMESPath are
 section: The two query languages you will use every single day
-Cloud tools answer in JSON (JavaScript Object Notation), a text format for nested data: objects in curly braces pair names with values; arrays (lists) sit in square brackets. jq and JMESPath query it. They look alike and share nothing.
+Cloud tools answer in JSON (JavaScript Object Notation), a text format for nested data: objects in curly braces pair names with values; arrays (lists) sit in square brackets. jq and JMESPath query it. They look alike and work differently.
 
 == Where you meet jq and JMESPath
 section: The two query languages you will use every single day
@@ -83,7 +83,7 @@ jq -r '
 
 == jq step 5: output another tool can read
 section: 5. jq: emit something another tool can read
-@csv quotes an array's items and joins them with commas, so each failed request prints as one line of CSV (comma-separated values). Without -r, it prints a JSON string containing escaped quotes. @tsv and @sh (shell-quoted) exist too.
+@csv double-quotes an array's strings and joins the items with commas, so each failed request prints as one line of CSV (comma-separated values). Without -r, it prints a JSON string containing escaped quotes. @tsv and @sh (shell-quoted) exist too.
 ```bash
 jq -r '.Records[]
        | select(.errorCode != null)
@@ -111,7 +111,7 @@ section: 6. JMESPath: the same questions, different language
 
 == JMESPath step 7: --query is client-side
 section: 7. Against a real AWS CLI
-This prints the IDs of running instances, AWS's virtual machines. --filters works on the server: AWS returns only running ones. --query works on the client, after everything arrives: you are still billed, and CloudTrail still records that you read everything.
+This lists IDs of running instances (virtual machines). --filters works on the server: AWS returns only those. --query works on the client, after everything arrives: CloudTrail still records that you read everything, and services billing per request still bill you.
 ```bash
 aws ec2 describe-instances \
   --filters 'Name=instance-state-name,Values=running' \
@@ -120,7 +120,7 @@ aws ec2 describe-instances \
 
 == Step 8: take JSON, and parse it with jq
 section: 8. The combination that gets used most
---output text turns nulls into the string None and flattens nested lists with tabs, so columns misalign when a field is empty. To parse output, pipe --output json into jq; this lists your IAM users' names and creation dates, tab-separated.
+--output text prints nulls as None and moves nested lists onto their own lines, so scripts reading columns can pick up wrong values. For parsing, pipe --output json into jq; this lists your IAM users' names and creation dates, tab-separated.
 ```bash
 aws iam list-users --output json \
   | jq -r '.Users[] | [.UserName, .CreateDate] | @tsv'
@@ -147,7 +147,7 @@ jq -r '
 section: Hands-on exercises
 A colleague says this command returns nothing, so they have no running instances. The account they are looking at has forty running instances. What is wrong?
 ```bash
-aws ec2 describe-instances --query 'Reservations[].Instances[?State.Name == "running"].InstanceId'
+aws ec2 describe-instances --query 'Reservations[].Instances[?State.Name == "running"].InstanceId' --output text
 ```
 
 == Answer: JMESPath strings need single quotes
@@ -155,7 +155,8 @@ section: Hands-on exercises
 "running" is a quoted identifier, a field name: State.Name is compared with a field named running, and the comparison is never true. Write 'running', switching the outer quotes. Before believing an empty result, run the query with the filter removed.
 ```bash
 aws ec2 describe-instances \
-  --query "Reservations[].Instances[?State.Name == 'running'].InstanceId"
+  --query "Reservations[].Instances[?State.Name == 'running'].InstanceId" \
+  --output text
 ```
 
 == Common mistakes

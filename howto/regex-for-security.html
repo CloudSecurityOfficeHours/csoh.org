@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-08-24">
-    <meta property="article:modified_time" content="2026-11-06">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="How-To">
     <meta property="article:tag" content="regex">
@@ -62,7 +62,7 @@
       "totalTime": "PT2H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-08-24",
-      "dateModified": "2026-11-06",
+      "dateModified": "2026-12-22",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -107,7 +107,7 @@
           "@type": "HowToStep",
           "position": 5,
           "name": "Capture fields with named groups",
-          "text": "Parse the log with (?P<name>...) groups and count repeated denials per principal."
+          "text": "Parse the log with (?P<name>...) groups and count denials per principal and source IP."
         },
         {
           "@type": "HowToStep",
@@ -119,7 +119,7 @@
           "@type": "HowToStep",
           "position": 7,
           "name": "Work without lookaround",
-          "text": "Rewrite lookbehind-dependent patterns for RE2 engines such as Go, Rust, and ripgrep's default mode."
+          "text": "Rewrite lookbehind-dependent patterns for RE2-style engines such as Go, Rust, and ripgrep's default mode."
         },
         {
           "@type": "HowToStep",
@@ -358,7 +358,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-11-06">Last updated <strong>2026-11-06</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-22">Last updated <strong>2026-12-22</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~2 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Beginner to intermediate &nbsp;&middot;&nbsp; <strong>You need:</strong> a terminal with <code>grep</code> and <code>python3</code>; <code>ripgrep</code> is useful but optional</p>
             <p class="u-mt-075" data-howto-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/1a8sneu6448NSm2xaZCBxkRsydnK9SmwWFxvX-xW8K0I/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/1a8sneu6448NSm2xaZCBxkRsydnK9SmwWFxvX-xW8K0I/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
@@ -367,7 +367,7 @@
         <section id="intro">
             <h2>Why regex is a security topic and not a text-editing trick</h2>
             <p>A regular expression, or regex, is a short pattern that describes which pieces of text to match. <code>denied</code> matches any line that contains that word, and <code>^2026-08-20</code> matches only lines that start with that date. Almost everyone in this field learns just enough regular expression syntax to search a log file, and then stops. That is a reasonable place to stop if a regex is only ever a search. It is a bad place to stop the moment a regex becomes a <em>control</em>, a check that decides what is allowed or what raises an alert, and in cloud security it becomes a control constantly.</p>
-            <p>A regex decides whether a URL is on your allowlist, the list of addresses a service is allowed to fetch. A regex decides whether a string in a commit (a change saved to a git repository) is a leaked credential. A regex is what a <a class="glossary-link" href="../glossary.html#term-sigma">Sigma</a> rule, a detection rule written in a tool-neutral format, compiles down to inside your <a class="glossary-link" href="../glossary.html#term-siem">SIEM</a>, the system that collects logs and raises alerts. It is what a <a class="glossary-link" href="../glossary.html#term-waf">WAF</a> (web application firewall) matches request bodies against, what a CloudWatch Logs metric filter counts in AWS logs, and what a <a class="glossary-link" href="../glossary.html#term-dlp">DLP</a> (data loss prevention) scanner calls a Social Security number. In every one of those places a regex that is subtly too broad is an alert storm or a false block, and a regex that is subtly too narrow is a detection that silently never fires.</p>
+            <p>A regex decides whether a URL is on your allowlist, the list of addresses a service is allowed to fetch. A regex decides whether a string in a commit (a change saved to a git repository) is a leaked credential. A regex can be part of what a <a class="glossary-link" href="../glossary.html#term-sigma">Sigma</a> rule, a detection rule written in a tool-neutral format, compiles down to inside your <a class="glossary-link" href="../glossary.html#term-siem">SIEM</a>, the system that collects logs and raises alerts. It can be what a <a class="glossary-link" href="../glossary.html#term-waf">WAF</a> (web application firewall) matches request bodies against, what a CloudWatch Logs metric filter counts in AWS logs, and what a <a class="glossary-link" href="../glossary.html#term-dlp">DLP</a> (data loss prevention) scanner calls a Social Security number. In every one of those places a regex that is subtly too broad is an alert storm or a false block, and a regex that is subtly too narrow is a detection that silently never fires.</p>
             <p>The skill this page is trying to build goes beyond writing a regex: it is the habit of asking two questions about every pattern you meet. <strong>What does this match that I did not intend, and what does it fail to match that I did intend?</strong> Both of those failures are quiet. Neither one produces an error message.</p>
         </section>
 
@@ -396,11 +396,11 @@
             <h2>Two engines, two sets of rules</h2>
             <p>Suppose you copy a regex from a blog post into two services. In one, written in Go, the pattern fails to compile. In the other, a validator written in Python (code that accepts or rejects input), it works, until someone sends a carefully built string and the check hangs. The pattern is the same in both. What differs is the regex engine, the code inside each tool that runs a pattern against text. Engines come in two families, and before any syntax you need to know which family you are writing for, because it changes both what you are allowed to write and what happens under attack.</p>
             <ul>
-                <li><strong>Backtracking engines</strong> (PCRE, the Perl Compatible Regular Expressions library, along with Perl, Python's <code>re</code>, Java, .NET, JavaScript, and most SIEM query languages) try alternatives and reverse out of dead ends. They support lookahead, lookbehind, and backreferences. They can also take exponential time on a hostile input.</li>
-                <li><strong>Finite-automaton engines</strong> (RE2, Go's <code>regexp</code>, the Rust <code>regex</code> crate, and therefore ripgrep by default) match in time linear in the input length, always, so twice the input takes about twice the time. The price is that lookahead, lookbehind, and backreferences do not exist, because they cannot be expressed in the model.</li>
+                <li><strong>Backtracking engines</strong> (PCRE, the Perl Compatible Regular Expressions library, along with Perl, Python's <code>re</code>, Java, .NET, JavaScript, and some SIEM query languages) try alternatives and reverse out of dead ends. They support lookahead, lookbehind, and backreferences. They can also take exponential time on a hostile input.</li>
+                <li><strong>Finite-automaton engines</strong> (RE2, Go's <code>regexp</code>, the Rust <code>regex</code> crate, and therefore ripgrep by default) match in time linear in the input length, always, so twice the input takes about twice the time. The price is that lookahead, lookbehind, and backreferences do not exist, because the engines' authors knew no efficient way to run them.</li>
             </ul>
             <p>Lookahead and lookbehind check what comes just after or just before a match without making it part of the match, and a backreference matches the same text that an earlier part of the pattern matched. <a href="#step-lookaround">Step 6</a> shows what to do when the engine has no lookaround, and <a href="#step-backtracking">step 7</a> shows a backtracking engine taking exponential time.</p>
-            <p>The difference between the two families explains both halves of the blog-post story: why the pattern fails to compile in the Go service, and why the same pattern in the Python validator is a denial-of-service risk, a way for an attacker to make the service unusable. Google built RE2 specifically so that user-supplied patterns could be run safely, and services that accept regex from users (log platforms, WAF rule builders) almost always use it for exactly that reason.</p>
+            <p>The difference between the two families explains both halves of the blog-post story: why the pattern fails to compile in the Go service, and why the same pattern in the Python validator is a denial-of-service risk, a way for an attacker to make the service unusable. Google built RE2 specifically so that user-supplied patterns could be run safely, and some services that accept regex from users, such as Google Cloud Armor and Google SecOps, use it.</p>
         </section>
 
         <section id="failure-directions">
@@ -409,7 +409,7 @@
 <div class="code-block" data-lang="regex"><pre># TOO BROAD - the dot is unescaped, so it matches ANY character
 https://.*.example.com          # matches https://evilXexampleYcom
 
-# TOO BROAD - no anchors, so the match can sit anywhere in the string
+# TOO BROAD - .* can run past the hostname into the path or query
 https://.*\.example\.com        # matches https://evil.com/?x=.example.com
 
 # TOO NARROW - anchored and escaped, but assumes lowercase and no port
@@ -452,16 +452,16 @@ for url in ["https://api.example.com",
             "https://api.example.com.attacker.net"]:
     print(bool(allow.search(url)), url)
 PY</pre></div>
-            <p>All three come back <code>True</code>. The second and third are the ones that get written up as an incident.</p>
+            <p>All three come back <code>True</code>. The second and third are the ones that get written up as an incident. Anchors alone stop only the third. In the second, <code>.*</code> also matches <code>/</code> and <code>?</code>, so it runs past the hostname. <code>^https://[a-z0-9.-]+\.example\.com$</code>, which allows only hostname characters there, stops both. In a real service, parse the URL first and check the host it gives you, as the answer to <a href="#exercises">Exercise 1</a> explains.</p>
 
             <h3>2. The Python anchor that is not an anchor</h3>
-            <p>Anchoring both ends is necessary and, in Python specifically, not sufficient. <code>$</code> matches at the end of the string <em>or immediately before a trailing newline</em>.</p>
+            <p>Anchoring both ends is necessary, but <code>$</code> is not a strict end in Python, or in PCRE, Perl, Java and .NET, where the strict one is <code>\z</code>. <code>$</code> matches at the end of the string <em>or immediately before a trailing newline</em>.</p>
 <div class="code-block" data-lang="bash"><pre>python3 - &lt;&lt;'PY'
 import re
 p = re.compile(r'^[a-z0-9-]+$')          # "a simple hostname label"
 print(bool(p.match("prod-web")))          # True  - fine
 print(bool(p.match("prod-web\n")))        # True  - surprising
-print(bool(p.match("prod-web\nrm -rf /")))# False - the dot rule saves you here
+print(bool(p.match("prod-web\nrm -rf /")))# False - $ allows only a final newline
 
 q = re.compile(r'\A[a-z0-9-]+\Z')        # \A and \Z admit no newline at all
 print(bool(q.match("prod-web\n")))        # False - what you meant
@@ -493,12 +493,12 @@ for line in open('sample.log'):
     m = pat.match(line.strip())
     if m and m['result'] == 'denied':
         denials[(m['user'], m['ip'])] += 1
-print(denials)      # repeated denials by principal and source IP
+print(denials)      # denials by principal and source IP
 PY</pre></div>
             <p><code>(?P&lt;name&gt;...)</code> is a named capture group. <code>(?:...)</code> groups without capturing, which you want whenever a group exists only so a quantifier can apply to it. Naming groups is the difference between a parser you can read next year and a wall of <code>group(4)</code>.</p>
 
             <h3 id="step-scanner">5. Write a credential scanner</h3>
-            <p>AWS access key IDs are 20 characters: a four-character prefix plus 16 uppercase alphanumerics. <code>AKIA</code> is a long-term <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> user key. <code>ASIA</code> is a temporary <a class="glossary-link" href="../glossary.html#term-sts">STS</a> credential.</p>
+            <p>AWS access key IDs are 20 characters: a four-character prefix plus 16 uppercase alphanumerics. <code>AKIA</code> is a long-term key for an <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> user or the account root user. <code>ASIA</code> is a temporary <a class="glossary-link" href="../glossary.html#term-sts">STS</a> credential.</p>
             <p>Here are two attempts. The first finds both keys, and also finds one thing that is not a key. The second adds word boundaries, which reject that embedded case.</p>
 <div class="code-block" data-lang="bash"><pre>grep -oE '(AKIA|ASIA)[A-Z0-9]{16}' secrets.txt
 grep -oE '\b(AKIA|ASIA)[A-Z0-9]{16}\b' secrets.txt</pre></div>
@@ -508,7 +508,7 @@ grep -oE '\b(AKIA|ASIA)[A-Z0-9]{16}\b' secrets.txt</pre></div>
             <p>On <code>secrets.txt</code> it prints nothing, because the file holds no run of 40 such characters. This is the boundary of what regex can do, and knowing where that boundary is matters more than another hour of syntax. Real secret scanners pair a regex with something else: Shannon entropy over the candidate, a proximity requirement (the string must sit near <code>aws_secret_access_key</code>), and increasingly a live validity check against the provider. Regex finds candidates. It does not decide.</p>
 
             <h3 id="step-lookaround">6. Lookaround, and living without it</h3>
-            <p>The pattern in this Python program matches a key ID only when it is not followed by more uppercase letters or digits (the lookahead, <code>(?![A-Z0-9])</code>), and not preceded by any either (the lookbehind, <code>(?&lt;![A-Z0-9])</code>). Only backtracking engines such as PCRE, Python and Java support lookaround. The prefix sits in a non-capturing group, <code>(?:AKIA|ASIA)</code>, because <code>findall</code> returns only the captured part when a pattern has a capturing group, and here that would be the four-letter prefix alone.</p>
+            <p>The pattern in this Python program matches a key ID only when it is not followed by more uppercase letters or digits (the lookahead, <code>(?![A-Z0-9])</code>), and not preceded by any either (the lookbehind, <code>(?&lt;![A-Z0-9])</code>). PCRE, Python and Java support lookaround; RE2, Go and Rust's <code>regex</code> crate do not. The prefix sits in a non-capturing group, <code>(?:AKIA|ASIA)</code>, because <code>findall</code> returns only the captured part when a pattern has a capturing group, and here that would be the four-letter prefix alone.</p>
 <div class="code-block" data-lang="bash"><pre>python3 - &lt;&lt;'PY'
 import re
 print(re.findall(r'(?&lt;![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])',
@@ -523,7 +523,7 @@ rg -P '(?&lt;![A-Z0-9])AKIA[A-Z0-9]{16}' secrets.txt</pre></div>
             <p>It prints the values from the <code>temp_key</code> and <code>not_a_key</code> lines. The first line does not match, because its label carries on past <code>key</code> with <code>_id</code> before the equals sign.</p>
 
             <h3 id="step-backtracking">7. Catastrophic backtracking</h3>
-            <p>A backtracking engine can be made to explore an exponential number of paths. The trigger is nested quantifiers over overlapping alternatives, followed by something that fails.</p>
+            <p>A backtracking engine can be made to explore an exponential number of paths. The trigger is a repeated group that can match the same text in more than one way, followed by something that fails.</p>
 <div class="code-block" data-lang="bash"><pre>python3 - &lt;&lt;'PY'
 import re, time
 evil = re.compile(r'^(a+)+$')          # nested quantifier, both greedy
@@ -534,7 +534,7 @@ for n in (18, 20, 22, 24):
     print(n, f"{time.perf_counter() - t:.3f}s")
 PY</pre></div>
             <p>Each extra character roughly doubles the time, so the 24-character run takes about 64 times as long as the 18-character one. At the same rate, 40 characters would take about 65,000 times as long as 24, and the process is effectively hung. An attacker who controls the input to a validator, a log parser, or a WAF rule gets a CPU exhaustion primitive for free, and it is one of the few denial-of-service bugs that survives autoscaling, because every worker is equally stuck.</p>
-            <p>Three defences, in order of preference: use a finite-automaton engine for anything touching untrusted input; avoid nesting a quantifier inside a quantified group when the inner alternatives can match the same text; and where neither is possible, impose a length cap on the input <em>before</em> the regex sees it.</p>
+            <p>Three defences, in order of preference: use a finite-automaton engine for anything touching untrusted input; avoid repeating a group that can match the same text in more than one way, whether through a nested quantifier or overlapping alternatives; and where neither is possible, impose a length cap on the input <em>before</em> the regex sees it.</p>
         </section>
 
         <section id="exercises">
@@ -547,11 +547,11 @@ PY</pre></div>
                 <details>
                     <summary>Show the answer</summary>
                     <ul>
-                        <li><code>https://evil.test/?x=.internal.example.com</code>: no anchors, so the required text can appear anywhere, including in a query string.</li>
+                        <li><code>https://evil.test/?x=.internal.example.com</code>: <code>.*</code> matches any characters, so the required text can sit in a query string. Adding <code>^</code> and <code>$</code> does not stop this one.</li>
                         <li><code>https://api.internal.example.com.evil.test/</code>: no end anchor, so the allowed suffix is only a prefix of the real host.</li>
-                        <li><code>https://evil.test/#https://api.internal.example.com</code>: same unanchored problem, this time in the fragment.</li>
+                        <li><code>https://evil.test/#https://api.internal.example.com</code>: <code>.*</code> again, this time in the fragment. Step 1's <code>[a-z0-9.-]+</code> stops it only with <code>^</code> in front, because otherwise the search can start at the second <code>https://</code>.</li>
                     </ul>
-                    <p>A fourth exists if the code uses <code>re.search</code> with a <code>^</code> added but no <code>$</code>: <code>https://a.internal.example.com@evil.test/</code> abuses userinfo in the authority. That one is worth knowing because it defeats a pattern that <em>looks</em> properly anchored.</p>
+                    <p>A fourth passes too, and still passes if the code adds a <code>^</code> but no <code>$</code>: <code>https://a.internal.example.com@evil.test/</code> abuses userinfo in the authority. That one is worth knowing because it defeats a pattern that <em>looks</em> properly anchored.</p>
                     <p>The real lesson is the last one: a URL is a structured value and a regex sees a flat string. Parse it with a URL parser, then compare the parsed host with <code>==</code> or a suffix check on a real hostname. Reach for regex only after the structure is already recovered.</p>
                 </details>
             </div>
@@ -562,7 +562,7 @@ PY</pre></div>
                 <details>
                     <summary>Show the answer</summary>
 <div class="code-block" data-lang="bash"><pre>rg -o '\b(AKIA|ASIA)[A-Z0-9]{16}\b' secrets.txt</pre></div>
-                    <p><code>\w</code> is <code>[A-Za-z0-9_]</code>: it admits lowercase and underscore, neither of which appears in an access key ID. Widening a character class beyond the real alphabet costs you precision in exactly the place a scanner can least afford it, because every false positive is a human being asked to rotate a credential that does not exist. Match the actual alphabet, not the convenient shorthand.</p>
+                    <p><code>\w</code> is <code>[A-Za-z0-9_]</code> and, in ripgrep and Python 3, letters and digits from every other script too: it admits lowercase and underscore, neither of which appears in an access key ID. Widening a character class beyond the real alphabet costs you precision in exactly the place a scanner can least afford it, because every false positive is a human being asked to rotate a credential that does not exist. Match the actual alphabet, not the convenient shorthand.</p>
                     <p>Worth noting that <code>\b</code> before <code>A</code> only asserts a boundary; if the preceding character is a word character there is no boundary and the match is correctly rejected, which is why this works without lookbehind.</p>
                 </details>
             </div>
@@ -576,10 +576,10 @@ C:  ^(a|ab)+c$
 D:  ^[a-z]{1,64}$</pre></div>
                 <details>
                     <summary>Show the answer</summary>
-                    <p><strong>A is dangerous.</strong> <code>\s?</code> is optional, so <code>(\w+\s?)*</code> can split a run of word characters between the inner and outer quantifiers in exponentially many ways. Feed it 30 word characters and a <code>!</code> and it hangs.</p>
+                    <p><strong>A is dangerous.</strong> <code>\s?</code> is optional, so <code>(\w+\s?)*</code> can split a run of word characters between the inner and outer quantifiers in exponentially many ways. Feed it 30 word characters and a <code>!</code> and Python runs for about a minute, while PCRE2 by default gives up with a match limit error.</p>
                     <p><strong>C is safe</strong>, though it has the shape that looks risky. <code>a</code> and <code>ab</code> share a first letter, but they never match the same text: a <code>b</code> can only be consumed as part of <code>ab</code>, so any input splits into them in exactly one way, and the timing loop from step 7 stays flat. The danger needs alternatives that can match the same text, as in <code>(a|aa)+</code>, where a run of <code>a</code> splits many ways.</p>
                     <p><strong>B is safe.</strong> The inner group must consume at least one whitespace character before each subsequent word, so there is exactly one way to partition any given input. This is the standard rewrite for A, and it is worth internalising: make each repetition start with something that cannot be produced by the previous one.</p>
-                    <p><strong>D is safe</strong> and also shows the cheapest mitigation there is. A bounded quantifier caps the work regardless of engine.</p>
+                    <p><strong>D is safe</strong> and also shows the cheapest mitigation there is. Its limit of 64 caps the work regardless of engine.</p>
                     <p>Confirm rather than trust the reasoning. The timing loop from step 7 works on all four, and a pattern that stays flat as <code>n</code> grows gives you evidence that reading the pattern cannot.</p>
                 </details>
             </div>
@@ -594,7 +594,7 @@ D:  ^[a-z]{1,64}$</pre></div>
   | sort | uniq -c | sort -rn \
   | awk '$1 &gt; 1'</pre></div>
                     <p>The final <code>awk</code> step keeps only counts above one, so the output is a single line: a count of 2 for <code>user=mallory</code>.</p>
-                    <p><code>[^ ]+</code> is greedy up to the next space, so a username containing <code>=</code> is captured correctly, but a username containing a <em>space</em> would be truncated and would silently split into two apparent principals. Delimiter-based extraction always inherits the delimiter's ambiguity.</p>
+                    <p><code>[^ ]+</code> is greedy up to the next space, so a username containing <code>=</code> is captured correctly, but a username containing a <em>space</em> would be truncated, so <code>john smith</code> and <code>john doe</code> would silently be counted as one principal, <code>john</code>. Delimiter-based extraction always inherits the delimiter's ambiguity.</p>
                     <p>That is the argument for parsing structured logs as structure. <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> is JSON; running a regex over the raw JSON text to pull out <code>userIdentity.arn</code> works right up until a field contains a quote or a brace, at which point it fails in a way no test caught. Use <a href="jq-and-jmespath.html">jq</a> for JSON and save regex for the places where the data really is flat text.</p>
                 </details>
             </div>
@@ -603,8 +603,8 @@ D:  ^[a-z]{1,64}$</pre></div>
         <section id="mistakes">
             <h2>Common mistakes</h2>
             <ul>
-                <li><strong>An unanchored pattern used as a validator.</strong> "Contains" is not "is". Anchor both ends, and in Python use <code>\A</code> and <code>\Z</code> rather than <code>^</code> and <code>$</code>.</li>
-                <li><strong>An unescaped dot inside a hostname.</strong> <code>\.</code> is a literal dot; a bare <code>.</code> is any character. In a domain allowlist that difference is the entire control.</li>
+                <li><strong>An unanchored pattern used as a validator.</strong> "Contains" is not "is". Anchor both ends, replace <code>.*</code> with the characters you expect, and in Python use <code>\A</code> and <code>\Z</code> rather than <code>^</code> and <code>$</code>.</li>
+                <li><strong>An unescaped dot inside a hostname.</strong> <code>\.</code> is a literal dot; a bare <code>.</code> is any character. In a domain allowlist a bare dot lets in hosts such as <code>evil-example.com</code>.</li>
                 <li><strong>Assuming the engine supports lookaround.</strong> Go, Rust, ripgrep's default mode, and anything built on RE2 do not. The pattern does not degrade, it fails to compile, which is at least loud. The quieter version is a colleague deleting the lookaround to make it compile.</li>
                 <li><strong>Testing only strings that should match.</strong> Same failure as testing only the deny direction of a policy: a pattern that matches everything passes every positive test.</li>
                 <li><strong>Case sensitivity taken for granted.</strong> Hostnames are case-insensitive, HTTP header names are case-insensitive, and Windows paths are case-insensitive. A detection anchored to lowercase misses the trivially obvious evasion.</li>

@@ -14,7 +14,7 @@ Read everything before the walk-through in order. Paste BASH blocks with docker 
 
 == Set up: start a Fedora container
 section: 1. Get a scanner
-The OpenSCAP scanner, oscap, is Linux-only, so it runs in a Fedora container. In your own terminal, this makes ~/oval-lab and starts the container with that folder as /work, so reports survive when it exits. Expect a bash prompt.
+The OpenSCAP scanner, oscap, is packaged for Linux, so it runs in a Fedora container. In your own terminal, this makes ~/oval-lab and starts the container with that folder as /work, so reports survive its exit. Expect a bash prompt.
 ```bash
 mkdir -p ~/oval-lab && cd ~/oval-lab
 
@@ -30,13 +30,13 @@ dnf install -y openscap-scanner scap-security-guide bzip2 libxml2 && oscap --ver
 
 == What OVAL is, and why you read it
 section: What OVAL is, and why you will read it rather than write it
-OVAL, the Open Vulnerability and Assessment Language, is XML stating what must be true of a system for a claim to hold. Every major Linux distribution publishes advisories in it. You read it, usually when your scanner and vendor disagree.
+OVAL, the Open Vulnerability and Assessment Language, is XML stating when a claim about a system holds. Red Hat (RHEL 8 and 9), SUSE, Debian and Ubuntu publish OVAL advisories. You usually read it when scanner and vendor disagree.
 
 == Where OVAL sits inside SCAP
 section: Where OVAL sits inside SCAP
 SCAP, the Security Content Automation Protocol, is a family of compliance standards.
 - XCCDF (Extensible Configuration Checklist Description Format) is the checklist.
-- Each rule points at the OVAL definition deciding pass or fail.
+- A rule's automated check is normally an OVAL definition.
 - A data stream bundles them in one file.
 
 == The one idea: four elements joined by id
@@ -65,9 +65,10 @@ Vendors routinely backport, patching an older version instead of shipping the or
 section: 2. Fetch a real vendor OVAL feed
 A vendor's OVAL feed is one file holding its definitions for one release. This downloads Red Hat's feed for Red Hat Enterprise Linux (RHEL) 9, which steps 3, 4 and 8 read, and counts its definitions.
 ```bash
-# Red Hat publishes per-release OVAL streams; Debian, Ubuntu, and SUSE
-# publish equivalents. The download is about 1.5 MB, and bunzip2 unpacks
-# it to more than 35 MB. Both grow as Red Hat publishes advisories.
+# Red Hat publishes per-release OVAL streams up to RHEL 9; Debian, Ubuntu,
+# and SUSE publish equivalents. The download is more than 1.5 MB, and
+# bunzip2 unpacks it to more than 35 MB. Both grow as Red Hat publishes
+# advisories.
 curl -sSLO https://access.redhat.com/security/data/oval/v2/RHEL9/rhel-9.oval.xml.bz2
 bunzip2 -f rhel-9.oval.xml.bz2
 
@@ -85,8 +86,9 @@ xmllint --xpath \
   rhel-9.oval.xml
 
 # Note local-name(): OVAL is heavily namespaced, and a plain //definition
-# XPath silently returns nothing. Empty output from a namespaced document
-# almost always means the namespace, not an absent element.
+# XPath matches nothing: xmllint prints only "XPath set is empty". That
+# message from a namespaced document almost always means the namespace,
+# not an absent element.
 ```
 
 == Step 4: every definition comes back true
@@ -114,12 +116,12 @@ oscap xccdf eval \
   --report report.html \
   /usr/share/xml/scap/ssg/content/ssg-fedora-ds.xml
 
-echo $?   # 0 = all rules passed, 2 = at least one failed, 1 = the scan errored
+echo $?   # 0 = all rules passed, 2 = at least one failed or came back unknown, 1 = the scan errored
 ```
 
 == Step 6: pull the failing rules from the ARF
 section: 6. Read the results
-This lists up to 20 failing rule ids. Each maps back to an XCCDF rule with prose rationale, which points at the OVAL definition that produced the verdict. When someone disputes a finding, that chain is the evidence.
+This lists up to 20 failing rule ids. Each maps back to an XCCDF rule with prose rationale, which normally points at the OVAL definition that produced the verdict. When someone disputes a finding, that chain is the evidence.
 ```bash
 # Open report.html in a browser for the human view. For the machine view,
 # pull the rule results straight out of the ARF:
@@ -140,7 +142,7 @@ docker rm ubi9-old
 
 == Step 8: scan the image's files
 section: 8. Scan a container image instead of a host
-In the container, oscap-chroot, from openscap-utils, runs step 4's evaluation on the files under /ubi9-old, and grep counts advisories that apply. The scan itself exits 0 either way. As a control, ubi:latest, exported and scanned the same way, counts 0.
+In the container, oscap-chroot, from openscap-scanner, runs step 4's evaluation on the files under /ubi9-old, and grep counts advisories that apply. The scan itself exits 0 either way. As a control, ubi:latest, exported and scanned the same way, counts 0.
 ```bash
 dnf install -y openscap-utils
 mkdir -p /ubi9-old && tar -xf ubi9-old.tar -C /ubi9-old
