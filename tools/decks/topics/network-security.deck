@@ -1,6 +1,6 @@
 title: Cloud Network Security
 page: network-security.html
-as-of: 2026-11-25
+as-of: 2026-12-22
 promise: With no perimeter, cloud network security is four things stacked: VPC design, private API connectivity, controlled egress and an identity-aware overlay.
 
 == The 30-second version: four things stacked
@@ -8,9 +8,9 @@ layout: figure
 section: top
 figure: network-stack
 caption: The common attack path on this page runs outbound.
-There is no perimeter. The network is software-defined, every workload has a public-by-default API edge, and the most common modern attack path runs outbound.
+There is no perimeter. The network is software-defined, its control APIs are public by default, and the most common modern attack path runs outbound.
 notes:
-The page opens with a 30-second version. Cloud network security is what's left after you accept that there's no perimeter. The network is software-defined, every workload has a public-by-default API edge, and the most common modern attack path runs outbound, with a compromised workload calling an attacker-owned domain, rather than inbound.
+The page opens with a 30-second version. Cloud network security is what's left after you accept that there's no perimeter. The network is software-defined, the cloud APIs that control your workloads are public by default, and the most common modern attack path runs outbound, with a compromised workload calling an attacker-owned domain, rather than inbound.
 
 The figure shows the discipline as four things stacked, and the page spells out each one. Good VPC or VNet design: tiered subnets, hub-and-spoke, and no default VPC in prod. Private connectivity to cloud APIs: PrivateLink, Private Link or PSC, with endpoint policies. Controlled egress: Network Firewall, FQDN allow-lists and DNS firewall. And an identity-aware overlay: ZTNA, service mesh mTLS and microsegmentation.
 
@@ -19,14 +19,14 @@ This page covers the network mechanics. Zero trust, the architectural pattern th
 == Cloud breaks the perimeter model three ways
 layout: compare
 section: why-different
-col: The perimeter is gone | Managed services have public endpoints by default | Thousands of edges, one per resource | Identity becomes the trust anchor
+col: The perimeter is gone | Many managed services have public endpoints by default | Thousands of edges, one per resource | Identity becomes the trust anchor
 col: Software-defined network | Every change is a fast, audited API call | One bad rule can expose a database | Detect misconfigs at once; prevent them in CI
 col: Egress is the new ingress | Attacks often start with SSRF or a leaked credential | Then call out to an attacker domain | The network control is outbound filtering
 Most programs are inbound-heavy and egress-blind: exactly backwards from where the attacks happen.
 notes:
 On-prem networking is built around a perimeter and a small number of choke points: a firewall at the edge, a DMZ behind it, an internal LAN behind that. The perimeter is the policy plane. Cloud breaks that model in three ways.
 
-The perimeter is gone. Every VPC has an internet-routable edge unless you actively block it, every managed service such as S3, Cosmos DB or Cloud Storage has a public endpoint by default, and every IAM principal can be assumed from anywhere on earth if its credentials leak. There is no single edge: there are thousands, one per resource.
+The perimeter is gone. Most VPCs start with a route to the internet: the default VPC in AWS, every VNet in Azure and every VPC in Google Cloud. Only a VPC you create yourself in AWS starts without one. Many managed services, such as S3, Cosmos DB and Cloud Storage, have a public endpoint by default, and every IAM principal can be assumed from anywhere on earth if its credentials leak. There is no single edge: there are thousands, one per resource.
 
 The network is software-defined. CIDR blocks, route tables, security groups, NSGs and transit gateway attachments are all API calls, so they change in seconds, leave a CloudTrail, Activity Log or Cloud Audit Log record, and can be expressed as code. A single misconfigured security group rule can expose a database to the internet in one API call, but you can detect that misconfig the moment it happens and write policy-as-code that prevents it in CI.
 
@@ -57,14 +57,14 @@ layout: layers
 section: vpc-design
 layer: Public | Load balancers, NAT Gateways, bastions if you must | No workloads
 layer: Private | Application tier: Kubernetes nodes, instances, functions | Egress through NAT, better behind a Network Firewall
-layer: Data | RDS, Cloud SQL, Cosmos DB, caches | No internet route, in or out
+layer: Data | RDS, Aurora, ElastiCache; endpoints for Cosmos DB, Cloud SQL | No internet route, in or out
 The tiers keep blast radius small and make the routing and firewall policy legible.
 notes:
 The reference pattern is three tiers per availability zone. The public subnet routes to the internet through an Internet Gateway and holds public-facing load balancers, NAT Gateways, bastion hosts if you must have them, though ZTNA is better, and nothing else.
 
 The private subnet has no direct internet route. Its egress goes through a NAT Gateway, or better, a Network Firewall in front of NAT. It holds the application tier: EKS, AKS or GKE nodes, instances, functions with VPC config and container services.
 
-The data subnet is the strictest, with no internet route at all, in either direction. It holds RDS, Aurora, Cosmos DB, Cloud SQL, ElastiCache and Memorystore, and its security groups admit only the application tier's security group.
+The data subnet is the strictest, with no internet route at all, in either direction. It holds the databases and caches that run in your network, such as RDS, Aurora and ElastiCache, and the private endpoints or peering for those that don't, such as Cosmos DB, Cloud SQL and Memorystore. Its security groups admit only the application tier's security group.
 
 The tiers do two jobs. A compromised public-tier load balancer can't directly reach the database. And the policy is legible: the private tier's route table always sends egress through Network Firewall, and the data tier never has an egress route.
 
@@ -75,29 +75,29 @@ layout: compare
 section: vpc-design | aws-primitives
 col: Full-mesh peering | O(n²) connections | No central inspection point | Unmanageable past three or four VPCs
 col: Hub-and-spoke | Workload VPCs peer only to a transit hub | The hub runs the firewall, internet egress, on-prem and cross-region links
-col: The default VPC | Ships in every region, routable to the internet | Permissive default security groups | Disable its creation in your landing zone
+col: The default VPC | AWS: one per region, routable to the internet | GCP: one network, open to SSH and RDP | Delete it on AWS; block its creation on GCP
 The hub becomes the policy choke-point: one Network Firewall inspects everything that crosses VPC boundaries.
 notes:
 Past three or four VPCs or VNets, full-mesh peering becomes unmanageable: the connections grow as O(n²) and there is no central inspection point. The standard pattern is hub-and-spoke. Every workload VPC peers only to a central transit or inspection VPC, which runs the Network Firewall, the egress to the internet, the on-prem connectivity and the cross-region links. AWS implements it with Transit Gateway, Azure with Virtual WAN and GCP with Network Connectivity Center.
 
 On AWS, the page's multi-account reference architecture is a transit and inspection account holding the Transit Gateway and the Network Firewall, workload accounts each with a VPC attached to the Transit Gateway, and all internet egress flowing through the inspection VPC. VPC Peering is non-transitive and doesn't scale, so use it only for two-VPC cases.
 
-Every cloud account also ships a default VPC in every region, with default subnets routable to the internet and permissive default security groups. Disable its creation in your landing zone: AWS Control Tower has a guardrail for this, Azure does it through Policy, and GCP through the Organization Policy compute.skipDefaultNetworkCreation. The page calls the number of accidental "public Redis on the default VPC" incidents non-trivial.
+Every AWS account also ships a default VPC in every region, with default subnets routable to the internet, and a new GCP project starts with one default network whose pre-populated firewall rules allow SSH and RDP from anywhere. Get rid of them in your landing zone: AWS Control Tower deletes them in your governed regions for accounts it creates, and GCP can skip creating them through the Organization Policy compute.skipDefaultNetworkCreation. The page calls the number of accidental "public Redis on the default VPC" incidents non-trivial.
 
 == Where Azure and GCP differ
 layout: compare
 section: azure-primitives | gcp-primitives
-col: Azure: NSGs at two layers | NSGs apply to NICs and subnets, and both are evaluated | A permissive layer can mask a restrictive one | Document which layer holds policy
+col: Azure: NSGs at two layers | NSGs apply to NICs and subnets, and both are evaluated | Both must allow traffic, so the stricter one wins | Document which layer holds policy
 col: GCP: VPCs are global | One VPC spans all regions; subnets are regional | No peering needed between its regions | A misconfiguration has a wider blast radius
 GCP's Hierarchical Firewall Policies set org or folder rules, such as no workload exposing port 22 to the internet.
 notes:
 The page flags one thing on each of these clouds: an Azure-specific gotcha, and the one important way GCP's model differs from AWS and Azure.
 
-On Azure, an NSG is a stateful 5-tuple ACL applied at a NIC or a subnet, and rules at both layers are evaluated. A permissive subnet NSG can mask a restrictive NIC NSG, and the reverse, so document which layer holds policy. Two related Azure points: user-defined routes are required to force-tunnel egress through a firewall instead of the default internet route, and Service Endpoints are mostly superseded by Private Link.
+On Azure, an NSG is a stateful 5-tuple ACL applied at a NIC or a subnet, and rules at both layers are evaluated. Traffic must be allowed by both, so the more restrictive NSG wins and a rule added at one layer can look as if it does nothing. Document which layer holds policy. Two related Azure points: user-defined routes are required to force-tunnel egress through a firewall instead of the default internet route, and Service Endpoints are mostly superseded by Private Link.
 
 GCP's VPCs are global, not regional. A single VPC spans all GCP regions and subnets are regional within it. That makes some patterns simpler, since there is no peering between regions of the same network, and some harder, because the blast radius of a VPC misconfiguration is wider. Avoid auto-mode VPCs in production, since they create subnets in every region; use custom mode. Firewall rules are global, applied by tags or service accounts at the VPC level, and Hierarchical Firewall Policies are org-scoped or folder-scoped rules that override or apply alongside them.
 
-The page names one GCP combination as most worth knowing: VPC Service Controls plus Private Service Connect plus Cloud NAT with disabled egress, which it calls the strongest "data can't leave" posture available in any cloud out of the box.
+The page names one GCP combination as most worth knowing: VPC Service Controls plus Private Service Connect plus firewall rules that deny internet egress, which gives you a strong "data can't leave" posture on GCP. The firewall rules do that part, because Cloud NAT has no setting that turns internet egress off.
 
 == Security groups, NACLs and network firewalls
 layout: table
@@ -105,11 +105,11 @@ section: sg-vs-nacl
 row: Dimension | Security group, NSG | NACL, subnet NSG | Network Firewall
 row: State | Stateful | Stateless (AWS NACL) | Stateful, deep packet inspection
 row: Layer | L3-L4 | L3-L4 | L3-L7: FQDN, IDS, TLS
-row: Rules | Allow only | Allow and deny, ordered | Allow, deny, alert, drop
-row: References | SG IDs or CIDRs | CIDRs only | FQDNs, prefix lists, threat intel
+row: Rules | AWS SG: allow only; Azure NSG: allow and deny | Allow and deny, ordered | Allow, deny, alert, drop
+row: References | SG IDs or CIDRs | CIDRs; Azure adds service tags | FQDNs, prefix lists, threat intel
 row: Best for | Default microseg, app-to-DB scoping | Broad subnet denylist | Egress FQDN filtering, IDS, TLS inspection
 notes:
-These are three different objects with overlapping but distinct uses, and the page says picking the wrong one is the source of most "I added a rule and it still doesn't work" tickets. Security groups and NSGs apply per ENI or NIC, NACLs at the subnet boundary, and a network firewall inline in the traffic flow as a VPC route target. Security groups and NACLs are free. AWS Network Firewall costs about $0.395 an hour per AZ plus data, and Azure and GCP are comparable.
+These are three different objects with overlapping but distinct uses, and the page says picking the wrong one is the source of most "I added a rule and it still doesn't work" tickets. Security groups and NSGs apply per ENI or NIC, NACLs at the subnet boundary, and a network firewall inline in the traffic flow as a VPC route target. Security groups and NACLs are free. At US list prices in December 2026, AWS Network Firewall costs about $0.395 an hour per AZ, Azure Firewall Standard about $1.25 an hour, and a GCP firewall endpoint about $1.75 an hour per zone, each plus data.
 
 The practical layering uses all three. Security groups are the primary policy: default-deny, allow only what's needed, and reference security group IDs rather than CIDRs. NACLs are a narrow, blunt instrument: block known-bad CIDRs and hard-deny RDP and SSH from the internet at the subnet edge as belt-and-suspenders. Network Firewall goes on egress and east-west inspection, where FQDN allow-lists and IDS earn their keep. Don't try to do all your policy in one layer.
 
@@ -125,7 +125,7 @@ The security value is the endpoint policy: a network-enforced rule, such as reac
 notes:
 The page calls this one of the most rewarding moves for the effort: stop reaching cloud-provider APIs such as S3, Cosmos DB, Cloud Storage, KMS and Secrets Manager over the public internet.
 
-On AWS, gateway endpoints are free and available only for S3 and DynamoDB. Interface endpoints put ENIs in your VPC for about 150 AWS services. VPC endpoint policies are the security feature: a common control restricts STS to your own org's accounts, blocking confused-deputy exfil to attacker AWS accounts. Many SaaS vendors publish PrivateLink endpoints too, which takes them off your egress allow-list.
+On AWS, gateway endpoints are free and available only for S3 and DynamoDB. Interface endpoints put ENIs in your VPC for more than 200 AWS services. VPC endpoint policies are the security feature: a common control restricts STS to your own org's accounts, so a compromised workload can't use an attacker's AWS account through it. Many SaaS vendors publish PrivateLink endpoints too, which takes them off your egress allow-list.
 
 On Azure, a Private Endpoint is a NIC in your VNet with a private IP, and DNS is overridden so the service's public hostname resolves to it. That needs private DNS zones, and DNS not resolving inside the VNet is the most common Private Link misconfiguration. Service Endpoints are older and cheaper, but give less defense in depth; Private Endpoint is usually the right answer.
 
@@ -157,30 +157,30 @@ row: 4 | Egress proxy with auth | Stolen credentials can't egress without proxy 
 row: 5 | VPC Service Controls (GCP) | Data can't leave the perimeter, even with valid IAM credentials
 Level 0, NAT-only, is no control at all. Level 2 is the largest improvement, achievable in a few weeks for most environments.
 notes:
-The controls run in order of increasing strictness and cost. Level 1 routes cloud-service traffic through private endpoints with restrictive policies. It is not a general egress control, but for cloud-API calls it is substantial.
+The controls run in order of increasing strictness and cost. Level 1 routes cloud-service traffic through private endpoints and limits what they reach: endpoint policies on AWS, one resource per private endpoint on Azure, and VPC Service Controls on GCP. It is not a general egress control, but for cloud-API calls it is substantial.
 
 Level 2 puts AWS Network Firewall, Azure Firewall, GCP Cloud NGFW or a third-party NGFW inline on egress, with FQDN allow-listing: workloads reach only a curated list of domains such as your SaaS dependencies, package mirrors and OS update servers, and everything else is dropped.
 
-Level 3 runs the firewall in TLS-terminating mode with a per-workload root CA, so it can see inside encrypted traffic for IDS/IPS, data-loss prevention and DNS-over-HTTPS detection. Privacy and certificate-pinning workloads break under it, so pick which traffic to inspect carefully.
+Level 3 runs the firewall in TLS-terminating mode, with its CA certificate trusted on each workload, so it can see inside encrypted traffic for IDS/IPS, data-loss prevention and DNS-over-HTTPS detection. Privacy and certificate-pinning workloads break under it, so pick which traffic to inspect carefully.
 
 Level 4 makes workloads authenticate to an HTTP proxy to reach the internet, which adds identity to the egress flow. The page calls it the strongest pattern, with the most operational tax.
 
-Level 5, GCP only, puts a service perimeter around a set of projects and Google services. The page calls it the strongest data-egress control any cloud offers and the right answer for any regulated workload on GCP. AWS approximates it with Resource Control Policies and VPC endpoint policies; Azure with Private Link, storage firewall and Defender for Cloud's exfil detection.
+Level 5, GCP only, puts a service perimeter around a set of projects and Google services. The page calls it GCP's main data-egress control and the right answer for any regulated workload on GCP. Azure's closest match, Network Security Perimeter, covers fewer services; AWS has no single equivalent, so you assemble a data perimeter from resource control policies, service control policies and VPC endpoint policies.
 
-Inside Kubernetes, Cilium NetworkPolicy, Calico or Kubernetes NetworkPolicy scope egress per pod. Paired with cluster-level egress through a single NAT or Network Firewall, the result is per-pod FQDN allow-listing.
+Inside Kubernetes, Cilium NetworkPolicy, Calico or Kubernetes NetworkPolicy scope egress per pod. Kubernetes NetworkPolicy can't match domain names, so for per-pod FQDN allow-listing use Cilium's DNS-based policies or Calico's paid editions, with the Network Firewall's own domain list as a second check.
 
 == DNS: the cheapest exfiltration channel
 layout: compare
 section: dns
-col: Block at the resolver | Route 53 Resolver DNS Firewall, with AWS-managed rule groups | Azure DNS Private Resolver, with Defender for DNS | GCP Cloud DNS response policies for sinkholing
+col: Block at the resolver | Route 53 Resolver DNS Firewall, with AWS-managed rule groups | Azure DNS resolver policy | GCP Cloud DNS response policies for sinkholing
 col: Detect exfiltration | High entropy in subdomains | High query volume to one zone | Queries to recently registered domains
-DNS is also the most common C2 covert channel. VPC DNS query logs are off by default on most clouds; make sure they reach your detectors.
+DNS is also the most common C2 covert channel. VPC DNS query logs are off by default on most clouds; send them to detectors that don't collect their own.
 notes:
 The page puts DNS bluntly: block it badly and you break the internet for your workloads; ignore it and attackers love you.
 
-On AWS, Route 53 Resolver DNS Firewall blocks, allows or alerts on queries from your VPCs against managed threat-intel lists, such as newly observed domains, malware and C2, or your own domain lists. The page calls it the single highest-value DNS control on AWS and says to turn it on with the AWS-managed rule groups by default. Azure DNS Private Resolver is newer and integrates with Defender for DNS and Azure Firewall's DNS proxy for FQDN filtering. GCP uses Cloud DNS response policies for sinkholing and allow or block lists. Third-party DNS services fit hybrid environments where one DNS policy has to cover cloud, on-prem and endpoints.
+On AWS, Route 53 Resolver DNS Firewall blocks, allows or alerts on queries from your VPCs against managed threat-intel lists, covering malware, botnet C2 and GuardDuty findings, or your own domain lists. The page calls it the single highest-value DNS control on AWS and says to turn it on with the AWS-managed rule groups by default. Azure DNS resolver policy is newer, and allows, alerts on or blocks DNS queries from a VNet; Azure Firewall's DNS proxy is a separate feature. GCP uses Cloud DNS response policies for sinkholing and allow or block lists. Third-party DNS services fit hybrid environments where one DNS policy has to cover cloud, on-prem and endpoints.
 
-The exfiltration signature is high entropy in subdomains, high query volume to one zone, and queries to recently registered domains. Most modern detection platforms include DNS-exfil detectors, including GuardDuty on AWS, Defender for DNS on Azure and Google SecOps on GCP, plus tools on the workload side. They only help if the DNS query logs flow to them, and those are off by default on most clouds.
+The exfiltration signature is high entropy in subdomains, high query volume to one zone, and queries to recently registered domains. Most modern detection platforms include DNS-exfil detectors, including GuardDuty on AWS, Defender for Servers Plan 2 on Azure and Google SecOps on GCP, plus tools on the workload side. GuardDuty and Defender for Servers Plan 2 collect their own DNS data; make sure DNS query logs flow to the ones that don't. VPC DNS query logs are off by default on most clouds.
 
 == A WAF is useful, but bounded
 layout: text
@@ -205,7 +205,7 @@ stat: 1 Tbps | Regularly crossed | by modern attacks
 stat: 31.4 Tbps | Reached in 2025 | by the largest attack that year
 AWS Shield Advanced, at $3000/month plus data, is worth it only for revenue-critical public surfaces. For most cloud-native organizations, Cloudflare or the cloud's own offering covers the volumetric layer.
 notes:
-The volumetric attack surface, meaning L3 and L4 floods, HTTP floods, slowloris and amplification, sits in front of the WAF. Modern attacks regularly cross 1 Tbps, and the largest in 2025 reached 31.4 Tbps.
+The DDoS attack surface, meaning L3 and L4 floods, HTTP floods, slowloris and amplification, starts in front of the WAF. Modern attacks regularly cross 1 Tbps, and the largest in 2025 reached 31.4 Tbps.
 
 AWS Shield Standard protects every AWS resource at no extra cost. Shield Advanced, at $3000 a month plus data, adds a dedicated DDoS response team, cost protection against the surge in data charges from an attack, and health-based detection; the page says it is worth the price only for revenue-critical public surfaces. Azure DDoS Protection gives basic protection free at the platform level, with Network and IP protection plans that add tuning; Network Protection also adds rapid-response team access. On GCP, Cloud Armor's Adaptive Protection uses ML to detect anomalous patterns, and its Edge Security Policies block at the Google network edge before traffic reaches your origin.
 
@@ -220,7 +220,7 @@ The OWASP API Security Top 10 is the reference for API threats.
 notes:
 Telling automated traffic from human is its own discipline. The signal is hundreds of behavioral, fingerprinting and reputational features rather than a simple ruleset. Dedicated players include HUMAN, Cloudflare Bot Management, DataDome and Akamai Bot Manager. For most workloads, the WAF's bot-control rule group plus per-route rate limits is enough; dedicated bot management makes sense when account takeover, scraping or ad fraud is a measurable line item.
 
-APIs have a different threat model from web apps: broken object-level authorization, excessive data exposure, mass assignment, and missing rate limits per consumer. Dedicated tools such as Salt Security, Traceable, Akamai API Security, Cequence and Apiiro add runtime API observability and ML-based abuse detection. For many environments, an API gateway such as AWS API Gateway, Azure APIM, Apigee, Kong or Tyk with WAF integration covers 80% of the API-security need at a fraction of the cost of a dedicated tool.
+APIs have a different threat model from web apps: broken object-level authorization, excessive data exposure, mass assignment, and missing rate limits per consumer. Dedicated tools such as Salt Security, Traceable/Harness, Akamai API Security and Cequence add runtime API observability and ML-based abuse detection. For many environments, an API gateway such as AWS API Gateway, Azure APIM, Apigee, Kong or Tyk with WAF integration covers 80% of the API-security need at a fraction of the cost of a dedicated tool.
 
 Shift-left tools such as StackHawk, 42Crunch, Apiiro and Escape scan OpenAPI specs and API endpoints in CI for BOLA, BFLA and authentication or authorization gaps. The page says the most cost-effective intervention is usually there, not at runtime.
 
@@ -228,13 +228,13 @@ Shift-left tools such as StackHawk, 42Crunch, Apiiro and Escape scan OpenAPI spe
 layout: compare
 section: service-mesh
 col: What a mesh adds | Encryption, identity, authorization and observability between services | Without each app re-implementing them
-col: Where mTLS stops | Traffic leaving the mesh is unencrypted | Unless wired through a mesh egress gateway
+col: Where mTLS stops | Traffic leaving the mesh gets no mesh mTLS | Encrypted only if the app or the mesh adds TLS
 col: When you may not need one | Single cluster, single team, modest service count | And a language with good native TLS and JWT libraries
 AWS has no managed mesh: App Mesh was retired on 30 September 2026.
 notes:
-Inside a Kubernetes cluster, and increasingly across clusters, service-to-service traffic needs the same protections as user-to-service traffic. Meshes provide them as platform features. Istio uses Envoy sidecars or ambient mode, with mTLS by default. Linkerd is a CNCF graduated mesh with a Rust-based proxy, lower resource overhead and simpler config. Cilium Service Mesh is sidecarless and eBPF-based. Google Cloud Service Mesh is managed Istio, AKS has a supported Istio add-on, and Consul Connect spans Kubernetes and VMs. On AWS, App Mesh was retired on 30 September 2026, and AWS points former users at ECS Service Connect for ECS and VPC Lattice for EKS and cross-VPC traffic.
+Inside a Kubernetes cluster, and increasingly across clusters, service-to-service traffic needs the same protections as user-to-service traffic. Meshes provide them as platform features. Istio uses Envoy sidecars or ambient mode, with automatic mTLS between meshed workloads; plaintext is still accepted until you set STRICT. Linkerd is a CNCF graduated mesh with a Rust-based proxy, lower resource overhead and simpler config. Cilium Service Mesh is sidecarless and eBPF-based. Google Cloud Service Mesh is managed Istio, AKS has a supported Istio add-on, and Consul Connect spans Kubernetes and VMs. On AWS, App Mesh was retired on 30 September 2026, and AWS points former users at ECS Service Connect for ECS and VPC Lattice for EKS and cross-VPC traffic.
 
-"Mesh gives us mTLS everywhere" is the most common pitch and the most common over-claim. It does, within the mesh. Traffic to a managed database, to a third-party API or from an unmeshed VM is unencrypted unless you wire it through a mesh egress gateway. Plan for the boundary as well as the interior.
+"Mesh gives us mTLS everywhere" is the most common pitch and the most common over-claim. It does, within the mesh. Traffic to a managed database, to a third-party API or from an unmeshed VM gets no mesh mTLS: it is encrypted only if the application uses TLS itself or the mesh adds it, in the sidecar or at an egress gateway. Plan for the boundary as well as the interior.
 
 The operational tax of sidecar overhead, debug complexity and mesh upgrades is real. Cilium's sidecarless mode and Istio ambient mode both make it lighter, and the page says ambient plus L4 policy is plausibly enough for many teams.
 
@@ -252,22 +252,22 @@ SASE, a bundle Gartner coined in 2019, combines SD-WAN, a secure web gateway, a 
 
 What SASE replaces is the MPLS-and-branch-firewall world. Offices that backhaul traffic to a central firewall become users connecting to the nearest SASE point of presence, where policy is applied and traffic egresses. For a cloud-native company with no offices, the FWaaS and SD-WAN portions are less load-bearing.
 
-ZTNA is the modern replacement for client VPN. Instead of "VPN in, you're on the corporate network", it brokers per-application access based on user identity, device posture and contextual signals. Both the app and the user connect to the broker. For most cloud-native shops the page suggests Cloudflare Access or Tailscale for engineering ergonomics, Azure App Proxy or GCP IAP, free with the cloud you already use, or Zscaler ZPA for enterprise scale. The bastion host on a public subnet is the wrong answer in 2026: ZTNA does the same job with identity-aware policy and audit logs.
+ZTNA is the modern replacement for client VPN. Instead of "VPN in, you're on the corporate network", it brokers per-application access based on user identity, device posture and contextual signals. Both the app and the user connect to the broker. For most cloud-native shops the page suggests Cloudflare Access or Tailscale for engineering ergonomics, Azure App Proxy, included with Entra ID P1 or P2, or GCP IAP, free for apps on Google Cloud, or Zscaler ZPA for enterprise scale. The bastion host on a public subnet is the wrong answer in 2026: ZTNA does the same job with identity-aware policy and audit logs.
 
 == Microsegmentation: two flavors
 layout: compare
 section: microseg
-col: Host-based | An agent on every workload | Illumio, Akamai Guardicore, ColorTokens, vArmour, Cisco Secure Workload
+col: Host-based | An agent on every workload | Illumio, Akamai Guardicore, ColorTokens, Cisco Secure Workload
 col: Network-based | Policy in the cloud or cluster fabric | Cloud-native rules suffice for most environments, used with discipline | Calico, Cilium, Kubernetes NetworkPolicy
 The work is 80% inventory and label hygiene, 20% rule-writing. Tools that auto-map dependencies and recommend rules collapse that 80% considerably.
 notes:
 Microsegmentation is fine-grained policy on east-west traffic between workloads, beyond what security groups or NSGs can express.
 
-Host-based tools put an agent on every workload. Illumio offers label-based policy across hybrid environments and application-dependency mapping. Akamai Guardicore Segmentation brings process-level visibility and a ransomware-containment use case. ColorTokens, vArmour and Cisco Secure Workload are enterprise alternatives.
+Host-based tools put an agent on every workload. Illumio offers label-based policy across hybrid environments and application-dependency mapping. Akamai Guardicore Segmentation brings process-level visibility and a ransomware-containment use case. ColorTokens and Cisco Secure Workload are enterprise alternatives.
 
 Network-based microsegmentation puts policy in the cloud or cluster fabric. The cloud-native objects, security groups, NSGs and VPC firewall rules, are adequate for most environments if used with discipline: default-deny plus reference by security group ID. In Kubernetes, Calico, Cilium and Kubernetes NetworkPolicy apply; default deny-all egress plus an allow-list per pod is the minimum bar.
 
-Microsegmentation is only as good as the labels and tags on your workloads. Tools that auto-map dependencies and recommend rules, such as Illumio Core, Guardicore and Cilium Hubble, collapse the inventory work considerably; tools that don't will sit unused.
+Microsegmentation is only as good as the labels and tags on your workloads. Tools that auto-map dependencies and recommend rules, such as Illumio Segmentation, Guardicore and Cilium Hubble, collapse the inventory work considerably; tools that don't will sit unused.
 
 == eBPF: programmable networking in the kernel
 layout: table
@@ -275,13 +275,13 @@ section: ebpf
 row: Project | What it does
 row: Cilium | CNI, NetworkPolicy, service mesh and Hubble observability
 row: Tetragon | Process, file and network observability at kernel level
-row: Falco | Runtime detection of lateral movement, unusual connections, port scans
+row: Falco | Runtime detection of lateral movement, unusual connections, port-scanning tools
 row: Pixie | Auto-instruments HTTP, gRPC, DNS, MySQL, PostgreSQL without sidecars
 eBPF safely runs sandboxed programs in the Linux kernel: programmable packet processing in the data path, at line rate, without sidecar tax.
 notes:
 eBPF, the extended Berkeley Packet Filter, lets you safely run sandboxed programs in the Linux kernel without changing kernel source or loading kernel modules. For networking, that means programmable packet processing in the data path, at line rate, without the sidecar tax.
 
-Cilium is the eBPF CNI for Kubernetes. It replaces kube-proxy and gives identity-aware L3 to L7 NetworkPolicy, a native service mesh with or without sidecars, and Hubble for observability. It is the dataplane behind GKE Dataplane V2 and Azure CNI Powered by Cilium; EKS Auto Mode does not support it. Tetragon is its sibling for runtime security. Falco is a CNCF runtime-detection tool with eBPF data sources whose network rules detect lateral movement, unusual connections and port scanning inside the cluster. Pixie auto-instruments HTTP, gRPC, DNS, MySQL and PostgreSQL traffic without sidecars or code changes. For incident response, Inspektor Gadget, bpftrace and kubectl-trace give packet-level visibility without deploying anything new.
+Cilium is the eBPF CNI for Kubernetes. It can replace kube-proxy, and gives identity-aware L3 to L7 NetworkPolicy, a native service mesh with no sidecars of its own (Istio can run alongside it), and Hubble for observability. It is the dataplane behind GKE Dataplane V2 and Azure CNI Powered by Cilium; EKS Auto Mode does not support it. Tetragon is its sibling for runtime security. Falco is a CNCF runtime-detection tool with eBPF data sources whose network rules detect lateral movement, unusual connections and port-scanning tools started inside a container. Pixie auto-instruments HTTP, gRPC, DNS, MySQL and PostgreSQL traffic without sidecars or code changes. For incident response, Inspektor Gadget, bpftrace and kubectl-trace give packet-level visibility without changing the application. Each one adds a pod, a job or a DaemonSet to the cluster, so record that in the incident notes.
 
 The page's strategic point is that eBPF is the data plane for cloud-native networking and security for the next decade. Programs that have invested in Cilium, Hubble and Tetragon end up with one engine covering CNI, NetworkPolicy, service mesh and runtime detection, instead of four point products with overlapping agents.
 
@@ -302,18 +302,18 @@ IPsec tunnels over the public internet are the cheapest option with the lowest p
 
 The performance trap is cost. Cross-cloud egress runs $0.05 to $0.12 per GB on most clouds outbound to the internet, sometimes more to specific destinations, and the path matters. A direct interconnect between AWS and GCP via Megaport in a colo can be substantially cheaper at volume than internet egress.
 
-== Flow logs: the audit trail of every connection
+== Flow logs: the audit trail of connections
 layout: checklist
 section: flow-logs
-check: Enable flow logs on every production VPC at full fidelity
+check: Enable flow logs on every production VPC at the highest sampling the cloud allows
 check: Store them in cheap object storage with 1-2 year retention
 check: Query via Athena, Log Analytics or BigQuery for IR
 check: Stream a sampled or filtered subset to your SIEM
 The page calls flow logs the single highest-value piece of data you control. Cost is meaningful but not prohibitive; the IR value is enormous.
 notes:
-Get flow logs on, get them stored, get them queryable. AWS VPC Flow Logs work per ENI, subnet or VPC, with source and destination IP, port, protocol, packets, bytes and action. Send them to S3, cheap and queried through Athena, or to CloudWatch Logs, more expensive and real-time. Azure VNet Flow Logs work per virtual network, subnet or NIC; they replace NSG flow logs, which can no longer be created and retire on 30 September 2027. GCP VPC Flow Logs are per subnet with a configurable sampling rate, stream to Cloud Logging and export to BigQuery.
+Get flow logs on, get them stored, get them queryable. AWS VPC Flow Logs work per ENI, subnet or VPC, with source and destination IP, port, protocol, packets, bytes and action. Send them to S3, cheap and queried through Athena, or to CloudWatch Logs, more expensive and delivered in about 5 minutes. Azure VNet Flow Logs work per virtual network, subnet or NIC; they replace NSG flow logs, which can no longer be created and retire on 30 September 2027. GCP VPC Flow Logs work per organization, network, subnet, VLAN attachment or VPN tunnel. Google samples packets at a rate you cannot set, and you can set a second rate on the resulting logs. They stream to Cloud Logging and export to BigQuery.
 
-For full packet capture, AWS Traffic Mirroring, Azure Virtual Network TAP and GCP Packet Mirroring cover selected workloads. Use them sparingly, because they are expensive at scale, when you need deep packet inspection for incident response or compliance. NDR products such as Arkime, ntopng, Corelight, ExtraHop and Vectra consume mirrored or captured traffic for behavioral analytics, and Hubble and Pixie give Kubernetes-specific flow observability.
+For full packet capture, AWS Traffic Mirroring, Azure Virtual Network TAP (public preview) and GCP Packet Mirroring cover selected workloads. Use them sparingly, because they are expensive at scale, when you need deep packet inspection for incident response or compliance. NDR products such as Corelight, ExtraHop and Vectra run behavioral analytics on mirrored or captured traffic, Arkime indexes full packets, ntopng monitors traffic, and Hubble and Pixie give Kubernetes-specific flow observability.
 
 The practical defaults are on the slide. For the SIEM, stream a sampled subset, or the rejected flows plus high-value source and destination flows.
 
@@ -324,12 +324,12 @@ row: Capability | AWS | Azure | GCP
 row: Network boundary | VPC (regional) | VNet (regional) | VPC (global)
 row: Private API endpoints | VPC Endpoints, PrivateLink | Private Link, Private Endpoint | Private Service Connect
 row: ZTNA or app proxy | AWS Verified Access | Entra ID App Proxy | Identity-Aware Proxy
-row: Exfil perimeter | Endpoint policies and RCPs (approximate) | Storage firewall and Private Link (approximate) | VPC Service Controls
-The page calls VPC Service Controls the strongest native exfil control (disclosure: the site's author works at Wiz, which Google acquired in March 2026).
+row: Exfil perimeter | RCPs, SCPs, endpoint policies (approximate) | Network Security Perimeter (fewer services) | VPC Service Controls
+GCP has one perimeter around its managed services; AWS and Azure match it only in part (disclosure: the site's author works at Wiz, which Google acquired in March 2026).
 notes:
 This is an excerpt of the page's one-screen comparison of the native network-security capabilities each cloud ships. The full table also covers host firewalls, subnet ACLs, managed L7 firewalls, transit hubs, egress NAT, DNS security, WAF, DDoS, flow logs, packet mirroring and dedicated hybrid links.
 
-The page draws three takeaways. GCP's VPC Service Controls is the strongest single egress and exfil control any cloud offers natively, and if you have a regulated workload and a choice of cloud, the page calls this a real differentiator. Azure's NSG-at-NIC-and-subnet model gives you a layering option AWS doesn't have, but adds confusion to debugging. AWS has the broadest set of network primitives but the least opinionated defaults: you do the assembly.
+The page draws three takeaways. GCP has VPC Service Controls as a single perimeter around its managed services. Azure's closest match, Network Security Perimeter, covers fewer services; AWS has no single equivalent, so you assemble a data perimeter from resource control policies, service control policies and VPC endpoint policies. If you have a regulated workload and a choice of cloud, the page calls this a real differentiator. Azure's NSG-at-NIC-and-subnet model lets you use the same stateful rules at both levels, where AWS pairs stateful security groups with stateless NACLs, but it adds confusion to debugging. AWS has the broadest set of network primitives but the least opinionated defaults: you do the assembly.
 
 The page attaches its disclosure to the first of these. The site's author works at Wiz, which Google acquired in March 2026, so a judgement that favours a Google Cloud control comes from someone with an interest in Google. Calibrate it against your own evaluation.
 
@@ -368,13 +368,13 @@ item: No flow logs
 item: A bastion on a public IP
 item: TLS inspection turned on for everything
 notes:
-NAT-only egress is the default: once a workload is compromised, the attacker has unrestricted outbound. The page calls Network Firewall with an FQDN allow-list the biggest improvement you can ship in a sprint. A default VPC in production has permissive defaults in every region and is often unattributed in IPAM; disable creation org-wide. If one exists in a prod account, it is almost certainly accidental.
+NAT-only egress is the default: once a workload is compromised, the attacker has unrestricted outbound. The page calls Network Firewall with an FQDN allow-list the biggest improvement you can ship in a sprint. A default VPC in production has permissive defaults in every region and is often unattributed in IPAM. Delete default VPCs on AWS, and block their creation on GCP with an organization policy. If one exists in a prod account, it is almost certainly accidental.
 
 Security groups open to 0.0.0.0/0 on anything but a public load balancer are the bread-and-butter finding of every CSPM. Peering everything to everything gives O(n²) connections with no transit policy and no inspection, so move to hub-and-spoke by the third VPC. Without flow logs you can't answer "did this host ever talk to this IP?" when an incident happens.
 
 A bastion on a public subnet with port 22 open is a path to bastion-credential theft and a full VPC pivot; ZTNA is the modern answer. TLS inspection on everything breaks certificate-pinning apps, mobile SDKs and anything that does its own validation, so inspect by exception.
 
-The other three: managed databases default to public on some configurations, so always put them in a private subnet, security-group-scoped to the app tier, with no public IP and with encryption in transit and at rest. Stacked WAFs mean three sets of false positives, so pick one policy plane. And cluster security groups are not enough: without NetworkPolicy, one compromised pod can talk to every other pod.
+The other three: managed databases default to public on some configurations, so always put them in a private subnet or behind a private endpoint, with access scoped to the app tier, no public IP, and encryption in transit and at rest. Stacked WAFs mean three sets of false positives, so pick one policy plane. And cluster security groups are not enough: without NetworkPolicy, one compromised pod can talk to every other pod.
 
 == Are NAT Gateway and TLS enough without private endpoints?
 layout: question
@@ -386,11 +386,11 @@ This is a question from the page's FAQ. Ask it and let the room answer before mo
 == TLS protects data in flight, not against exfiltration
 layout: answer
 section: faq
-A compromised workload can still exfiltrate to a third-party S3 bucket or an attacker-owned API. Endpoint policies scope which accounts, principals and resources are reachable. Relying on IAM alone has a worse track record than defense in depth.
+A compromised workload can still exfiltrate to a third-party S3 bucket or an attacker-owned API. Private endpoints also let you restrict what is reachable. Relying on IAM alone has a worse track record than defense in depth.
 notes:
 TLS protects data in flight. It does not stop a compromised workload from exfiltrating to a third-party S3 bucket, a public DNS-over-HTTPS resolver or an attacker-owned API.
 
-Private endpoints let you reach cloud-provider APIs and selected SaaS services without traversing the internet, and, critically, they let you write VPC endpoint policies that scope which accounts, principals and resources can be reached. Combined with a NAT Gateway that has Network Firewall in front of it, you get a deny-by-default egress posture.
+Private endpoints let you reach cloud-provider APIs and selected SaaS services without traversing the internet, and, critically, they let you restrict what can be reached: VPC endpoint policies on AWS scope the accounts, principals and resources, a private endpoint on Azure maps to one resource, and GCP pairs Private Service Connect with VPC Service Controls. Combined with a NAT Gateway that has Network Firewall in front of it, you get a deny-by-default egress posture.
 
 Skip the endpoints and you are relying on IAM alone to stop data movement, which the page says has a worse track record than a defense-in-depth design.
 
@@ -404,9 +404,9 @@ This is another question from the page's FAQ. Again, ask it before showing the a
 == Maybe: ZTNA plus an SWG often covers it
 layout: answer
 section: faq
-SASE was built for users in branches and apps in a datacenter. For remote-first, cloud-native companies, ZTNA plus an SWG often covers the need. SASE pays off with offices, unmanaged SaaS needing CASB, or DLP for regulated workloads.
+SASE was built to replace MPLS networks linking branches to a datacenter. For remote-first, cloud-native companies, ZTNA plus an SWG often covers the need. SASE pays off with offices, unmanaged SaaS needing CASB, or DLP for regulated workloads.
 notes:
-The page's answer is maybe. SASE was built for the hub-and-spoke MPLS world, where users sat in branches and applications sat in a datacenter. For a fully cloud-native, remote-first company, ZTNA such as Cloudflare Access, Zscaler ZPA, Tailscale, Twingate, Google IAP or Azure App Proxy, plus an SWG such as Zscaler ZIA, Netskope or Cloudflare Gateway, often gives you what you need without the full SASE bundle.
+The page's answer is maybe. SASE was built to replace the hub-and-spoke MPLS world, where users sat in branches and applications sat in a datacenter. For a fully cloud-native, remote-first company, ZTNA such as Cloudflare Access, Zscaler ZPA, Tailscale, Twingate, Google IAP or Azure App Proxy, plus an SWG such as Zscaler ZIA, Netskope or Cloudflare Gateway, often gives you what you need without the full SASE bundle.
 
 SASE pays off with a hybrid workforce in offices, lots of unmanaged SaaS that needs CASB, regulated workloads that need data-loss prevention on egress, and any environment that needs a single policy plane across user-to-app and app-to-internet traffic.
 

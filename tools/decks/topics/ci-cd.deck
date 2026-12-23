@@ -1,6 +1,6 @@
 title: CI/CD for Cloud Deployments
 page: ci-cd.html
-as-of: 2026-11-25
+as-of: 2026-12-22
 promise: A CI/CD pipeline turns a developer's commit into running cloud infrastructure, automatically and repeatably, with a security boundary at every step.
 
 == The 30-second version
@@ -91,9 +91,9 @@ If you take one thing away: do not store long-lived cloud access keys in your CI
 notes:
 The runner presents a short-lived token that names the repo, ref and run. The cloud checks the subject and returns credentials that expire.
 
-The pattern works the same way on every cloud. The CI runner is configured as an OIDC identity provider, and every workflow run gets a unique, short-lived signed JWT describing the repo, branch, workflow, run and actor. The cloud side trusts that issuer for specific subject claims; AWS IAM, Azure Entra and Google Cloud all support this out of the box. When the pipeline deploys, it presents its token, the cloud verifies the issuer's signature and the subject, and returns credentials lasting 15 minutes to 1 hour, scoped to a specific role. Then they expire.
+The pattern works the same way on every cloud. The CI platform is configured as an OIDC identity provider, and every workflow run gets a unique, short-lived signed JWT describing the repo, branch, workflow, run and actor. The cloud side trusts that issuer for specific subject claims; AWS IAM, Azure Entra and Google Cloud all support this out of the box. When the pipeline deploys, it presents its token, the cloud verifies the issuer's signature and the subject, and returns credentials lasting 15 minutes to 1 hour, scoped to a specific role. Then they expire.
 
-So there is nothing in CI to rotate and nothing long-lived to leak, and every cloud API call carries the OIDC subject in CloudTrail, the Azure activity log or Cloud Audit Logs.
+So there is nothing in CI to rotate and nothing long-lived to leak, and the exchange can be traced. CloudTrail records the OIDC subject when the role is assumed; later calls show only the role and its session name, so set the session name to the run ID. Google Cloud's audit logs name the federated subject on most calls, and Azure's activity log names the app.
 
 Long-lived access keys in CI are now considered a legacy pattern. The Travis CI (2022) and CircleCI (2023) leaks both exposed them.
 
@@ -101,15 +101,15 @@ Long-lived access keys in CI are now considered a legacy pattern. The Travis CI 
 layout: table
 section: oidc
 row: Trust policy subject | Who can assume the role
-row: repo:org/repo:ref:refs/heads/main | The main branch; not a fork or feature branch
+row: repo:org/repo:ref:refs/heads/main | The main branch; not a fork or feature branch (newer repos add IDs)
 row: repo:org/repo:* | Every workflow run in the repo, including pull_request_target jobs that fork PRs can trigger
 row: Wildcard in the repo name | Every repo in the org
 row: Wildcard in the owner | Repositories you don't control
-Scope to the main branch at minimum, and to environment claims if your CI supports them. Never accept a wildcard subject.
+Scope to the main branch at minimum. A job that uses a GitHub environment has the environment in its subject instead, so match that. Never accept a wildcard subject.
 notes:
 When you configure OIDC on the cloud side, the subject claim is what stands between your production role and any random pull request.
 
-Scoped to repo:myorg/myrepo:ref:refs/heads/main, the trust stops a workflow from a fork or feature branch assuming the production role. Scope to ref:refs/heads/main at minimum, and to specific environment: claims if your CI supports them.
+Scoped to repo:myorg/myrepo:ref:refs/heads/main, the trust stops a workflow from a fork or feature branch assuming the production role. Scope to ref:refs/heads/main at minimum. If the job uses a GitHub environment, the subject names the environment in place of the branch, so match that and limit the environment to main with a deployment branch rule. A repository created, renamed or transferred after July 15, 2026 gets a longer default subject, repo:myorg@OWNER-ID/myrepo@REPO-ID:ref:refs/heads/main, so its trust policies have to use that form.
 
 Never accept a wildcard subject. repo:org/repo:* leaves the role open to every workflow run in your repo, including pull_request_target jobs that fork PRs can trigger. A wildcard in the repo name opens it to every repo in the org, and one in the owner opens it to repositories you don't control.
 
@@ -125,16 +125,16 @@ Most pipelines also need SaaS tokens, signing keys, database credentials and pub
 notes:
 OIDC handles authenticating the pipeline to the cloud, but most real pipelines also need third-party API tokens, signing keys, database credentials for migrations, webhook secrets and npm or PyPI publish tokens.
 
-First choice: federate directly. Most cloud APIs and a growing number of SaaS providers, such as npm, PyPI and Docker Hub through trusted publishing, accept OIDC tokens. Second: authenticate to Vault, AWS Secrets Manager, Azure Key Vault or GCP Secret Manager with the pipeline's OIDC identity, hold the secret in memory for the job and never persist it. The secret rotates in the vault, and the next run picks up the new value. In Azure DevOps, a variable group linked to Key Vault reads its values from Key Vault at runtime; with a managed-identity service connection, no static secret exists in Azure DevOps.
+First choice: federate directly. Most cloud APIs and a growing number of SaaS providers, such as npm and PyPI through trusted publishing and Docker Hub through OIDC connections on Team and Business plans, accept OIDC tokens. Second: authenticate to Vault, AWS Secrets Manager, Azure Key Vault or GCP Secret Manager with the pipeline's OIDC identity, hold the secret in memory for the job and never persist it. The secret rotates in the vault, and the next run picks up the new value. In Azure DevOps, a variable group linked to Key Vault reads its values from Key Vault at runtime; with a managed-identity service connection, no static secret exists in Azure DevOps.
 
 Third, when neither of those is possible: the CI provider's store, environment-scoped rather than repo-wide, with required approval on the environment. GitHub environment secrets belong to a named environment that can require reviewers, restrict deployment branches and add a wait timer. GitLab protected variables reach only jobs on protected branches and tags.
 
-Never plaintext: workflow files, comments, debug logs and Slack DMs to the on-call engineer are how every credential-leak postmortem begins.
+Never plaintext: workflow files, comments, debug logs and Slack DMs to the on-call engineer are how many credential leaks begin.
 
 == Self-hosted runner hygiene
 layout: checklist
 section: pipeline-secrets
-check: Ephemeral runners only: one job per VM, destroyed after
+check: Ephemeral runners only: one job per VM or pod, destroyed after
 check: No repo secrets or production OIDC for a fork's pull_request workflow
 check: pull_request_target only with extreme care, never to run untrusted code
 check: Allow your registry, package mirrors and cloud APIs; deny other egress
@@ -142,9 +142,9 @@ Self-hosted runners are the most-abused secret-exposure surface in CI.
 notes:
 The compromise pattern is consistent. A runner persists between jobs, a malicious PR runs cat ~/.aws/credentials or scans environment variables, exfiltrates whatever the previous job left behind, and the attacker reuses it indefinitely.
 
-Ephemeral runners break that: one job per VM, destroyed afterwards. Actions Runner Controller on Kubernetes, Philips' AWS runner module and the GitLab Kubernetes executor all do this.
+Ephemeral runners break that: one job per VM or pod, destroyed afterwards. Actions Runner Controller on Kubernetes, the github-aws-runners Terraform module for AWS (with enable_ephemeral_runners set to true) and the GitLab Kubernetes executor all do this.
 
-Block fork PRs from privileged jobs. Use pull_request_target only with extreme care, and never to run untrusted code.
+Block fork PRs from privileged jobs. Use pull_request_target only with extreme care, and never to run untrusted code. Since December 2, 2026, GitHub blocks it by default in public repositories unless an Actions event policy allows it.
 
 The runner should not reach arbitrary internet destinations during a build. Allowlist your registry, package mirrors and cloud APIs and deny the rest; StepSecurity Harden-Runner makes this enforceable on GitHub-hosted runners.
 
@@ -165,7 +165,7 @@ A pre-commit hook is the cheapest place to catch a secret; it runs on the develo
 
 The historical sweep covers every repo, private ones included, because old secrets in old commits are still findable.
 
-Some providers, among them GitHub Advanced Security, AWS, Stripe and Slack, will auto-revoke a leaked token they detect in a public repo. Know what is automatic and what requires you to act.
+Some providers (GitHub, Slack, and in some cases Stripe) will auto-revoke a leaked token they detect in a public repo. AWS does not: it attaches a quarantine policy that denies some actions, and the key still works for everything else until you deactivate it. Know what is automatic and what requires you to act.
 
 == AWS, Azure and GCP side by side
 layout: table
@@ -195,7 +195,7 @@ Create an IAM OIDC provider for GitHub's token issuer and a role whose trust req
 notes:
 AWS gives you two real choices: build the pipeline entirely inside AWS, or run CI in GitHub Actions or GitLab and call out to AWS for the deploy. The second is more common in practice, because most teams already live in GitHub.
 
-For the OIDC setup, create an IAM OIDC identity provider for token.actions.githubusercontent.com, and a role whose trust policy requires the subject to match your repo and branch, for example repo:myorg/myrepo:ref:refs/heads/main. In the workflow, aws-actions/configure-aws-credentials takes role-to-assume and no access key id or secret access key.
+For the OIDC setup, create an IAM OIDC identity provider for token.actions.githubusercontent.com, and a role whose trust policy requires the subject to match your repo and branch (or environment, if the job uses one), for example repo:myorg/myrepo:ref:refs/heads/main. A repository created, renamed or transferred after July 15, 2026 uses repo:myorg@OWNER-ID/myrepo@REPO-ID:ref:refs/heads/main instead. In the workflow, aws-actions/configure-aws-credentials takes role-to-assume and no access key id or secret access key. On any of the three clouds, the job also needs permissions: id-token: write, or GitHub gives it no OIDC token.
 
 Production, staging and sandbox each get a role. The permission boundary lets the role deploy your workload while blocking escalation: it cannot create new IAM users, change its own trust policy or disable CloudTrail. The Terraform state bucket is restricted to the deploy role, and Terraform 1.11 deprecated DynamoDB lock tables.
 
@@ -213,7 +213,7 @@ Add a federated identity credential to an Entra ID app registration. Azure/login
 notes:
 Azure customers split roughly between Azure DevOps Pipelines and GitHub Actions. Both authenticate to Azure the same way, through workload identity federation.
 
-Create an app registration in Entra ID and add a federated identity credential that trusts your CI's OIDC issuer: GitHub's token issuer for GitHub Actions, or the Azure DevOps issuer URL. Assign the app the minimum RBAC role on the target subscription or resource group.
+Create an app registration in Entra ID and add a federated identity credential that trusts your CI's OIDC issuer: GitHub's token issuer for GitHub Actions, or, for Azure DevOps, the issuer and subject shown on the service connection. Assign the app the minimum RBAC role on the target subscription or resource group.
 
 For a self-hosted runner on an Azure VM, prefer a managed identity, which needs no federation. Scope the deploy identity to the workload's resource group rather than the whole subscription. Production deploys in Azure Pipelines environments require a named approver, enforced by the pipeline. Container Apps keeps multiple revisions live with traffic split between them, for blue/green-style cutovers.
 
@@ -233,7 +233,7 @@ Cloud Build runs builds as a service account, so fully-in-GCP pipelines need no 
 notes:
 Google ships Cloud Build for CI, Cloud Deploy for continuous delivery to GKE and Cloud Run, and Artifact Registry for artifacts. Cloud Build runs each build as a service account, and Google recommends specifying your own.
 
-For GitHub Actions, create a workload identity pool and a provider for GitHub's token issuer, with attribute mappings that pull the GitHub subject into a Google identity. Let the pool subject impersonate the service account, scoped to your repo. In the workflow, google-github-actions/auth takes workload_identity_provider and service_account.
+For GitHub Actions, create a workload identity pool and a provider for GitHub's token issuer, with attribute mappings that pull the GitHub subject and repository owner into Google attributes, and an attribute condition that accepts only your organization's tokens. Google says you must set one, because every GitHub organization shares that issuer. Let the pool subject impersonate the service account, scoped to your repo. In the workflow, google-github-actions/auth takes workload_identity_provider and service_account.
 
 Service account keys are effectively long-lived secrets, so use only WIF or attached service accounts; the Org Policy iam.disableServiceAccountKeyCreation enforces this org-wide. Binary Authorization's attestor-based admission rejects unsigned images at deploy time on GKE and Cloud Run. Rolling back a Cloud Run revision is one gcloud run services update-traffic.
 
@@ -253,20 +253,20 @@ The cloud makes better strategies cheap: elastic capacity, traffic-shifting load
 
 All-at-once is fast and simple and needs no extra capacity. It is defensible only for stateless workloads with short startup time, in non-prod, or behind a feature flag.
 
-Rolling replaces instances in batches, for example 10%, 25%, 50%, then 100%, with no extra capacity and no outage, but rollback is slow. It is the default for Kubernetes deployments.
+Rolling replaces instances in batches, for example 10%, 25%, 50%, then 100%, with little or no extra capacity (Kubernetes adds up to 25% by default) and no outage, but rollback is slow. It is the default for Kubernetes deployments.
 
 Blue/green doubles infrastructure during the deploy window, and is the best fit for stateful workloads where partial rollouts are risky.
 
 Canary runs the new version alongside the old, from 1% to 5%, 25% and 100% over minutes or hours, and rolls back on metric regression. It needs reliable signals, because a flaky SLO means false rollbacks. The page calls it the safest strategy when you have the observability to support it.
 
-Functions use version aliases with traffic weights. ECS, Fargate, Cloud Run and Container Apps split traffic by revision. Kubernetes rolls by default and does canary through Argo Rollouts, Flagger or service-mesh weights.
+Lambda uses weighted version aliases, Cloud Run functions split traffic between revisions, and Azure Functions uses deployment slots, or rolling updates on the Flex Consumption plan. ECS, Fargate, Cloud Run and Container Apps split traffic by revision. Kubernetes rolls by default and does canary through Argo Rollouts, Flagger or service-mesh weights.
 
 == Securing the pipeline itself
 layout: checklist
 section: security
 check: OIDC for cloud auth; no long-lived keys stored in CI
 check: Branch protection on the branch the deploy role trusts
-check: Actions and runners pinned by commit SHA, not tag
+check: Actions pinned by commit SHA, not tag
 check: CODEOWNERS on .github/workflows/, with security-team review
 check: Ephemeral runners, isolated from environments they don't deploy to
 check: Secrets scoped to environments that require approval
@@ -277,7 +277,7 @@ The page calls the pipeline the soft underbelly of cloud security: its source ar
 
 The deploy role trusts the main branch, so if anyone can push to main, the trust is meaningless; require pull requests, code review and passing checks. Tags are mutable, so an action pinned to a version tag can be replaced under your feet; a commit SHA cannot, and Dependabot updates the pin atomically. Workflow files are code that runs with deploy credentials.
 
-SolarWinds-style build-pipeline attacks rely on long-lived shared runners. The SVR breached SolarWinds' build system and injected the SUNBURST backdoor into signed Orion updates that up to 18,000 customers downloaded, by SolarWinds' count.
+SolarWinds-style build-pipeline attacks take advantage of long-lived build servers. The SVR breached SolarWinds' build system and injected the SUNBURST backdoor into signed Orion updates that up to 18,000 customers downloaded, by SolarWinds' count.
 
 Two more items: generate an SBOM and SLSA provenance for every build, so that when a CVE drops, "which prod systems are affected" is a query, not a meeting. And send pipeline logs to the same SIEM as CloudTrail, Azure activity and Cloud Audit Logs.
 
@@ -386,7 +386,7 @@ Configure the cloud-side identity provider and a narrow deploy role first, and v
 
 The first pipeline deploys a single S3 bucket, resource group or Cloud Run service, to validate the wiring end to end before there is anything to break. Tests mean unit tests on the CI side, smoke tests in CD, and end-to-end tests on the deployed environment.
 
-Production trust is scoped to the main branch only; non-prod can be looser. The rollback signal can be an error rate threshold, a healthcheck failure or an alarm trip. Observability means failure notifications, the pipeline run audit log in your SIEM, and deploy frequency, lead time, change failure rate and MTTR.
+Production trust is scoped to the main branch only; non-prod can be looser. The rollback signal can be an error rate threshold, a healthcheck failure or an alarm trip. Observability means failure notifications, the pipeline run audit log in your SIEM, and deploy frequency, lead time, change failure rate, failed deployment recovery time (called MTTR until 2023) and deployment rework rate.
 
 == Common pitfalls
 layout: list
