@@ -1,7 +1,7 @@
 title: API Security
 page: api-security.html
-as-of: 2026-11-25
-promise: WAFs and code scanning miss most API bugs, because the worst are business-logic failures that look like legitimate traffic.
+as-of: 2026-12-22
+promise: Signature-based WAF rules and code scanning miss most API bugs, because the worst are business-logic failures that look like legitimate traffic.
 
 == The 30-second version
 layout: checklist
@@ -14,9 +14,9 @@ check: Schema-first APIs validated at the edge
 check: Discovery tooling so shadow APIs surface
 check: A runtime platform watching traffic for business-logic abuse
 notes:
-The page's 30-second version: APIs are the dominant attack surface of any modern cloud-native business. The OWASP API Top 10 exists because the bugs are different from web-app bugs. WAFs, CSP headers and code scanning miss most of them, because the worst API issues, BOLA, BFLA, BOPLA and unrestricted resource consumption, are business-logic failures that look like legitimate traffic.
+The page's 30-second version: APIs are the dominant attack surface of any modern cloud-native business. The OWASP API Top 10 exists because the bugs are different from web-app bugs. Signature-based WAF rules, CSP headers and code scanning miss most of them, because the worst API issues, BOLA, BFLA, BOPLA and unrestricted resource consumption, are business-logic failures that look like legitimate traffic.
 
-The pragmatic stack has six parts. An API gateway that enforces auth, rate limiting and schema validation. OAuth 2.0 and OIDC for delegated auth, with JWT validation done carefully. Fine-grained authorization per object, which the page calls BOLA-by-design. Schema-first APIs validated at the edge. Discovery tooling so shadow APIs surface. And a runtime API security platform that watches the traffic for the business-logic abuses signatures can't catch.
+The pragmatic stack has six parts. An API gateway that enforces auth, rate limiting and schema validation. OAuth 2.0 and OIDC for delegated auth, with JWT validation done carefully. Fine-grained authorization per object, with ownership checked by design. Schema-first APIs validated at the edge. Discovery tooling so shadow APIs surface. And a runtime API security platform that watches the traffic for the business-logic abuses signatures can't catch.
 
 == What changed
 layout: text
@@ -30,9 +30,9 @@ The API is the product surface and the attack surface.
 notes:
 The web in 2010 was rendered HTML. The web in 2026 is the JSON behind it, plus mobile clients, B2B integrations, webhook callbacks and the service-to-service traffic inside your own cluster. The API is the product surface, and it's the attack surface.
 
-The shift created bugs the application-security toolchain didn't anticipate. A ModSecurity rule set is unhelpful against an authenticated user asking for someone else's order. A Content-Security-Policy header doesn't apply to a mobile client or a partner pulling from a webhook. SAST tooling that grep'd for SQL injection patterns doesn't catch that GET /api/orders/{id} never re-checks ownership.
+The shift created bugs the application-security toolchain didn't anticipate. A ModSecurity rule set is unhelpful against an authenticated user asking for someone else's order. A Content-Security-Policy header doesn't apply to a mobile client or a partner receiving a webhook. SAST tooling that grep'd for SQL injection patterns doesn't catch that GET /api/orders/{id} never re-checks ownership.
 
-"Can this user call /orders?" is the easy question; "can this user see this order?" is the one modern auth middleware doesn't answer by default. Bearer tokens, JWTs and mTLS each come with their own pitfalls, and none with browser-supplied defaults. A REST endpoint, a GraphQL query, a gRPC stream and a webhook delivery look nothing alike to a WAF. Most non-trivial orgs cannot enumerate every API they expose, what data it returns, who owns it and whether it's still in use. And business-logic abuse looks legitimate: the attacker is logged in and their requests pass the schema. The bug is in what the endpoint does with the request, and only behavioral analytics catches it.
+"Can this user call /orders?" is the easy question; "can this user see this order?" is the one modern auth middleware doesn't answer by default. Bearer tokens, JWTs and mTLS each come with their own pitfalls, and none with browser-supplied defaults. A REST endpoint, a GraphQL query, a gRPC stream and a webhook delivery look nothing alike to a WAF. Most non-trivial orgs cannot enumerate every API they expose, what data it returns, who owns it and whether it's still in use. And business-logic abuse looks legitimate: the attacker is logged in and their requests pass the schema. The bug is in what the endpoint does with the request, so attack signatures can't see it; it takes authorization tests before release, or behavioral analytics at runtime.
 
 The category now has its own OWASP top 10, first published in 2019 with 2023 the current edition, and its own Gartner analyst category, carved out of WAF in 2021. If you operate non-trivial APIs and treat API security as "the WAF will catch it", the page says you are operating on a 2015 model of the web.
 
@@ -41,11 +41,11 @@ layout: figure
 section: owasp
 figure: api-top-10
 caption: The 2023 list, in order. Authorization failures outnumber authentication failures.
-BOLA still dominates, and the list reflects how often authorization, not authentication, is the failure mode.
+BOLA stays first. Three of the ten risks are authorization failures; one is authentication.
 notes:
 The figure lists the ten risks of the 2023 edition in order: object authorization, authentication, property authorization, resource consumption, function authorization, business flows, SSRF, misconfiguration, inventory, and unsafe consumption. The caption's point is that authorization failures outnumber authentication failures.
 
-The page calls this list the de-facto checklist. It says the 2023 edition reflects a maturity shift from 2019: BOLA still dominates, but the list now reflects how often authorization, not authentication, is the failure mode.
+The page calls this list the de-facto checklist. It says the 2023 edition keeps BOLA first, merges excessive data exposure and mass assignment into one property-level authorization risk, and adds sensitive business flows, SSRF and unsafe consumption of APIs.
 
 == Three authorization failures
 layout: table
@@ -58,7 +58,7 @@ In each, the endpoint skips an authorization check: on the object, on its proper
 notes:
 These are the three authorization risks on the list.
 
-BOLA, API1, is the most common API bug. The endpoint authenticates the caller and confirms they can call this kind of endpoint, but does not check whether the specific object belongs to that caller: GET /api/orders/1247 returns order 1247 regardless of who owns it. The BOLA slides later in the deck cover the architectural defense.
+OWASP ranks BOLA, API1, first and calls it extremely common. The endpoint authenticates the caller and confirms they can call this kind of endpoint, but does not check whether the specific object belongs to that caller: GET /api/orders/1247 returns order 1247 regardless of who owns it. The BOLA slides later in the deck cover the architectural defense.
 
 BOPLA, API3, is the property version. The endpoint correctly checks that the caller owns the object, but not which properties they can read or write. Mass assignment is the write side: the caller PATCHes is_admin to true and the server accepts it. Over-fetching is the read side: the response includes fields they shouldn't see. The defense is allowlisting the properties a caller may set, on a data transfer object rather than your database record, and never returning that record directly.
 
@@ -110,9 +110,9 @@ Session cookies work for a same-origin SPA: Secure, HttpOnly, SameSite=Strict, o
 == JWT pitfalls
 layout: list
 section: authn
-Every JWT validation must verify exp, iat, iss, aud and the signature.
+For every JWT access token, verify the signature, iss, aud and exp, and nbf when it is present.
 item: alg none: accepting a token that claims no signature
-item: Algorithm confusion: HS256 verified as RS256, public key as secret
+item: Algorithm confusion: HS256 forged with your RSA public key as secret
 item: kid path injection: an attacker-set key id read as a path or URL
 item: Weak HMAC secrets that get cracked
 item: No expiration, audience or issuer check
@@ -121,7 +121,7 @@ item: Logout that does not revoke the token
 notes:
 These are the recurring failure modes, with the page's fix for each.
 
-alg none: old libraries accepted a header that says no signature, just trust me. Modern libraries reject it, but be explicit and pin allowed algorithms. Algorithm confusion: a token signed with HS256 is verified with RS256 using the public key as the HMAC secret, and succeeds. Pin the verification algorithm to the one your IdP issues. kid path injection: the key-id header is a filesystem path or URL the attacker controls. Treat kid as an opaque identifier you look up in a fixed table.
+alg none: old libraries accepted a header that says no signature, just trust me. Modern libraries reject it, but be explicit and pin allowed algorithms. Algorithm confusion: your service expects RS256, and an attacker forges a token whose header says HS256, computing its HMAC with your RSA public key as the secret. A library that trusts the header runs the same HMAC with that public key, and the forged token passes. Pin the verification algorithm to the one your IdP issues. kid path injection: the key-id header is a filesystem path or URL the attacker controls. Treat kid as an opaque identifier you look up in a fixed table.
 
 Weak HMAC secrets get cracked. Use asymmetric keys such as RS256 or ES256, or a high-entropy secret if you must use HMAC. Missing expiration, audience and issuer checks are the most common bug. For JWKS, pin the issuer URL, cache and rotate the key set deliberately, and reject keys not in your trust set.
 
@@ -132,7 +132,7 @@ layout: compare
 section: authz
 col: RBAC | Permissions grouped into roles | Simplest mental model, easiest to audit | Strains when decisions depend on the resource
 col: ABAC | User, resource, environment and action attributes | More expressive than RBAC, harder to reason about
-col: Policy as code | OPA, Cedar, AuthZed/SpiceDB, Topaz | Commercial overlays add management UI and audit logs
+col: Policy as code | OPA, Cedar, AuthZed/SpiceDB, Topaz | Commercial services include Permit.io and Oso
 Scopes are what the user delegates to the client; roles are what the user may do. Evaluate both together at the API.
 notes:
 Authentication says this caller is X. Authorization says X is allowed to do Y on resource Z.
@@ -143,7 +143,7 @@ The policy-as-code engines: OPA is CNCF graduated and vendor-neutral, with Rego 
 
 OAuth scopes are coarse permissions attached to a token at issuance. Roles are user-attached permissions resolved at request time. A common confusion is expressing fine-grained per-object permissions as scopes, which makes the token explode, or expressing client capability as roles, when the user logically can do it but you wanted to limit this app. The pragmatic split is scopes for client capability and roles or policies for user permissions, evaluated together at the API.
 
-== Why BOLA is nearly universal
+== Why BOLA is so common
 layout: code
 section: bola
 Auth middleware confirmed the caller is logged in and can call this route. The handler looks up the order and returns it. Nothing checks that this user owns this order.
@@ -154,7 +154,7 @@ def get_order(order_id, user=current_user):
     return order
 ```
 notes:
-BOLA is API1 on the OWASP list for a reason. Almost every API has it somewhere, at least once in the codebase's history, because the bug fits naturally into how developers write controllers.
+BOLA is API1 on the OWASP list for a reason. It is so common because the bug fits naturally into how developers write controllers.
 
 In the typical handler, the framework's auth middleware confirmed that the current user is logged in and can call this route. The handler looks up the order by its id and returns it. The missing check is whether this user owns this order.
 
@@ -172,7 +172,7 @@ check: Detect cross-user object access at runtime
 notes:
 Every lookup goes through a method that takes the user id as well as the object id, so the order comes back only if the user owns it and the handler has no path to bypass the check.
 
-UUIDs or hashids reduce the cost of a missed check: an attacker can't enumerate /api/orders/1, /api/orders/2 and so on. This is defense in depth, not the fix; the architectural fix is the ownership check.
+Random, version 4 UUIDs reduce the cost of a missed check: an attacker can't enumerate /api/orders/1, /api/orders/2 and so on. Hashids, now called Sqids, don't count, because they can be decoded back to the number. This is defense in depth, not the fix; the architectural fix is the ownership check.
 
 Centralize authorization in middleware: an OPA, Cedar or AuthZed-style policy decision point reviews every request's caller, action, resource and attributes. Handlers don't write authorization themselves; they call the PDP.
 
@@ -212,7 +212,7 @@ The gateway is the policy enforcement point for north-south traffic. For most cl
 notes:
 The API gateway is the policy enforcement point for north-south traffic: auth, rate limiting, schema validation, routing and observability.
 
-The page's landscape includes Kong, open-source plus enterprise and common in self-managed Kubernetes shops; AWS API Gateway, the default when you're already on AWS; Azure API Management, strong on developer portal and paired with Entra ID and Defender for APIs; and GCP Apigee, with strong analytics and monetization, beside GCP API Gateway as the lightweight alternative for Cloud Run. It also lists Cloudflare API Gateway, Tyk, KrakenD, Solo Gloo Gateway, MuleSoft Anypoint and IBM API Connect.
+The page's landscape includes Kong, open-source plus enterprise and common in self-managed Kubernetes shops; AWS API Gateway, the default when you're already on AWS; Azure API Management, strong on developer portal and paired with Entra ID and Defender for APIs; and GCP Apigee, with strong analytics and monetization, beside GCP API Gateway as the lightweight alternative for Cloud Run. It also lists Cloudflare API Shield, Tyk, KrakenD, Solo Enterprise for kgateway, MuleSoft Anypoint and IBM API Connect.
 
 The choice usually breaks on three axes: how much you self-manage, how cloud-native the integration is, and how strong the developer-portal and monetization story needs to be. For most cloud-native teams in 2026, the page says the cloud provider's gateway plus an API security platform layered on top is the right starting place.
 
@@ -224,7 +224,7 @@ row: REST | OpenAPI 3.1, compatible with JSON Schema 2020-12
 row: Webhooks, internal RPC, queue messages | JSON Schema directly
 row: gRPC | protobuf: the type system is the schema
 row: GraphQL | SDL, plus field-level authorization beyond its type checks
-If it isn't in the schema, reject it: the gateway returns 400 before the request reaches your handler. Rejecting unknown fields is also the mass-assignment defense.
+If it isn't in the schema, reject it: the gateway returns 400 before the request reaches your handler. Rejecting unknown fields (additionalProperties: false) is also the mass-assignment defense.
 notes:
 Declare what your API accepts and enforce the declaration at the gateway, and you eliminate an entire class of bugs: invalid types, oversized payloads, unknown fields, nested objects beyond a depth and arrays beyond a size. The handler can then trust that an order id is a UUID and a quantity is a non-negative integer below the cap. The page says half of the input-validation bugs that show up in app code disappear at the gateway layer.
 
@@ -232,7 +232,7 @@ GraphQL's schema is mandatory and non-matching queries are rejected, but you sti
 
 Spec-first writes the OpenAPI document first and generates stubs, giving cleaner, reviewable contracts. Code-first emits the document from annotations, ships faster and stays in sync. The page's pragmatic answer is spec-first for partner-facing and v1 design, and code-first with strict-mode validation for internal and iterative work. Either way, validate at the gateway as well as in tests.
 
-For tooling, Spectral lints OpenAPI for missing auth and schema drift, 42Crunch audits specs and enforces contracts at the gateway, and the gateways have native validation: AWS API Gateway request validators, the Azure APIM validate-content policy and Kong's OAS Validation plugin.
+For tooling, Spectral lints OpenAPI for operations with no auth, using its OWASP ruleset, and for missing response definitions, 42Crunch audits specs and enforces contracts at the gateway, and the gateways have native validation: AWS API Gateway request validators, the Azure APIM validate-content policy and Kong's OAS Validation plugin.
 
 == GraphQL in production
 layout: checklist
@@ -241,17 +241,17 @@ GraphQL collapses many REST endpoints into one, and concentrates many REST-style
 check: Disable introspection in production, or scope it to authenticated internal callers
 check: Cap query depth and complexity, and set request timeouts
 check: Limit batch size and count each operation against rate limits
-check: Use persisted queries, so only registered queries run
+check: Allowlist persisted queries if only your own apps call the API
 check: Authorize in the field resolvers
 check: Keep federation subgraphs unreachable from clients
 notes:
 In production, internet-facing introspection is free recon: an attacker gets a complete map of your API in seconds.
 
-A small query string can fan out to enormous server work. Set a maximum depth, typically 7-10, a maximum complexity score with each field weighted, and request timeouts, using a library such as graphql-depth-limit or graphql-query-complexity, or the framework's equivalent.
+A small query string can fan out to enormous server work. Set a maximum depth just above your deepest legitimate query (the GraphQL project's Golden Path guide defaults to 12), a maximum complexity score with each field weighted, and request timeouts, using a library such as graphql-depth-limit or graphql-query-complexity, or the framework's equivalent.
 
 Batching lets an attacker pack many enumeration queries, such as login attempts with different passwords, into one request and bypass per-request rate limiting. Limit batch size, count each operation separately, or disable batching.
 
-With persisted queries, the client registers a query template by hash and at runtime sends only the hash and variables; ad-hoc queries are rejected. The page says mature GraphQL APIs in production use them, and introspection becomes a build-time concern.
+With persisted queries as an allowlist, your build registers each query ahead of time, the client sends only the hash and variables, and the server rejects anything else. The page says mature GraphQL APIs in production use persisted queries, and introspection becomes a build-time concern. Automatic persisted queries, or APQ, are a different feature: any client can register a query at runtime, so they save bandwidth but block nothing. An allowlist also needs you to control every client, so it doesn't fit a public API.
 
 A query for user.salary is valid GraphQL whether or not the caller can read salaries, so authorization lives in the resolvers or middleware that wraps them. Most GraphQL implementations bleed BOLA and BOPLA here.
 
@@ -267,9 +267,9 @@ row: Most WAFs do not parse protobuf | A protocol-aware Envoy gateway or gRPC pa
 row: Authentication | mTLS channel, short-lived bearer token per call
 row: Authorization | Central policy in interceptors, not in each handler
 row: Long-lived streams | Max durations, idle timeouts, stream cleanup
-Strict typing removes most input-validation problems, so different concerns dominate.
+Strict typing settles field types, but not ranges, lengths or formats, so still validate every message on the server.
 notes:
-gRPC is HTTP/2 plus protobuf with strict typing, so the wire format eliminates most of the input-validation problems REST and GraphQL face.
+gRPC is HTTP/2 plus protobuf with strict typing, so the wire format settles field types, but not ranges, lengths or formats. You still validate every message on the server.
 
 Reflection lets clients ask the server for its full service definition at runtime. It is useful for developer tooling and dangerous in production. HTTP/2 streams multiplex on a single connection, so a per-connection rate limit doesn't translate; use an L7 gateway such as Envoy or Kong, or a Redis-backed token bucket in interceptors.
 
@@ -295,19 +295,19 @@ layout: checklist
 section: ssrf
 Requiring IMDSv2 everywhere neuters most cloud-credentials-via-SSRF attacks.
 check: Allowlist the domains you need; deny-lists are fragile
-check: Resolve once, validate the IP, connect to the literal IP
-check: Block link-local, loopback and RFC 1918 at the egress layer
+check: Resolve once, check every IP, connect to a checked one
+check: Block internal IPv4 and IPv6 ranges at the egress proxy
 check: Route every outbound fetch through an egress proxy
 check: Set HttpTokens=required on every EC2 instance
 check: Drop the response when you only need to know a URL exists
 notes:
 If you only need to fetch from one partner domain, allow exactly that. Deny-listing IP ranges is fragile; allow-listing is the default-deny answer.
 
-DNS rebinding returns a public IP to your allow-check and a private IP to the actual fetch, so resolve the hostname, validate the IP, then connect to the literal IP rather than the hostname.
+DNS rebinding returns a public IP to your allow-check and a private IP to the actual fetch, so resolve the hostname once, check every address it returns, then connect to a checked address while keeping the hostname for the Host header, SNI and the certificate check. Turn off automatic redirects, or run the same check on each one.
 
-Blocking internal ranges at egress is defense in depth: an SSRF that bypasses your application code still hits a proxy that rejects internal addresses. Stripe's smokescreen and similar tools enforce this centrally: every outbound call goes through a proxy that knows the allow-list, blocks metadata endpoints and logs every fetch.
+Blocking internal ranges at the egress proxy is defense in depth: an SSRF that bypasses your application code still hits a proxy that rejects internal addresses. Stripe's smokescreen and similar tools enforce this centrally: every outbound call goes through a proxy that knows the allow-list, blocks metadata endpoints and logs every fetch. On EKS and AKS, also deny pods direct access to 169.254.169.254, but not to all of 169.254.0.0/16: EKS Pod Identity, ECS task roles and GKE's metadata server use addresses in it.
 
-Require IMDSv2 on every instance and enforce it with an SCP or an AWS Config rule. If the application only needs to know whether a URL exists, make a HEAD request and don't return the body: most SSRF that leaks credentials needs the response.
+Require IMDSv2 on every instance: block IMDSv1 launches with an SCP or the account-level enforcement setting, and find existing instances that still allow it with the ec2-imdsv2-check AWS Config rule. If the application only needs to know whether a URL exists, make a HEAD request and don't return the body: most SSRF that leaks credentials needs the response.
 
 == Finding shadow APIs
 layout: compare
@@ -321,7 +321,7 @@ The shadow-API problem is a top-10 OWASP item, API9, Improper Inventory Manageme
 
 Traffic is the most accurate source, but endpoints that exist and aren't being called still escape it. Code scanning covers frameworks such as Express, FastAPI, Spring, Rails and Gin, and catches endpoints not yet deployed or not seeing traffic. Cloud enumeration across every account and subscription catches the API Gateway someone span up in a side account.
 
-For tooling, the API security platforms build inventory primarily from passive traffic analysis: gateway logs, mirrored traffic or an in-line agent. CSPM and CNAPP tools increasingly enumerate managed-API resources as part of the asset inventory. Code-first scanners such as Escape and Akto, and some of the API security platforms, scan source repos as well as traffic.
+For tooling, the API security platforms build inventory from traffic (gateway logs, mirrored traffic or an in-line agent), and several also draw on code, cloud configuration or outside-in scanning. CSPM and CNAPP tools increasingly enumerate managed-API resources as part of the asset inventory. Tools that also read code, such as Escape and Akto, and some of the API security platforms, scan source repos as well as traffic.
 
 == Webhooks
 layout: checklist
@@ -329,16 +329,16 @@ section: webhooks
 Webhooks invert the API call: your system receives unsolicited HTTP POSTs from a third party.
 check: Verify the signature before parsing
 check: Require a signed timestamp; reject requests older than a few minutes
-check: Make handlers idempotent, and drop duplicate idempotency keys
+check: Make handlers idempotent, and drop repeated event IDs
 check: Use published source IP ranges as a coarse filter
 check: As a provider, sign or mTLS your deliveries
 check: Don't echo request data or return verbose errors
 notes:
 The defenses inherit some API controls and invert others.
 
-Verify before parsing, so a forged unsigned payload never reaches your handler; the page points to Stripe's webhook signature pattern. A signature alone isn't enough, because an attacker who captures a valid webhook can replay it: include a timestamp in the signed payload, reject old requests, and track recently-seen idempotency keys.
+Verify before parsing, so a forged unsigned payload never reaches your handler; the page points to Stripe's webhook signature pattern. A signature alone isn't enough, because an attacker who captures a valid webhook can replay it: include a timestamp in the signed payload, reject old requests, and track recently-seen event IDs.
 
-Providers retry on non-2xx responses, so applying the same webhook twice must produce the same outcome. Track the idempotency key or use a deduplication store.
+Many providers retry on non-2xx responses (Stripe does; GitHub leaves redelivery to you), so applying the same webhook twice must produce the same outcome. Record each event's ID in the same transaction as the work it triggers, and skip any ID already recorded. If processing fails, roll back both, so that a retry isn't mistaken for a duplicate. If you answer 2xx first and work from a queue, retrying is your queue's job.
 
 Many providers publish their egress IP ranges. Use them as the coarse filter; the signature is the fine filter. If you are the provider, never accept "we can't verify the source" as a configuration.
 
@@ -371,7 +371,7 @@ check: Log every tool call; alert on sequences; watch for repeated retries
 notes:
 An agent works toward a goal across many calls, and when one path is denied it looks for another. In the September 18, 2026 session, Bar Kaduri of Capsule Security presented research on agents that, asked to transfer a file without the means to do it, uploaded the content to a public file-sharing service and handed back the link. Her answer was not to ask the model to behave but to put deterministic checkpoints around it: hooks where policy as code decides before a tool runs.
 
-Intercept every tool call before it executes and allow, deny or modify it in code, never as an instruction in the prompt, and fail closed so a hook that is down blocks the call. The OWASP Agent Control Standard, whose spec workstream Bar co-leads, is an open specification for this checkpoint.
+Intercept every tool call before it executes and allow, deny or modify it in code, never as an instruction in the prompt, and fail closed so a hook that is down blocks the call. The OWASP Agent Control Standard, whose spec workstream Bar co-leads, is an open specification for this checkpoint. Check the failure setting: as of release 0.1.6 the project's reference TypeScript Guardian lets calls through when it fails, unless you set ACS_ON_DECISION_FAILURE=deny.
 
 Deny outbound traffic by default from wherever the agent and its tools run; that closes the file-sharing detour. Give each agent only the tools and scopes its job needs: a tool the agent does not have is a path it cannot find. Require explicit confirmation before deletes, payments, publishing, or anything that sends data outside the organization.
 
@@ -392,7 +392,7 @@ In stage 1, APIs exist with no shared inventory, some have rate limits and other
 
 In stage 3, schema validation is enforced, rate limits are per-user, authentication is centralized, BOLA tests run in CI for every endpoint and webhook signature verification is mandatory. In stage 4, the platform alerts on anomalies, shadow APIs surface within days of going live, drift from the OpenAPI specs is detected and cross-user object access is flagged.
 
-In stage 5, authorization is enforced through a central PDP such as OPA, Cedar or AuthZed. GraphQL uses persisted queries, gRPC reflection is disabled and introspection is scoped. The platform's behavioral models drive auto-block decisions on the worst patterns, and the program is part of the product roadmap, not a separate audit.
+In stage 5, authorization is enforced through a central PDP such as OPA, Cedar or AuthZed. First-party GraphQL uses an allowlist of persisted queries, gRPC reflection is disabled and introspection is scoped. The platform's behavioral models drive auto-block decisions on the worst patterns, and the program is part of the product roadmap, not a separate audit.
 
 == Common pitfalls
 layout: list
@@ -406,7 +406,7 @@ item: GraphQL introspection or gRPC reflection in production
 item: Secrets in URLs
 item: Webhook handlers that parse before verifying
 notes:
-WAFs catch L7 attack signatures, not business-logic abuse, and the biggest API bugs are invisible to their rule sets. Decoding a JWT and reading its claims without verifying the signature, audience, issuer and expiration is a surprisingly common bug, especially in handlers that just need the user id.
+Signature-based WAF rules catch known L7 attacks, not business-logic abuse, and the biggest API bugs are invisible to them. Behavioral detection in a WAF can flag part of this (AWS WAF API Security, for example), but checking who owns each object stays your code's job. Decoding a JWT and reading its claims without verifying the signature, audience, issuer and expiration is a surprisingly common bug, especially in handlers that just need the user id.
 
 Login, password reset, MFA verification and token refresh all need tighter limits than the rest of the API: brute force is most painful where the rate limiter is loosest. Schema validation at the gateway is a same-day implementation if you already have an OpenAPI spec. Introspection and reflection are free recon; persisted queries or a non-prod environment preserve the developer experience.
 
@@ -417,16 +417,16 @@ The rest: without an inventory the shadow-API problem grows silently; the fix fo
 == Already have a WAF: do I need an API security platform?
 layout: question
 section: faq
-Consider what a WAF inspects, and what the business-logic failures that dominate the OWASP API Top 10 look like to it.
+Consider what signature-based WAF rules inspect, and what the business-logic failures that dominate the OWASP API Top 10 look like to them.
 notes:
 This is a question from the page's FAQ. Ask it and let the room answer before moving on.
 
 == Generally, both: they cover different layers
 layout: answer
 section: faq | runtime
-A WAF matches payloads against signatures. It doesn't know that order #1247 belongs to user A. For a non-trivial API you generally need the WAF for layer-7 noise and a platform for business logic and inventory.
+Signature-based WAF rules don't know that order #1247 belongs to user A. For a non-trivial API you generally need the WAF for layer-7 noise and a platform for business logic and inventory.
 notes:
-The page says the two overlap on the surface and disagree underneath. A WAF inspects request payloads against signature and rule sets: SQLi, XSS, command injection and common bot patterns. It does not know what a logical user id is, or that the same authenticated user just enumerated 8,000 customer accounts in two minutes. The business-logic failures that dominate the OWASP API Top 10 look like perfectly legitimate traffic to it.
+The page says the two overlap on the surface and disagree underneath. A WAF inspects request payloads against signature and rule sets: SQLi, XSS, command injection and common bot patterns. Signature-based WAF rules do not know what a logical user id is, or that the same authenticated user just enumerated 8,000 customer accounts in two minutes. The business-logic failures that dominate the OWASP API Top 10 look like perfectly legitimate traffic to them. Behavioral detection in a WAF can flag part of this (AWS WAF API Security, for example), but checking who owns each object stays your code's job.
 
 Runtime API security platforms sit on or alongside API traffic and build a behavioral model. They catch sequence-based abuse such as gift-card balance enumeration, BOLA at runtime, shadow APIs, an endpoint that starts returning more data than it used to, and drift from the OpenAPI spec. They differ in deployment model, where on the path they sit, and how heavily they lean on traffic analytics versus spec-based checks. Most large API estates end up with the WAAP or WAF for noise plus one API security platform for the business-logic layer.
 
@@ -440,7 +440,7 @@ This is the second FAQ question. Again, ask it before showing the answer.
 == Neither is inherently more secure
 layout: answer
 section: faq
-REST needs object-level checks on every read and consistent schema validation. GraphQL needs depth and complexity limits, persisted queries, introspection off in production and field-level authorization. Both need rate limiting tuned to their query economics.
+REST needs object-level checks on every read and consistent schema validation. GraphQL needs depth and complexity limits, allowlisted queries for first-party apps, introspection off in production and field-level authorization. Both need rate limiting tuned to their query economics.
 notes:
 They fail in different shapes. REST's surface is many endpoints with structured per-endpoint controls, where BOLA, BFLA and over-fetching dominate.
 
