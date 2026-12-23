@@ -111,7 +111,7 @@ Six workflows run on a pull request, plus a security review of the diff:
 
 ### What happens after it merges
 
-Maintainers review every pull request, usually within a few days. When yours is merged, two workflows start at the same time: `site-update-deploy.yml` does the housekeeping (SRI hashing, URL safety checks, URL normalization, preview-image generation, sitemap refresh) and commits the results back to `main`; `deploy.yml` builds the site once and publishes it to three cloud origins (AWS, GCP, Azure) behind Cloudflare. You do not need to run any of this yourself. See [DEVELOPMENT.md](DEVELOPMENT.md#the-deploy-pipeline-end-to-end) for the full pipeline.
+Maintainers review every pull request, usually within a few days. When yours is merged, several workflows start at the same time, and two do most of the work: `site-update-deploy.yml` does the housekeeping (SRI hashing, URL safety checks, URL normalization, preview-image generation, sitemap refresh) and commits the results back to `main`; `deploy.yml` builds the site from one commit and publishes it to three cloud origins (AWS, GCP, Azure) behind Cloudflare. You do not need to run any of this yourself. See [DEVELOPMENT.md](DEVELOPMENT.md#the-deploy-pipeline-end-to-end) for the full pipeline.
 
 ## Need help?
 

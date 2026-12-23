@@ -420,8 +420,9 @@ python3 tools/check_edge_headers.py --samples 1 \
 ### The `ignore_changes` trap, and the CI gate that compensates
 
 `cloudflare_ruleset.security_headers` carries `lifecycle { ignore_changes = [rules] }`,
-a deliberate workaround for a cloudflare v4 provider bug that returns the
-multi-header block in a non-deterministic order. `rules` is the *only*
+a deliberate workaround for the cloudflare v4 provider, which expects a rule's
+header blocks sorted alphabetically by name. Ours are in a different order, so
+without it every plan would show a diff. `rules` is the *only*
 meaningful attribute of a `cloudflare_ruleset`, so the workaround makes the
 resource inert after creation: tighten the CSP in Git, run `terraform apply`,
 get a clean plan, and ship nothing. The repo, the diff, and the reviewer all

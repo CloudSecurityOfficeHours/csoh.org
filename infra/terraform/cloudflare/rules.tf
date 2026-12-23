@@ -124,13 +124,15 @@ resource "cloudflare_ruleset" "security_headers" {
   # A "lifecycle" block tunes how Terraform manages this resource.
   # "ignore_changes" lists attributes Terraform should STOP comparing against the
   # live cloud state - so differences there won't trigger an update. Here it is a
-  # deliberate workaround for a provider bug (explained just below):
+  # deliberate workaround for how the v4 provider orders headers (see below):
   lifecycle {
-    # The cloudflare v4 provider returns this rule's multi-header block in a
-    # non-deterministic order, causing a perpetual "Provider produced inconsistent
-    # result after apply" on re-apply. The headers ARE applied correctly at the edge
-    # (verified via curl); ignore rule drift so `terraform apply` stays clean.
-    # Revisit when upgrading to the cloudflare v5 provider, which fixes the ordering.
+    # The cloudflare v4 provider reads a rule's headers back sorted alphabetically
+    # by name, and its docs require them written in that order. The blocks above
+    # are in a different order, so without ignore_changes every plan would show a
+    # diff and an apply would end in "Provider produced inconsistent result after
+    # apply". Block order does not change what the edge serves (check with curl).
+    # Revisit when upgrading to the cloudflare v5 provider, where `headers` is a
+    # map keyed by name, so there is no block order to match.
     #
     # KNOW WHAT THIS COSTS: `rules` is the only meaningful attribute of a
     # cloudflare_ruleset, so ignoring it makes this resource inert after

@@ -1,9 +1,9 @@
 # =============================================================================
-# Build once, publish to three clouds (AWS + GCP + Azure)
+# Build from one commit, publish to three clouds (AWS + GCP + Azure)
 # -----------------------------------------------------------------------------
 # The site is served active/active from three origins behind Cloudflare's Load
-# Balancer. This workflow builds the site a single time, then fans out to
-# publish the identical content to each origin in parallel:
+# Balancer. This workflow builds from one commit (`build` stages the files for AWS
+# and Azure, `publish-gcp` builds its own image) and publishes in parallel:
 #
 #   validate ──┬─► publish-aws    (S3 sync + CloudFront invalidation) ─┐
 #   build ─────┼─► publish-azure  (Blob $web sync)                     ├─► purge-cloudflare
@@ -1296,8 +1296,9 @@ jobs:
       # Same idea as the SRI check above, for the security headers.
       #
       # The csoh-security-headers ruleset in infra/terraform/cloudflare/rules.tf
-      # carries `ignore_changes = [rules]` to work around a cloudflare v4
-      # provider ordering bug. `rules` is the only meaningful attribute of a
+      # carries `ignore_changes = [rules]` because the cloudflare v4 provider
+      # expects a rule's header blocks sorted alphabetically by name and ours
+      # are not. `rules` is the only meaningful attribute of a
       # ruleset, so that makes the resource inert: a CSP tightened in Git
       # produces a clean `terraform apply` and reaches nothing. Those headers
       # are also the ONLY source of CSP/HSTS for the Azure origin, which cannot

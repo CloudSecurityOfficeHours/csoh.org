@@ -45,7 +45,7 @@ Next steps:
 3. Include source name and feed URL in the PR description
 ```
 
-After the pull request is merged, the push to `main` starts two workflows. `update-news.yml` runs with the new feed, and `update-counts.yml` updates the feed count wherever the site and the docs state it. You do not edit a count by hand.
+After the pull request is merged, the push to `main` starts several workflows. `update-news.yml` runs with the new feed, and `update-counts.yml` updates the feed count wherever the site and the docs state it. You do not edit a count by hand.
 
 Before adding the feed, the script refuses duplicates (a source name or feed URL already in `FEEDS`) and runs a URL-safety check, prompting you to proceed if it only raises warnings.
 

@@ -1,6 +1,6 @@
 title: AWS Security
 page: aws-security.html
-as-of: 2026-11-25
+as-of: 2026-12-22
 promise: AWS owns the physical layer and the hypervisor; you own the configuration, the identity, the data and almost every misconfiguration the attacker exploits.
 
 == The 30-second version
@@ -41,7 +41,7 @@ AWS owns security of the cloud: the hardware, the hypervisor, the physical data 
 
 The line shifts by service, as the table shows. On S3 you own only the configuration and the data, but those two account for most S3 breaches.
 
-The page draws two practical implications. First, every audit conversation begins with you handing the auditor AWS's SOC 2, ISO 27001 and PCI DSS reports, downloaded from AWS Artifact, to cover AWS's half. Then you produce your own evidence for your half: CloudTrail, Config, Security Hub findings and IAM exports. Second, almost every cloud breach you've read about happened on the customer's side of the line. AWS having FedRAMP High doesn't make your S3 bucket private.
+The page draws two practical implications. First, every audit conversation begins with you handing the auditor AWS's SOC 2, ISO 27001 and PCI DSS reports, downloaded from AWS Artifact, to cover AWS's half. Then you produce your own evidence for your half: CloudTrail, Config, Security Hub findings and IAM exports. Second, almost every cloud breach you've read about happened on the customer's side of the line. AWS having FedRAMP certification doesn't make your S3 bucket private.
 
 == The Security Pillar's seven design principles
 layout: checklist
@@ -87,7 +87,7 @@ Each layer assumes the one above will fail. Manual security at scale is no secur
 notes:
 Defense in depth puts SCPs at the org perimeter, network controls at the VPC edge, host controls inside the VPC, application controls in the workload, and data controls under the workload. Single-layer security is single-point-of-failure security.
 
-Automation means detective controls such as Security Hub, Config rules and GuardDuty findings should auto-route to EventBridge, into either ticketing or auto-remediation Lambdas. Preventive controls such as SCPs, permission boundaries and Config conformance packs should ship as code.
+Automation means detective controls such as Security Hub, Config rules and GuardDuty findings should auto-route to EventBridge, into either ticketing or auto-remediation Lambdas. Preventive controls such as SCPs and permission boundaries should ship as code, and so should Config conformance packs.
 
 For data, encrypt by default through KMS-managed keys, and reach for customer-managed keys where compliance, key rotation or cross-account access policy demands it. Use TLS 1.2+ at every public edge through ACM-issued certificates, S3 Block Public Access at the account level, and Macie for sensitive-data discovery. The page says the encryption is easy and the key-management story is the work.
 
@@ -101,7 +101,7 @@ section: services
 row: Service | What it does
 row: GuardDuty | Managed threat detection; the first detective control to turn on
 row: Security Hub CSPM | Findings aggregator and CSPM, running CIS, PCI and NIST standards
-row: Security Hub | Correlated exposure findings with potential attack paths
+row: Security Hub | Exposure findings with attack paths, on a paid plan
 row: Detective | Investigation graph for an incident's timeline
 row: Inspector | CVE-based scanning for EC2, ECR images and Lambda
 row: Macie | Per-GB S3 sensitive-data discovery; target the scans
@@ -109,22 +109,22 @@ Security Hub CSPM is the service AWS called Security Hub until it split the name
 notes:
 The page tours the catalog by function rather than by console category, saying what each service does, when it earns its keep and where it falls short.
 
-GuardDuty reads CloudTrail, VPC Flow Logs, DNS logs, EKS audit logs, S3 events, RDS login activity, EC2 runtime with the agent, and Lambda runtime. The page calls it the first detective control to turn on in every account: findings are high signal and the noise is manageable. Turn it on org-wide with the delegated-admin pattern.
+GuardDuty reads CloudTrail, VPC Flow Logs, DNS logs, EKS audit logs, S3 events, RDS login activity, EC2 runtime with the agent, and Lambda network activity. The page calls it the first detective control to turn on in every account: findings are high signal and the noise is manageable. Turn it on org-wide with the delegated-admin pattern.
 
-Security Hub CSPM pulls from GuardDuty, Inspector, Macie, IAM Access Analyzer, Config and dozens of partners, runs CIS, PCI, NIST and AWS Foundational Security Best Practices standards, and pushes to EventBridge for routing. It is a single pane of glass for AWS-native findings, and not a substitute for a third-party CNAPP if you are multi-cloud.
+Security Hub CSPM pulls from GuardDuty, Inspector, Macie, IAM Access Analyzer, Config and dozens of partners, runs CIS, PCI, NIST and AWS Foundational Security Best Practices standards, and pushes to EventBridge for routing. It is a single pane of glass for AWS and partner findings, with posture checks for Azure and Google Cloud as well. If you are multi-cloud, compare its coverage with a third-party CNAPP's.
 
-The separate Security Hub, generally available since December 2025, correlates Security Hub CSPM, GuardDuty, Inspector and Macie findings into exposure findings, each with a potential attack path and blast radius diagram. It needs Security Hub CSPM enabled to see posture findings, AWS recommends running both, and it covers AWS only.
+The separate Security Hub, generally available since December 2025, has a paid Essentials plan that correlates Security Hub CSPM, GuardDuty, Inspector and Macie findings into exposure findings, each with a potential attack path and blast radius diagram. It needs Security Hub CSPM enabled to see posture findings, and AWS recommends running both. Essentials also covers Azure and Google Cloud.
 
 Detective earns its keep during an incident; spend less time in it day to day. Inspector is a good baseline, though the page says a third-party scanner tends to outperform it on container depth. Macie's per-GB pricing makes scanning everything expensive, so target the data classifications you care about.
 
 == CloudTrail and AWS Config
 layout: compare
 section: services
-col: CloudTrail | The audit log of the AWS control plane | Management events free; data events paid | Org trail to a log-archive account | Most cloud breach investigations begin and end here
+col: CloudTrail | The audit log of the AWS control plane | First copy of management events free; data events paid | Org trail to a log-archive account | Most cloud breach investigations begin and end here
 col: AWS Config | Resource-configuration history and rule evaluation | The substrate most Security Hub CSPM controls depend on | On org-wide, aggregated to a central account | Cost grows with resources and rules
 The page calls an org trail to a log-archive account the only correct CloudTrail configuration.
 notes:
-CloudTrail is the audit log of the AWS control plane. Management events are free. Data events for S3, Lambda and DynamoDB are paid. The page says an org trail to a log-archive account is the only correct configuration, and that most cloud breach investigations begin and end in CloudTrail.
+CloudTrail is the audit log of the AWS control plane. The first copy of management events is free. Data events for S3, Lambda and DynamoDB are paid, and off by default. The page says an org trail to a log-archive account is the only correct configuration, and that most cloud breach investigations begin and end in CloudTrail.
 
 AWS Config records resource-configuration history and evaluates rules, with managed and custom rules and conformance packs for frameworks. Most Security Hub CSPM controls depend on it. Turn it on org-wide and aggregate to a central account. Its cost grows with resource count and rule count, so review it periodically.
 
@@ -134,7 +134,7 @@ section: services
 row: Service | What it does
 row: IAM | Per-account users, roles and policies; uniquely expressive
 row: IAM Identity Center | Workforce identity with short-lived role sessions
-row: IAM Access Analyzer | Free; finds external, public and unused access
+row: IAM Access Analyzer | External and public access free; unused access paid
 row: IAM Roles Anywhere | X.509 certificates for workloads outside AWS
 row: Cognito | Customer identity for B2C apps, not workforce
 row: RAM | Shares resources across accounts; audit the sharing
@@ -144,11 +144,11 @@ IAM is the per-account identity service: users, groups, roles, policies, permiss
 
 IAM Identity Center, formerly AWS SSO, federates your identity provider (Okta, Entra ID, Google Workspace or its own directory) into AWS Organizations and brokers short-lived role sessions across accounts. The page calls it the right answer for all human access in 2026.
 
-IAM Access Analyzer is free. It surfaces S3 buckets, KMS keys, IAM roles, Lambda functions, SQS queues and Secrets Manager secrets shared with external accounts or the public, plus unused access findings and policy validation. Turn it on org-wide and review the public and external findings weekly.
+IAM Access Analyzer surfaces S3 buckets, KMS keys, IAM roles, Lambda functions, SQS queues and Secrets Manager secrets shared with external accounts or the public, and validates policies, for free. Unused access findings are billed per role or user each month. Turn it on org-wide and review the public and external findings weekly.
 
 IAM Roles Anywhere lets workloads on-prem, in other clouds or in SaaS authenticate with X.509 certificates and assume IAM roles. It replaces hard-coded AWS access keys on non-AWS hosts.
 
-Cognito is fine for B2C apps, but not for workforce identity or fine-grained authorization. Resource Access Manager shares resources such as VPC subnets and Transit Gateway attachments within an Organization. The page calls it underused, and warns that over-sharing is a real risk.
+Cognito is fine for B2C apps, but not for workforce identity or fine-grained authorization. Resource Access Manager shares resources such as VPC subnets and transit gateways within an Organization. The page calls it underused, and warns that over-sharing is a real risk.
 
 == Data services
 layout: table
@@ -157,20 +157,20 @@ row: Service | What it does
 row: KMS | The crypto API; most teams under-invest in key policy
 row: CloudHSM | FIPS 140-3 Level 3 hardware for specific regulations
 row: Secrets Manager | Auto-rotated secrets, instead of env-var secrets
-row: ACM | Free, auto-renewed public TLS certificates; Private CA
+row: ACM | Free public TLS certificates; DNS-validated ones auto-renew
 row: S3 Block Public Access | On at the account level, on day one
 row: S3 Object Lock | WORM protection for ransomware-resistant backups
 The page calls account-level Block Public Access the most impactful single click in AWS security.
 notes:
-KMS offers AWS-managed keys, free and per service, customer-managed keys at $1/month plus API calls, and external or XKS keys. The key policy is the access-control surface most teams under-invest in. Rotate yearly, restrict kms:Decrypt with condition keys, and alarm on key deletion.
+KMS offers AWS-managed keys, which are per service with no monthly fee but billed API calls; customer-managed keys at $1/month plus API calls; and external or XKS keys. The key policy is the access-control surface most teams under-invest in. Rotate yearly, restrict kms:Decrypt with condition keys, and alarm on key deletion.
 
 CloudHSM is dedicated FIPS 140-3 Level 3 hardware on hsm2m.medium, needed for very specific regulatory requirements, such as some payment-card flows. For almost all customers KMS is the right answer, and the page says not to over-engineer here.
 
 Secrets Manager gives centralized storage with automatic rotation, KMS-backed encryption and IAM-controlled access. Use it instead of environment-variable secrets in Lambda or container task definitions, with Parameter Store for non-secret config.
 
-ACM issues free public certificates for ALB, NLB, CloudFront, API Gateway and other endpoints. Treat the private CA hierarchy with the gravity of any root of trust.
+ACM issues free public certificates for ALB, NLB, CloudFront, API Gateway and other endpoints. It renews them automatically when they are DNS-validated and in use. AWS Private CA covers internal PKI: treat that hierarchy with the gravity of any root of trust.
 
-S3 Block Public Access overrides any public ACL or bucket policy. Turn it on at the account level on day one, then carve out the vanishingly rare buckets that need public access through OAC and CloudFront. S3 Object Lock, in Compliance or Governance mode, pairs with versioning and replication to a separate account for backups.
+S3 Block Public Access overrides any public ACL or bucket policy. Turn it on at the account level on day one, and serve the vanishingly rare content that must be public through CloudFront with OAC, which keeps the bucket private. S3 Object Lock, in Compliance or Governance mode, pairs with versioning and replication to a separate account for backups.
 
 == Network services
 layout: table
@@ -188,7 +188,7 @@ The VPC is the network primitive: design it once and change it reluctantly, beca
 
 AWS WAF covers ALB, CloudFront, API Gateway, App Runner and Cognito user pools with AWS-managed and Marketplace rule groups. The page calls it a good baseline, and says that for high-volume apps or sophisticated bot management, Cloudflare and Akamai are typically deeper.
 
-Shield Standard is free and automatic for all AWS customers. Advanced adds L7 protection, the DDoS Response Team and cost-protection credits, and the page says it is worth the spend only for high-profile or revenue-critical public surfaces.
+Shield Standard is free and automatic for all AWS customers. Advanced adds L7 protection, the Shield Response Team and cost-protection credits, and the page says it is worth the spend only for high-profile or revenue-critical public surfaces.
 
 PrivateLink and VPC endpoints keep the control plane off the internet; the page calls them cheap and high-impact. Network Firewall earns its keep for egress filtering, IDS and IPS on north-south traffic, and TLS-SNI blocklisting, but per-GB pricing means thinking hard about scope. Route 53 Resolver DNS Firewall catches malware C2, accidental exfiltration to file-share domains, and the long tail of traffic you should not be sending.
 
@@ -201,7 +201,7 @@ row: Service | What it does
 row: Organizations and SCPs | Org-perimeter limits over member-account IAM
 row: Control Tower | Default starting point for new deployments in 2026
 row: AWS Artifact | AWS's compliance reports for the provider half
-row: Audit Manager | Framework-mapped evidence for AWS-centric programs
+row: Audit Manager | Closed to new customers since 30 April 2026
 row: Incident Manager | Closed to new customers since 7 November 2025
 row: IR runbook library | AWS playbooks on GitHub to fork and game-day
 The page calls SCPs the strongest preventive control in AWS; use them sparingly and explicitly.
@@ -210,9 +210,9 @@ Organizations is the account-grouping layer. SCPs are the org-perimeter preventi
 
 Control Tower deploys Organizations, OUs, Identity Center, log-archive and audit accounts, an org-wide CloudTrail, a Config aggregator, and a starter set of preventive and detective guardrails.
 
-AWS Artifact is the self-serve portal for AWS's compliance reports, such as SOC, ISO 27001, PCI DSS and FedRAMP. It is the first stop in every auditor conversation. Audit Manager pulls evidence on a schedule and maps it to frameworks; it pairs poorly with multi-cloud GRC, where you would want a dedicated platform.
+AWS Artifact is the self-serve portal for AWS's compliance reports, such as SOC, ISO 27001, PCI DSS and FedRAMP. It is the first stop in every auditor conversation. Audit Manager pulls evidence on a schedule and maps it to frameworks. AWS closed it to new customers on 30 April 2026. It pairs poorly with multi-cloud GRC, where you would want a dedicated platform.
 
-During an incident, Detective is the next page after a GuardDuty finding triggers a ticket, and Security Hub CSPM is the findings aggregator. Pre-build your insights and saved searches before you need them. The separate Security Hub service correlates those findings into exposure findings. Systems Manager Incident Manager applies only to accounts that already have it enabled. AWS's customer IR playbook framework has prebuilt runbooks for credential exposure, IAM compromise and S3 exposure, among others.
+During an incident, Detective is the next page after a GuardDuty finding triggers a ticket, and Security Hub CSPM is the findings aggregator. Pre-build your insights and saved searches before you need them. The separate Security Hub service correlates those findings into exposure findings on its paid Essentials plan. Systems Manager Incident Manager applies only to accounts that already have it enabled. AWS's customer IR playbook framework has prebuilt runbooks for credential exposure, IAM compromise and S3 exposure, among others.
 
 == A multi-account landing zone
 layout: figure
@@ -238,34 +238,34 @@ Sandbox accounts are disposable, time-boxed and auto-cleaned, which keeps engine
 notes:
 The management account is the root of the AWS Organization. Its root account is hardened, and humans don't log in to it day to day.
 
-The log archive account receives the org-wide CloudTrail, the Config aggregator, ALB, CloudFront and VPC Flow logs, and S3 access logs. Limited principals can read it and almost none can write.
+The log archive account receives the org-wide CloudTrail, Config snapshots, ALB, CloudFront and VPC Flow logs, and S3 access logs. Limited principals can read it and almost none can write.
 
-The audit or security tooling account holds the delegated admins, third-party CNAPP read-only roles and the SIEM ingestion role. The security team operates from here. Identity Center assignments roll out across all accounts from the identity account.
+The audit or security tooling account holds the delegated admins, third-party CNAPP read-only roles and the SIEM ingestion role. The security team operates from here. Identity Center assignments roll out across all member accounts from the identity account.
 
-The network account also holds Route 53 private hosted zones and AD Connector or Managed Microsoft AD. Workload accounts connect through RAM-shared subnets or their own VPC peered through Transit Gateway; SCPs prevent destructive actions, and CloudTrail and Config send to log archive. Sandbox accounts get generous SCPs that deny only the truly destructive.
+The network account also holds Route 53 private hosted zones and AD Connector or Managed Microsoft AD. Workload accounts connect through RAM-shared subnets or their own VPC attached to Transit Gateway; SCPs prevent destructive actions, and CloudTrail and Config send to log archive. Sandbox accounts get generous SCPs that deny only the truly destructive.
 
-The AWS Landing Zone Accelerator is the CDK and CloudFormation alternative for environments that need bespoke control sets Control Tower can't express.
+The AWS Landing Zone Accelerator is the CDK and CloudFormation layer AWS recommends on top of Control Tower for environments that need bespoke control sets Control Tower can't express.
 
 == Top 10 misconfigurations: the first five
 layout: table
 section: misconfigurations
 row: Misconfiguration | Mitigation
-row: Public S3 buckets | Account-level Block Public Access, Access Analyzer, SCPs
+row: Public S3 buckets | Org-wide Block Public Access, Access Analyzer alerts
 row: IMDSv1 still enabled | Enforce IMDSv2: account setting, launch templates, Config rule
 row: No MFA on the root account | Hardware MFA, vaulted password, root-login alerts
 row: Wildcard IAM policies | Permission boundaries, policy validation, reviews
 row: Public RDS snapshots | SCP deny, Config rule, Access Analyzer scans
 Drawn from the CIS AWS Foundations Benchmark, AWS Foundational Security Best Practices and public breach post-mortems, roughly in order of how often each shows up in incidents.
 notes:
-Public S3 buckets are still the canonical AWS breach. The fix is a single click; the audit ritual is to verify it's clicked.
+Public S3 buckets are still the canonical AWS breach. The fix is a single click; the audit ritual is to verify it's clicked. An AWS Organizations S3 policy enforces Block Public Access across accounts.
 
-IMDSv1 is fetchable via blind SSRF, and SSRFs in cloud workloads are a top finding. IMDSv2 requires a PUT to get a session token before the GET.
+IMDSv1 is readable through any SSRF that returns the response to a plain GET, and SSRFs in cloud workloads are a top finding. IMDSv2 requires a PUT to get a session token before the GET.
 
-Root has unrestricted access, and MFA is the only credential-theft protection. Root MFA is CIS check 1.4, and the page says it should never fail.
+Root has unrestricted access. MFA protects it if the password is stolen, and centralized root access lets you delete root credentials from member accounts altogether. Root MFA is a CIS benchmark check (1.4 in v5.0.0; the number changes between versions), and the page says it should never fail.
 
 Wildcard policies use Action: * or Resource: *, and the page flags them especially in custom policies, though AWS managed policies are not automatically narrow: AdministratorAccess is Action: * on Resource: *. Action: * on a role used by Lambda is a privilege escalation away from total account compromise. Run periodic least-privilege reviews from CloudTrail-derived access reports.
 
-An RDS snapshot shared publicly exposes the entire database. Mitigate with an SCP denying rds:ModifyDBSnapshotAttribute with public, a Config rule, and a weekly scan through IAM Access Analyzer's RDS coverage.
+An RDS snapshot shared publicly exposes the entire database. Mitigate with an SCP denying rds:ModifyDBSnapshotAttribute (and rds:ModifyDBClusterSnapshotAttribute for Aurora) except for an approved role, a Config rule, and a weekly scan through IAM Access Analyzer's RDS coverage.
 
 == Top 10 misconfigurations: the last five
 layout: table
@@ -284,7 +284,7 @@ Open SSH and RDP draw endless scanning. Better still, the page says, don't SSH a
 
 The default VPC has overly permissive defaults, an internet gateway and a default security group allowing internal traffic. Deleting it forces teams to think about networking when they create one.
 
-CloudTrail also needs management events enabled. Attackers pivot to disabled regions. The mitigation is an org-wide trail covering all regions, including future ones, delivering to the log-archive account with log-file validation.
+CloudTrail also needs management events enabled. Attackers pivot to unused regions that nobody watches. The mitigation is an org-wide trail covering all regions, including future ones, delivering to the log-archive account with log-file validation.
 
 Daily use of root means there's no IAM model.
 
@@ -314,7 +314,7 @@ Permissions like iam:CreateAccessKey on another user, or iam:PassRole plus lambd
 notes:
 Permissions like iam:CreateAccessKey on another user, iam:AttachRolePolicy on a role you can assume, iam:PassRole plus lambda:CreateFunction, and a long list of others let an attacker with limited initial access escalate.
 
-AssumeRole pivoting works when a trust policy allows a too-broad source, such as arn:aws:iam::*:root, or doesn't constrain sts:ExternalId for vendor cross-account roles. Then accounts you don't control can assume the role.
+AssumeRole pivoting works when a trust policy allows any principal ("AWS": "*") with no condition: accounts you don't control can then assume the role. A policy that trusts a vendor without checking sts:ExternalId lets the vendor's other customers reach your role through the vendor, which is the confused deputy problem.
 
 With iam:PassRole, an attacker who can pass a more-privileged role to a service such as Lambda, EC2, ECS, Glue or SageMaker escalates by creating a resource that runs as that role.
 
@@ -332,7 +332,7 @@ Secrets in Lambda environment variables are readable by anyone with lambda:GetFu
 
 The EBS direct APIs, ListSnapshotBlocks and GetSnapshotBlock, let a sufficiently privileged principal read snapshot data without ever attaching a volume, and the calls don't trigger common detections. Restrict them via SCP, alert on the API calls, and review snapshot-sharing policies.
 
-An attacker with ssm:SendCommand on EC2 instances executes commands as root without ever opening an SSH port, and the forensic trail is in SSM rather than syslog.
+An attacker with ssm:SendCommand on EC2 instances executes commands as root without ever opening an SSH port, and the forensic trail is in CloudTrail and SSM rather than syslog.
 
 A compromised admin can stop logging, delete trails or modify retention. The mitigations are an org trail in a separate log-archive account, log-file validation, S3 Object Lock on the trail bucket, and alerting on trail-modification API calls.
 
@@ -341,14 +341,14 @@ layout: table
 section: comparisons
 row: Dimension | GuardDuty | Defender for Cloud | Security Command Center
 row: Posture | Separate: Security Hub CSPM | Bundled: Defender CSPM | Bundled: SCC Premium
-row: Attack paths | Security Hub, AWS only | In Defender CSPM | SCC Premium simulations
+row: Attack paths | In Security Hub Essentials | In Defender CSPM | SCC Premium simulations
 row: Multi-cloud | AWS only | Multi-cloud; AWS and GCP supported | Enterprise tier, shutting down 21 May 2027
 row: When it wins | Single-cloud AWS shops disciplined about tuning | Microsoft-heavy enterprises | GCP-first shops
 The page calls its comparison tables deliberately opinionated: calibrate them against your own environment.
 notes:
 The page says the right tool is the one that fits your shape, and that it is rarely AWS-only or third-party-only.
 
-This table compares the native threat detection services. On pricing, GuardDuty charges per GB of analyzed logs plus per million events, Defender for Cloud per resource per month in plan tiers, and Security Command Center's Premium tier per asset. GuardDuty covers CloudTrail, VPC Flow, DNS, EKS, S3, RDS, Lambda and EC2 runtime. Defender for Cloud covers VMs, containers, storage, databases, App Service, key vault, DNS, APIs and AI. Security Command Center covers VMs, containers, IAM and storage, and the page calls it weaker on network.
+This table compares the native threat detection services. On pricing, GuardDuty charges per GB of analyzed logs plus per million events, Defender for Cloud per resource per month in plan tiers, and Security Command Center Premium by usage, such as vCPU-hours, or a fixed subscription. GuardDuty covers CloudTrail, VPC Flow, DNS, EKS, S3, RDS, Lambda and EC2 runtime. Defender for Cloud covers VMs, containers, storage, databases, App Service, key vault, DNS, APIs and AI. Security Command Center covers VMs, containers, IAM and storage, and the page calls it weaker on network.
 
 The page also compares AWS WAF with Cloudflare and Akamai. AWS WAF adds little latency if the origin is AWS, and wins for AWS-only public surfaces and cost-sensitive teams. And it compares Inspector with two third-party scanners, where Inspector wins for cost-sensitive AWS-only shops.
 
@@ -356,17 +356,17 @@ The page also compares AWS WAF with Cloudflare and Akamai. AWS WAF adds little l
 layout: table
 section: native-vs-third-party
 row: Capability | Native usually wins | Third-party usually wins
-row: Attack-path graph | Security Hub, AWS only | CNAPP graph, across clouds
+row: Attack-path graph | Security Hub: AWS, Azure, GCP | CNAPP graph, across clouds
 row: Framework mappings | Security Hub CSPM, Config packs | CNAPP, deeper mappings
-row: GRC platform | Audit Manager, AWS-only programs | Vanta, Drata, OneTrust, multi-cloud GRC
+row: GRC platform | Config packs, AWS-only programs | Vanta, Drata, OneTrust, multi-cloud GRC
 row: Secrets | Secrets Manager, AWS workloads | Vault, Doppler, 1Password, hybrid
 row: WAF | AWS WAF, AWS-only surfaces | Cloudflare or Akamai, perf and bots
 row: DDoS | Shield Standard, free | Shield Advanced or third-party, high-risk
-Start native, and add a third-party tool when you outgrow native or go multi-cloud.
+Start native, and add a third-party tool when you outgrow what native covers.
 notes:
-Every AWS security program faces this question. For a single-cloud AWS environment with a small team, the page's native stack is Security Hub, Security Hub CSPM, GuardDuty, Inspector and Macie. For multi-cloud, Kubernetes or container depth, and SIEM, the page's table lists only third-party tools.
+Every AWS security program faces this question. For a single-cloud AWS environment with a small team, the page's native stack is Security Hub, Security Hub CSPM, GuardDuty, Inspector and Macie. For multi-cloud, it lists Security Hub CSPM and Security Hub if the other clouds are Azure or GCP, beside third-party CNAPPs. For Kubernetes or container depth, and for SIEM, the page's table lists only third-party tools.
 
-The bias, in the page's words, should be to start native, especially for detective controls in a single-cloud AWS environment, and earn the right to add a third-party tool when you have outgrown what native provides or gone multi-cloud.
+The bias, in the page's words, should be to start native, especially for detective controls in a single-cloud AWS environment, and earn the right to add a third-party tool when you have outgrown what native provides or you run clouds it doesn't cover.
 
 The cost of operating an over-stack of tools is real: license, integration, maintenance and operator fatigue. The page says having everything but using none of it well is consistently worse than having less and using it well.
 
@@ -377,7 +377,7 @@ row: Certification | Exam | What it gives you
 row: Cloud Practitioner | CLF-C02 | Vocabulary; skip after a year in AWS
 row: Solutions Architect Associate | SAA-C03 | Intuition the security exam assumes
 row: Security Specialty | SCS-C03 | The deep end; most cloud security engineer job descriptions list it
-row: Solutions Architect Professional | SAP-C02 | Optional; multi-account, enterprise patterns
+row: Solutions Architect Professional | SAP-C03 | Optional; multi-account, enterprise patterns
 row: Advanced Networking Specialty | ANS-C01 | Connectivity; exam retires December 31, 2026
 Certifications organize your study and show baseline literacy, but won't get you a job by themselves. Pair them with a home lab: the exam tests recognition, and the job tests execution.
 notes:
@@ -403,7 +403,7 @@ layout: answer
 section: faq
 The differences are in defaults, service granularity and ecosystem. Security outcomes are determined by the operator, not the provider. Pick the cloud your team can run safely.
 notes:
-No cloud is categorically more secure than another at the platform level. All three meet the major frameworks, such as FedRAMP High, ISO 27001, PCI DSS and HIPAA, and run mature security programs.
+No cloud is categorically more secure than another at the platform level. All three meet the major frameworks, such as FedRAMP, ISO 27001, PCI DSS and HIPAA, and run mature security programs.
 
 The differences are in defaults, service granularity and ecosystem. For AWS, the page points to the size of its service surface, which brings both more capability and more sharp edges, a mature partner ecosystem, and IAM that is uniquely powerful and uniquely easy to misuse.
 
@@ -419,10 +419,10 @@ This is the second FAQ question. Again, ask it before showing the answer.
 == Native is fine for single-cloud, disciplined teams
 layout: answer
 section: faq
-If you are single-cloud AWS and disciplined, Security Hub CSPM plus Security Hub is fine. If you run multi-cloud, you want a third-party CNAPP, with attack paths that cross cloud boundaries.
+If you are single-cloud AWS and disciplined, Security Hub CSPM plus Security Hub is fine. If you are multi-cloud, compare what both cover in Azure and Google Cloud with a third-party tool.
 notes:
-Security Hub CSPM, the service previously called Security Hub, is a credible CSPM for single-cloud AWS shops that have time to tune it. The separate Security Hub, generally available since December 2025, correlates findings into exposure findings with a potential attack path and blast radius diagram, so the native stack now draws attack paths within AWS.
+Security Hub CSPM, the service previously called Security Hub, is a credible CSPM for single-cloud AWS shops that have time to tune it. The separate Security Hub, generally available since December 2025, has a paid Essentials plan that correlates findings into exposure findings with a potential attack path and blast radius diagram, and covers Azure and Google Cloud as well as AWS.
 
-A third-party CNAPP earns its license cost with multi-cloud coverage, agentless workload scanning, attack paths that cross cloud boundaries, Kubernetes and container depth, identity-graph correlation across clouds, and a more polished operator UX.
+A third-party CNAPP can earn its license cost with clouds Security Hub doesn't cover, attack paths that cross cloud boundaries, Kubernetes and container depth, identity-graph correlation across clouds, and a more polished operator UX.
 
-So if you are single-cloud AWS and disciplined, Security Hub CSPM plus Security Hub is fine. Multi-cloud, you want the third-party tool.
+So if you are single-cloud AWS and disciplined, Security Hub CSPM plus Security Hub is fine. If you are multi-cloud, compare what both cover in Azure and Google Cloud with a third-party tool.

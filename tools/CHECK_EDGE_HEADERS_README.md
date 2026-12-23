@@ -51,9 +51,10 @@ lifecycle {
 }
 ```
 
-That is a deliberate workaround. The cloudflare **v4** provider returns the rule's
-multi-header block in a non-deterministic order, which produces a perpetual
-"Provider produced inconsistent result after apply" on every re-apply.
+That is a deliberate workaround. The cloudflare **v4** provider expects a rule's
+header blocks sorted alphabetically by name, and reads them back in that order.
+Ours are in a different order, so without the block above every plan would show a
+diff and an apply would end in "Provider produced inconsistent result after apply".
 
 The cost is easy to miss: `rules` is the **only** meaningful attribute of a
 `cloudflare_ruleset`. Ignoring it makes the resource inert after creation. You can

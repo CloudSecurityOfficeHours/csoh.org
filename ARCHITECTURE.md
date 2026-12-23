@@ -31,7 +31,7 @@ tools/           generators   write into pages: menu and footer, counts, card id
 .github/workflows/
                  on a pull request   lint, validate-html, URL safety, mobile layout, link check,
                                      security review, preview build
-                 on push to main     deploy (build once, publish) and
+                 on push to main     deploy (build, publish) and
                                      site-update-deploy (housekeeping commits)
                  on a timer          news, calendar, resources, counts, audits
       |
@@ -70,7 +70,7 @@ Three Git words are used below. A **branch** is a named line of changes. `main` 
 1. You edit a file on a branch and open a pull request.
 2. The gates run on the pull request. `lint.yml` checks the workflows and the Python. `validate-html.yml` checks the pages: valid HTML, nothing the CSP would drop, and every generated part still matching its generator. Other workflows check new links and the mobile layout. A red check names the file and the reason.
 3. A maintainer reviews the pull request and merges it into `main`.
-4. Two workflows start at the same moment. `deploy.yml` runs the gates again, builds the set of public files once (`tools/stage_site.sh`, which applies `tools/site-publish.filter`), and publishes that set to the three origins in parallel. `site-update-deploy.yml`, the housekeeping workflow, runs the generators that need the merged state and commits what they produced.
+4. Several workflows start at the same moment, and two do most of the work. `deploy.yml` runs the gates again, builds the set of public files from one commit (`tools/stage_site.sh`, which applies `tools/site-publish.filter`), and publishes it to the three origins in parallel. `site-update-deploy.yml`, the housekeeping workflow, runs the generators that need the merged state and commits what they produced.
 5. When all three origins have the new files, the deploy clears Cloudflare's cache and checks the live site: the SRI fingerprints and the security headers must match what the repository says.
 6. Cloudflare sends each visitor to one of the three origins. A change to what gets published is therefore checked against the live site many times, not once, so that every origin answers at least one request ([CLAUDE.md, The three origins](CLAUDE.md#the-three-origins)).
 

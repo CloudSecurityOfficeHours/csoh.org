@@ -1,6 +1,6 @@
 title: How We Use Terraform
 page: terraform.html
-as-of: 2026-11-25
+as-of: 2026-12-22
 promise: Terraform makes the cloud match infrastructure described in text files, and the fastest way to get it is to trace a real, working configuration.
 
 == The short version
@@ -85,7 +85,7 @@ In 2023 HashiCorp moved Terraform from the open-source MPL to the Business Sourc
 notes:
 In 2023 HashiCorp moved Terraform from an open-source license, the MPL, to the Business Source License, the BSL. The community responded with OpenTofu, a fork now stewarded by the Linux Foundation that stays open-source and remains a near drop-in replacement: you type tofu in place of terraform.
 
-For a project like CSOH's the two are interchangeable, and everything on the page applies to both. The page says Terraform generically throughout. If your organization cares about the license, the page calls OpenTofu the vendor-neutral choice, and switching is mostly a matter of swapping the binary.
+For a project like CSOH's the two are close to interchangeable, and everything on the page applies to both. The page says Terraform generically throughout. If your organization cares about the license, the page calls OpenTofu the vendor-neutral choice, and switching is mostly a matter of backing up your state, swapping the binary, and checking that tofu plan shows no unexpected changes.
 
 == Code to cloud, tracked by state
 layout: figure
@@ -100,7 +100,7 @@ As the caption says, remote state is the memory in the middle. plan reads state 
 == The terraform block configures the tool
 layout: code
 section: anatomy
-It pins versions and says where state lives, so every laptop and every CI run behaves identically. The ~> constraint takes minor and bug-fix releases, never a breaking major bump.
+It limits which versions are allowed and says where state lives, so every laptop and every CI run follows the same rules. The ~> constraint takes minor and bug-fix releases, never a breaking major bump.
 ```hcl
   required_providers {
     aws = {
@@ -147,7 +147,7 @@ row: resource | s3.tf and others | One real cloud object, referred to as TYPE.NA
 row: output | outputs.tf | A value surfaced after apply, such as a role ARN
 References between blocks pass values and set the dependency order. You never sequence things by hand.
 notes:
-These are the other three building blocks, each in its own file by convention. A variable is a named input with a type and an optional default, read elsewhere as var.name. CSOH's variables all have defaults, so the stack runs with zero manual input.
+These are the other three building blocks, each in its own file by convention. A variable is a named input with a type and an optional default, read elsewhere as var.name. The variables in CSOH's AWS stack all have defaults, so it runs with zero manual input.
 
 A resource is one real cloud object to create and manage, declared with its type and a name and referred to elsewhere as TYPE.NAME.attribute. An output is a value to surface after apply, such as a bucket name or a role ARN. CSOH feeds these into GitHub repo Variables that the deploy workflow reads.
 
@@ -243,9 +243,9 @@ layout: stats
 section: tour
 stat: 2.77M | about this many old versions | By September 2026, with nothing set to expire them
 stat: 234 GB | in those old versions | Sat behind a 255 MB site
-Versioning ran Enabled for months as a rollback trail, and every deploy re-uploads the whole site. None of the old versions were needed: git is the rollback.
+Versioning ran Enabled for months as a rollback trail, while every deploy re-uploaded the whole site. None of the old versions were needed: git is the rollback.
 notes:
-A setting that is sensible for most buckets can be wrong for yours, and how the bucket gets written decides which. This bucket ran with versioning Enabled for months, as a rollback trail. But the deploy re-uploads the whole site on every run, so every deploy also kept one more full copy of it. By September 2026, about 2.77 million old versions, 234 GB, sat behind a 255 MB site, with nothing set to expire them. None were needed, because every deploy rebuilds the bucket from git, and git is the rollback.
+A setting that is sensible for most buckets can be wrong for yours, and how the bucket gets written decides which. This bucket ran with versioning Enabled for months, as a rollback trail. But the deploy re-uploaded the whole site on every run at the time, so every deploy also kept one more full copy of it. By September 2026, about 2.77 million old versions, 234 GB, sat behind a 255 MB site, with nothing set to expire them. None were needed, because every deploy rebuilds the bucket from git, and git is the rollback.
 
 The value is worth a second look too. Once a bucket has been versioned, S3 can never make it unversioned again, so Suspended is the off switch and Disabled is rejected. Suspending also leaves every stored copy in place, which is why the same file also declares a lifecycle rule that deletes them.
 
@@ -307,9 +307,9 @@ check: Import existing resources instead of recreating them
 notes:
 These come from the page's list of concepts that bite newcomers.
 
-By default Terraform writes terraform.tfstate to your local disk. That is fine for a tutorial and a disaster for a team or CI, because two applies at once race and corrupt it. Use a remote backend, such as CSOH's gcs backend, and state locking, so a second apply waits for the first to finish.
+By default Terraform writes terraform.tfstate to your local disk. That is fine for a tutorial and a disaster for a team or CI, because two applies at once race and corrupt it. Use a remote backend, such as CSOH's gcs backend, and state locking, so a second apply stops with an error while the first is running.
 
-terraform init writes .terraform.lock.hcl, which records the exact provider versions and their checksums. Commit it: it guarantees byte-identical provider binaries on every machine and catches a tampered provider via checksum mismatch.
+terraform init writes .terraform.lock.hcl, which records the exact provider versions and their checksums. Commit it: it guarantees the exact same provider versions on every machine and catches a tampered provider via checksum mismatch.
 
 If someone changes a resource by hand in the console, the next plan wants to put it back the way your code says. CSOH even tags every AWS resource managedBy = "terraform" as a visible reminder. count indexes by position, so removing the middle item renumbers everything after it and Terraform plans destroy and recreate. for_each with stable keys avoids that when items can be added or removed.
 
@@ -318,13 +318,13 @@ CSOH drives each stack with terraform -chdir=infra/terraform/aws plan and its si
 == ignore_changes can quietly freeze a resource
 layout: text
 section: concepts
-CSOH's Cloudflare header ruleset carries ignore_changes = [rules] to work around a provider bug. Tighten the CSP in Git, run apply, get a clean plan, and ship nothing. So a check outside Terraform verifies the live headers.
+CSOH's Cloudflare header ruleset carries ignore_changes = [rules] to work around how the v4 provider orders headers. Tighten the CSP in Git, run apply, get a clean plan, and ship nothing. So a check outside Terraform verifies the live headers.
 notes:
 ignore_changes tells Terraform to stop diffing specific attributes. It is the standard escape hatch for a value something else legitimately owns, such as an autoscaler's instance count, and used narrowly it is fine. The sharp edge shows up when the attribute you ignore is the only one that matters.
 
-The Cloudflare security-header ruleset carries ignore_changes = [rules], a deliberate workaround for a provider bug that returns the multi-header block in non-deterministic order and so produces a permanent phantom diff. But rules is the only meaningful attribute of a cloudflare_ruleset, so ignoring it makes the resource inert after creation. Terraform reports success, the reviewer has no signal, and the edge keeps serving the old policy.
+The Cloudflare security-header ruleset carries ignore_changes = [rules], a deliberate workaround for the v4 provider, which expects a rule's header blocks sorted alphabetically by name. CSOH's are in a different order, and the mismatch produces a permanent phantom diff. But rules is the only meaningful attribute of a cloudflare_ruleset, so ignoring it makes the resource inert after creation. Terraform reports success, the reviewer has no signal, and the edge keeps serving the old policy.
 
-The page generalizes it: ignore_changes on a resource's only meaningful attribute is equivalent to deleting the resource from your config, except the config still describes it convincingly. So pair it with a check that asserts reality from outside Terraform. CSOH's is tools/check_edge_headers.py: it parses the header pairs back out of rules.tf, requests the live site, and exits non-zero if any header is missing or has drifted. The deploy workflow runs it and fails the build on a mismatch. The check gets deleted when the provider upgrade lets the ignore_changes go.
+The page generalizes it: ignore_changes on a resource's only meaningful attribute is equivalent to dropping the resource from Terraform's management, except the config still describes it convincingly. So pair it with a check that asserts reality from outside Terraform. CSOH's is tools/check_edge_headers.py: it parses the header pairs back out of rules.tf, requests the live site, and exits non-zero if any header is missing or has drifted. The deploy workflow runs it and fails the build on a mismatch. The check gets deleted when the provider upgrade lets the ignore_changes go.
 
 == A security baseline from day one
 layout: checklist
@@ -340,7 +340,7 @@ check: Review the plan like a code review
 notes:
 This is the page's baseline, from day one. No local state for anything real: lock it, and assume it contains secrets, because it can. Pull credentials from the environment or a secrets manager, or, best of all, do not use long-lived credentials at all, and add *.tfvars and .terraform/ to .gitignore.
 
-Prefer keyless OIDC for CI. CSOH's deploys carry zero static cloud keys, and the page says that if you take one idea from it, take this one. Pin the full subject, not just the repository, and remember that only the condition you write is enforced.
+Prefer keyless OIDC for CI. CSOH's deploys carry zero static keys for AWS, GCP or Azure; the one stored credential is a Cloudflare token that can only purge the cache. The page says that if you take one idea from it, take this one. Pin the full subject, not just the repository, and remember that only the condition you write is enforced. A repository created, renamed or transferred after July 15, 2026 gets a longer default subject that includes the owner and repository IDs, so its trust policies have to use that form.
 
 Anything you exclude from management needs a check that reads the live system and fails a build on drift. The page says a clean plan is evidence about your config, not about production. For least privilege, the deploy role can write one bucket and invalidate one CDN, not PowerUserAccess.
 
@@ -360,7 +360,7 @@ The page's point is that CSOH's Terraform is real, in production, and heavily co
 
 Start with aws/versions.tf: the terraform block, provider pinning and the remote backend in one short file. Then aws/variables.tf, for how values are declared once and reused as var.x. Then a real resource in aws/s3.tf and cloudfront.tf: resources, references, and how settings split across small blocks. Then the security set-piece, aws/oidc.tf: trust policy versus permissions policy, scoped to one repo and environment. Finally the cloudflare stack, a different provider entirely, driven by the same workflow, which the page offers as proof that the shape transfers across clouds.
 
-infra/README.md ties it together with the architecture diagram, the bootstrap commands, the cutover and rollback plan, and the cost table (~$8-12/mo across three clouds). Fork the repo, swap in your own account IDs and bucket names, and you have a working multi-cloud static-hosting setup to learn from.
+infra/README.md ties it together with the architecture diagram, the bootstrap commands, the cutover and rollback plan, and the cost table (~$14/mo across all four stacks). Fork the repo, swap in your own account IDs, bucket names, domain and GitHub owner, match each trust policy to the OIDC subject format your repository uses, and you have a working multi-cloud static-hosting setup to learn from.
 
 == Why pin the environment rather than the branch?
 layout: question

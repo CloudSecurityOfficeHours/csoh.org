@@ -14,8 +14,9 @@ that policy only takes effect once `terraform -chdir=infra/terraform/aws apply`
 has run.
 
 That ruleset also carries `lifecycle { ignore_changes = [rules] }`, a
-deliberate workaround for a cloudflare v4 provider bug that returns the
-multi-header block in a non-deterministic order. The cost of the workaround is
+deliberate workaround for the cloudflare v4 provider, which expects a rule's
+header blocks sorted alphabetically by name. Ours are in a different order, so
+without it every plan would show a diff. The cost of the workaround is
 that `rules` is the only meaningful attribute of a `cloudflare_ruleset`, so
 ignoring it makes the resource inert after creation: you can tighten the CSP in
 this repo, run `terraform apply`, get a clean plan, and ship nothing. The edge

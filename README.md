@@ -1193,7 +1193,7 @@ The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five
 
 | Workflow | When | What it does |
 |---|---|---|
-| [`deploy.yml`](.github/workflows/deploy.yml) | push to `main` on site files | Builds once, publishes active/active to AWS + GCP + Azure behind Cloudflare, keyless OIDC per cloud |
+| [`deploy.yml`](.github/workflows/deploy.yml) | push to `main` on site files | Builds from one commit, publishes active/active to AWS + GCP + Azure behind Cloudflare, keyless OIDC per cloud |
 | [`pr-preview.yml`](.github/workflows/pr-preview.yml) | PR opened or updated from a branch in this repo (not forks); approval, changes requested or close; daily sweep | Builds the PR head into its own preview URL on the `csoh-site-preview` Cloud Run service and posts the link as a PR comment; removes it on approval, changes requested or close. Preview images never go to the production image repository. The daily run also carries the `watch-startup` job, which is not about previews: it reports workflow runs that GitHub rejected at startup (see below) |
 
 **PR quality gates**
@@ -1289,7 +1289,7 @@ In addition to the URL normalization that housekeeping runs after every push, a 
 
 **Workflow file:** `.github/workflows/deploy.yml`
 
-Builds the site once, then publishes it active/active to three cloud origins behind Cloudflare. This is the workflow that actually publishes csoh.org to production.
+Builds the site from one commit, then publishes it active/active to three cloud origins behind Cloudflare. This is the workflow that actually publishes csoh.org to production.
 
 **Triggers on pushes to `main` when these files change:** everything that is
 published, plus what the build reads:
@@ -1305,7 +1305,7 @@ published, plus what the build reads:
 build job regenerates it from site content on every run, so a commit is never
 the reason it needs to ship.
 
-**What it does: validate, build once, fan out, then verify:**
+**What it does: validate, build, fan out, then verify:**
 - **validate** and **build** run side by side. The publish jobs wait for both, so a
   bad commit still fails before anything is published, and the gate's runtime overlaps the staging.
 - **build:** stamps the next session date, regenerates the search index, re-stamps SRI, and runs `tools/stage_site.sh` to produce `dist/` (the public file set, as `tools/site-publish.filter` defines it), uploaded as an artifact with `include-hidden-files: true`. **Only AWS and Azure consume that artifact.** GCP builds its container from a fresh checkout instead. The Dockerfile's first stage runs the same `tools/stage_site.sh`, so one filter decides what is public on all three origins.
