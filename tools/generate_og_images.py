@@ -595,7 +595,7 @@ PAGES = [
      "Breach Kill Chain"),
     ("breaches/okta-support-har.html",
      "Okta Support System 2023 Kill Chain",
-     "A password synced to a personal Google profile, and a support system full of customers' live session tokens.",
+     "A password synced to a personal Google profile, and a support system holding customers' live session tokens.",
      "Breach Kill Chain"),
     ("breaches/cloudflare-thanksgiving-2023.html",
      "Cloudflare Thanksgiving Intrusion 2023 Kill Chain",
