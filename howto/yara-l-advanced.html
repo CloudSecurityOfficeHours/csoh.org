@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-12-09">
-    <meta property="article:modified_time" content="2026-12-09">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="How-To">
     <meta property="article:tag" content="yara-l">
@@ -62,7 +62,7 @@
       "totalTime": "PT1H30M",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-12-09",
-      "dateModified": "2026-12-09",
+      "dateModified": "2026-12-22",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -346,7 +346,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-12-09">Last updated <strong>2026-12-09</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-22">Last updated <strong>2026-12-22</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
 <div class="info-box--blue">
     <p><strong>Time:</strong> ~90 minutes &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Advanced &nbsp;&middot;&nbsp; <strong>You need:</strong> <a href="yara-l.html">YARA-L 2.0, hands-on</a> first, since this page reuses its lab file and its rules, and a text editor to read the rules against the lab file. To run them: a Google SecOps <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a> you may put test data in (not production), and the <code>secops</code> command-line interface (CLI) from Google's Python software development kit (SDK).</p>
     <p class="u-mt-075"><strong>How this page was checked:</strong> as with the first guide, nothing on this page has been executed. Google publishes no YARA-L engine you can run locally, and even a syntax check is a call to the Google SecOps application programming interface (API), so the rules, the data table and the <code>secops</code> commands have not been run. Every rule was checked against Google's YARA-L, data table and composite detection documentation as published on 9 December 2026, Google's field-mapping reference for its CloudTrail parser (updated 3 December 2026) and Google's published rules in <a href="https://github.com/chronicle/detection-rules" target="_blank" rel="noopener noreferrer">chronicle/detection-rules</a>; where a feature is in the documentation but in none of Google's published rules, the page says so. Expected results are worked out from the lab file and the lines this page adds, not captured from Google SecOps. The <code>secops</code> commands and flags were checked against the CLI's own <code>--help</code> (SDK 0.44.1).</p>
@@ -364,7 +364,7 @@
         <li><strong>Composite rules:</strong> rules whose inputs are other rules' detections, which join two findings into one detection.</li>
     </ul>
     <p>Each has a version that compiles, runs and gives the wrong answer on the lab data. The walk-through shows that version and the fix side by side, because the wrong version is the easy one to write.</p>
-    <div class="highlight-box"><p><strong>A rule that returns nothing and a rule that cannot work return the same thing.</strong> On this page the silent ones are an allowlist that also excludes the attacker and a tidier regular expression; the naive absence rule fails the other way, and fires when it should be silent. Every rule here comes with a case that must fire and one that must not, so a quiet result can be told apart from a broken rule.</p></div>
+    <div class="highlight-box"><p><strong>A rule that returns nothing and a rule that cannot work return the same thing.</strong> On this page the silent ones are an allowlist that also excludes the attacker and a tidier regular expression; the naive absence rule fails the other way, and fires when it should be silent. Every working rule here comes with a case that must fire and one that must not, so a quiet result can be told apart from a broken rule.</p></div>
 </section>
 
 <div class="toc">
@@ -538,7 +538,7 @@ secops log ingest --type AWS_CLOUDTRAIL --file runner.jsonl</pre></div>
 }</pre></div>
     <p>Read the expression with care. <code>|</code> splits the whole pattern in two, so <code>^</code> belongs to the first half and <code>$</code> to the second: "starts with AccessDenied, or ends with UnauthorizedOperation", the two families exactly. The tidier-looking <code>/^(AccessDenied|UnauthorizedOperation)$/</code> means something else: the whole value must be one of those two words, and <code>Client.UnauthorizedOperation</code>, the EC2 code the first guide showed D2 depends on, no longer matches.</p>
     <p>The outcome section uses <code>if(condition, then, else)</code>, which is worked out for each event inside the aggregation. The score starts at 65 and becomes 85 if any refusal in the group was ListSecrets, since a caller hunting for secrets is the one to read first. <code>sum(if(...))</code> counts the EC2 refusals, the form Google's Microsoft Graph rule uses to count response codes. <strong>Expected on the lab:</strong> one detection, for 203.0.113.50, with the same seven refusals as D2, <code>$risk_score</code> 85 (ListSecrets was refused at 10:03:22) and <code>$ec2_refusals</code> 3. With the tidier pattern, only the four <code>AccessDenied</code> refusals pass, four is under the threshold of five, and the rule is silent.</p>
-    <p>Anchoring cuts both ways. To catch <code>AdministratorAccess</code> attached in any AWS partition (outside the main one, the policy's Amazon Resource Name (ARN) starts <code>arn:aws-cn:</code> or <code>arn:aws-us-gov:</code>), the first guide's D5 could test:</p>
+    <p>Anchoring cuts both ways. To catch <code>AdministratorAccess</code> attached in any AWS partition (outside the main one, the policy's Amazon Resource Name (ARN) starts with another prefix, such as <code>arn:aws-cn:</code>, <code>arn:aws-us-gov:</code> or <code>arn:aws-eusc:</code>), the first guide's D5 could test:</p>
 <div class="code-block" data-lang="yara-l"><pre>    re.regex($attach.target.resource.name, `^arn:aws[a-z-]*:iam::aws:policy/AdministratorAccess$`)</pre></div>
     <p>Drop the final <code>$</code> and it also matches <code>AdministratorAccess-Amplify</code> and <code>AdministratorAccess-AWSElasticBeanstalk</code>, service-specific AWS managed policies whose names start the same way. Exercise 1 plants one.</p>
     <p><code>nocase</code> after a comparison ignores capitals: <code>$call.principal.user.user_display_name = "Build-Bot" nocase</code> matches <code>build-bot</code>. It works on strings, regular expressions and string or regular expression lists, and cannot be used on enumerated fields such as <code>metadata.event_type</code>, which hold one of a fixed set of values.</p>
@@ -644,7 +644,7 @@ secops rule detections --rule-id ru_COMPOSITE_RULE_ID \
     <p>Each <code>retrohunt create</code> response names its operation, which <code>retrohunt get</code> reports on; run it for D3 as well before you start the composite retrohunt. <strong>Expected on the lab:</strong> one composite detection, for 203.0.113.50, with <code>$new_users</code> <code>backup-svc</code>: D2's refusals end at 10:03:22 and D3's events begin at 10:06:12, 2 minutes 50 seconds later, all from the same address. The negative cases are the addresses with only one half: 192.0.2.20 and 198.51.100.20 never produce a D2 detection, so nothing joins with them. Exercise 4 gives 198.51.100.20 a D3 detection and checks that the composite rule stays silent. Google allows inputs up to 10 rules deep and at most 20 outcome variables per rule. Its pages differ on the longest match window: 48 hours on the composite rules page, 14 days for a rule that reads only detections, as this one does, on the composite detections page.</p>
 
     <h3 id="step-both-ways">6. Every rule, both directions</h3>
-    <p>Each rule on this page has a case that must fire and a case that must not, and two of them are mistakes kept on purpose, whose wrong answer is the result to see. The planted files change some answers, so note which you have sent in:</p>
+    <p>Each working rule on this page has a case that must fire and a case that must not; the other two are mistakes kept on purpose, whose wrong answer is the result to see. The planted files change some answers, so note which you have sent in:</p>
     <div class="table-scroll"><table class="comparison-table">
         <thead><tr><th scope="col">Rule</th><th scope="col">Expected on the lab</th><th scope="col">Negative case</th></tr></thead>
         <tbody>
@@ -657,7 +657,7 @@ secops rule detections --rule-id ru_COMPOSITE_RULE_ID \
             <tr><td><code>lab_refused_then_<wbr>new_key</code></td><td>203.0.113.50, <code>backup-svc</code></td><td>198.51.100.20, with D3 widened to 24 hours: silent (exercise 4)</td></tr>
         </tbody>
     </table></div>
-    <p>The composite rule needs the retrohunts in step 5. The others run directly over the lab's morning:</p>
+    <p>The composite rule needs the retrohunts in step 5. The others run directly over the lab's morning with the loop below. Run <code>secops rule validate</code> on each file first: if a rule fails to compile, <code>secops rule test</code> can print an empty list, <code>[]</code>, which is also what a silent rule prints, and <code>lab_denied_burst_allow_caller</code> is meant to be silent. The test prints only the events behind each detection, not the score or other outcome variables, and Google stores at most 10 events for each event variable, so <code>lab_ci_identity_off_runners</code> may show fewer than its 12 calls. To read an outcome variable such as <code>$risk_score</code> or <code>$ec2_refusals</code>, create the rule, run a retrohunt and list its detections, as step 5 does for the composite rule.</p>
 <div class="code-block" data-lang="bash"><pre>for r in lab_denied_burst_allow_caller lab_denied_burst_allow_runners lab_ci_identity_off_runners \
          lab_denied_burst_regex lab_trail_not_restarted_naive lab_trail_not_restarted; do
   echo "== $r"
@@ -703,7 +703,7 @@ secops log ingest --type AWS_CLOUDTRAIL --file amplify.jsonl</pre></div>
 
     <div class="exercise">
         <span class="exercise__label">Exercise 4</span>
-        <p>The first guide suggested widening D3's window to <code>over 24h</code>. Do that, run the retrohunts again in order, and say what D3 and the composite rule report.</p>
+        <p>The first guide suggested widening D3's window to <code>over 24h</code>. Do that in your tenant, run the retrohunts again in order, this time from <code>2026-09-14T00:00:00Z</code> to <code>2026-09-17T00:00:00Z</code>, because Google requires a multi-event rule's test or retrohunt range to be at least as long as its match window, and say what D3 and the composite rule report.</p>
         <details>
             <summary>Show the answer</summary>
             <p>D3 now reports <code>svc-reporting</code> as well: alice created it at 09:02:40 and gave it a key at 11:40:26, both from 198.51.100.20. The composite rule still reports only 203.0.113.50, because no D2 detection exists for 198.51.100.20 and the join has nothing to meet. This is the composite's negative case: a real D3 detection that must not be promoted.</p>
