@@ -10,7 +10,7 @@ You need Python 3.10 or later. A throwaway cluster also needs Docker and the kin
 
 == How the guide was checked
 section: How to use this guide
-A script ran the code blocks on 4 November 2026 on an Apple silicon Mac, with cel-python 0.5.0 on Python 3.10.
+A script ran the code blocks on 4 November 2026, with cel-python 0.5.0; corrected ones were rerun on 22 December 2026.
 
 Not run: step 6's condition in IAM, or any gcloud command. What Google does is from its documentation.
 
@@ -43,13 +43,15 @@ It has no loops, changes nothing and always finishes, so Kubernetes and Google C
 section: What a CEL policy is made of
 The object variable holds the resource checked. Reading a missing field is an error, not false: in Kubernetes, failurePolicy decides whether it blocks the request or lets it through. Test presence with has() first. Google Cloud treats missing fields differently.
 ```cel
-// Errors, if any container omits securityContext:
+// Errors if a container omits securityContext or runAsNonRoot
+// (unless another one makes it false):
 object.spec.containers.all(c, c.securityContext.runAsNonRoot == true)
 
-// Correct: presence-check first. && short-circuits, so the right-hand
-// side is never evaluated when has() is false.
+// Correct: presence-check first. When a has() is false, the result
+// is false, and any error on the right-hand side is ignored.
 object.spec.containers.all(c,
-  has(c.securityContext) && c.securityContext.runAsNonRoot == true)
+  has(c.securityContext) && has(c.securityContext.runAsNonRoot) &&
+  c.securityContext.runAsNonRoot == true)
 ```
 
 == The syntax, in one pass
@@ -80,9 +82,10 @@ python3 cel.py \
 
 == Step 4: a real ValidatingAdmissionPolicy
 section: 4. Write a real ValidatingAdmissionPolicy
-Admission control checks requests to create, change or delete Kubernetes objects. This is part of the policy that step 5 saves as policy.yaml. It matches Deployments; failurePolicy: Fail means an evaluation error denies the request. Another validation refuses :latest tags.
+Admission control checks requests to create, change or delete Kubernetes objects. This is part of step 5's policy.yaml. It matches Deployments; failurePolicy: Fail means an evaluation error denies the request. Another validation refuses :latest tags and images with no tag.
 ```yaml
   validations:
+    # checks spec.containers only, not initContainers
     - expression: >-
         object.spec.template.spec.containers.all(c,
           has(c.resources) && has(c.resources.limits) &&

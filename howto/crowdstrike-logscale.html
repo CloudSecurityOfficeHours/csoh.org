@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-11-04">
-    <meta property="article:modified_time" content="2026-11-06">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="How-To">
     <meta property="article:tag" content="crowdstrike">
@@ -62,7 +62,7 @@
       "totalTime": "PT2H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-11-04",
-      "dateModified": "2026-11-06",
+      "dateModified": "2026-12-22",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -376,7 +376,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-11-06">Last updated <strong>2026-11-06</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; Vendor-neutral</p>
+        <p class="page-meta"><time datetime="2026-12-22">Last updated <strong>2026-12-22</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; Vendor-neutral</p>
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~2 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Beginner &nbsp;&middot;&nbsp; <strong>You need:</strong> a Falcon LogScale repository where you may add a parser and an ingest token (step 1 covers the options, including Next-Gen SIEM), and a terminal with <code>curl</code> and <code>jq</code>. <a class="glossary-link" href="../glossary.html#term-terraform">Terraform</a> is optional (step 10).</p>
             <p class="u-mt-075"><strong>How this page was checked:</strong> CrowdStrike offers no way to run LogScale without an account: sign-ups to the free Community Edition closed with release 1.134 in April 2024, self-hosted LogScale needs a licence key bought from CrowdStrike, and the hosted services need a <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a>. So none of the CQL queries on this page were run. Every function, parameter, default and limit was checked against CrowdStrike's documentation (library.humio.com, current to LogScale 1.265, and developer.crowdstrike.com) on 4 November 2026, and the results described are what those documented rules give for the lab file, worked out by a local script rather than captured from LogScale. The shell steps were run as printed, in bash and zsh on macOS, against a local stand-in for the ingest address, and the correlation rule in step 10 passed <code>terraform validate</code> with Terraform 1.15.7 and CrowdStrike's provider 1.2.1 from the Terraform registry. It was never applied.</p>
@@ -428,7 +428,7 @@
             <p>LogScale stores each event as its original text, in a field called <code>@rawstring</code>, plus the named fields a <strong>parser</strong> created when the event arrived, plus <code>@timestamp</code>, the time the event happened. With <a href="#step-parser">the parser this page uses</a>, nested JSON (JavaScript Object Notation) becomes dotted names: the <code>userName</code> inside <code>userIdentity</code> is the field <code>userIdentity.userName</code>.</p>
             <p>A query is a list of steps joined by the pipe character, <code>|</code>, and each step works on whatever the step before it passed on. A step is either a filter, which keeps the events that match, or a function, which can filter, reshape, count or join them. The smallest query is one filter:</p>
 <div class="code-block" data-lang="cql"><pre>eventName="StopLogging"</pre></div>
-            <p>That returns the one event whose <code>eventName</code> is exactly <code>StopLogging</code>. The <code>=</code> compares the whole value and is case-sensitive, so <code>"stoplogging"</code> finds nothing; a <code>*</code> in the value is a wildcard. Quotes are optional around a plain word and required around spaces, special characters or keywords, and this page quotes every value. A bare word with no field, such as <code>StopLogging</code> on its own, is a free-text search across every field. Add a function to choose what to show:</p>
+            <p>That returns the one event whose <code>eventName</code> is exactly <code>StopLogging</code>. The <code>=</code> compares the whole value and is case-sensitive, so <code>"stoplogging"</code> finds nothing; a <code>*</code> in the value is a wildcard. Quotes are optional around a plain word and required around spaces, special characters or keywords, and this page quotes every value. A bare word with no field, such as <code>StopLogging</code> on its own, is a free-text search across nearly every field (tag fields such as <code>#type</code> are left out). Add a function to choose what to show:</p>
 <div class="code-block" data-lang="cql"><pre>eventName="StopLogging"
 | table([@timestamp, userIdentity.userName, sourceIPAddress])</pre></div>
             <p>Filters written side by side on one line must all match, as if joined by AND. Now combine two conditions with <code>or</code>, intending "console logins without <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> (MFA), or any StopLogging":</p>
@@ -573,7 +573,7 @@ correlate(
             <p>The queries inside <code>correlate()</code> may filter but not aggregate, <code>correlate()</code> cannot follow an aggregate function, and by default each event of the first query is matched at most once (<code>maxPerRoot=1</code>).</p>
 
             <h3>10. Turn the searches into detections</h3>
-            <p>In LogScale a saved detection is a <strong>trigger</strong>: run the query on the search page, click <strong>Save</strong> and choose <strong>Trigger</strong>. There are four types, and CrowdStrike's guidance picks by query: a filter alert for a plain filter such as D1, a scheduled search for a query with joins, and otherwise an aggregate alert, such as D2 (aggregate alerts do not support <code>bucket()</code>, <code>timeChart()</code> or join functions). D3 goes in a scheduled search, which runs an ordinary query on a schedule: <code>correlate()</code>'s reference lists the contexts it runs in, and aggregate and filter alerts are not among them. On self-hosted LogScale, scheduled searches run only once an administrator sets <code>ENABLE_SCHEDULED_SEARCHES</code> to <code>true</code>, which is not the default.</p>
+            <p>In LogScale a saved detection is a <strong>trigger</strong>: run the query on the search page, click <strong>Save</strong> and choose <strong>Trigger</strong>. There are four types, and CrowdStrike's guidance picks by query: a filter alert for a plain filter such as D1 without its <code>table()</code> line, a scheduled search for a query with joins, and otherwise an aggregate alert, such as D2 (aggregate alerts do not support <code>bucket()</code>, <code>timeChart()</code> or join functions). D3 goes in a scheduled search, which runs an ordinary query on a schedule: <code>correlate()</code>'s reference lists the contexts it runs in, and aggregate and filter alerts are not among them. On self-hosted LogScale, scheduled searches run only once an administrator sets <code>ENABLE_SCHEDULED_SEARCHES</code> to <code>true</code>, which is not the default.</p>
             <p>The setting to read twice is the timestamp. Scheduled searches and aggregate alerts run on <code>@ingesttimestamp</code> by default, so an event counts when it arrives. Switch a scheduled search to <code>@timestamp</code> and an event that arrives after its window has been searched is missed, unless you set <strong>Delay run</strong> to allow for it; AWS puts CloudTrail's typical delivery at about five minutes after the call, on average, and does not guarantee it. The default has its own trap: CrowdStrike warns that old data loaded into a repository with triggers can look current and fire them.</p>
             <p>In Next-Gen SIEM the same query becomes a <strong>correlation rule</strong>, and CrowdStrike's documentation says its behavioural rules use <code>correlate()</code>. This is D3 as code, for CrowdStrike's provider for Terraform (a tool that creates resources from text files):</p>
 <div class="code-block" data-lang="hcl"><pre>data "crowdstrike_cid" "this" {}
@@ -601,7 +601,7 @@ resource "crowdstrike_correlation_rule" "new_user_given_key" {
 
   schedule = {
     interval = "10m"
-    start_on = "2026-12-01T09:00:00Z"
+    start_on = "2030-01-01T00:00:00Z" # change this: first run, in UTC, at least 15 minutes from now
   }
 
   mitre_attack = [
@@ -628,7 +628,7 @@ resource "crowdstrike_correlation_rule" "new_user_given_key" {
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
   -H "Authorization: Bearer $INGEST_TOKEN" -H 'Content-Type: application/json' \
   --data-binary @replay.json "$LOGSCALE_URL/api/v1/ingest/humio-unstructured"</pre></div>
-            <p>Expect <code>200</code>, and no alert. Then run the same two commands with <code>--arg ip 203.0.113.50</code>, which replays the attacker's seven denials: the alert should fire with one row, <code>203.0.113.50</code> with 7. For the full picture, save the naive query from step 7 as a second alert and replay again: it stays silent, which is how the bug hides in production. The replays stay in the repository with today's date, so for the exercises below set the time range to cover only the lab's own date, the day before you uploaded it.</p>
+            <p>Expect <code>200</code>, and no alert. Then run the same two commands with <code>--arg ip 203.0.113.50</code>, which replays the attacker's seven denials: the alert should fire with one row, <code>203.0.113.50</code> with 7. For the full picture, save the naive query from step 7 as a second alert, wait at least 10 minutes so that the last replay has left the window, and replay again: it stays silent, which is how the bug hides in production. The replays stay in the repository with today's date, so for the exercises below set the time range to cover only the lab's own date, the day before you uploaded it.</p>
         </section>
 
         <section id="exercises">
