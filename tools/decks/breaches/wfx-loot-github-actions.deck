@@ -1,6 +1,6 @@
 title: wfx-loot / WFX Phantom
 page: breaches/wfx-loot-github-actions.html
-as-of: 2026-11-24
+as-of: 2026-12-22
 promise: From November 10, 2026, someone holding tokens for thousands of GitHub accounts pushed a CI secret stealer into thousands of repositories, then reverted it; where permissions allowed, the code tried to leave cloud access that outlives secret rotation.
 
 == At a glance
@@ -121,7 +121,7 @@ The owner of StringKe/kxen says the probe there used a leaked GitHub CLI OAuth t
 
 No wfx source traces the tokens to infostealer logs, which is where Hudson Rock traced many of Megalodon's.
 
-The page maps only the Fly.io subset to Credentials In Files. What the tokens share, it says, is that each was long-lived, carried write access, and still worked when the operator used it.
+The page maps only the Fly.io subset to Credentials In Files. What the tokens share, it says, is that each was stolen, carried write access, and still worked when the operator used it.
 
 == A pull request that tests the token
 layout: stage
@@ -155,7 +155,7 @@ fact: Form 4 | chore: add ci helper, a hidden script run by npm postinstall
 fact: GitHub's hold | public repositories only: held seven of seven visible workflow-form runs (GitGuardian)
 fact: Ran anyway | forms 2 and 4, which change no workflow file
 notes:
-In a subset of the probed repositories the operator pushed the same script, about 1,500 lines of shell, in one of four forms. StepSecurity and GitGuardian describe four; Aikido, SafeDep and Endor Labs list three, leaving out the shell-script form.
+In a subset of the probed repositories the operator pushed the same script, about 1,500 lines of shell, in one of four forms. StepSecurity and GitGuardian describe four; Aikido and SafeDep list three, leaving out the shell-script form, which Endor Labs covers separately.
 
 Form 1 adds two steps to an existing workflow that hand the script every secret and variable. Form 2 appends the script to a shell script the repository already runs, as in Nextcloud's update.sh. Form 3 adds a new workflow that runs on every push, on a throwaway branch except in empty repositories. Form 4 adds a hidden script and an npm postinstall hook, which runs on developers' laptops as well as in CI.
 
@@ -215,7 +215,7 @@ CSA: OIDC trust "should be scoped as tightly as GitHub's subject claims allow."
 notes:
 The stealer minted GitHub OIDC tokens and tried to exchange them in three clouds. GitHub Actions can issue a job a short-lived OIDC token, and a cloud that has been told to trust GitHub as an identity provider exchanges that token for cloud credentials with no stored secret involved. That is the page's explanation.
 
-In AWS it calls AssumeRoleWithWebIdentity for a role it finds named in the secrets, variables or repository and, where AWS accepted one, then assumes a further role, which Aikido and GitGuardian call the chained role. SafeDep says the sessions are named wfx followed by the process ID. In Google Cloud it signs tokens with service-account keys it found and calls generateAccessToken and signJwt to impersonate service accounts. In Azure it exchanges OIDC tokens or client secrets for Azure Resource Manager tokens, lists subscriptions and Key Vaults and, per Aikido, replays refresh tokens from cached Azure CLI sessions. It replays the OIDC token against Vault and Kubernetes too.
+In AWS it calls AssumeRoleWithWebIdentity for a role it finds named in the environment or the repository (GitGuardian) and, where AWS accepted one, then assumes a further role, which Aikido and GitGuardian call the chained role. SafeDep says the sessions are named wfx followed by the process ID. In Google Cloud it signs tokens with service-account keys it found and calls generateAccessToken and signJwt to impersonate service accounts. In Azure it exchanges OIDC tokens or client secrets for Azure Resource Manager tokens, lists subscriptions and Key Vaults and, per Aikido, replays refresh tokens from cached Azure CLI sessions. It replays the OIDC token against Vault and Kubernetes too.
 
 On the page's reading, an OIDC token is issued to whatever runs in the job, so a cloud trust that admits any workflow in the repository admits the stealer. The page maps the use of the exchanged tokens to Application Access Token.
 
@@ -275,7 +275,7 @@ Separately, GitGuardian says the code lists IAM users and calls iam:CreateAccess
 
 Neither change involves GitHub, so revoking the hijacked account and rotating GitHub secrets leave both in place; they have to be found and removed in AWS. As with Azure, no source reports either found in a victim's account.
 
-ATT&CK has no technique for replacing a role's trust policy, so the page maps it to the parent, Account Manipulation, and the keys to Additional Cloud Credentials.
+ATT&CK does not name replacing a role's trust policy, so the page maps it to the parent, Account Manipulation, whose closest sub-technique is Additional Cloud Roles (T1098.003), and the keys to Additional Cloud Credentials.
 
 == One archive to a bare IP on port 8080, then Telegram
 layout: stage
@@ -286,14 +286,14 @@ technique: T1567 | Exfiltration Over Web Service
 fact: HTTP POST | 194.150.166[.]244 or 18.143.168[.]96, port 8080
 fact: Later | 153.75.82[.]159:8080, alongside Telegram
 fact: Telegram | from 01:10 UTC on November 12 (StepSecurity's samples)
-fact: Upload on record | Nextcloud: archive_bytes 8971, no retry (StepSecurity, Semgrep)
+fact: Uploads | reported in 18 of 19 repositories (GitGuardian); Nextcloud
 CSA: runner egress to these hosts "should be blocked unless business-justified."
 notes:
 StepSecurity describes the deployed configuration: one gzipped tarball, sent by HTTP POST to one of two addresses on port 8080 with a callback token, and later to a third alongside Telegram. In its samples Telegram first appears at 01:10 UTC on November 12, and from about 05:30 UTC new copies send only to a Telegram chat. Other vendors saw that earlier: GitGuardian dates its first Telegram-only copy to 01:48 UTC, and Endor Labs a Telegram-first test build to 01:52.
 
-Nextcloud's surviving run log shows an 8,971-byte archive and no retry message, from which StepSecurity concludes the first upload succeeded; Semgrep agrees. The owner of StringKe/kxen wrote that the attacker's workflow change sent all Actions secrets to 18.143.168.96; that notice names no run in kxen itself.
+In 18 of the 19 repositories whose npm-hook job logs GitGuardian sampled, the script reported a successful exfiltration. Nextcloud's surviving run log shows an 8,971-byte archive and no retry message, from which StepSecurity concludes the first upload succeeded; Semgrep agrees. The owner of StringKe/kxen wrote that the attacker's workflow change sent all Actions secrets to 18.143.168.96; that notice names no run in kxen itself.
 
-The code also carries channels inside GitHub, among them the Actions cache, the job's step summary and an artifact named wfx-loot plus the run ID. Aikido and SafeDep say those were switched off in the copies they examined.
+The code also carries channels inside GitHub, among them the Actions cache, the job's step summary and an artifact. Aikido and SafeDep say those were switched off in the copies they examined.
 
 The page maps the HTTP upload to Exfiltration Over C2 Channel and the Telegram upload to Exfiltration Over Web Service. C2 is command and control. On the page's reading, a runner allowed to reach only the hosts its builds need would have refused both.
 
@@ -312,7 +312,7 @@ Aikido says the actor reverts within at most one minute and deletes the workflow
 
 The deletion did not always happen. GitGuardian says the actor deletes most payload runs. At Nextcloud, Semgrep writes, the cleanup failed and the run log survived, and a Nextcloud developer reverted the commit 27 minutes later. At drunomics the revert came 12 seconds after the payload commit, and the history goes from run #1963 straight to #1965; Semgrep calls #1964 the one that executed the stealer.
 
-What remains is history. StepSecurity calls the gap in run numbers the most reliable sign that the stealer ran. GitGuardian sets a limit: a gap proves a run was created, not that it executed. Of 65 November injection commits it examined, 37 have a gap at the payload commit.
+What remains is history. StepSecurity calls the gap in run numbers the most reliable sign that a payload run was created. GitGuardian sets the limit: a gap proves a run was created, not that it executed. Of 65 November injection commits it examined, 37 have a gap at the payload commit.
 
 In an organization, GitHub's audit log records a deletion as workflows.delete_workflow_run. The probe pull requests and wfx-docs branches were mostly left in place. The page maps the deletion to Indicator Removal, under Stealth in ATT&CK v19.
 
@@ -323,7 +323,7 @@ phase: Scale
 fact: Probed (Aikido) | 61,764 repositories, 4,837 accounts, November 10 to 11
 fact: Received (SafeDep) | 8,093 public default branches by November 12; a floor
 fact: Ran (Aikido) | indications in at least 1,806; method not explained
-fact: Ran (GitGuardian) | job logs from 19 repositories where the script executed
+fact: Ran (GitGuardian) | job logs from 19 repositories; in 18 the script reported success
 fact: Floors | private repositories missing; most runs deleted with their logs
 Each counts its own stage, its own way. Receiving a payload is not running it.
 notes:
@@ -333,7 +333,7 @@ Probed: Aikido counts 4,837 accounts and 61,764 repositories. SafeDep counts 61,
 
 Received: SafeDep counts 8,093 public default branches by 04:36 UTC on November 12. GitGuardian's own dataset has 28,500 payload patches from 2,367 accounts across 17,715 repositories, window not stated. StepSecurity counts more than 21,000 commits titled ci: refresh build cache, which Semgrep notes also includes the shell-script variant.
 
-Ran: Aikido has indications in at least 1,806 repositories, and in the same article says at least 1,835, explaining neither method. GitGuardian has public job logs from 19 repositories where the script executed.
+Ran: Aikido has indications in at least 1,806 repositories, and in the same article says at least 1,835, explaining neither method. GitGuardian has public job logs from 19 repositories where the script executed, and in 18 of them the script reported a successful exfiltration.
 
 SafeDep's 8,093 is a floor for its stage, and the run counts are floors because the operator deleted most runs. SecurityWeek notes that SafeDep's count does not necessarily indicate successful execution.
 
@@ -433,11 +433,11 @@ col: Revoke the account, order chosen | Account first: SafeDep, Endor Labs, CSA;
 col: Rotate all the job could reach | CSA: "every secret the job could reach, not just those it referenced" | Includes registry, cloud and AI keys, and a self-hosted host's credentials | Organizations: workflows.prepared_workflow_job gives a starting list of each job's secrets
 The order and its reasoning are the page's suggestion; the sources disagree.
 notes:
-Two defenses for the response, and the sources disagree on their order.
+Two defenses for the response; the sources disagree on their order.
 
-Revoke the hijacked account's access, and choose the order on purpose. SafeDep puts the account first: revoke the commit author's tokens, OAuth app grants, SSH keys and sessions, and turn on 2FA, because that account is the likely entry point. Endor Labs also locks the accounts before rotating, and the CSA note lists the account ahead of rotation. StepSecurity and GitGuardian list rotation first and the account later, and GitGuardian adds that rotating the secrets the payload stole is not enough. The order matters because while the account can still push, the operator can push the stealer again and capture the secrets you have just rotated. The page suggests revoking the account first, or in the same hour as rotation, and removing any bot's branch-protection bypass at the same time. Label that as the page's reasoning.
+Revoke the hijacked account's access, and choose the order on purpose. SafeDep puts the account first: revoke the commit author's tokens, OAuth app grants, SSH keys and sessions, and turn on 2FA, because that account is the likely entry point. Endor Labs also locks the accounts before rotating, and the CSA note lists the account ahead of rotation. StepSecurity and GitGuardian list rotation first and the account later, and GitGuardian adds that rotating the secrets the payload stole is not enough. The order matters because while the account can still push, the operator can push the stealer again and capture the secrets you just rotated. The page suggests revoking the account first, or in the same hour as rotation, and removing any bot's branch-protection bypass at the same time. Label that as the page's reasoning.
 
-Rotate everything the job could reach, not only what it used, says the CSA note, because the stealer read the runner's memory. In an organization, the audit log event workflows.prepared_workflow_job lists the secrets provided to each job, through the REST API, audit log streaming or exports only. Treat developer machines that ran npm install on an affected commit as compromised.
+Rotate everything the job could reach, not only what it used, says the CSA note, because the stealer read the runner's memory. In an organization, the audit log event workflows.prepared_workflow_job lists the secrets provided to each job, through the REST API, audit log streaming or exports only. Treat developer machines that ran npm install on an affected commit as compromised (SafeDep, CSA); StepSecurity says to rotate that developer's credentials, GitGuardian to check the machine.
 
 == Remove the cloud persistence; scope the cloud's trust in GitHub
 layout: compare
