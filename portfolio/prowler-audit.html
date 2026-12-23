@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-05-04">
-    <meta property="article:modified_time" content="2026-10-25">
+    <meta property="article:modified_time" content="2026-12-23">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Portfolio Projects">
     <meta property="article:tag" content="prowler tutorial">
@@ -60,10 +60,10 @@
       "@type": "HowTo",
       "name": "Prowler audit + remediation",
       "description": "Run Prowler against your own AWS account, document every finding, and Terraform the fix for each one. Step-by-step walkthrough for a cloud security portfolio project.",
-      "totalTime": "PT8H",
+      "totalTime": "PT4H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-05-04",
-      "dateModified": "2026-10-25",
+      "dateModified": "2026-12-23",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -284,7 +284,7 @@
     <section class="hero hero--compact">
         <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
         <h1>Prowler audit + remediation</h1>
-        <p>Run Prowler against your own account, document every finding, and Terraform the fix for each one. Before/after screenshots are gold.</p>
+        <p>Run Prowler against your own account, document every finding, and Terraform the fix for each one. Before/after screenshots are gold, once you black out the account details and anything still open.</p>
         <div class="cta-buttons">
             <a href="#steps" class="btn btn-primary">Walkthrough</a>
             <a href="../cloud-security-portfolio-projects.html" class="btn btn-secondary">All Portfolio Projects</a>
@@ -292,7 +292,7 @@
     </section>
     <main class="container contribute-article" id="main-content">
 
-        <p class="page-meta"><time datetime="2026-10-25">Last updated <strong>2026-10-25</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/prowler-audit.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/prowler-audit.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
 
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~4 hours &nbsp;·&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;·&nbsp; <strong>Stack:</strong> AWS · Prowler · Terraform</p>
@@ -319,10 +319,10 @@
         <section id="deliverables">
             <h2>What you'll have at the end</h2>
             <ul>
-                <li>A baseline Prowler scan of your own AWS account (HTML report committed to the repo).</li>
-                <li>A categorized list of findings (critical / high / medium / low / informational) with brief notes on each.</li>
+                <li>A baseline Prowler scan of your own AWS account (the HTML report stays private; a redacted summary goes in the public repo).</li>
+                <li>A categorized list of findings (critical / high / medium / low / informational) with brief notes on each, kept with the private report.</li>
                 <li>Terraform or AWS CLI snippets that remediate each finding worth fixing.</li>
-                <li>A second Prowler scan after remediation, showing the delta.</li>
+                <li>A second Prowler scan after remediation, also kept private, and a redacted summary of the delta.</li>
                 <li>A short "what I learned" reflection on which findings were noise and which were real.</li>
             </ul>
         </section>
@@ -331,8 +331,8 @@
             <h2>Prerequisites</h2>
             <ul>
                 <li>An AWS account with at least a few real resources (not a totally empty one, because Prowler is most interesting when it has things to find).</li>
-                <li>Python 3.9+ and <code>pip</code>.</li>
-                <li>AWS CLI configured with read-only credentials (Prowler ships a least-privilege policy you can attach).</li>
+                <li>Python 3.10 to 3.13 and <code>pip</code>.</li>
+                <li>AWS CLI configured with your normal identity (not root), able to create IAM roles and to apply your fixes in step 5. Prowler itself gets a separate read-only role in step 2.</li>
                 <li>Terraform if you want to script the fixes (recommended).</li>
             </ul>
         </section>
@@ -343,19 +343,27 @@
             <div class="code-block" data-lang="bash"><pre>pip install prowler
 prowler --version</pre></div>
             <h3>2. Create read-only credentials for Prowler</h3>
-            <p>Don't run Prowler with admin. Prowler needs two AWS managed policies plus one small custom policy the project maintains, all read-only. Attach them to a dedicated IAM role:</p>
-            <div class="code-block" data-lang="bash"><pre># The two managed policies Prowler documents as its baseline.
+            <p>Don't run Prowler with admin. Prowler needs two AWS managed policies plus one small custom policy the project maintains. Together they can read a lot, including Lambda code and log events, so treat the role as sensitive. Create a dedicated IAM role and attach them to it. Work in a folder outside your public repo, because <code>prowler-trust.json</code> will hold your account ID:</p>
+            <div class="code-block" data-lang="bash"><pre># Create the role first, and let identities in your own account assume it.
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+cat &gt; prowler-trust.json &lt;&lt;EOF
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::${ACCOUNT_ID}:root"},"Action":"sts:AssumeRole"}]}
+EOF
+aws iam create-role --role-name prowler-readonly \
+  --assume-role-policy-document file://prowler-trust.json
+
+# The two managed policies Prowler documents as its baseline.
 aws iam attach-role-policy --role-name prowler-readonly \
   --policy-arn arn:aws:iam::aws:policy/SecurityAudit
 aws iam attach-role-policy --role-name prowler-readonly \
   --policy-arn arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
 
-# Plus the project's own additions, which cover services the two above miss.
+# Plus the additions policy from Prowler, which covers services the two above miss.
 curl -sO https://raw.githubusercontent.com/prowler-cloud/prowler/master/permissions/prowler-additions-policy.json
 aws iam put-role-policy --role-name prowler-readonly \
   --policy-name prowler-additions \
   --policy-document file://prowler-additions-policy.json</pre></div>
-            <p><code>SecurityAudit</code> and <code>ViewOnlyAccess</code> are AWS-managed and grant no write actions. The additions policy is worth reading before you apply it: it is short, and knowing why a posture scanner needs each entry is exactly the kind of thing an interviewer asks about. The current requirements are in <a href="https://docs.prowler.com/user-guide/providers/aws/authentication" target="_blank" rel="noopener noreferrer">Prowler's AWS authentication docs</a>.</p>
+            <p><code>SecurityAudit</code> and <code>ViewOnlyAccess</code> are AWS-managed and cannot change your resources. Neither can the additions policy, though one permission in it lets Prowler send findings to AWS Security Hub. It is worth reading before you apply it: it is short, and knowing why a posture scanner needs each entry is exactly the kind of thing an interviewer asks about. The current requirements are in <a href="https://docs.prowler.com/user-guide/providers/aws/authentication" target="_blank" rel="noopener noreferrer">Prowler's AWS authentication docs</a>.</p>
             <p>Now give that role its own CLI profile, so no command in this project can accidentally run as your admin identity:</p>
             <div class="code-block" data-lang="text"><pre># In ~/.aws/config
 [profile prowler-readonly]
@@ -365,17 +373,19 @@ region = us-east-1</pre></div>
             <p>Confirm it works, and confirm it is the identity you think it is, before scanning:</p>
             <div class="code-block" data-lang="bash"><pre>aws sts get-caller-identity --profile prowler-readonly</pre></div>
             <h3>3. Run the baseline scan</h3>
-            <div class="code-block" data-lang="bash"><pre>prowler aws --profile prowler-readonly --output-formats html json-ocsf</pre></div><p>This produces a comprehensive scan against more than 600 checks. Commit the HTML and JSON outputs to your repo as the <em>before</em> snapshot. Don't worry if the report is alarming on first run, because that's the point.</p>
+            <div class="code-block" data-lang="bash"><pre>prowler aws --profile prowler-readonly --output-formats html json-ocsf \
+  --output-directory ~/prowler-reports</pre></div><p>This produces a comprehensive scan against more than 600 checks. Keep the HTML and JSON outputs in that folder as the <em>before</em> snapshot, outside any public repo: they list your account ID, your ARNs and every open weakness. Don't worry if the report is alarming on first run, because that's the point.</p>
             <h3>4. Triage the findings</h3>
-            <p>Open the HTML report. Group findings into four buckets:</p><ul><li><strong>Real problems to fix.</strong> Public S3 buckets, IAM users with no MFA, unused access keys, etc.</li><li><strong>Real but accepted.</strong> For example, a region you're using and don't want to restrict.</li><li><strong>Noise.</strong> Checks that don't apply to your setup.</li><li><strong>I don't understand this one.</strong> Research and document.</li></ul><p>Document each bucket in your README. The triage <em>is</em> the skill being demonstrated.</p>
+            <p>Open the HTML report. Group findings into four buckets:</p><ul><li><strong>Real problems to fix.</strong> Public S3 buckets, IAM users with no MFA, unused access keys, etc.</li><li><strong>Real but accepted.</strong> For example, a region you're using and don't want to restrict.</li><li><strong>Noise.</strong> Checks that don't apply to your setup.</li><li><strong>I don't understand this one.</strong> Research and document.</li></ul><p>In your README, document what you fixed by check name, with no account ID, ARN or resource name. For everything still open, including what you accepted, publish only a count and how you decided; keep the list with the private reports. The triage <em>is</em> the skill being demonstrated.</p>
             <h3>5. Remediate the real problems</h3>
-            <p>For each "real problem to fix," write the Terraform (or AWS CLI command) that closes it. Examples:</p><ul><li>Block public access on S3 at the account level (<code>aws_s3_account_public_access_block</code>).</li><li>Enable IMDSv2-only on EC2 launch templates.</li><li>Enable default encryption on EBS volumes (<code>aws_ebs_encryption_by_default</code>).</li><li>Set a strong password policy (<code>aws_iam_account_password_policy</code>).</li><li>Enable GuardDuty (<code>aws_guardduty_detector</code>).</li></ul><p>Apply the Terraform. Document each fix with a code snippet in the write-up.</p>
+            <p>For each "real problem to fix," write the Terraform (or AWS CLI command) that closes it. Examples:</p><ul><li>Block public access on S3 at the account level (<code>aws_s3_account_public_access_block</code>), unless a site or app of yours depends on a public bucket.</li><li>Enable IMDSv2-only on EC2 launch templates.</li><li>Enable default encryption on EBS volumes (<code>aws_ebs_encryption_by_default</code>).</li><li>Set a strong password policy (<code>aws_iam_account_password_policy</code>).</li><li>Enable GuardDuty (<code>aws_guardduty_detector</code>). On the Paid plan it has a 30-day free trial and is then billed by usage, so remove the detector before then if you don't want the bill. (AWS's simpler sign-up for new accounts leaves GuardDuty out; the "advanced" one has it.)</li></ul><p>Apply the Terraform. Document each fix with a code snippet in the write-up. Keep Terraform state, plan and <code>.tfvars</code> files out of the public repo.</p>
             <h3>6. Re-run Prowler</h3>
-            <p>Run Prowler again with the same flags. Save the second HTML/JSON as the <em>after</em> snapshot. Commit a diff or summary of which findings flipped from FAIL to PASS.</p>
+            <p>Run Prowler again with the same flags. Save the second HTML/JSON as the <em>after</em> snapshot, outside the public repo like the first. Commit a short summary of which checks flipped from FAIL to PASS, by check name, with no account ID, ARN or resource name. Don't commit a raw diff of the reports.</p>
             <h3>7. Write the "what I learned" section</h3>
             <p>Most valuable section of the write-up: what surprised you, which checks turned out to be more nuanced than they appeared, whether Prowler found anything you'd missed, and whether it flagged something that turned out to be a false positive.</p>
             <h3>8. (Optional) Schedule it</h3>
-            <p>For bonus points: package the Prowler run into a GitHub Actions workflow that scans your account weekly and posts the diff as an issue. This is one of the most-asked interview question patterns: "how would you operate this at scale?"</p>
+            <p>For bonus points: package the Prowler run into a GitHub Actions workflow that scans your account weekly and posts the diff as an issue. Use a separate private repo, never the public write-up repo: anyone can read a public repo's workflow logs and issues, and any signed-in GitHub user can download its artifacts, where Prowler's official action puts the full report. Run it on a schedule or by hand, not on pull requests. Sign in to AWS through OIDC so that no key is stored, using a second role with the same three policies that trusts only that repo and branch. <a href="https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws" target="_blank" rel="noopener noreferrer">GitHub's AWS guide</a> shows the subject format, which includes numeric IDs for repos created after July 15, 2026. Never make that repo public later: its Actions history and logs would become visible too. This is one of the most-asked interview question patterns: "how would you operate this at scale?"</p>
+            <p>When you have finished scanning, delete the <code>prowler-readonly</code> role in the IAM console, which removes its policies for you.</p>
         </section>
 
         <section id="managers">
@@ -402,7 +412,7 @@ region = us-east-1</pre></div>
 
         <section id="publish">
             <h2>Where to publish</h2>
-            <p>The full publishing playbook is on the <a href="../cloud-security-portfolio-projects.html#publish">portfolio hub page</a>. A public GitHub repo with a thorough README is the strongest single signal; pair it with a LinkedIn post and (optionally) a 5-minute lightning talk at a CSOH <a href="../sessions.html">Friday Zoom</a>.</p>
+            <p>The full publishing playbook is on the <a href="../cloud-security-portfolio-projects.html#publish">portfolio hub page</a>. A public GitHub repo with a thorough README (the redacted write-up and your Terraform code, never the reports) is the strongest single signal; pair it with a LinkedIn post and (optionally) a 5-minute lightning talk at a CSOH <a href="../sessions.html">Friday Zoom</a>.</p>
         </section>
 
         <section id="next" class="cta-section">

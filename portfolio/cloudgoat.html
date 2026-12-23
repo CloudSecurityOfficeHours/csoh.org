@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-05-04">
-    <meta property="article:modified_time" content="2026-08-19">
+    <meta property="article:modified_time" content="2026-12-23">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Portfolio Projects">
     <meta property="article:tag" content="cloudgoat">
@@ -60,10 +60,10 @@
       "@type": "HowTo",
       "name": "Walk every CloudGoat scenario",
       "description": "Step-by-step walkthrough for completing and writing up Rhino Security Labs' CloudGoat scenarios - the canonical AWS-attack lab - as a portfolio piece.",
-      "totalTime": "PT8H",
+      "totalTime": "PT6H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-05-04",
-      "dateModified": "2026-08-19",
+      "dateModified": "2026-12-23",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -292,7 +292,7 @@
     </section>
     <main class="container contribute-article" id="main-content">
 
-        <p class="page-meta"><time datetime="2026-08-19">Last updated <strong>2026-08-19</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/cloudgoat.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/cloudgoat.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
 
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~6 hours per scenario &nbsp;·&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;·&nbsp; <strong>Stack:</strong> AWS · Terraform · CLI</p>
@@ -321,17 +321,17 @@
                 <li>A public write-up per scenario covering the kill chain, the exploit commands you ran, and the IAM / control changes that close the gap.</li>
                 <li>Screenshots of the AWS console showing the misconfiguration before and after.</li>
                 <li>A short reflection on what surprised you and what you'd do differently next time.</li>
-                <li>An archived <code>terraform destroy</code> log proving you cleaned up after each scenario.</li>
+                <li>A <code>terraform destroy</code> log (keys, account IDs and ARNs redacted) showing that CloudGoat removed what it created, plus your own check for anything you created by hand.</li>
             </ul>
         </section>
 
         <section id="prereqs">
             <h2>Prerequisites</h2>
             <ul>
-                <li>An AWS account with a credit card and the <a href="/cloud-security-home-lab.html">budget guardrails</a> set up.</li>
-                <li>AWS CLI installed and configured with an admin user (not root).</li>
-                <li>Terraform 1.x installed.</li>
-                <li>Python 3.x and <code>pip</code>.</li>
+                <li>An AWS account used only as a lab, with nothing sensitive or production in it, a credit card on file and the <a href="/cloud-security-home-lab.html">budget guardrails</a> set up.</li>
+                <li>AWS CLI installed and configured with an admin user (not root), saved as a named profile such as <code>cloudgoat-admin</code>.</li>
+                <li>Terraform 1.5 or later and <code>jq</code> installed.</li>
+                <li>Python 3.9 or later and <code>pipx</code>, on Linux or macOS (CloudGoat does not officially support Windows).</li>
                 <li>A <a href="https://github.com/" target="_blank" rel="noopener noreferrer">GitHub</a> account for publishing the write-up.</li>
             </ul>
         </section>
@@ -339,25 +339,24 @@
         <section id="steps">
             <h2>Step-by-step</h2>
             <h3>1. Install CloudGoat</h3>
-            <p>Clone the repo and install Python dependencies:</p><div class="code-block" data-lang="bash"><pre>git clone https://github.com/RhinoSecurityLabs/cloudgoat.git
-cd cloudgoat
-pip3 install -r ./core/python/requirements.txt
-chmod u+x cloudgoat.py</pre></div><p>Configure CloudGoat with your default AWS profile and a whitelist of IPs allowed to reach the lab resources (your home IP):</p><div class="code-block" data-lang="bash"><pre>./cloudgoat.py config profile
-./cloudgoat.py config whitelist --auto</pre></div>
+            <p>Install it with pipx. If the <code>cloudgoat</code> command isn't found afterwards, run <code>pipx ensurepath</code> and open a new terminal.</p><div class="code-block" data-lang="bash"><pre>pipx install cloudgoat</pre></div><p>Tell CloudGoat which AWS profile to use (type the name of your admin profile when it asks), and give it a whitelist of the IPs allowed to reach the lab's servers (your home IP):</p><div class="code-block" data-lang="bash"><pre>cloudgoat config aws
+cloudgoat config whitelist --auto</pre></div><p>The whitelist limits who can reach a scenario's servers, and only where that scenario applies it. It does not limit who can use the lab's access keys, and some things stay open to everyone: <code>ecs_efs_attack</code> opens port 8080 and <code>s3_version_rollback_via_cfn</code> has a public bucket. The two starter scenarios below build no servers, so it changes nothing there. Before you deploy any other scenario, read the top of its page (resources and cleanup notes, not the walkthrough), and run the whitelist command again if your address has changed.</p>
             <h3>2. Pick your first scenario</h3>
-            <p>Start with <strong>iam_privesc_by_rollback</strong> or <strong>vulnerable_lambda</strong>. Both are short, well-documented, and teach the core mental model. List all available scenarios with:</p><div class="code-block" data-lang="bash"><pre>./cloudgoat.py list scenarios</pre></div>
+            <p>Start with <strong>iam_privesc_by_rollback</strong> or <strong>vulnerable_lambda</strong>. Both are short, well-documented, and teach the core mental model. List all available scenarios with:</p><div class="code-block" data-lang="bash"><pre>cloudgoat list all</pre></div>
             <h3>3. Deploy the scenario</h3>
-            <div class="code-block" data-lang="bash"><pre>./cloudgoat.py create iam_privesc_by_rollback</pre></div><p>This Terraforms the vulnerable resources into your account and prints the starting credentials.</p>
+            <div class="code-block" data-lang="bash"><pre>cloudgoat create iam_privesc_by_rollback</pre></div><p>This Terraforms the vulnerable resources into your account and prints the starting credentials. Never publish them: until you destroy the lab, they can lead to full admin in your account.</p>
             <h3>4. Exploit it without reading the solution</h3>
-            <p>Resist the urge to read the official walkthrough first. Try to find the misconfiguration yourself with <code>aws sts get-caller-identity</code>, <code>aws iam list-attached-user-policies</code>, and the AWS CLI. Note every command in a scratchpad. Take screenshots when something interesting happens.</p>
+            <p>Resist the urge to read the official walkthrough first. Save the starting credentials as their own profile with <code>aws configure --profile cloudgoat-start</code>, never under your admin profile's name, because <code>destroy</code> still needs the admin keys. Then try to find the misconfiguration yourself with <code>aws sts get-caller-identity</code>, <code>aws iam list-attached-user-policies</code>, and the rest of the AWS CLI, adding <code>--profile cloudgoat-start</code> to every command so that you don't attack as your admin user. Note every command in a scratchpad. Take screenshots when something interesting happens.</p>
             <h3>5. Confirm the goal</h3>
             <p>Each scenario has a defined goal ("escalate from this user to AdministratorAccess," "exfiltrate this S3 object," etc.). Confirm you actually achieved it. If you cheated and looked at the solution mid-way, do the next scenario without cheating to recalibrate.</p>
             <h3>6. Write up the kill chain</h3>
-            <p>In a <code>README.md</code> in your write-up repo, document:</p><ul><li>The scenario name + a one-line summary of the misconfiguration.</li><li>Initial access: the credentials you started with and what they could do.</li><li>Discovery: every CLI command you ran, with output excerpts (redact account IDs).</li><li>Exploitation: the specific command(s) that achieved the goal.</li><li>The MITRE ATT&amp;CK Cloud techniques the path maps to (<a href="https://attack.mitre.org/matrices/enterprise/cloud/" target="_blank" rel="noopener noreferrer">attack.mitre.org/matrices/enterprise/cloud/</a>).</li></ul>
+            <p>In a <code>README.md</code> in your write-up repo, document:</p><ul><li>The scenario name + a one-line summary of the misconfiguration.</li><li>Initial access: the identity you started with and what it could do (never the keys themselves).</li><li>Discovery: every CLI command you ran, with output excerpts (redact keys, account IDs and ARNs).</li><li>Exploitation: the specific command(s) that achieved the goal.</li><li>The MITRE ATT&amp;CK Cloud techniques the path maps to (<a href="https://attack.mitre.org/matrices/enterprise/cloud/" target="_blank" rel="noopener noreferrer">attack.mitre.org/matrices/enterprise/cloud/</a>).</li></ul>
             <h3>7. Write the remediation</h3>
             <p>Equally important: how you'd fix the gap in production. Be specific. "Apply least privilege" doesn't count. Write the IAM policy or the SCP. Bonus points: provide it as Terraform.</p>
             <h3>8. Tear down</h3>
-            <div class="code-block" data-lang="bash"><pre>./cloudgoat.py destroy iam_privesc_by_rollback</pre></div><p>Save the destroy log to your write-up repo as <code>destroy.log</code>, which shows you cleaned up.</p>
+            <p>First delete anything you created yourself during the scenario, such as access keys, users, roles or functions, because CloudGoat removes only what it made. A few scenario pages also give a cleanup script to run first. Destroy every lab before you uninstall or reinstall CloudGoat: its record of what it built is stored inside the install.</p>
+            <div class="code-block" data-lang="bash"><pre>cloudgoat destroy iam_privesc_by_rollback
+cloudgoat list deployed</pre></div><p>If <code>destroy</code> fails, parts of the lab may still be running: fix the error and repeat until the second command finds nothing deployed. Then copy the terminal output into your write-up repo as <code>destroy.log</code>, with keys, account IDs and ARNs redacted, and check the AWS console for anything left over. Don't copy the scenario folder itself: its <code>start.txt</code> and Terraform state hold access keys.</p>
             <h3>9. Publish</h3>
             <p>Push the repo to GitHub. Add a top-level README that links to each scenario's write-up. Pin the repo on your GitHub profile. Post one LinkedIn update per scenario or one summary post when you're done with all of them.</p>
             <h3>10. Repeat for every scenario</h3>
@@ -380,10 +379,10 @@ chmod u+x cloudgoat.py</pre></div><p>Configure CloudGoat with your default AWS p
             <ul>
                 <li>Copy-pasting the official walkthrough. Recognizable instantly; flagged immediately.</li>
                 <li>Doing one scenario and stopping. The portfolio value compounds with each additional write-up.</li>
-                <li>Forgetting to <code>destroy</code>. NAT gateways and EC2 instances run up bills overnight. Tear down at end of session, every session.</li>
+                <li>Forgetting to <code>destroy</code>. EC2 instances, load balancers and databases run up bills overnight. Tear down at end of session, every session.</li>
                 <li>Skipping the remediation section because "the exploit was the fun part." Hiring managers care more about defenders than attackers.</li>
                 <li>Putting it in a private repo. Half the value is being able to send the link.</li>
-                <li>Letting your account leak into the screenshots. Redact account IDs, IPs, ARNs.</li>
+                <li>Letting your account leak into the screenshots. Redact access keys, account IDs, IPs and ARNs.</li>
             </ul>
         </section>
 

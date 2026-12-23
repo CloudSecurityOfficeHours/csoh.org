@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-07-05">
-    <meta property="article:modified_time" content="2026-09-27">
+    <meta property="article:modified_time" content="2026-12-23">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Home Lab">
     <meta property="article:tag" content="cloudtrail athena">
@@ -62,7 +62,7 @@
       "totalTime": "PT4H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-07-05",
-      "dateModified": "2026-09-27",
+      "dateModified": "2026-12-23",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -116,7 +116,7 @@
           "@type": "HowToStep",
           "position": 7,
           "name": "Operationalize and tear down",
-          "text": "Schedule the queries or ship to OpenSearch, then drop the table and mind data-event costs."
+          "text": "Schedule the queries or ship to OpenSearch, then remove what you built: the table, its database, the Athena workgroup, anything from this step, and the trail if you made it for the lab. Mind data-event costs."
         }
       ]
     }
@@ -333,7 +333,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-09-27">Last updated <strong>2026-09-27</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~4 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &rarr; Advanced &nbsp;&middot;&nbsp; <strong>Stack:</strong> CloudTrail &middot; S3 &middot; Athena &middot; Sigma &middot; (optional) OpenSearch</p>
         </div>
@@ -343,7 +343,8 @@
         </section>
 
         <div class="highlight-box">
-            <p><strong>Do the offensive lab first.</strong> This pipeline hunts through telemetry. The most instructive way to run it is against the events you generated in the <a href="break-and-detect-aws.html">break-it-then-catch-it walkthrough</a>, so your queries have real attacker activity to catch, not just your own console clicks.</p>
+            <p><strong>Do the offensive lab first, and keep its logs.</strong> This pipeline hunts through telemetry. The most instructive way to run it is against the events you generated in the <a href="break-and-detect-aws.html">break-it-then-catch-it walkthrough</a>, so your queries have real attacker activity to catch, not just your own console clicks.</p>
+            <p>That lab's <a href="break-and-detect-aws.html#teardown">teardown</a> comes in two parts. Run the first part before you start here: it removes the leaked key, the loot bucket and everything Stratus made. Leave its last block, the plain <code>terraform destroy</code>, until you have finished this page, because it deletes the trail and every log in it. Do both the same day; step 8 sends you back to it.</p>
         </div>
 
         <div class="toc">
@@ -371,8 +372,9 @@
         <section id="prereqs">
             <h2>Prerequisites</h2>
             <ul>
-                <li>A lab account with CloudTrail delivering to S3 (the <a href="break-and-detect-aws.html">offensive lab</a> sets this up).</li>
-                <li>Amazon Athena enabled (it queries the S3 logs directly; cost is pennies with partition projection).</li>
+                <li>A lab account with CloudTrail delivering to S3 (the <a href="break-and-detect-aws.html">offensive lab</a> sets this up). If you skip that lab and have no trail, choose <strong>Create trail</strong> in the CloudTrail console, let it create a new S3 bucket, clear <strong>Log file SSE-KMS encryption</strong>, which is on by default and can add a KMS key at $1 a month, and log management events only.</li>
+                <li>Amazon Athena, with a new workgroup for this lab. Open the Athena console in the region that holds your trail's bucket (us-east-1 for the offensive lab), choose <strong>Workgroups</strong>, then <strong>Create workgroup</strong>, name it <code>csoh-lab</code> and, under <strong>Query result configuration</strong>, choose <strong>Athena managed</strong>. Athena refuses to run a query until it has somewhere to put the results; this way you need no results bucket and change none of your existing Athena settings. Switch the query editor to that workgroup before you run anything. Athena queries the S3 logs directly; cost is pennies with partition projection.</li>
+                <li>On a Mac, run <code>setopt interactivecomments</code> once in the terminal you will use, so zsh ignores the notes after <code>#</code> when you paste a command.</li>
                 <li>Telemetry worth hunting: run the offensive lab's attacks before you start.</li>
                 <li>Background from the <a href="../detection-engineering.html">detection engineering</a> and <a href="../cloud-soc.html">cloud SOC</a> pages.</li>
             </ul>
@@ -382,110 +384,135 @@
             <h2>Step-by-step</h2>
 
             <h3>1. Confirm CloudTrail is landing in S3</h3>
+            <p>The first command lists your trails. Put the bucket name it prints and your account ID into the second, in place of the angle brackets and the words in them. If you did the offensive lab, use its bucket, <code>ct-lab-</code> followed by your account ID, even if another trail is listed.</p>
 <div class="code-block" data-lang="bash"><pre>aws cloudtrail describe-trails --query 'trailList[].{name:Name,bucket:S3BucketName}'   # list each trail and the bucket it writes to
 aws s3 ls s3://&lt;your-trail-bucket&gt;/AWSLogs/&lt;account-id&gt;/CloudTrail/ --recursive | head   # --recursive walks the prefix; head shows just the first few objects</pre></div>
             <p>You should see gzip'd JSON objects partitioned by region and date. If nothing is there yet, generate some activity (a few CLI calls) and wait a few minutes, because CloudTrail delivers in batches.</p>
 
             <h3>2. Create the Athena table with partition projection</h3>
-            <p>Partition projection lets Athena compute partitions from the S3 path pattern, so you never run <code>MSCK REPAIR</code> or add partitions by hand. Run this DDL in the Athena console (swap in your bucket, account, and regions):</p>
-<div class="code-block" data-lang="sql"><pre>-- EXTERNAL = the data stays in S3; this only defines a schema Athena reads through.
-CREATE EXTERNAL TABLE cloudtrail_logs (
+            <p>Partition projection lets Athena compute partitions from the S3 path pattern, so you never run <code>MSCK REPAIR</code> or add partitions by hand. In the Athena query editor, run <code>CREATE DATABASE csoh_lab</code> on its own and select it in the <strong>Database</strong> list, so the lab cannot touch a table you already have. Then run the statement below there. The bucket and the account ID each appear twice, so swap in yours in both places. AWS's documentation does not clearly say whether Athena accepts comments inside this kind of statement, so the notes are here instead:</p>
+            <ul>
+                <li><code>EXTERNAL</code>: the data stays in S3; this only defines a schema Athena reads through.</li>
+                <li><code>userIdentity</code> is nested JSON, so it maps to a <code>STRUCT</code> you dot into (<code>useridentity.arn</code>).</li>
+                <li><code>eventSource</code> is the service, such as <code>s3.amazonaws.com</code>, and <code>eventName</code> is the API action, such as <code>GetObject</code>: the column most detections filter on.</li>
+                <li><code>sourceIPAddress</code> is where the call came from, and <code>errorCode</code> is present when a call was denied or failed.</li>
+                <li><code>requestParameters</code> and <code>responseElements</code> hold JSON as plain text, not a <code>STRUCT</code>, so read a field out of them with <code>json_extract_scalar</code>.</li>
+                <li><code>PARTITIONED BY</code> carves the data by region and date, so queries scan less of it.</li>
+                <li><code>SERDE</code> names the reader that parses each record as JSON, and <code>INPUTFORMAT</code> unpacks the <code>Records</code> array in each file into one row per event.</li>
+                <li><code>projection.region.values</code> is a fixed list: add every region your trail covers.</li>
+                <li><code>projection.date.range</code> runs from a start date up to today, in the date format the S3 path uses.</li>
+                <li><code>storage.location.template</code> says how a region and a date map back to an S3 path.</li>
+            </ul>
+<div class="code-block" data-lang="sql"><pre>CREATE EXTERNAL TABLE cloudtrail_logs (
   eventVersion STRING,
-  userIdentity STRUCT&lt;                        -- userIdentity is nested JSON, so it maps to a STRUCT you dot into (useridentity.arn)
+  userIdentity STRUCT&lt;
     type:STRING, principalId:STRING, arn:STRING, accountId:STRING,
     userName:STRING, invokedBy:STRING,
     sessionContext:STRUCT&lt;attributes:STRUCT&lt;mfaAuthenticated:STRING,creationDate:STRING&gt;&gt;&gt;,
   eventTime STRING,
-  eventSource STRING,                          -- the service, e.g. s3.amazonaws.com
-  eventName STRING,                            -- the API action, e.g. GetObject - the column most detections filter on
+  eventSource STRING,
+  eventName STRING,
   awsRegion STRING,
-  sourceIPAddress STRING,                      -- where the call came from - key for "off-instance credential use"
+  sourceIPAddress STRING,
   userAgent STRING,
-  errorCode STRING,                            -- present when a call was denied/failed - useful for spotting brute force
+  errorCode STRING,
   errorMessage STRING,
-  requestParameters STRING,                    -- NOTE: a raw JSON *string*, not a struct - parse with json_extract_scalar
-  responseElements STRING,                     -- same: JSON string
+  requestParameters STRING,
+  responseElements STRING,
   additionalEventData STRING,
   eventID STRING,
   eventType STRING,
   recipientAccountId STRING
 )
-PARTITIONED BY (region STRING, date STRING)    -- partitions carve the data by region+date so queries scan less of it
-ROW FORMAT SERDE 'org.apache.hive.hcatalog.data.JsonSerDe'   -- SERDE = the reader that parses each line as JSON
-STORAGE LOCATION 's3://&lt;bucket&gt;/AWSLogs/&lt;account&gt;/CloudTrail/'
+PARTITIONED BY (region STRING, `date` STRING)
+ROW FORMAT SERDE 'org.apache.hive.hcatalog.data.JsonSerDe'
+STORED AS INPUTFORMAT 'com.amazon.emr.cloudtrail.CloudTrailInputFormat'
+OUTPUTFORMAT 'org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat'
+LOCATION 's3://&lt;bucket&gt;/AWSLogs/&lt;account&gt;/CloudTrail/'
 TBLPROPERTIES (
-  'projection.enabled'='true',                 -- partition projection: compute partitions from the path, no MSCK REPAIR ever
-  'projection.region.type'='enum',             -- region is a fixed list of values...
-  'projection.region.values'='us-east-1,us-west-2',   -- ...these ones (add every region your trail covers)
-  'projection.date.type'='date',               -- date is a range...
-  'projection.date.range'='2025/01/01,NOW',    -- ...from this start date up to today
-  'projection.date.format'='yyyy/MM/dd',       -- the date format used in the S3 path
-  'storage.location.template'='s3://&lt;bucket&gt;/AWSLogs/&lt;account&gt;/CloudTrail/${region}/${date}'   -- how region+date map back to an S3 path
+  'projection.enabled'='true',
+  'projection.region.type'='enum',
+  'projection.region.values'='us-east-1,us-west-2',
+  'projection.date.type'='date',
+  'projection.date.range'='2025/01/01,NOW',
+  'projection.date.format'='yyyy/MM/dd',
+  'storage.location.template'='s3://&lt;bucket&gt;/AWSLogs/&lt;account&gt;/CloudTrail/${region}/${date}'
 );</pre></div>
-            <p>If the schema ever drifts, the fastest fix is the console: <strong>CloudTrail &rarr; Event history &rarr; Create Athena table</strong> generates a matching DDL for your trail. The key idea to internalise: <code>requestParameters</code> and <code>responseElements</code> arrive as JSON <em>strings</em>, so you parse them with <code>json_extract_scalar</code>, not struct access.</p>
+            <p>If the schema ever drifts, the fastest fix is the console: <strong>CloudTrail &rarr; Event history &rarr; Create Athena table</strong> shows a current DDL for your trail. That table is not partitioned, so copy its columns and keep the partition settings above. The key idea to internalise: <code>requestParameters</code> and <code>responseElements</code> arrive as JSON <em>strings</em>, so you parse them with <code>json_extract_scalar</code>, not struct access.</p>
 
             <h3>3. Baseline: who is doing what?</h3>
 <div class="code-block" data-lang="sql"><pre>SELECT useridentity.arn AS who, eventname, count(*) AS n   -- who did what, and how many times
 FROM cloudtrail_logs
-WHERE date &gt;= date_format(current_date - interval '1' day, '%Y/%m/%d')   -- last 1 day; formatted to match the partition (yyyy/MM/dd)
+WHERE date &gt;= date_format(current_date - interval '1' day, '%Y/%m/%d')   -- last 1 day, formatted to match the partition (yyyy/MM/dd)
 GROUP BY 1, 2            -- group by the 1st and 2nd selected columns (who, eventname)
 ORDER BY n DESC         -- busiest actor+action first
-LIMIT 50;               -- cap the result at 50 rows</pre></div>
+LIMIT 50                -- cap the result at 50 rows</pre></div>
             <p>Always filter on <code>date</code> (and <code>region</code> when you can). That is what keeps Athena from scanning every object in the bucket, and it is the difference between a one-cent query and a painful one.</p>
 
             <h3>4. The detection library</h3>
-            <p>Each query below is a detection. Read the "why it matters" line, then run it against your telemetry.</p>
+            <p>Each query below is a detection. Read the "why it matters" line, then run it against your telemetry. Each one looks back seven days; raise the number if your activity is older.</p>
 
             <p><strong>Root account activity.</strong> The root user should almost never make API calls.</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, eventname, sourceipaddress
 FROM cloudtrail_logs
 WHERE useridentity.type = 'Root'      -- the account root user, which should almost never call the API
   AND eventtype = 'AwsApiCall'        -- ignore console-login/service events, keep real API actions
-  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d');   -- last 7 days (partition-bounded, so it's cheap)</pre></div>
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days (partition-bounded, so it's cheap)</pre></div>
             <p><strong>Console login without MFA.</strong> A successful sign-in with no second factor.</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, useridentity.arn, sourceipaddress
 FROM cloudtrail_logs
 WHERE eventname = 'ConsoleLogin'                                            -- a sign-in to the web console
-  AND json_extract_scalar(additionaleventdata, '$.MFAUsed') = 'No'         -- reach into the JSON string: no second factor
-  AND json_extract_scalar(responseelements, '$.ConsoleLogin') = 'Success'; -- and the login actually succeeded</pre></div>
+  AND json_extract_scalar(additionaleventdata, '$.MFAUsed') = 'No'         -- reach into the JSON string: no second factor (always No for federated/SSO sign-ins)
+  AND json_extract_scalar(responseelements, '$.ConsoleLogin') = 'Success'  -- and the login actually succeeded
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days</pre></div>
             <p><strong>Access key created.</strong> A common persistence step (Pacu and manual privesc both do this).</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, useridentity.arn AS actor,                                       -- who created the key
        json_extract_scalar(responseelements, '$.accessKey.userName') AS target_user -- and which user it was created FOR
 FROM cloudtrail_logs
-WHERE eventname = 'CreateAccessKey';   -- actor != target_user is the tell: someone minting a key on another user (persistence)</pre></div>
+WHERE eventname = 'CreateAccessKey'   -- actor != target_user is the tell: someone minting a key on another user (persistence)
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days</pre></div>
             <p><strong>CloudTrail tampering.</strong> Matches Stratus <code>aws.defense-evasion.cloudtrail-stop</code>. Someone blinding the logs is a high-severity signal.</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, useridentity.arn, eventname, requestparameters
 FROM cloudtrail_logs
-WHERE eventname IN ('StopLogging','DeleteTrail','UpdateTrail','PutEventSelectors');   -- any change that could disable or narrow logging = someone blinding the logs</pre></div>
+WHERE eventname IN ('StopLogging','DeleteTrail','UpdateTrail','PutEventSelectors')   -- any change that could disable or narrow logging = someone blinding the logs
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days</pre></div>
             <p><strong>Security group opened to the world.</strong> Ingress from <code>0.0.0.0/0</code>.</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, useridentity.arn, requestparameters
 FROM cloudtrail_logs
 WHERE eventname = 'AuthorizeSecurityGroupIngress'   -- a new inbound firewall rule was added
-  AND requestparameters LIKE '%0.0.0.0/0%';         -- LIKE %..% substring-matches the "open to the whole internet" CIDR</pre></div>
-            <p><strong>S3 bucket made public.</strong> Matches Stratus <code>aws.exfiltration.s3-backdoor-bucket-policy</code>.</p>
+  AND requestparameters LIKE '%0.0.0.0/0%'          -- LIKE %..% substring-matches the "open to the whole internet" CIDR
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days</pre></div>
+            <p><strong>S3 bucket made public or shared outside.</strong> Matches Stratus <code>aws.exfiltration.s3-backdoor-bucket-policy</code>, which shares the bucket with one outside AWS account: the last condition before the date catches that.</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, useridentity.arn, eventname, requestparameters
 FROM cloudtrail_logs
 WHERE eventname IN ('PutBucketPolicy','PutBucketAcl')    -- someone changed a bucket's policy or ACL
-  AND (requestparameters LIKE '%AllUsers%'               -- the three ways "public" shows up in the request JSON:
-       OR requestparameters LIKE '%"Principal":"*"%'     --   the AllUsers ACL group,
-       OR requestparameters LIKE '%"Principal":{"AWS":"*"}%');   --   or a wildcard principal (either JSON shape)</pre></div>
+  AND (requestparameters LIKE '%AllUsers%'               -- public: the AllUsers ACL group,
+       OR requestparameters LIKE '%public-read%'         --   a canned ACL (public-read or public-read-write),
+       OR requestparameters LIKE '%"Principal":"*"%'     --   or a wildcard principal (either JSON shape)
+       OR requestparameters LIKE '%"Principal":{"AWS":"*"}%'
+       OR (requestparameters LIKE '%arn:aws:iam::%'      -- shared: a policy naming an AWS account...
+           AND requestparameters NOT LIKE '%arn:aws:iam::&lt;account-id&gt;:%'))   -- ...that is not yours (put your account ID here)
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days</pre></div>
             <p><strong>Secret read from SSM or Secrets Manager.</strong> The quiet collection step GuardDuty often ignores. This is the detection the offensive lab proved you needed.</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, useridentity.arn, eventname,
-       json_extract_scalar(requestparameters, '$.name') AS param,       -- SSM: which parameter was read
+       json_extract_scalar(requestparameters, '$.name') AS param,       -- SSM GetParameter: which parameter was read
+       json_extract(requestparameters, '$.names') AS params,            -- SSM GetParameters: it takes a list
        json_extract_scalar(requestparameters, '$.secretId') AS secret   -- Secrets Manager: which secret was read
 FROM cloudtrail_logs
-WHERE eventname IN ('GetParameter','GetParameters','GetSecretValue');   -- the read APIs for SSM and Secrets Manager - the quiet collection step</pre></div>
-            <p><strong>Instance credentials used off-instance.</strong> The heuristic behind GuardDuty's <code>InstanceCredentialExfiltration</code>. An assumed role that belongs to an EC2 instance profile, but whose calls come from a non-AWS source IP, means the role's credentials walked out of the instance.</p>
+WHERE eventname IN ('GetParameter','GetParameters','GetSecretValue')   -- the read APIs for SSM and Secrets Manager - the quiet collection step
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days</pre></div>
+            <p><strong>Instance credentials used off-instance.</strong> The heuristic behind GuardDuty's <code>InstanceCredentialExfiltration</code>. An assumed role that belongs to an EC2 instance profile, but whose calls come from an IP address that is not the instance's own, suggests the role's credentials walked out of the instance. Stratus uses the stolen credentials from your own machine, so after that detonation the rows from your own IP address are the finding, and you can leave the placeholder as it is.</p>
 <div class="code-block" data-lang="sql"><pre>SELECT eventtime, useridentity.arn, sourceipaddress, eventname
 FROM cloudtrail_logs
 WHERE useridentity.type = 'AssumedRole'     -- a call made with temporary role credentials
-  AND useridentity.arn LIKE '%i-%'          -- role session named for an instance id (i-0abc...) = an EC2 instance profile
-  AND sourceipaddress NOT LIKE '%.amazonaws.com'   -- but the call did NOT originate from inside AWS...
-  AND sourceipaddress NOT IN ('CHANGE-ME-your-lab-egress-ip');   -- ...and isn't your own known egress IP -> the creds walked off the box</pre></div>
+  AND useridentity.arn LIKE '%/i-%'         -- role session named for an instance id (i-0abc...) = an EC2 instance profile
+  AND sourceipaddress NOT LIKE '%.amazonaws.com'   -- drop calls an AWS service made for the role (those log a DNS name)...
+  AND sourceipaddress NOT IN ('CHANGE-ME-instance-or-NAT-public-ip')   -- ...and isn't the instance's own address -&gt; the creds walked off the box
+  AND date &gt;= date_format(current_date - interval '7' day, '%Y/%m/%d')   -- last 7 days</pre></div>
             <h3>5. Make them portable with Sigma</h3>
             <p><a href="https://github.com/SigmaHQ/sigma" target="_blank" rel="noopener noreferrer">Sigma</a> is a vendor-neutral detection format: write the logic once, convert it to whatever backend your SIEM speaks. Here is the CloudTrail-tampering detection as a Sigma rule:</p>
 <div class="code-block" data-lang="yaml"><pre>title: CloudTrail Logging Disabled       # human-readable name for the rule
-id: 4d2a12ab-9e3f-4b1a-8c77-lab-example  # a unique id (normally a real UUID)
+id: 4d2a12ab-9e3f-4b1a-8c77-5f0e6d1c2b3a # a unique id; it must be a valid UUID
 status: experimental                     # maturity: experimental -> test -> stable
 logsource:                               # which logs this rule applies to
   product: aws
@@ -501,22 +528,27 @@ level: high                              # alert severity
 tags:                                    # MITRE ATT&amp;CK mapping for this behaviour
   - attack.defense-impairment
   - attack.t1685.002                     # T1685.002 = Disable or Modify Cloud Log</pre></div>
-            <p>The tags follow ATT&amp;CK v19, which moved cloud log tampering from T1562.008 (under Defense Evasion) to T1685.002 under a new Defense Impairment tactic. Older rules, and Stratus Red Team's technique names such as <code>aws.defense-evasion.cloudtrail-stop</code>, still use the old ones. Convert it with the Sigma CLI: <code>pip install sigma-cli</code>, then <code>sigma convert -t &lt;backend&gt; rule.yml</code>. The <a href="https://github.com/SigmaHQ/sigma/tree/master/rules/cloud/aws" target="_blank" rel="noopener noreferrer">SigmaHQ repo already ships dozens of AWS CloudTrail rules</a>. Read them, and you will recognise the exact patterns from your detection library above. That is the portable, shareable form employers want to see.</p>
+            <p>The tags follow ATT&amp;CK v19, which moved cloud log tampering from T1562.008 (under Defense Evasion) to T1685.002 under a new Defense Impairment tactic. Older rules, and Stratus Red Team's technique names such as <code>aws.defense-evasion.cloudtrail-stop</code>, still use the old ones. Convert it with the Sigma CLI. Install it in a Python virtual environment (step 1 of <a href="../howto/sigma-and-yara.html">our Sigma guide</a> shows how), add a backend with <code>sigma plugin install splunk</code>, then run <code>sigma convert -t splunk --without-pipeline rule.yml</code>. <code>sigma plugin list</code> shows the other backends. The <a href="https://github.com/SigmaHQ/sigma/tree/master/rules/cloud/aws" target="_blank" rel="noopener noreferrer">SigmaHQ repo already ships dozens of AWS CloudTrail rules</a>. Read them, and you will recognise the exact patterns from your detection library above. That is the portable, shareable form employers want to see.</p>
 
             <h3>6. Prove the detections fire</h3>
-            <p>Re-run each query after generating attack telemetry. If you completed the offensive lab, the Stratus detonations are already in the trail, so your <code>StopLogging</code>, <code>PutBucketPolicy</code>, and <code>GetParameter</code> queries should now return rows tied to the exact moment you detonated them. The entire discipline of detection engineering in miniature is this closed loop: <em>generate telemetry, query it, confirm the detection triggers</em>.</p>
+            <p>Re-run each query after generating attack telemetry. If you completed the offensive lab and have not run the last block of its teardown, that activity is already in the trail: the <code>StopLogging</code> and S3 bucket queries should return the Stratus detonations, and the <code>GetParameter</code> query your own read of the lab's SSM secret, each at the time you ran it. If you detonate a technique again for fresh events, run <code>stratus cleanup --all</code> afterwards. The entire discipline of detection engineering in miniature is this closed loop: <em>generate telemetry, query it, confirm the detection triggers</em>.</p>
 
             <h3>7. Operationalize (pick one)</h3>
             <ul>
                 <li><strong>Scheduled Athena:</strong> wrap a query in a Lambda triggered by EventBridge Scheduler; publish hits to SNS or a Slack webhook.</li>
-                <li><strong>OpenSearch:</strong> stream CloudTrail to Amazon OpenSearch (or a local Elastic stack) and build dashboards and alerting there.</li>
-                <li><strong>A SIEM you are learning:</strong> forward the logs to Splunk (free tier), Elastic, or a Microsoft Sentinel trial and port your Sigma rules across.</li>
+                <li><strong>OpenSearch:</strong> stream CloudTrail to Amazon OpenSearch (or a local Elastic stack) and build dashboards and alerting there. An OpenSearch Service domain is billed for every hour it runs, so delete it in step 8.</li>
+                <li><strong>A SIEM you are learning:</strong> forward the logs to Splunk (use the 60-day trial; the free license has no alerting), Elastic, or a Microsoft Sentinel trial and port your Sigma rules across.</li>
             </ul>
 
             <h3>8. Cost and teardown</h3>
-<div class="code-block" data-lang="sql"><pre>-- Athena bills per TB scanned; partitioned WHERE clauses keep it to pennies.
-DROP TABLE cloudtrail_logs;   -- removes only the Athena schema - the underlying S3 logs are untouched
--- then empty and delete the trail bucket if you are done with the account (that deletes the actual log data)</pre></div>
+            <p>Athena bills per TB scanned, and the date filters keep that to pennies. When you have finished, drop the table. This removes only the Athena schema; the underlying S3 logs are untouched.</p>
+<div class="code-block" data-lang="sql"><pre>DROP TABLE cloudtrail_logs;</pre></div>
+            <p>Then remove the rest, in this order:</p>
+            <ol>
+                <li>Run <code>DROP DATABASE csoh_lab</code>, then delete the <code>csoh-lab</code> workgroup in the Athena console under <strong>Workgroups</strong>.</li>
+                <li>Delete anything you built in step 7: the Lambda function, its schedule and the SNS topic, the OpenSearch domain, or the Microsoft Sentinel workspace, plus any IAM user, role or access key you made so another tool could read the logs.</li>
+                <li>If the trail came from the offensive lab, go back and run the last block of <a href="break-and-detect-aws.html#teardown">its teardown</a>, which deletes the trail, its bucket and the logs. Do not empty that bucket by hand. If you made a trail only for this page, delete the trail first, then empty and delete its bucket. Leave alone a trail you already had.</li>
+            </ol>
             <p>The one sneaky cost here is CloudTrail <em>data events</em> (S3 object-level, Lambda invocations), which are voluminous and billable. Leave them off unless a specific detection needs them.</p>
         </section>
 

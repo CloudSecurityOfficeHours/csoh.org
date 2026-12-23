@@ -79,7 +79,7 @@ SHELL_CMDS = (
     'bunzip2', 'tar', 'unzip', 'wget', 'stratus', 'kubescape', 'kube-bench',
     'lychee', 'html5validator', 'gh', 'make', 'bash', 'sh', 'source', 'test',
     'cedar', 'celpy', 'kind-config', 'terraform-local',
-    'kyverno',
+    'kyverno', 'cloudgoat', 'pipx',
 )
 
 # Blocks the heuristics get wrong, keyed by a stable hash of their text.

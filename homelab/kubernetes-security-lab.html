@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-07-05">
-    <meta property="article:modified_time" content="2026-07-05">
+    <meta property="article:modified_time" content="2026-12-23">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Home Lab">
     <meta property="article:tag" content="kubernetes security lab">
@@ -60,10 +60,10 @@
       "@type": "HowTo",
       "name": "Kubernetes security lab: kind + Kubernetes Goat",
       "description": "Build a free Kubernetes security lab with kind and Kubernetes Goat: exploit RBAC, secrets, and container escape, then harden with Pod Security and NetworkPolicy.",
-      "totalTime": "PT4H",
+      "totalTime": "PT3H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-07-05",
-      "dateModified": "2026-07-05",
+      "dateModified": "2026-12-23",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -93,7 +93,7 @@
           "@type": "HowToStep",
           "position": 3,
           "name": "Deploy Kubernetes Goat",
-          "text": "Clone the repo and run setup-kubernetes-goat.sh and access-kubernetes-goat.sh."
+          "text": "Clone the repo, run setup-kubernetes-goat.sh, change access-kubernetes-goat.sh to listen on localhost only, then run it."
         },
         {
           "@type": "HowToStep",
@@ -117,7 +117,7 @@
           "@type": "HowToStep",
           "position": 7,
           "name": "Harden a namespace",
-          "text": "Apply restricted Pod Security admission and a default-deny NetworkPolicy, using Calico for enforcement."
+          "text": "Apply restricted Pod Security admission and a default-deny NetworkPolicy, which kind has enforced since v0.24.0."
         },
         {
           "@type": "HowToStep",
@@ -340,7 +340,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-07-05">Last updated <strong>2026-07-05</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~3 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>Stack:</strong> Docker &middot; kind &middot; kubectl &middot; Kubernetes Goat &middot; kube-bench &middot; kubescape</p>
         </div>
@@ -350,7 +350,7 @@
         </section>
 
         <div class="highlight-box">
-            <p><strong>Laptop only.</strong> Kubernetes Goat is intentionally exploitable. Run it on a local kind cluster you can delete. Never run it on a shared, cloud, or production cluster, and never expose its ports beyond localhost.</p>
+            <p><strong>Laptop only.</strong> Kubernetes Goat is intentionally exploitable. Run it on a local kind cluster you can delete. Never run it on a shared, cloud, or production cluster, and never expose its ports beyond localhost. Goat's own access script listens on every network interface, so step 3 changes it to localhost first.</p>
         </div>
 
         <div class="toc">
@@ -382,6 +382,8 @@
                 <li><strong>kubectl.</strong> The Kubernetes CLI.</li>
                 <li><strong>kind.</strong> Installed below.</li>
                 <li><strong>git.</strong> To clone Kubernetes Goat.</li>
+                <li><strong>Helm and jq.</strong> Goat's setup script installs one scenario with Helm, and step 4 reads JSON with jq (<code>brew install helm jq</code>).</li>
+                <li>On a Mac, run <code>setopt interactivecomments</code> once in the terminal you will use, so zsh ignores the notes after <code>#</code> when you paste a command.</li>
                 <li>Skim the <a href="../kubernetes.html">Kubernetes security reference</a> first for the threat-model context: what RBAC, admission control, and the service-account token are.</li>
             </ul>
         </section>
@@ -394,31 +396,36 @@
 brew install kubectl kind        # kubectl = the cluster client; kind = "Kubernetes IN Docker", the cluster itself
 
 kind --version                   # confirm kind installed
-kubectl version --client         # --client = print only the local CLI version, don't try to reach a cluster yet</pre></div>
+kubectl version --client         # --client = print only the local CLI version, do not try to reach a cluster yet</pre></div>
             <h3>2. Create a multi-node cluster</h3>
             <p><code>kind-config.yaml</code>:</p>
 <div class="code-block" data-lang="bash"><pre>kind: Cluster                       # this file describes a kind cluster
 apiVersion: kind.x-k8s.io/v1alpha4  # the kind config schema version (not the Kubernetes version)
 nodes:                              # each list entry becomes one Docker container running a full kubelet
-  - role: control-plane             # runs the API server, scheduler, etcd - the cluster's brain
+  - role: control-plane             # runs the API server, scheduler, etcd - the brain of the cluster
   - role: worker                    # runs your workloads (pods)
   - role: worker                    # a second worker, so you can watch pods get scheduled across nodes</pre></div>
-<div class="code-block" data-lang="bash"><pre>kind create cluster --name goat --config kind-config.yaml   # build the 3-node cluster from the file above (~30s)
+<div class="code-block" data-lang="bash"><pre>kubectl config current-context             # if this prints a name, note it: step 10 switches kubectl back to it
+kind create cluster --name goat --config kind-config.yaml   # build the 3-node cluster from the file above (~30s)
 kubectl get nodes                          # list nodes; expect one control-plane and two workers, all "Ready"
-kubectl cluster-info --context kind-goat   # --context picks this cluster; prints the API-server URL to confirm you're wired up</pre></div>
+kubectl cluster-info --context kind-goat   # --context picks this cluster; prints the API-server URL to confirm you are wired up</pre></div>
             <p>Each "node" is a Docker container running a full kubelet. A multi-node cluster lets you observe pod scheduling and NetworkPolicy behavior that a single node hides.</p>
 
             <h3>3. Deploy Kubernetes Goat</h3>
 <div class="code-block" data-lang="bash"><pre>git clone https://github.com/madhuakula/kubernetes-goat.git   # download the deliberately-vulnerable scenarios
 cd kubernetes-goat
 bash setup-kubernetes-goat.sh         # deploy every vulnerable workload into your cluster
-kubectl get pods                      # list pods; re-run until they all show STATUS = Running
-bash access-kubernetes-goat.sh        # open kubectl port-forwards so you can reach the scenarios from your browser</pre></div>
+kubectl get pods                      # list pods; re-run until all show STATUS = Running, except batch-check-job, which ends as Completed
+
+# the access script listens on every network interface; change it to localhost only before you run it
+sed -i.bak 's/--address 0.0.0.0/--address 127.0.0.1/' access-kubernetes-goat.sh
+# open kubectl port-forwards so you can reach the scenarios from your browser, but only if that change worked
+if grep -q '0\.0\.0\.0' access-kubernetes-goat.sh; then echo "STOP: the script still listens on every interface"; else bash access-kubernetes-goat.sh; fi</pre></div>
             <p>With the port-forwards running, open <code>http://localhost:1234</code> for the Goat scenario hub. Each scenario has a short brief and a hint page.</p>
 
             <h3>4. Scenario: secrets exposed to a pod</h3>
             <p>Walk the "Sensitive keys in codebases" and "DIND (Docker-in-Docker) exploitation" scenarios. The core lesson is how much a single compromised pod can see:</p>
-<div class="code-block" data-lang="bash"><pre># what secrets can the default service account list?
+<div class="code-block" data-lang="bash"><pre># what Secrets are in this namespace? (this runs as you, the cluster admin, not as the default service account)
 kubectl get secrets                                    # list Secret objects in the current namespace
 kubectl get secret &lt;name&gt; -o jsonpath='{.data}' | jq   # -o jsonpath pulls out just the .data map; pipe to jq to read it
                                                         # (values are base64 - `| base64 -d` to decode a field)
@@ -432,17 +439,20 @@ cat /var/run/secrets/kubernetes.io/serviceaccount/namespace   # which namespace 
 
             <h3>5. Scenario: map the RBAC blast radius</h3>
 <div class="code-block" data-lang="bash"><pre># what can this service account actually do?
-kubectl auth can-i --list \                     # --list = dump every verb/resource this identity is allowed
+# --list = dump every verb/resource this identity is allowed
+kubectl auth can-i --list \
   --as=system:serviceaccount:default:default    # --as = impersonate; format is system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;
 
 # check one specific dangerous verb
-kubectl auth can-i create pods \                # asks a yes/no question: can this identity create pods?
-  --as=system:serviceaccount:default:default    # a "yes" here from a pod's own SA is a real privilege-escalation finding</pre></div>
+# asks a yes/no question: can this identity create pods?
+kubectl auth can-i create pods \
+  --as=system:serviceaccount:default:default    # a "yes" here for the SA a pod runs as is a real privilege-escalation finding</pre></div>
             <p><code>kubectl auth can-i</code> is the most useful RBAC command. Running it <em>as</em> a service account shows you the exact blast radius of a pod compromise. If a default service account can <code>create pods</code> or <code>get secrets</code> cluster-wide, that is your finding.</p>
 
             <h3>6. Scenario: spot a container-escape path</h3>
 <div class="code-block" data-lang="bash"><pre># inspect a pod spec for the classic escape enablers
-kubectl get pod &lt;pod-name&gt; -o yaml \                                         # -o yaml = dump the pod's full spec
+# -o yaml = dump the full spec of the pod
+kubectl get pod &lt;pod-name&gt; -o yaml \
   | grep -iE 'hostPath|privileged|hostNetwork|hostPID|securityContext' -A2   # -i case-insensitive, -E regex, -A2 show 2 lines of context</pre></div>
             <p>A <code>hostPath</code> mount of <code>/</code> or <code>privileged: true</code> turns a container compromise into node compromise, and <code>hostPID: true</code> exposes every process on the node. Kubernetes Goat's "container escape to the host system" scenario walks the full exploitation; the grep above is how you find the same red flags in any real pod spec.</p>
 
@@ -450,23 +460,26 @@ kubectl get pod &lt;pod-name&gt; -o yaml \                                      
 <div class="code-block" data-lang="bash"><pre># kube-bench: runs the CIS Kubernetes Benchmark as an in-cluster Job
 kubectl apply -f https://raw.githubusercontent.com/aquasecurity/kube-bench/main/job.yaml   # -f = apply the manifest straight from the URL
 kubectl wait --for=condition=complete job/kube-bench --timeout=120s   # block until the Job finishes (or 120s passes)
-kubectl logs job/kube-bench                                          # the benchmark results are written to the Job's logs
+kubectl logs job/kube-bench                                          # the benchmark results are written to the logs of the Job
 
 # kubescape: posture scan mapped to the NSA/CISA and MITRE ATT&amp;CK frameworks
 brew install kubescape
 kubescape scan --format html --output kubescape-report.html   # scan the live cluster and write a shareable HTML report</pre></div>
-            <p>kube-bench grades the cluster against the CIS benchmark control by control; kubescape maps findings to attack frameworks and produces a shareable report. Trivy can also scan the whole cluster in one shot: <code>trivy k8s --report summary cluster</code>. The actual skill is reading these reports, which means deciding what is a real risk versus benchmark noise on a kind cluster.</p>
+            <p>kube-bench grades the node its Job lands on against the CIS benchmark control by control. Here that is a worker, so to grade the control plane repeat the three commands with <code>job-master.yaml</code> and <code>job/kube-bench-master</code>; kubescape maps findings to attack frameworks and produces a shareable report. Trivy can also scan the whole cluster in one shot: <code>trivy k8s --report summary</code>. The actual skill is reading these reports, which means deciding what is a real risk versus benchmark noise on a kind cluster.</p>
 
             <h3>8. Harden a namespace: Pod Security admission</h3>
 <div class="code-block" data-lang="bash"><pre>kubectl create namespace secure-app          # a fresh namespace to apply the policy to
-kubectl label namespace secure-app \         # Pod Security admission is switched on via namespace labels
-  pod-security.kubernetes.io/enforce=restricted \   # enforce = actually block pods that violate the "restricted" profile
+# Pod Security admission is switched on via namespace labels
+# enforce = actually block pods that violate the "restricted" profile
+kubectl label namespace secure-app \
+  pod-security.kubernetes.io/enforce=restricted \
   pod-security.kubernetes.io/warn=restricted        # warn = also print a warning to whoever applies a bad pod
 
 # now try to run a privileged pod there - admission rejects it before it schedules
-kubectl -n secure-app run bad --image=nginx \        # -n = target the labeled namespace
+# -n = target the labeled namespace
+kubectl -n secure-app run bad --image=nginx \
   --overrides='{"spec":{"containers":[{"name":"bad","image":"nginx","securityContext":{"privileged":true}}]}}'   # patch in privileged:true - the exact thing "restricted" forbids</pre></div>
-            <p>Pod Security admission is built into modern Kubernetes. The <code>restricted</code> profile blocks privileged containers, host namespaces, and <code>hostPath</code> mounts, the exact things you exploited in step 6. Watch the API server reject the bad pod with a clear policy violation.</p>
+            <p>Pod Security admission is built into modern Kubernetes. The <code>restricted</code> profile blocks privileged containers, host namespaces, and <code>hostPath</code> mounts, the exact things you looked for in step 6. Watch the API server reject the bad pod with a clear policy violation.</p>
 
             <h3>9. Harden the network: default-deny</h3>
             <p><code>default-deny.yaml</code>:</p>
@@ -479,23 +492,24 @@ spec:
   podSelector: {}                # {} = an empty selector matches EVERY pod in the namespace
   policyTypes: [Ingress, Egress] # govern both inbound and outbound traffic...
                                  # ...and because no allow rules follow, both are denied by default</pre></div>
+            <p>Apply it:</p>
+<div class="code-block" data-lang="bash"><pre>kubectl apply -f default-deny.yaml   # the file names its own namespace; pods in secure-app can now neither send nor receive traffic</pre></div>
             <div class="highlight-box">
-            <p><strong>Important caveat most tutorials skip:</strong> kind's default CNI (kindnet) does <em>not</em> enforce NetworkPolicy, so the policy above will appear to do nothing. To actually see traffic get denied, recreate the cluster with the default CNI disabled and install Calico or Cilium:</p>
+            <p><strong>A policy only works if the cluster's network plugin enforces it.</strong> kind's default CNI (kindnet) does, and has since kind v0.24.0 (August 2024), so the policy above needs nothing else installed. Two exceptions accept the policy and ignore it: an older kind, and some Windows machines with WSL2, whose Linux kernel lacks a module kindnet needs. If yours is one of those, or you want to practice with Calico, follow <a href="https://docs.tigera.io/calico/latest/getting-started/kubernetes/kind" target="_blank" rel="noopener noreferrer">Calico's guide for kind</a>. It builds a new cluster, named <code>dev</code>, so Goat, the <code>secure-app</code> namespace and the policy have to be set up again there. Delete that cluster too when you finish: <code>kind delete cluster --name dev</code>.</p>
             </div>
-<div class="code-block" data-lang="bash"><pre># add `networking: {disableDefaultCNI: true}` to kind-config.yaml, then:
-kind create cluster --name goat --config kind-config.yaml   # rebuild the cluster with NO default network plugin
-kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.28.0/manifests/calico.yaml   # install Calico, a CNI that DOES enforce NetworkPolicy
-kubectl -n secure-app apply -f default-deny.yaml   # re-apply the policy; now traffic actually gets blocked</pre></div>
             <h3>10. Tear it down</h3>
-<div class="code-block" data-lang="bash"><pre>kind delete cluster --name goat   # destroy the cluster and its Docker containers - complete, instant, and free</pre></div>
-            <p>Instant, complete, and free. Recreate the whole lab in thirty seconds whenever you want a clean slate.</p>
+<div class="code-block" data-lang="bash"><pre>kind delete cluster --name goat   # destroy the cluster and its Docker containers - complete, instant, and free
+
+# only if step 2 printed a context name: switch kubectl back to it, because deleting the cluster leaves none selected
+kubectl config use-context CHANGE-ME-name-from-step-2</pre></div>
+            <p>Instant and free. The <code>kubernetes-goat</code> folder, the scan report, the downloaded node image and the tools you installed stay on your computer until you delete them. Recreate the cluster and deploy Goat again whenever you want a clean slate.</p>
         </section>
 
         <section id="mistakes">
             <h2>Common mistakes</h2>
             <ul>
                 <li><strong>Running Kubernetes Goat on a real or shared cluster.</strong> It is deliberately vulnerable, so run it on laptop kind only.</li>
-                <li><strong>Expecting NetworkPolicy to work under kindnet.</strong> You need Calico or Cilium for enforcement.</li>
+                <li><strong>Expecting NetworkPolicy to work on an old kind.</strong> Before v0.24.0 (August 2024) kindnet ignored it; upgrade kind, or install Calico or Cilium.</li>
                 <li><strong>Skipping <code>kubectl auth can-i --list</code>.</strong> It is the fastest way to understand what a compromised pod can reach.</li>
                 <li><strong>Treating kube-bench output as a to-do list.</strong> Many controls are noise on a throwaway kind cluster; judgment about what matters is the point.</li>
                 <li><strong>Leaving the cluster running.</strong> It costs nothing but eats RAM, so run <code>kind delete cluster</code> when done.</li>

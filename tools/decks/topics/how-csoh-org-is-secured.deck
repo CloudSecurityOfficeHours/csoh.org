@@ -1,6 +1,6 @@
 title: How csoh.org Is Secured
 page: how-csoh-org-is-secured.html
-as-of: 2026-12-22
+as-of: 2026-12-23
 promise: Being static erases whole classes of vulnerability; on top sit strict browser and transport controls, hash-pinned assets and keyless deploys.
 
 == The short version
@@ -22,11 +22,11 @@ On top of that the site runs a deliberately strict set of browser and transport 
 == The biggest control: it's a static site
 layout: text
 section: static
-The most important decision came before any header was set. No application server, database, login, session, or user input that reaches a backend. That removes most of the OWASP Top 10 by construction.
+The most important decision came before any header was set. No application server, database, login, session, or user input that reaches a backend. That removes several of the OWASP Top 10 by construction.
 notes:
 The most important security decision was made before any header was set: csoh.org is static HTML. There is no application server, no database, no login, no session, and no user-supplied input that reaches a backend. A visitor's browser downloads files and renders them; nothing they send is executed anywhere.
 
-That one property removes most of the OWASP Top 10 by construction. There is no SQL to inject, no server-side deserialization, no authentication to bypass, no session to hijack, and no SSRF surface.
+That one property removes several of the OWASP Top 10 by construction. There is no SQL to inject, no server-side deserialization, no authentication to bypass, no session to hijack, and no SSRF surface.
 
 == What is left to defend
 layout: figure
@@ -74,7 +74,7 @@ form-action 'self';
 object-src 'none'
 ```
 notes:
-This is the rest of the policy. frame-src is the third directive that allows other hosts, and it allows four embed sources: YouTube for session recordings, the Wayback Machine for archived snapshots of dead links, and Google Docs and Drive for the slide decks on the presentations page.
+This is the rest of the policy. frame-src is the third directive that allows other hosts, and it allows four embed sources: YouTube for session recordings, the Wayback Machine for archived snapshots of dead links, and Google Docs and Drive for the slide decks on the presentations page and many other pages.
 
 frame-src and frame-ancestors point in opposite directions. frame-src is what this site may embed. frame-ancestors 'none' is who may embed this site, and the answer to that is still nobody, so framing of this site is denied.
 
@@ -85,9 +85,9 @@ The page calls the three directives that allow outside hosts the honest part of 
 == An injected script does not run
 layout: text
 section: csp
-script-src 'self' has no inline allowance, so an injected <script> does not run, and CI rejects inline script blocks. To check the rest, grep the repository for <script src:
-- Every hit is same-origin
-- Every hit carries an integrity attribute
+script-src 'self' has no inline allowance, so an injected <script> does not run, and CI rejects inline script blocks. For the rest, grep the site's HTML pages for <script src:
+- Every tag is same-origin
+- Every tag carries an integrity attribute
 notes:
 Because script-src is 'self' with no inline allowance, an injected script simply does not run. The browser refuses it.
 
@@ -95,7 +95,7 @@ To keep that guarantee honest, a CI gate rejects any inline script block in the 
 
 Every script the site does load is same-origin and pinned with a Subresource Integrity hash: our own main.js and its per-page companions, plus two third-party libraries vendored into /vendor/ and served from our own origin rather than pulled from a CDN. There is no script src anywhere in the site's HTML that points at another host, and none without an integrity attribute.
 
-The page calls that the stronger claim, and the checkable one. Grep the repository for script src, and every hit should satisfy both halves.
+The page calls that the stronger claim, and the checkable one. Grep the site's HTML pages for script src, and every tag should satisfy both halves.
 
 == The rest of the HTTP security headers
 layout: table
@@ -200,7 +200,7 @@ The edits are labeled CSOH LOCAL MODIFICATION in vendor/goatcounter-count.js, an
 == Supply chain: pinned actions and a scanned image
 layout: text
 section: supply-chain
-Check it in the public workflow files: every uses: line carries a 40-character SHA.
+Check it in the public workflow files: every third-party uses: line carries a 40-character SHA.
 - No client-side framework, no npm build
 - Third-party actions pinned to full commit SHAs, enforced by sha_pinning_required
 - A Trivy scan gates the GCP image deploy
@@ -211,9 +211,9 @@ The runtime dependency surface is close to zero: hand-written HTML, a few styles
 
 The automation that maintains the site, such as link checking, news updates and SEO audits, runs as GitHub Actions. Every third-party action is pinned to a full commit SHA, not a moving tag, so a hijacked tag can't swap in new code. The repository has GitHub's sha_pinning_required policy turned on, so a workflow that references an action by tag or branch is rejected by GitHub rather than by whoever happened to read the diff.
 
-That setting is not anonymously readable: its API endpoint answers 401 without an admin token. So the checkable half is the other direction. Every uses: line in the public workflow files carries a 40-character SHA with the release it corresponds to in a trailing comment, and a bare tag would not be permitted to run.
+That setting is not anonymously readable: its API endpoint answers 401 without an admin token. So the checkable half is the other direction. Every third-party uses: line in the public workflow files carries a 40-character SHA with the version it corresponds to in a trailing comment, and a bare tag would not be permitted to run.
 
-The one place a container image is built, for the GCP origin, runs a Trivy vulnerability scan as a gate. The deploy to that cloud does not proceed if the scan finds an unacceptable issue.
+Every container image we build, all of them for Google Cloud, goes through a Trivy vulnerability scan as a gate. The deploy to that cloud does not proceed if the scan finds an unacceptable issue.
 
 == The web-reading job's tool allowlist
 layout: text
@@ -296,14 +296,14 @@ section: ci
 row: Gate | What it catches
 row: Nothing the CSP would block | Inline <script>/<style>, style and on* attributes, unlisted sources
 row: URL safety | Shorteners, throwaway TLDs, lookalike hosts
-row: HTML validation | W3C validator, JSON-LD validity and image dimensions
+row: HTML validation | W3C validator, JSON-LD validity and SVG dimensions
 row: Workflow, YAML and Python lint | actionlint with shellcheck, yamllint and ruff
 row: Mobile layout | Overflow at phone width, tap targets under 40px, spilling hero headings
 Six required checks hard-block a merge on main: ruff, actionlint, yamllint, validate-html, check-urls and check-mobile-layout.
 notes:
 Several checks run on every change, so the guarantees above can't quietly erode. Six of them are required status checks on main and hard-block a merge: ruff, actionlint, yamllint, validate-html, check-urls, and check-mobile-layout. The rest run on the pull request and report there, and three live checks run after publish and fail the deploy itself.
 
-The gate for anything the CSP would block rejects inline script and style blocks, style attributes, on* event handlers, javascript: URLs, and any script, stylesheet, image or frame source the policy does not list, keeping the strict CSP enforceable. URL safety runs every outbound link through static checks for link shorteners, throwaway top-level domains, lookalike hosts and similar red flags, with redirects followed so the final destination is what gets judged. The page says it is not a reputation lookup, and it will not catch a legitimate domain that has just been compromised. HTML validation is the W3C validator plus checks for structured-data validity and image dimensions. actionlint with shellcheck, yamllint and ruff catch mistakes in the automation itself before it runs. The mobile layout gate renders a sample of pages at phone width and fails the pull request on horizontal overflow, tap targets under 40px, or a hero heading that spills past the viewport.
+The gate for anything the CSP would block rejects inline script and style blocks, style attributes, on* event handlers, javascript: URLs, and any script, stylesheet, image or frame source the policy does not list, keeping the strict CSP enforceable. URL safety runs every outbound link through static checks for link shorteners, throwaway top-level domains, lookalike hosts and similar red flags, with redirects followed so the final destination is what gets judged. The page says it is not a reputation lookup, and it will not catch a legitimate domain that has just been compromised. HTML validation is the W3C validator plus checks for structured-data validity and SVG dimensions. actionlint with shellcheck, yamllint and ruff catch mistakes in the automation itself before it runs. The mobile layout gate renders a sample of pages at phone width and fails the pull request on horizontal overflow, tap targets under 40px, or a hero heading that spills past the viewport.
 
 You do not have to take the list on faith. The ruleset is public and readable without a token: curl https://api.github.com/repos/CloudSecurityOfficeHours/csoh.org/rulesets/12819332 lists all six contexts under required_status_checks. The anonymous view omits bypass_actors, which the deployment page writes out in full instead.
 
@@ -312,12 +312,12 @@ None of these can modify the site: they inspect the source and the published sit
 == Live checks fail the deploy itself
 layout: compare
 section: ci
-col: Security-header drift | Cloudflare Terraform values against what csoh.org serves | 40 cache-busted requests, so it lands on every origin | Scope: the edge and CloudFront, not nginx
+col: Security-header drift | Cloudflare Terraform values against what csoh.org serves | 40 cache-busted requests, to sample the origins | Scope: the edge and CloudFront, not nginx
 col: Asset integrity | Re-derives the SHA-384 of every ?v= asset, edge and origins | Compares it with the page's integrity attribute | Scope: four shared assets plus noscript.css
 col: robots.txt parity | Compares robots.txt at the edge and each origin | Against the copy in the repo | Catches a dashboard rewrite Terraform would miss
 A control declared in Git but not present at the edge is worth nothing.
 notes:
-After each publish, a checker reads the header values out of the Cloudflare Terraform in the repo and compares them against what csoh.org serves, over 40 cache-busted requests so it lands on every origin behind the load balancer. A control declared in Git but not present at the edge is worth nothing, so any missing or altered header fails the deploy rather than sitting there unnoticed. Its scope is the edge, and a second run of the same checker against the CloudFront hostname covers that origin's own copy. The nginx config is not checked by CI.
+After each publish, a checker reads the header values out of the Cloudflare Terraform in the repo and compares them against what csoh.org serves, over 40 cache-busted requests to sample the origins behind the load balancer. A control declared in Git but not present at the edge is worth nothing, so any missing or altered header fails the deploy rather than sitting there unnoticed. Its scope is the edge, and a second run of the same checker against the CloudFront hostname covers that origin's own copy. The nginx config is not checked by CI.
 
 The same job fetches the published home page through the edge and then from each origin by name, re-derives the SHA-384 hash of every versioned asset it references, meaning anything carrying a ?v= cache-bust key, from what that host returns, and compares it with the integrity attribute the page declares. A stale cache or a bad publish is caught in CI instead of in someone's browser.
 

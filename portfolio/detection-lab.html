@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-05-04">
-    <meta property="article:modified_time" content="2026-10-25">
+    <meta property="article:modified_time" content="2026-12-23">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Portfolio Projects">
     <meta property="article:tag" content="detection engineering portfolio">
@@ -61,10 +61,10 @@
       "@type": "HowTo",
       "name": "Build 5 detections in a lab SIEM",
       "description": "Stand up a free SIEM, ship CloudTrail to it, write Sigma rules for 5 MITRE ATT&CK Cloud techniques, and validate with Stratus Red Team. Step-by-step walkthrough.",
-      "totalTime": "PT8H",
+      "totalTime": "PT10H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-05-04",
-      "dateModified": "2026-10-25",
+      "dateModified": "2026-12-23",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -293,7 +293,7 @@
     </section>
     <main class="container contribute-article" id="main-content">
 
-        <p class="page-meta"><time datetime="2026-10-25">Last updated <strong>2026-10-25</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/detection-lab.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/detection-lab.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
 
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~10 hours &nbsp;·&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;·&nbsp; <strong>Stack:</strong> AWS · CloudTrail · SIEM (Wazuh / Elastic / Matano) · Sigma · Stratus Red Team</p>
@@ -321,7 +321,7 @@
             <ul>
                 <li>A working SIEM (Wazuh, Elastic, or Matano) ingesting CloudTrail from your own account.</li>
                 <li>5 Sigma rules (or vendor-specific equivalents) mapped to MITRE ATT&amp;CK Cloud techniques.</li>
-                <li>Validation evidence: a Stratus Red Team run that triggered each detection.</li>
+                <li>Validation evidence for each detection: a Stratus Red Team run where one matches, or your own test where none does.</li>
                 <li>A write-up explaining the rationale, the false-positive analysis, and the tuning you did.</li>
                 <li>Bonus: a one-pager mapping your coverage against the MITRE ATT&amp;CK Cloud matrix.</li>
             </ul>
@@ -330,7 +330,7 @@
         <section id="prereqs">
             <h2>Prerequisites</h2>
             <ul>
-                <li>An AWS account with CloudTrail enabled.</li>
+                <li>An AWS account with CloudTrail enabled. If you open a new one, choose AWS's "advanced" sign-up: the simpler one has no multi-region features, and step 3 needs a multi-region trail.</li>
                 <li><a href="/cloud-security-home-lab.html">Home lab guardrails</a>: this project generates extra log volume and you don't want a runaway bill.</li>
                 <li>Comfort with Linux and at least one query language (KQL, SPL, Lucene, or SQL).</li>
                 <li>Docker (for the SIEM stack).</li>
@@ -340,23 +340,24 @@
         <section id="steps">
             <h2>Step-by-step</h2>
             <h3>1. Pick your SIEM</h3>
-            <p>Three solid free options:</p><ul><li><strong><a href="https://wazuh.com/" target="_blank" rel="noopener noreferrer">Wazuh</a></strong>: free, self-hosted, includes the analytics layer. Good if you want to run everything on one EC2 box.</li><li><strong><a href="https://www.elastic.co/security" target="_blank" rel="noopener noreferrer">Elastic Security</a></strong>: free tier on Elastic Cloud or self-hosted. Mature rule library; what most enterprises run.</li><li><strong><a href="https://www.matanosecurity.com/" target="_blank" rel="noopener noreferrer">Matano</a></strong>: serverless, S3-native, written for cloud detection from the ground up. Best signal-to-resume-noise ratio, with a caveat: the <a href="https://github.com/matanolabs/matano" target="_blank" rel="noopener noreferrer">repository</a> has had no commits since January 2025, so check it still deploys before you commit ten hours to it.</li></ul>
+            <p>Three solid free options:</p><ul><li><strong><a href="https://wazuh.com/" target="_blank" rel="noopener noreferrer">Wazuh</a></strong>: free, self-hosted, includes the analytics layer. Good if you want to run everything on one EC2 box, but it needs at least 4 CPU cores, 8 GB of RAM and 50 GB of disk, and AWS bills an instance that size for every hour it runs.</li><li><strong><a href="https://www.elastic.co/security" target="_blank" rel="noopener noreferrer">Elastic Security</a></strong>: free if you host it yourself (the Basic tier), or a 14-day trial on Elastic Cloud. Mature rule library; what most enterprises run.</li><li><strong><a href="https://www.matanosecurity.com/" target="_blank" rel="noopener noreferrer">Matano</a></strong>: serverless, S3-native, written for cloud detection from the ground up. Best signal-to-resume-noise ratio, with a caveat: the <a href="https://github.com/matanolabs/matano" target="_blank" rel="noopener noreferrer">repository</a> has had no commits since January 2025, so check it still deploys before you commit ten hours to it.</li></ul>
             <h3>2. Stand up the SIEM</h3>
-            <p>For Wazuh: <code>docker compose up -d</code> with the official compose file gets you running locally in 10 minutes. For Matano: deploy via AWS CDK to a new sub-account.</p>
+            <p>For Wazuh: clone the official <code>wazuh-docker</code> repository and follow its <a href="https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html" target="_blank" rel="noopener noreferrer">single-node guide</a>, which has you generate certificates and passwords before <code>docker compose up -d</code>. The stack opens its ports on every network interface, so on EC2 allow only your own IP address in the security group. For Matano: deploy with the <code>matano</code> CLI to a new sub-account.</p>
             <h3>3. Wire CloudTrail into it</h3>
-            <p>Configure CloudTrail to write to S3, then have the SIEM read from S3 (Matano native; Wazuh + Filebeat for the others). Confirm events are flowing by signing into the AWS console and verifying the sign-in event lands in the SIEM within ~5 minutes.</p>
+            <p>Configure CloudTrail to write to S3 (if you already have a trail, use it, because AWS bills a second copy of the same events), then have the SIEM read from S3 (Matano natively; Wazuh through the AWS module on a Wazuh agent, which you install beside the Docker stack; Elastic with the AWS integration on an Elastic Agent). Confirm events are flowing by signing into the AWS console and verifying the sign-in event lands in the SIEM. Allow about 15 minutes, and use a multi-region trail, because AWS can record a sign-in in a different region from the one you work in.</p>
             <h3>4. Pick 5 ATT&amp;CK techniques to cover</h3>
-            <p>Don't pick at random. Choose techniques that are (a) common, (b) detectable in CloudTrail, and (c) mapped to real attacker behavior. Recommended starter set:</p><ul><li><strong>T1078.004</strong>: Valid Accounts: Cloud Accounts (impossible-travel sign-ins).</li><li><strong>T1098.001</strong>: Account Manipulation: Additional Cloud Credentials (CreateAccessKey on an existing user).</li><li><strong>T1530</strong>: Data from Cloud Storage (large S3 GetObject volume from a single principal).</li><li><strong>T1685.002</strong>: Disable or Modify Tools: Disable or Modify Cloud Log (CloudTrail StopLogging or DeleteTrail).</li><li><strong>T1538</strong>: Cloud Service Dashboard (unusual ConsoleLogin from a service account).</li></ul>
+            <p>Don't pick at random. Choose techniques that are (a) common, (b) detectable in CloudTrail, and (c) mapped to real attacker behavior. Recommended starter set:</p><ul><li><strong>T1078.004</strong>: Valid Accounts: Cloud Accounts (impossible-travel sign-ins).</li><li><strong>T1098.001</strong>: Account Manipulation: Additional Cloud Credentials (CreateAccessKey on an existing user).</li><li><strong>T1530</strong>: Data from Cloud Storage (large S3 GetObject volume from a single principal). GetObject is a data event, off by default and billed per event, so turn on S3 data events for one lab bucket only, never the bucket that receives your logs.</li><li><strong>T1685.002</strong>: Disable or Modify Tools: Disable or Modify Cloud Log (CloudTrail StopLogging or DeleteTrail).</li><li><strong>T1538</strong>: Cloud Service Dashboard (unusual ConsoleLogin from a service account).</li></ul>
             <h3>5. Write the detections</h3>
-            <p>For each technique, write the rule in <a href="https://github.com/SigmaHQ/sigma" target="_blank" rel="noopener noreferrer">Sigma</a> and compile it to your SIEM's native query language. Commit both versions to your repo. Annotate each rule with the MITRE ID and a short "why this matters" note.</p>
+            <p>For each technique, write the rule in <a href="https://github.com/SigmaHQ/sigma" target="_blank" rel="noopener noreferrer">Sigma</a>. Impossible travel and bulk GetObject compare several events, so they need a Sigma correlation rule. For Elastic, compile each rule to a native query and commit both versions to your repo. Wazuh runs Sigma rules itself, in a slightly different layout, and Matano imports them, so commit the version you loaded. If your SIEM does not take correlation rules, write those two in its own language. Annotate each rule with the MITRE ID and a short "why this matters" note.</p>
             <h3>6. Test with Stratus Red Team</h3>
-            <p><a href="https://github.com/DataDog/stratus-red-team" target="_blank" rel="noopener noreferrer">Stratus Red Team</a> from Datadog emulates real attack techniques against AWS. For each of your 5 detections, run the corresponding stratus technique and confirm your rule fires.</p><div class="code-block" data-lang="bash"><pre>stratus list aws
-stratus warmup aws.credential-access.ec2-get-password-data
-stratus detonate aws.credential-access.ec2-get-password-data</pre></div>
+            <p><a href="https://github.com/DataDog/stratus-red-team" target="_blank" rel="noopener noreferrer">Stratus Red Team</a> from Datadog emulates real attack techniques against AWS. Install it, sign in to your lab account with administrator rights and set a region (it won't run without one), as steps 1 and 5 of the <a href="../homelab/break-and-detect-aws.html#steps">break-and-detect lab</a> show. For each of your 5 detections, run the corresponding stratus technique if there is one, and confirm your rule fires. Stratus covers StopLogging and DeleteTrail, CreateAccessKey, and a console login without MFA. Test the other two by hand: sign in again through a VPN in another country, and download a lab bucket full of small files. The last line below removes what Stratus created: run it after every technique.</p><div class="code-block" data-lang="bash"><pre>stratus list --platform aws
+stratus warmup aws.defense-evasion.cloudtrail-stop
+stratus detonate aws.defense-evasion.cloudtrail-stop
+stratus cleanup aws.defense-evasion.cloudtrail-stop</pre></div>
             <h3>7. Tune false positives</h3>
             <p>Run the rules against a week of normal CloudTrail and document every false positive. Tune. Document the tuning logic in your write-up. This is the part that separates real detection engineering from "I copied a rule from a blog."</p>
             <h3>8. Build the coverage map</h3>
-            <p>Use the <a href="https://attack.mitre.org/matrices/enterprise/cloud/" target="_blank" rel="noopener noreferrer">MITRE ATT&amp;CK Navigator</a> to colour the techniques you cover. Export as JSON, commit to the repo, embed the screenshot in the write-up.</p>
+            <p>Use the <a href="https://mitre-attack.github.io/attack-navigator/" target="_blank" rel="noopener noreferrer">MITRE ATT&amp;CK Navigator</a> to colour the techniques you cover. Export as JSON, commit to the repo, embed the screenshot in the write-up.</p>
         </section>
 
         <section id="managers">
@@ -377,7 +378,7 @@ stratus detonate aws.credential-access.ec2-get-password-data</pre></div>
                 <li>Writing the rule and never running the attack. If you didn't validate it fires, you don't know it fires.</li>
                 <li>Skipping the false-positive analysis. Untuned detections are alert-fatigue factories.</li>
                 <li>Hardcoding usernames or account IDs into rules. Use variables / parameters.</li>
-                <li>Standing up the SIEM and never tearing it down. Wazuh on an idle EC2 instance bills 24/7.</li>
+                <li>Standing up the SIEM and never tearing it down. Wazuh on an idle EC2 instance bills 24/7. When you finish, run <code>stratus cleanup --all</code>, turn off S3 data events, and delete the SIEM and any access key you made so it could read your logs. If you made the trail only for this project, delete the trail first, then empty and delete its bucket.</li>
             </ul>
         </section>
 

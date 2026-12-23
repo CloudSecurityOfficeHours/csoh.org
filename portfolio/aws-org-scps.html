@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-05-04">
-    <meta property="article:modified_time" content="2026-05-04">
+    <meta property="article:modified_time" content="2026-12-23">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Portfolio Projects">
     <meta property="article:tag" content="aws organization tutorial">
@@ -61,10 +61,10 @@
       "@type": "HowTo",
       "name": "Build a multi-account AWS Org with SCPs",
       "description": "Step-by-step walkthrough: build a 3-account AWS Organization with IAM Identity Center, baseline guardrail SCPs, and centralized CloudTrail.",
-      "totalTime": "PT8H",
+      "totalTime": "PT6H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-05-04",
-      "dateModified": "2026-05-04",
+      "dateModified": "2026-12-23",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -293,7 +293,7 @@
     </section>
     <main class="container contribute-article" id="main-content">
 
-        <p class="page-meta"><time datetime="2026-05-04">Last updated <strong>2026-05-04</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/aws-org-scps.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> · <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> · <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/portfolio/aws-org-scps.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
 
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~6 hours &nbsp;·&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;·&nbsp; <strong>Stack:</strong> AWS · Terraform · IAM Identity Center · SCPs</p>
@@ -321,7 +321,7 @@
             <ul>
                 <li>A public Terraform repo that spins up a 3-account AWS Organization (management + workload + audit).</li>
                 <li>IAM Identity Center configured with one permission set and one assignment.</li>
-                <li>A baseline of SCPs covering: deny root usage, require MFA, deny region usage outside a chosen region, enforce IMDSv2.</li>
+                <li>A baseline of SCPs covering: deny root usage, deny disabling CloudTrail, deny region usage outside a chosen region, enforce IMDSv2. (MFA is enforced in IAM Identity Center, not by an SCP.)</li>
                 <li>Centralized CloudTrail in the audit account writing to an S3 bucket with object-lock.</li>
                 <li>A README explaining each design choice and the trade-off you considered.</li>
             </ul>
@@ -330,7 +330,7 @@
         <section id="prereqs">
             <h2>Prerequisites</h2>
             <ul>
-                <li>An AWS account that will become your Organization management account (use a separate email; don't use your existing personal account).</li>
+                <li>An AWS account that will become your Organization management account (use a separate email; don't use your existing personal account). Creating the organization moves an account on the Free plan to the Paid plan and ends its credits at once, so from then on AWS can bill your card. If you open a new account for this, choose AWS's "advanced" sign-up: the simpler one leaves out AWS Organizations and IAM Identity Center.</li>
                 <li><a href="/cloud-security-home-lab.html">Budget guardrails</a> on the management account.</li>
                 <li>Terraform 1.x and the AWS provider.</li>
                 <li>Comfort with HCL and the AWS console; this isn't a beginner project.</li>
@@ -342,11 +342,16 @@
             <h3>1. Plan the account layout on paper first</h3>
             <p>Sketch it: <code>management</code>, <code>workload-prod</code>, <code>workload-dev</code>, <code>audit</code>. (You can collapse <code>workload-prod/dev</code> for cost.) Decide which account owns CloudTrail, which OU each account lives in, and which SCPs apply at the OU vs root level.</p>
             <h3>2. Bootstrap the management account</h3>
-            <p>In the management account, enable AWS Organizations and create a Terraform IAM user (or, better, a role assumed via federated SSO). Store its credentials in <code>~/.aws/credentials</code> as a named profile.</p>
+            <p>Don't turn on AWS Organizations by hand: the Terraform in the next step creates it, and fails if it already exists. In the management account, create a Terraform IAM user with administrator rights (or, better, a role assumed via federated SSO). Store its credentials in <code>~/.aws/credentials</code> as a named profile.</p>
             <h3>3. Terraform the OU structure</h3>
             <p>Create three OUs: <code>Workloads</code>, <code>Audit</code>, <code>Sandbox</code>. The <code>aws_organizations_organizational_unit</code> resource is what you want.</p><div class="code-block" data-lang="hcl"><pre>resource "aws_organizations_organization" "this" {
-  feature_set = "ALL"
+  feature_set          = "ALL"
   enabled_policy_types = ["SERVICE_CONTROL_POLICY"]
+  # Lets CloudTrail and IAM Identity Center work across the organization.
+  aws_service_access_principals = [
+    "cloudtrail.amazonaws.com",
+    "sso.amazonaws.com",
+  ]
 }
 
 resource "aws_organizations_organizational_unit" "workloads" {
@@ -354,19 +359,26 @@ resource "aws_organizations_organizational_unit" "workloads" {
   parent_id = aws_organizations_organization.this.roots[0].id
 }</pre></div>
             <h3>4. Create the member accounts</h3>
-            <p>Use <code>aws_organizations_account</code> to create the workload and audit accounts. AWS issues each one a unique email (use Gmail's <code>+</code> aliasing or a catch-all).</p>
+            <p>Use <code>aws_organizations_account</code> to create the workload and audit accounts. You must give each one its own email address that no other AWS account uses (Gmail's <code>+</code> aliasing or a catch-all works). Set <code>parent_id</code> to put the workload account in the Workloads OU; otherwise it sits at the root, where the SCPs in the next step don't reach it.</p>
             <h3>5. Write your first SCP</h3>
-            <p>Start with <strong>deny root user activity</strong>, the simplest non-trivial guardrail. Then add: deny disabling CloudTrail, deny regions other than us-east-1, require IMDSv2 on EC2 launches, require MFA for sensitive actions. Apply at the Workloads OU.</p>
+            <p>Start with <strong>deny root user activity</strong>, the simplest non-trivial guardrail. Then add: deny disabling CloudTrail, deny regions other than us-east-1, and require IMDSv2 on EC2 launches. Leave MFA to IAM Identity Center, which asks for it by default. An SCP cannot see that MFA: depending on how it is written, it blocks your Identity Center user anyway or does nothing. Apply at the Workloads OU.</p>
             <h3>6. Set up IAM Identity Center</h3>
-            <p>Enable Identity Center in the management account, create one permission set called <code>AdminAccess</code>, create one user (yourself), and assign that user to one account via the permission set. Sign in to the user portal and confirm SSO works end-to-end.</p>
+            <p>Enable Identity Center in the management account, by hand in the console: AWS's API refuses to create it there. Then create one permission set with less than administrator rights (<code>PowerUserAccess</code>, for example), create one user (yourself), and assign that user to the workload account via the permission set. Sign in to the AWS access portal and confirm SSO works end-to-end.</p>
             <h3>7. Centralize CloudTrail in the audit account</h3>
-            <p>Enable an organization trail from the management account writing to a bucket <em>in the audit account</em>. Configure the bucket with object-lock (compliance mode, short retention so you can delete the lab later) and bucket policies that prevent deletion.</p>
+            <p>Enable an organization trail from the management account writing to a bucket <em>in the audit account</em>. Configure the bucket with object-lock (compliance mode, short retention so you can delete the lab later) and bucket policies that prevent deletion. The bucket policy also has to let CloudTrail write, and names the trail by its ARN: <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-and-update-an-organizational-trail-by-using-the-aws-cli.html" target="_blank" rel="noopener noreferrer">start from AWS's example</a>. To build in the audit account, Terraform needs a second <code>aws</code> provider that assumes the <code>OrganizationAccountAccessRole</code> role AWS creates there. Create the accounts first, then pass that provider the audit account's ID as a variable.</p>
             <h3>8. Test the guardrails by trying to violate them</h3>
-            <p>Sign into a workload account, try to launch an instance in a forbidden region, try to disable CloudTrail, try to launch with IMDSv1. The SCPs should block each one. Screenshot every denial.</p>
+            <p>Sign into the workload account through the access portal and open AWS CloudShell, which uses the same sign-in. Try to list EC2 instances in a forbidden region. Try to launch one in us-east-1 with IMDSv1, adding <code>--dry-run</code> so that nothing starts if the policy is wrong. Then create a small trail there and try to stop it: no member account can stop the organization trail, so testing on that one proves nothing. Look for "service control policy" in each error. The SCPs should block each one. Screenshot every denial.</p>
             <h3>9. Document the design decisions</h3>
             <p>In the README, explain why three accounts, why these SCPs, what threat model each one addresses, what you would add for production, and what you skipped and why. This is the section hiring managers actually read.</p>
             <h3>10. Tear down (or keep)</h3>
-            <p>This lab can stay running cheaply if you keep CloudTrail volume low. The org itself costs nothing. Or destroy when done; closing accounts in Organizations takes 90 days though, so factor that in.</p>
+            <p>This lab can stay running cheaply if you keep CloudTrail volume low. The org itself costs nothing. Or tear it down, in this order:</p>
+            <ol>
+                <li>In the management account, delete the organization trail. Trails outlive the accounts they log, so this comes first.</li>
+                <li>Detach your SCPs, then delete the step 8 test trail in the workload account.</li>
+                <li>Close the workload and audit accounts on the AWS accounts page of the AWS Organizations console. Their buckets and the locked logs go with them.</li>
+                <li>If you opened the management account only for this lab, wait until both show as closed, then sign in as its root user and close it too, from its Account page. If you are keeping it, delete the Terraform user and its access key.</li>
+            </ol>
+            <p>Don't use <code>terraform destroy</code>: by default it tries to remove the member accounts from the organization instead of closing them. <strong>What you can't undo:</strong> you can reopen a closed account for 90 days, and after that never. Its email address can't be used for another AWS account. You can't delete the organization until those 90 days are over, and deleting it is permanent: your SCPs and Identity Center users go too. <strong>What still costs money:</strong> the logs in the audit bucket until you close that account, anything you run in the management account, which stays open on the Paid plan until you close it, and a final bill for whatever you used before closing.</p>
         </section>
 
         <section id="managers">
@@ -375,7 +387,7 @@ resource "aws_organizations_organizational_unit" "workloads" {
                 <li>Your Terraform is modular and re-usable, not one giant <code>main.tf</code>.</li>
                 <li>Your SCPs include comments explaining the threat each one addresses.</li>
                 <li>You used <code>aws_iam_policy_document</code> data sources rather than inlining JSON, which shows you've worked with IAM at scale.</li>
-                <li>Your README discusses trade-offs ("I considered ControlTower but chose hand-rolled SCPs because…").</li>
+                <li>Your README discusses trade-offs ("I considered Control Tower but chose hand-rolled SCPs because…").</li>
                 <li>You can speak to what you'd change for production scale (account vending automation, AFT, Service Catalog, etc.).</li>
             </ul>
         </section>
