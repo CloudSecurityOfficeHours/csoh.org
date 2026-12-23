@@ -1,6 +1,6 @@
 title: Entra ID Actor Token 2025
 page: breaches/beginner/entra-id-actor-token.html
-as-of: 2026-12-19
+as-of: 2026-12-22
 promise: A researcher found that an Actor token, a pass Microsoft's own services use, could have let an attacker act as anyone in any organization on Entra ID, Microsoft's sign-in service, in its public cloud. Microsoft fixed it three days after his report.
 
 == At a glance
@@ -42,7 +42,7 @@ idea: API | A way for one program to ask a service for data or changes. Azure AD
 idea: Global Administrator | The most powerful role, or set of permissions, in a tenant. Whoever acts as one runs the whole tenant.
 notes:
 Here are the other three ideas.
-An Actor token is a special token that Microsoft's own services use to act for a user when they talk to each other. Microsoft never documented it in public. The whole flaw in this story turns on it.
+An Actor token is a special token that Microsoft's own services use to act for a user when they talk to each other. The whole flaw in this story turns on it.
 An API is a way for one program to ask a service for data or changes, sending a token instead of a password. Azure AD Graph was an older API for reading and changing what Entra ID holds. Microsoft was moving everyone to a newer one, Microsoft Graph, but the old one still answered.
 A Global Administrator, or Global Admin for short, holds the most powerful role in a tenant. A role is a set of permissions. A Global Administrator can change every user, group and setting in the tenant, so whoever acts as one runs the whole tenant. In this story, an attacker could act as one without ever knowing their password.
 
@@ -125,7 +125,7 @@ why: Azure AD Graph was old, and most programs had moved off it. Nobody adds to 
 word: Blast radius | How far the damage from one flaw or one stolen secret can spread.
 notes:
 Azure AD Graph checked that the user named in the outer token was real, and then answered. It never asked whether the Actor token came from the same tenant as that user. That one missing check turned a tool for Microsoft's own services into a way into other tenants.
-The flaw sat in the service every tenant shares. So its blast radius was every tenant in Microsoft's public cloud. Microsoft also runs separate national clouds. Mollema thought those were probably not affected, but he had none to test.
+The flaw sat in the service every tenant shares. So its blast radius was every tenant in Microsoft's public cloud. Microsoft also runs separate national clouds. Mollema thought an attacker in the public cloud probably could not reach those, but he had none to test.
 In the tower, the old records counter checks that the staff number belongs to someone at the company named on the note. It never checks which company the crew pass was issued for. So it hands over that company's files.
 Azure AD Graph was old, and most programs had already moved off it. Old APIs like that get little attention. Nobody adds to them, so nobody looks at their old assumptions again.
 Initial access is the step where an attacker first gets into someone else's system. Here it was the old API answering for another tenant.
@@ -159,17 +159,17 @@ On the technical page this step is Discovery. T1087.004 Account Discovery: Cloud
 layout: step
 stage: 06
 phase: Acting as the Top Admin
-If the netId was a Global Administrator's, the attacker could act as them and hold the whole tenant, even adding lasting access. Conditional Access and MFA never ran, because nobody signed in.
+An ordinary user's netId was enough to list the Global Administrators. Acting as one, the attacker held the whole tenant and could add lasting access. Conditional Access and MFA never ran, because nobody signed in.
 picture: With the top manager's number on the note, the counter treats the holder as that manager. The route skips the front desk, with its photo ID and phone code.
 why: MFA and Conditional Access guard the moment of signing in, and this route never signed in.
 word: MFA (multi-factor authentication) | Asking for a second proof at sign-in, such as a code sent to a phone, as well as a password.
 notes:
-If the netId the attacker found belonged to a Global Administrator, they could act as that admin and hold the whole tenant. They could read its list of users and groups, and change who belongs to which group and role. They could change how the tenant's apps are set up. They could also give themselves lasting access in the usual ways. That would keep working after the token's 24 hours ran out.
+An ordinary user's netId was enough to list the tenant's Global Administrators and their netIds. With one of those, the attacker could act as that admin and hold the whole tenant. They could read its list of users and groups, and change who belongs to which group and role. They could change how the tenant's apps are set up. They could also give themselves lasting access in the usual ways. That would keep working after the token's 24 hours ran out.
 Conditional Access never ran, because nobody signed in. MFA never asked for a second proof, for the same reason. No setting could have blocked it, even in tenants with careful hardening. Hardening means tightening a system's settings to a known safe standard. Here it made no difference.
 In the tower, with the top manager's staff number on the note, the old counter treats the holder as that manager. The front desk would check photo ID and send a code to the manager's phone. But this route never passes the front desk, so none of that happens.
 On the technical page this step is Impact. T1098 Account Manipulation.
 
-== Reading left no record, and changes were logged under a misleading name
+== Reading left no record; changes were usually logged under a misleading name
 layout: step
 stage: 07
 phase: Almost No Record
@@ -179,8 +179,8 @@ why: The tokens were handed out without any record, and the old API kept none fo
 word: Audit log | A record a service keeps of who changed what, and when.
 notes:
 Getting the Actor token, making the outer token and reading the whole tenant each left no record in the target tenant. Only changes reached its audit log. Even those entries mixed two identities. One was the Global Administrator's sign-in name. The other was the name of Exchange. Exchange is Microsoft's email service, and one of the services that use Actor tokens.
-That looks like a Microsoft service doing something odd, not like a break-in. So a victim could not tell whether anyone had been inside.
-In the tower, the old counter keeps no visitor book for people who only read files. Changes do get written down, under the manager's name but signed "mail room". Anyone reading the book later sees what looks like the building's own staff at work.
+To anyone who does not know this sign, it looks like a real Global Administrator at work, not like a break-in. So a victim could not tell whether anyone had been inside.
+In the tower, the old counter keeps no visitor book for people who only read files. Changes do get written down, under the manager's name but signed "mail room". Anyone reading the book later sees what looks like the manager at work.
 The tokens were handed out without any record, and the old API kept none for reads. With no record of reads, a victim could not tell whether anyone had looked.
 On the technical page this step is Defense Impairment. T1685.002 Disable or Modify Tools: Disable or Modify Cloud Log.
 
@@ -240,12 +240,12 @@ A JWT, or JSON Web Token, is a common token format: a few named fields, such as 
 layout: defenses
 defense: Step 4 | Retire your own old APIs, and push your vendors to retire theirs. | The flaw sat in an API Microsoft was already replacing. Move programs to new APIs, then switch old ones off where you can.
 defense: Step 5 | Treat internal ID numbers as private. | Hide user and tenant IDs in support tickets, screenshots and error messages. In systems you build, prefer IDs not handed out in order.
-defense: Step 6 | Keep few permanent Global Administrators, and give each a separate account for admin work. | Fewer permanent admins means fewer netIds to find. Grant the role only when needed, for a short time.
+defense: Step 6 | Keep few permanent Global Administrators, and give each a separate account for admin work. | This would not have stopped the flaw. Fewer permanent admins means fewer accounts that open the whole tenant. Grant the role only when needed.
 notes:
 Customers could not have stopped the flaw itself: only Microsoft could fix it. Each defense here is something a customer can do. It limits or catches one step, or applies that step's lesson to your own systems.
 For step four: retire your own old APIs, and push your vendors to retire theirs. The flaw sat in an API Microsoft was already replacing, whose old assumptions nobody had looked at again. Find which programs still use your old APIs, move them to the new ones, and then switch the old ones off where you can.
 For step five: treat internal ID numbers as private. Hide user and tenant IDs in support tickets, screenshots and error messages by default. In systems you build, prefer IDs that are not handed out in order, so guessing them is not free.
-For step six: keep few permanent Global Administrators, and give each a separate account for admin work. The attacker had to find a Global Administrator's netId. Fewer permanent admins means fewer of those numbers to find. Admin accounts used only for admin work leave fewer of them in guest invitations and shared documents. Grant the role only when it is needed, for a short time.
+For step six: keep few permanent Global Administrators, and give each a separate account for admin work. This would not have stopped the flaw: an ordinary user's netId was enough to list the Global Administrators and then act as one. It limits other attacks. Fewer permanent admins means fewer accounts that open the whole tenant. A separate admin account keeps that power off the one a person uses every day. Grant the role only when it is needed, for a short time.
 
 == How to limit the damage, continued
 layout: defenses

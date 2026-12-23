@@ -1,6 +1,6 @@
 title: Codecov Bash Uploader
 page: breaches/codecov-bash-uploader.html
-as-of: 2026-11-23
+as-of: 2026-12-22
 promise: In 2021 a key leaked by Codecov's Docker build let an attacker add one line to the Bash Uploader, exporting CI environments, periodically, for two months until a customer's hash check caught it.
 
 == At a glance
@@ -8,11 +8,11 @@ layout: stats
 stat: 2 | months undetected | January 31 to April 1, 2021
 stat: 1 | line of added bash | was the entire payload
 stat: 4 | organizations in the downstream list | HashiCorp's GPG signing key, Twilio, Rapid7, Confluent
-Found by a customer checking a hash, not by monitoring. The Bash Uploader is the script tens of thousands of CI pipelines download and execute on every build.
+Found by a customer checking a hash, not by monitoring. The Bash Uploader is the script thousands of projects' CI pipelines downloaded and executed on every build.
 notes:
 Start with the figures the page leads with.
 
-On January 31, 2021, an attacker exploited an error in Codecov's Docker image creation process to extract a Google Cloud Storage key, and used it to modify the Bash Uploader. That is the script tens of thousands of CI pipelines download and execute on every build to report coverage. CI is continuous integration, the automated pipeline that builds and tests code.
+On January 31, 2021, an attacker exploited an error in Codecov's Docker image creation process to extract a Google Cloud Storage key, and used it to modify the Bash Uploader. That is the script that thousands of projects' CI pipelines downloaded and executed on every build to report coverage. CI is continuous integration, the automated pipeline that builds and tests code.
 
 The change was a single added line that exported the CI environment to a server the attacker controlled. It ran undetected for two months, from January 31 to April 1, 2021.
 
@@ -43,7 +43,7 @@ The page does not date the downstream disclosures from HashiCorp, Twilio, Rapid7
 layout: flow
 step: 01 | Initial Access | A credential left in an image | T1552.001
 step: 02 | Supply Chain | Modify the script, repeatedly | T1195.002
-step: 03 | Credential Access | Everything the pipeline held | T1552.007
+step: 03 | Credential Access | Everything the pipeline held | T1552
 step: 04 | Detection | A customer compared two hashes | -
 step: 05 | Impact | Everyone else's pipelines | T1199
 Arrows follow the page's stage order.
@@ -62,17 +62,17 @@ technique: T1552.001 | Unsecured Credentials: Credentials In Files
 technique: T1078.004 | Valid Accounts: Cloud Accounts
 fact: Extracted | a Cloud Storage key with write access to the uploader's bucket
 fact: Why images leak | deleting a secret in a later layer does not remove it
-fact: Reach | a script tens of thousands of pipelines execute automatically
+fact: Reach | a script thousands of projects' pipelines ran automatically
 fact: Date | January 31, 2021
-One key, with no exploitation of the product itself, gave write access to an artifact tens of thousands of organizations fetch and execute automatically.
+One key, left in the public image of Codecov's self-hosted product, gave write access to an artifact thousands of projects fetched and ran.
 notes:
 Stage 01 is the way in. The page maps it to T1552.001, Credentials In Files, and T1078.004, Valid Accounts: Cloud Accounts.
 
 Container images are layered filesystems with history, and the page calls that history the trap. A secret used during a build and deleted in a later layer is still recoverable from the earlier one, and anyone who can pull the image can pull the layers.
 
-Codecov's image creation process contained an error of this shape, the page says, and it exposed a Google Cloud Storage key with write access to the storage bucket serving the Bash Uploader script. The page does not say which file or build step held the key, so do not describe one.
+Codecov's image creation process contained an error of this shape, the page says, and it exposed a Google Cloud Storage key with write access to the storage bucket serving the Bash Uploader script. The key was left in the public image of Codecov's own self-hosted product. The page does not say which file or build step held it, so do not describe one.
 
-Note the asymmetry the page points to: one key, no exploitation of the product itself, and write access to an artifact that tens of thousands of organizations fetch and execute automatically on every single build.
+Note the asymmetry the page points to: one key, left in that public image, and write access to an artifact that thousands of projects fetched and executed automatically on every single build. The page takes that count from BleepingComputer, whose search for the script's link found thousands of projects that were using it or had been. It counts projects that used the script, not victims.
 
 The next slide explains, in general terms, how a build secret can survive in an image layer.
 
@@ -107,7 +107,7 @@ It had no obfuscation, no second stage and no binary. The page says that restrai
 notes:
 Stage 02 is the supply-chain step. The page maps it to T1195.002, Compromise Software Supply Chain.
 
-The page credits the payload's restraint with letting it live for two months. It had no obfuscation, no second stage and no binary: one added line of bash that shipped the environment out. The script already collects coverage data and posts it over the network, so an extra outbound call is close to invisible, and no runtime behaviour would look wrong to anyone watching.
+The page credits the payload's restraint with letting it live for two months. It had no obfuscation, no second stage and no binary: one added line of bash that shipped the environment out. The script already collects coverage data and posts it over the network, so an extra outbound call is close to invisible. The page says what could give it away at run time was its destination: a bare IP address rather than Codecov.
 
 The modification was applied periodically rather than once. The page says that suggests the attacker was managing exposure deliberately and re-applying after Codecov's own deployments overwrote the file. Keep the words suggests and likely.
 
@@ -123,7 +123,7 @@ The script is fetched fresh every time, so its integrity depends on the host on 
 notes:
 This slide draws the path the page describes, one layer at a time.
 
-The key came out of Codecov's Docker image creation process. It had write access to the storage bucket serving the Bash Uploader script. Tens of thousands of CI pipelines download and execute that script on every build to report coverage. The one added line exported the pipeline's CI environment to a server the attacker controlled.
+The key came out of Codecov's Docker image creation process. It had write access to the storage bucket serving the Bash Uploader script. Thousands of projects' CI pipelines downloaded and executed that script on every build to report coverage. The one added line exported the pipeline's CI environment to a server the attacker controlled.
 
 The page says the modification was applied periodically, so the bottom layer is what the script did when it was altered. Every build that ran the altered script exported its environment, and Codecov counts 108 such windows between January 31 and April 1.
 
@@ -133,15 +133,15 @@ The caption carries the page's point. Because the artifact is fetched fresh ever
 layout: stage
 stage: 03
 phase: Credential Access
-technique: T1552.007 | Unsecured Credentials: Container API
-technique: T1041 | Exfiltration Over C2 Channel
+technique: T1552 | Unsecured Credentials
+technique: T1048 | Exfiltration Over Alternative Protocol
 fact: Captured | cloud keys, registry tokens, signing keys, database credentials
 fact: Frequency | builds in 108 windows over two months, per Codecov
 fact: HashiCorp | rotated the GPG private key used to sign and verify releases
 fact: Also affected | Twilio, Rapid7 (source code exposure) and Confluent
 The recursion: a CI-tool compromise reached another vendor's release-signing key.
 notes:
-Stage 03 is what the one line took. The page maps it to T1552.007, Container API, and T1041, Exfiltration Over C2 Channel. C2 is short for command and control.
+Stage 03 is what the one line took. The page maps it to T1552, Unsecured Credentials, and T1048, Exfiltration Over Alternative Protocol.
 
 The uploader runs late in a build, by which point the job holds everything it needed to compile, test, sign and deploy. Exporting the environment therefore captures the pipeline's entire secret inventory in one action: cloud keys, registry and repository tokens, signing keys and database credentials. It did so on every build that ran the altered script, and Codecov counts 108 such windows between January 31 and April 1.
 
@@ -174,18 +174,18 @@ fact: April 1, 2021 | a customer's SHA-256 check fails against the published val
 fact: April 15, 2021 | Codecov discloses publicly
 fact: April 29, 2021 | affected organizations told which variables may have leaked
 fact: Detection source | one customer performing an optional integrity check
-fact: Principle | a documented but unenforced integrity check is not a control
+fact: Principle | an available but unenforced integrity check is not a control
 The control existed, worked perfectly and was optional, so it caught the attack sixty days late.
 notes:
 Stage 04 is the detection, and the page maps it to no ATT&CK technique.
 
-On April 1, 2021, a customer verifying the uploader's integrity found that the SHA-256 of the downloaded script did not match the value published on GitHub. Two months of periodic exfiltration ended because one customer did the integrity check that the documentation offered and almost nobody performed.
+On April 1, 2021, a customer verifying the uploader's integrity found that the SHA-256 of the downloaded script did not match the value published on GitHub. Two months of periodic exfiltration ended because one customer did an integrity check that Codecov later said it had not fully or properly documented.
 
 The page says this is worth stating plainly rather than framing as a happy ending. The control existed, it worked perfectly, and it was optional, so it caught the attack sixty days late.
 
 Codecov investigated, disclosed publicly on April 15, and from April 29 was telling affected organizations which environment variables may have leaked.
 
-The page draws a general principle from this stage, one it says recurs across the site's kill chains: an integrity check that is documented but not enforced is a control you do not have. A later slide comes back to it.
+The page draws a general principle from this stage, one it says recurs across the site's kill chains: an integrity check that is available but not enforced is a control you do not have. A later slide comes back to it.
 
 The next slide explains what a hash check and a pin do, in general terms.
 
@@ -216,7 +216,7 @@ Without an inventory, the real blast radius is unknowable.
 notes:
 Stage 05 is the impact. The page maps it to T1199, Trusted Relationship.
 
-Codecov's own systems were barely the point, the page says. The damage was distributed across thousands of customers' build environments and the systems those credentials reached.
+Codecov's own systems were barely the point, the page says. The damage was distributed across customers' build environments and the systems those credentials reached.
 
 Codecov reported roughly 29,000 customers at the time. GitGuardian put its customers and users at 23,000, and Codecov did not say how many were affected. Say who gave each figure, keep the word roughly, and do not present either number as a count of victims.
 
@@ -224,7 +224,7 @@ The page says the meaningful number counts systems rather than customers: the sy
 
 The page calls this the recurring difficulty with development-infrastructure compromise. The affected party has to enumerate every secret that has ever passed through CI, and most organizations discover during the incident that no such inventory exists. Response therefore means rotating everything, and rotating everything is expensive precisely because nobody planned for it.
 
-The page's summary names a fifth victim. Mercari, the Japanese online marketplace, said credentials taken through the uploader were used to read part of its source code, which contained about 27,000 records of personal data.
+The page's summary names a fifth victim. Mercari, the Japanese online marketplace, said credentials taken through the uploader were used to read part of its source code, which contained nearly 28,000 records of personal data.
 
 The next slide explains blast radius in general terms.
 
@@ -241,17 +241,17 @@ Read stage 05 with that definition in mind. The page counts this incident's real
 
 == Available, cheap and skipped
 layout: compare
-col: Codecov | The documentation offered a hash check | Almost nobody performed it | It caught the attack sixty days late
+col: Codecov | Codecov offered a hash check | It later said it had not fully or properly documented it | It caught the attack sixty days late
 col: Two other kill chains, per the page | Release-tag verification would have caught LiteLLM | Hash pinning would have caught npm debug/chalk
-An integrity check that is documented but not enforced is a control you do not have.
+An integrity check that is available but not enforced is a control you do not have.
 notes:
 This is the pattern the page draws, and it says the pattern recurs across the site's kill chains.
 
-At Codecov the integrity check existed and worked, and the documentation offered it, but almost nobody performed it. It was optional, so it caught the attack sixty days late.
+At Codecov the integrity check existed and worked, but Codecov later said it had not fully or properly documented it. It was optional, so it caught the attack sixty days late.
 
 The page compares two other kill chains on the site: the release-tag verification that would have caught LiteLLM, and the hash pinning that would have caught npm debug/chalk. In its words, those controls were available, cheap, and skipped. Both have their own kill chains, linked at the end of this deck.
 
-The page states the principle plainly: an integrity check that is documented but not enforced is a control you do not have.
+The page states the principle plainly: an integrity check that is available but not enforced is a control you do not have.
 
 It also places Codecov in the site's history. This is the earliest chain on the site in which the software supply chain is a build-time script rather than a package, and the page calls it the direct ancestor of the LiteLLM / Trivy compromise five years later.
 
@@ -282,7 +282,7 @@ This defense answers stage 02, and the page calls it the control that ends the c
 
 Vendor the uploader or installer at a known version, verify its checksum or signature before executing, and fail the build on mismatch. Vendoring means keeping your own copy of a third-party file in your repository rather than fetching it at build time.
 
-The page draws the case from stage 04. The customer who found this proved the check works; the two months proved that documenting it is not the same as enforcing it.
+The page draws the case from stage 04. The customer who found this proved the check works; the two months proved that offering it is not the same as enforcing it.
 
 Any third-party script fetched at build time should be treated exactly like a dependency, the page says, because that is what it is.
 
@@ -294,7 +294,7 @@ The page says egress control breaks the exfiltration step in Codecov, Megalodon 
 notes:
 Two defenses work on what a compromised script could take and where it could send it.
 
-First, stop putting long-lived secrets in the CI environment at all. The payload's whole value, the page says, was that everything sat in environment variables waiting to be read. Replace static cloud keys with OIDC federation so credentials are minted per job and expire in minutes. OIDC is OpenID Connect; in OIDC federation a job presents a short-lived token that the cloud trusts to issue temporary credentials. Scope every remaining secret to the single job that needs it, and split jobs so no step holds both third-party tooling and the credentials it could steal. The page says that last point is exactly what the LiteLLM compromise repeated five years later.
+First, stop putting long-lived secrets in the CI environment at all. The payload's whole value, the page says, was that everything sat in environment variables waiting to be read. Replace static cloud keys with OIDC federation so credentials are minted per job and expire on their own. OIDC is OpenID Connect; in OIDC federation a job presents a short-lived token that the cloud trusts to issue temporary credentials. Scope every remaining secret to the single job that needs it, and split jobs so no step holds both third-party tooling and the credentials it could steal. The page says that last point is exactly what the LiteLLM compromise repeated five years later.
 
 Second, constrain egress from build runners so a one-line exfiltration fails. The payload sent data to an arbitrary host from inside the pipeline. Default-deny outbound traffic from runners, allow-list the registries, artifact stores and vendor endpoints you use, and alert on connections to anything else. A runner is the machine that executes a CI job.
 
@@ -353,13 +353,13 @@ Finally, if customers download and execute something you publish, ask whether an
 
 == Which scripts do your pipelines fetch and run unchecked?
 layout: question
-Tens of thousands of pipelines ran the Bash Uploader on every build. One customer checked its hash, and that ended two months of periodic exfiltration.
+Thousands of projects' pipelines ran the Bash Uploader on every build. One customer checked its hash, and that ended two months of periodic exfiltration.
 
 Name one script or installer your builds fetch and run without verifying it.
 notes:
 Give the room a minute with this one before moving on.
 
-The Bash Uploader was a script tens of thousands of CI pipelines downloaded and executed on every build. The documentation offered an integrity check, and almost nobody performed it. One customer did, on April 1, 2021, and that ended two months of periodic exfiltration.
+The Bash Uploader was a script thousands of projects' CI pipelines downloaded and executed on every build. Codecov offered an integrity check, but later said it had not fully or properly documented it. One customer performed it, on April 1, 2021, and that ended two months of periodic exfiltration.
 
 Ask each person to name one specific script, installer or uploader their own builds fetch at run time without verifying it, before you show the answer slide. The answer slide gives what the page says to do about it.
 
@@ -371,11 +371,11 @@ layout: answer
 notes:
 The page's answer is to pin the artifact and verify it on every run.
 
-Vendor the uploader or installer at a known version, verify its checksum or signature before executing, and fail the build on mismatch. The customer who found this proved the check works; the two months proved that documenting it is not the same as enforcing it.
+Vendor the uploader or installer at a known version, verify its checksum or signature before executing, and fail the build on mismatch. The customer who found this proved the check works; the two months proved that offering it is not the same as enforcing it.
 
 The page's wider point is that any third-party script fetched at build time should be treated exactly like a dependency, because that is what it is.
 
-Bring the group's examples back to this. For each script someone named, ask whether a mismatch would fail the build, or whether the check, if there is one, is documented and optional.
+Bring the group's examples back to this. For each script someone named, ask whether a mismatch would fail the build, or whether the check, if there is one, is available but optional.
 
 == If every CI secret leaked today, could you list them?
 layout: question
@@ -406,6 +406,7 @@ Bring the group's answers back to this. Where someone could not name a pipeline'
 == Sources
 layout: links
 link: Codecov, Bash Uploader security update | https://about.codecov.io/security-update/
+link: Codecov April 2021 post-mortem | https://about.codecov.io/apr-2021-post-mortem/
 link: GitGuardian, Codecov supply chain breach breakdown | https://blog.gitguardian.com/codecov-supply-chain-breach/
 link: CyberArk, breaking down the Codecov attack (archived) | https://web.archive.org/web/20260519003036/https://www.cyberark.com/resources/blog/breaking-down-the-codecov-attack-finding-a-malicious-needle-in-a-code-haystack
 link: CNCF TAG Security, Codecov catalog entry | https://tag-security.cncf.io/community/catalog/compromises/2021/codecov/
@@ -414,7 +415,7 @@ link: Mercari, incident report | https://about.mercari.com/en/press/news/article
 notes:
 These are the primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which draws on these.
 
-Codecov's security update is its own account of the incident. GitGuardian and CyberArk each break the attack down, and the CyberArk link is an archived copy. CNCF TAG Security, part of the Cloud Native Computing Foundation, keeps a catalog entry for the compromise. The MITRE page defines T1195.002, Compromise Software Supply Chain, the technique behind stage 02. Mercari's incident report is its own account of what the uploader exposed.
+Codecov's security update is its own account of the incident, and its post-mortem gives the root cause and the lessons it drew. GitGuardian and CyberArk each break the attack down, and the CyberArk link is an archived copy. CNCF TAG Security, part of the Cloud Native Computing Foundation, keeps a catalog entry for the compromise. The MITRE page defines T1195.002, Compromise Software Supply Chain, the technique behind stage 02. Mercari's incident report is its own account of what the uploader exposed.
 
 The background slides name their own sources: OWASP, the csoh.org glossary, and two RFCs.
 
