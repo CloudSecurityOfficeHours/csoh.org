@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-08-24">
-    <meta property="article:modified_time" content="2026-11-06">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="How-To">
     <meta property="article:tag" content="sigma rules">
@@ -62,7 +62,7 @@
       "totalTime": "PT2H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-08-24",
-      "dateModified": "2026-11-06",
+      "dateModified": "2026-12-22",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -101,7 +101,7 @@
           "@type": "HowToStep",
           "position": 4,
           "name": "Convert it and meet the pipeline requirement",
-          "text": "Convert to Splunk SPL and understand why a rule without a processing pipeline silently returns nothing."
+          "text": "Convert to Splunk SPL and understand why a rule without a processing pipeline can silently return nothing."
         },
         {
           "@type": "HowToStep",
@@ -357,16 +357,16 @@
     <section class="hero hero--compact">
         <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
         <h1>Sigma and YARA, hands-on</h1>
-        <p><a class="glossary-link" href="../glossary.html#term-sigma">Sigma</a> lets you write a detection for log events once and convert it into the search language of whichever <a class="glossary-link" href="../glossary.html#term-siem">SIEM</a> (security information and event management system) you use. <a class="glossary-link" href="../glossary.html#term-yara">YARA</a> finds patterns in the bytes of files and memory. The two do different jobs, and this guide teaches both the same way: as rules that live in git, get reviewed, and are tested against harmless samples as well as malicious ones.</p>
+        <p><a class="glossary-link" href="../glossary.html#term-sigma">Sigma</a> lets you write a detection for log events once and convert it into the search languages of many <a class="glossary-link" href="../glossary.html#term-siem">SIEMs</a> (security information and event management systems). <a class="glossary-link" href="../glossary.html#term-yara">YARA</a> finds patterns in the bytes of files and memory. The two do different jobs, and this guide teaches both the same way: as rules that live in git, get reviewed, and can be tested against harmless samples as well as malicious ones.</p>
         <div class="cta-buttons">
             <a href="#sigma" class="btn btn-primary">Start with Sigma</a>
             <a href="../cloud-security-how-to.html" class="btn btn-secondary">All how-to guides</a>
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-11-06">Last updated <strong>2026-11-06</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-22">Last updated <strong>2026-12-22</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
-            <p><strong>Time:</strong> ~2 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>You need:</strong> Python 3.11 to 3.14 for <code>sigma-cli</code>, and <code>yara-x</code> for the YARA half. No SIEM required.</p>
+            <p><strong>Time:</strong> ~2 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>You need:</strong> Python 3.11 or later for <code>sigma-cli</code>, and <code>yara-x</code> for the YARA half. No SIEM required.</p>
             <p class="u-mt-075"><strong>How this page was checked:</strong> on 2026-11-20, the Sigma rules and commands were run as printed with sigma-cli 4.0.1 (pySigma 2.1.0, Splunk backend 3.0.1), and the YARA rules and commands with yara-x-cli 1.23.0 and again with 1.24.0, on an Apple silicon Mac; the outputs shown are what they printed, and both YARA-X versions printed the same. Step 1 was run as printed, with Python 3.13.18; the install command in step 6 was not re-run, because yara-x 1.23.0 was already installed and 1.24.0 was run from the binary VirusTotal publishes on GitHub; and the correlation rule was converted for Splunk only.</p>
             <p class="u-mt-075" data-howto-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/16CqOy67JtFLrW4bNR3H6SfuMYDBgLK2YQ_RxNhNsL6c/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/16CqOy67JtFLrW4bNR3H6SfuMYDBgLK2YQ_RxNhNsL6c/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
         </div>
@@ -374,7 +374,7 @@
         <section id="intro">
             <h2>Two rule formats, two completely different jobs</h2>
             <p>Picture an incident in a cloud account. First you ask what happened, for example: who assumed this role (took on its permissions) from an unexpected IP address? The answer is in log events, such as the records <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> keeps of the calls made in an Amazon Web Services (AWS) account. Then you find a file the intruder left and ask what it is: is this <a class="glossary-link" href="../glossary.html#term-lambda">Lambda</a> deployment package, the bundle of code behind a <a class="glossary-link" href="../glossary.html#term-serverless">serverless</a> function, the same malicious bundle we found last month? That answer is in the file's bytes. The cloud security reason to know both formats is that the two halves of an investigation need different tools. An incident usually needs both, and the handoff between them is where a lot of real work happens.</p>
-            <p>Sigma is for the first question. A Sigma rule describes a pattern in <em>log events</em>, in a vendor-neutral way, and is then <strong>compiled</strong> into whatever query language your SIEM speaks. It is a portability layer: a Sigma rule never executes; a translated query does.</p>
+            <p>Sigma is for the first question. A Sigma rule describes a pattern in <em>log events</em>, in a vendor-neutral way, and is then <strong>compiled</strong> into whatever query language your SIEM speaks. It is a portability layer: in a SIEM a Sigma rule never executes; a translated query does.</p>
             <p>YARA is for the second. A YARA rule describes a pattern in <em>bytes</em>: a file, a memory region, a process image (a running program as it sits in memory). YARA is an engine as well as a format, and the rule itself runs against the content.</p>
             <p>These two get taught together, but they are different kinds of thing, and getting the distinction right early saves you from trying to use one where the other belongs. What they share is how you work with them. Both are <a href="../detection-engineering.html">detection-as-code</a> in the literal sense: text files that belong in git, get code review, and can be tested. That is the real reason to prefer them over rules typed into a console.</p>
         </section>
@@ -413,10 +413,10 @@
 
         <section id="sigma">
             <h2>Sigma: portable log detections</h2>
-            <p>Suppose your team wants an alert when one source gets AccessDenied errors from AWS again and again, a common sign that someone is trying out a leaked key. Written as a Splunk search, the detection runs only in Splunk, and a team on another SIEM would have to rewrite it. Sigma lets you write it once, as a YAML file, and convert it for each SIEM. Steps 1 to 5 build that one rule: install the tools, write the rule, check it, convert it, and then make it count a burst rather than fire on every error. Read <a href="#step-convert">step 4</a> most carefully: a Sigma rule's field names are Sigma's, and a processing pipeline has to map them onto your SIEM's.</p>
+            <p>Suppose your team wants an alert when one source gets AccessDenied errors from AWS again and again, a common sign that someone is trying out a leaked key. Written as a Splunk search, the detection runs only in Splunk, and a team on another SIEM would have to rewrite it. Sigma lets you write it once, as a YAML file, and convert it for each SIEM. Steps 1 to 5 build that one rule: install the tools, write the rule, check it, convert it, and then make it count a burst rather than fire on every error. Read <a href="#step-convert">step 4</a> most carefully: a Sigma rule's field names are Sigma's, and where your SIEM uses different ones, a processing pipeline has to map them.</p>
 
             <h3>1. Install the toolchain</h3>
-            <p>sigma-cli needs Python 3.11, 3.12, 3.13 or 3.14. The <code>python3</code> that comes with macOS is 3.9, which is too old, and 3.15 does not work yet: sigma-cli depends on a package called google-re2, which has no ready-built version for 3.15, and pip's attempt to build one fails. This page uses Python 3.13. If <code>python3.13 --version</code> says the command is not found, install it with <code>brew install python@3.13</code> on a Mac, or put the <code>python3.11</code>, <code>python3.12</code> or <code>python3.14</code> you have in its place below.</p>
+            <p>sigma-cli needs Python 3.11 or later. The <code>python3</code> that comes with Apple's developer tools is 3.9, which is too old, and a brand-new Python may not work until google-re2, a package sigma-cli depends on, has a ready-built version for it. This page uses Python 3.13. If <code>python3.13 --version</code> says the command is not found, install it with <code>brew install python@3.13</code> on a Mac, or put the <code>python3.11</code>, <code>python3.12</code> or <code>python3.14</code> you have in its place below.</p>
             <p>Make a folder for the lab, move into it, and install <code>sigma-cli</code> into a Python virtual environment: a folder, here <code>.venv</code>, that holds its own copy of Python's packages, so the install changes nothing else on your machine. Homebrew's Python refuses a plain <code>pip install</code> outside one, with an <code>externally-managed-environment</code> error.</p>
 <div class="code-block" data-lang="bash"><pre>mkdir -p ~/detect-lab &amp;&amp; cd ~/detect-lab
 python3.13 -m venv .venv
@@ -433,7 +433,7 @@ sigma plugin install splunk</pre></div>
 <div class="code-block" data-lang="yaml"><pre>title: Access Denied Burst From Single Source
 id: 7c8f1f2a-3b4c-4d5e-8f90-1a2b3c4d5e6f     # a UUID, generated once, never reused
 name: aws_cloudtrail_access_denied            # what a correlation rule calls it (step 5)
-status: experimental                          # experimental | test | stable | deprecated
+status: experimental                          # experimental | test | stable | deprecated | unsupported
 description: Repeated AccessDenied results from one source, a common sign of
   credential validation or enumeration after a key leak.
 references:
@@ -472,13 +472,13 @@ level: medium                                 # informational | low | medium | h
 sigma check rule.yml</pre></div>
             <p>This time you get a high-severity <code>FilenameLengthIssue</code>. Rename the file back before step 4, which uses the original name:</p>
 <div class="code-block" data-lang="bash"><pre>mv rule.yml aws_cloudtrail_access_denied_burst.yml</pre></div>
-            <p>The filename check exists because SigmaHQ rules live in a flat directory of thousands, where a descriptive filename is the only navigation there is. Put <code>sigma check --fail-on-issues</code> in <a class="glossary-link" href="../glossary.html#term-ci-cd">CI</a> over your rule directory and this class of drift never accumulates. The flag matters: by default <code>sigma check</code> reports issues and still exits 0, so a pipeline would pass.</p>
+            <p>The filename check fits SigmaHQ's naming convention: its repository holds thousands of rules in nested folders, and descriptive filenames help manage them. Put <code>sigma check --fail-on-issues</code> in <a class="glossary-link" href="../glossary.html#term-ci-cd">CI</a> over your rule directory and this class of drift never accumulates. The flag matters: by default <code>sigma check</code> reports issues and still exits 0, so a pipeline would pass.</p>
 
             <h3 id="step-convert">4. Convert it, and meet the pipeline requirement</h3>
 <div class="code-block" data-lang="bash"><pre>sigma convert -t splunk aws_cloudtrail_access_denied_burst.yml</pre></div>
             <p>That fails, deliberately, telling you to choose a processing pipeline or pass <code>--without-pipeline</code>. This is the most important thing to understand about Sigma, and the tool refuses to let you skip it.</p>
             <div class="highlight-box">
-            <p><strong>A Sigma rule's field names are Sigma's names, not your SIEM's.</strong> A <em>processing pipeline</em> maps them onto the field names your data has after ingestion, and different ingestion paths for the same source produce different field names. Convert without a pipeline and you get a syntactically valid query referencing fields that do not exist in your index. It runs. It returns zero results. It looks like a quiet environment.</p>
+            <p><strong>A Sigma rule's field names are Sigma's names, not your SIEM's.</strong> A <em>processing pipeline</em> maps them onto the field names your data has after ingestion, and different ingestion paths for the same source produce different field names. Convert without a pipeline and you can get a syntactically valid query referencing fields that do not exist in your index. It runs. It returns zero results. It looks like a quiet environment.</p>
             </div>
             <p>List the mappings that ship with the Splunk backend:</p>
 <div class="code-block" data-lang="bash"><pre>sigma list pipelines splunk</pre></div>
@@ -486,8 +486,8 @@ sigma check rule.yml</pre></div>
 <div class="code-block" data-lang="bash"><pre>sigma convert -t splunk --without-pipeline aws_cloudtrail_access_denied_burst.yml</pre></div>
             <p>Which produces:</p>
 <div class="code-block" data-lang="text"><pre>errorCode="AccessDenied" NOT userIdentity.arn="arn:aws:sts::111122223333:assumed-role/config-recorder/*"</pre></div>
-            <p>Read what the compiler did. <code>|startswith</code> became a trailing <code>*</code>, and <code>not</code> became <code>NOT</code>. That is the whole value proposition: the same rule targets Elastic, Sentinel, QRadar, Carbon Black, or SentinelOne by changing one flag, and each backend knows its own dialect's quirks.</p>
-            <p>Not every backend works with sigma-cli 4.0.1 yet. <code>sigma plugin install</code> refuses the Elasticsearch and QRadar backends, which <code>sigma plugin list</code> marks as not compatible. It does install the <code>kusto</code> backend for Sentinel, but after that every <code>sigma</code> command stops with an <code>ImportError</code> until you uninstall the <code>pysigma-backend-kusto</code> package.</p>
+            <p>Read what the compiler did. <code>|startswith</code> became a trailing <code>*</code>, and <code>not</code> became <code>NOT</code>. That is the whole value proposition: the same rule can target another SIEM, such as Elastic, by changing the backend and pipeline you name in the command, and each backend knows its own dialect's quirks.</p>
+            <p>Not every backend works with the current sigma-cli yet. <code>sigma plugin install</code> refuses any backend that <code>sigma plugin list</code> marks as not compatible, which on 2026-12-22 still included both QRadar backends. It does install the <code>kusto</code> backend for Sentinel, but after that every <code>sigma</code> command stops with an <code>ImportError</code> until you uninstall the <code>pysigma-backend-kusto</code> package.</p>
 
             <h3>5. Correlation rules</h3>
             <p>The rule above fires on a single denied event, which is noisy and not really what the title claims. "A burst" is a count over a window, and that needs a <a href="https://github.com/SigmaHQ/sigma-specification/" target="_blank" rel="noopener noreferrer">Sigma correlation rule</a>: a second YAML document that references the first by name. Append it to the same file: its <code>rules:</code> entry points at the <code>name:</code> line from step 2, and without that line sigma-cli rejects the pair because the rule is "not found in rule collection". It also needs a title of its own, or <code>sigma check</code> reports a high-severity duplicate title.</p>
@@ -621,7 +621,7 @@ yr fmt --check demo.yar</pre></div>
                 <details>
                     <summary>Show the answer</summary>
                     <ol>
-                        <li><strong>No pipeline, so the field names are wrong.</strong> Overwhelmingly the most likely. <code>errorCode</code> may be <code>errorCode</code>, <code>aws.errorCode</code>, or something the ingestion pipeline renamed. Distinguish it by searching for one field alone with no conditions and seeing whether it exists at all.</li>
+                        <li><strong>No pipeline, so the field names may be wrong.</strong> The most likely when your ingestion renames fields. <code>errorCode</code> may be stored under that name, as <code>aws.errorCode</code>, or under another name. Distinguish it by searching for one field alone with no conditions and seeing whether it exists at all.</li>
                         <li><strong>The data is not in the index you are searching.</strong> Distinguish it by searching the index for any CloudTrail event whatsoever, with no filters.</li>
                         <li><strong>The detection is correct and the activity did not occur.</strong> The least likely, and the only one you may conclude after eliminating the first two.</li>
                     </ol>
@@ -678,7 +678,7 @@ yr fmt --check demo.yar</pre></div>
         <section id="mistakes">
             <h2>Common mistakes</h2>
             <ul>
-                <li><strong>Converting Sigma without a processing pipeline.</strong> You get a valid query full of field names your SIEM has never heard of, and it returns zero results forever.</li>
+                <li><strong>Converting Sigma without a processing pipeline.</strong> You can get a valid query full of field names your SIEM has never heard of, and it returns zero results forever.</li>
                 <li><strong>Skipping <code>falsepositives</code> and <code>level</code>.</strong> These are what an analyst uses to triage. A rule without them generates alerts nobody knows what to do with, which is how a detection programme loses its credibility.</li>
                 <li><strong>Reusing or omitting the Sigma <code>id</code>.</strong> It is the stable identity that survives renames, forks, and upstream merges.</li>
                 <li><strong>YARA strings that are short, common English words.</strong> Combined with <code>any of them</code> this matches most of a filesystem. Use <code>fullword</code>, longer strings, and require indicators from more than one group.</li>
