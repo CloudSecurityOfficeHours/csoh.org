@@ -153,8 +153,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # Do not leave any credential behind in .git/config. By default
-          # checkout persists one as an http.extraheader for the rest of the
+          # Do not leave any credential behind on disk. By default checkout
+          # keeps its token in a file on the runner for the rest of the
           # job, where the Claude Code step below could read it back out with a
           # plain file read. Nothing in this job needs it.
           persist-credentials: false
@@ -184,10 +184,9 @@ jobs:
           # `id-token: write` at all.
           github_token: ${{ github.token }}
           # Command-line flags forwarded to the Claude Code CLI. `--model`
-          # picks which model to use. `--allowedTools` is an allowlist of the
-          # ONLY tools Claude may use this run. Every entry on it is an
-          # in-process tool; there is no `Bash(...)` pattern of any kind, so
-          # this step cannot start a shell at all.
+          # picks which model to use. `--allowedTools` lists the tools
+          # Claude may use without asking. Every entry on it is an in-process
+          # tool; there is no `Bash(...)` pattern of any kind.
           #
           # Never add `Bash(python3:*)` (or any bare interpreter). It matches
           # `python3 -c '<anything>'`, i.e. a full interpreter, which makes the
@@ -202,9 +201,9 @@ jobs:
           # takes a path like any other, so `Bash(grep:*)` would be a read
           # primitive over the whole runner filesystem - including
           # /proc/self/environ, which holds this step's own secrets. The
-          # built-in `Grep` tool searches the workspace and is not a shell,
-          # and serves the prompt's "grep for the URLs you added" step just as
-          # well.
+          # built-in `Grep` tool is not a shell, searches the workspace by
+          # default, and serves the prompt's "grep for the URLs you added"
+          # step just as well.
           #
           # RESIDUAL RISK, stated plainly rather than papered over: `Read`
           # still accepts absolute paths and `WebFetch` is unqualified,
@@ -223,7 +222,7 @@ jobs:
           # nothing enforces that here. The enforcement is the `open-pr` job,
           # which takes those eight files by name and nothing else.
           #
-          # `--permission-mode default` makes that list strict. Without a mode
+          # `--permission-mode default` goes with that list. Without a mode
           # here the action starts the session in auto mode, where a tool call
           # the list does not cover (Bash included) goes to a safety review
           # and runs if the review passes it. In default mode an unattended
@@ -422,7 +421,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # Do not leave a credential in .git/config. create-pull-request is
+          # Do not leave a credential on disk. create-pull-request is
           # handed the App token explicitly, further down.
           persist-credentials: false
           # `fetch-depth: 0` clones the FULL git history (not just the latest

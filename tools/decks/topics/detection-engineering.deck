@@ -1,6 +1,6 @@
 title: Detection Engineering & Cloud Logging
 page: detection-engineering.html
-as-of: 2026-11-25
+as-of: 2026-12-22
 promise: Detection engineering builds, tests, deploys and retires alert rules.
 
 == The 30-second version
@@ -61,20 +61,20 @@ You can't detect what you can't see. Every rule starts from a log source, and ev
 notes:
 Every detection rule starts from a log source, and the page catalogs the practitioner's working set for each major cloud.
 
-On AWS, CloudTrail management events are the control-plane audit log: every API call, such as CreateUser, AssumeRole or PutBucketPolicy. They are on by default for the last 90 days in the console, and you must create an organization trail to ship them to S3 and aggregate across accounts. The page calls this the most important AWS log source. Data events, the data-plane log, are off by default, scoped per resource and charged per event. Beside them sit VPC Flow Logs, Route 53 query logs, CloudWatch Logs, GuardDuty findings and Security Hub.
+On AWS, CloudTrail management events are the control-plane audit log, covering calls such as CreateUser, AssumeRole and PutBucketPolicy. They are on by default for the last 90 days in the console, and you must create an organization trail to ship them to S3 and aggregate across accounts. The page calls this the most important AWS log source. Data events, the data-plane log, are off by default, scoped per resource and charged per event. Beside them sit VPC Flow Logs, Route 53 Resolver query logs, CloudWatch Logs, GuardDuty findings and Security Hub.
 
-On Azure, the Activity Log is the control-plane audit log at the subscription and management-group level, and Diagnostic Settings ship it to Log Analytics, Event Hub or storage. Entra ID Sign-in Logs record every authentication and are the most-queried log in any Microsoft environment. The page ties this to the Storm-0558 breach: forged tokens against Exchange Online were only reconstructable for customers who had the right sign-in and access logging turned on. Many high-value logs, such as Key Vault audit, Storage data-plane and SQL audit, are off until a Diagnostic Setting is configured.
+On Azure, the Activity Log is the control-plane audit log at the subscription and management-group level, and Diagnostic Settings ship it to Log Analytics, Event Hub or storage. Entra ID Sign-in Logs record every authentication and are the most-queried log in any Microsoft environment. The Storm-0558 breach shows why sign-in logs alone are not enough: the use of forged tokens was caught through a mailbox audit record, MailItemsAccessed, that in June 2023 needed an E5 or G5 license. Microsoft had opened it to E3 customers, as a public preview, by May 2024. Key Vault audit and Storage data-plane logs are off until a Diagnostic Setting is configured; SQL audit is switched on in SQL's own Auditing settings.
 
-On GCP, Admin Activity audit logs are free, always on, and kept 400 days by default at the project level; aggregate them to an org-level log sink. Policy Denied logs are on by default and can only be excluded, and the page calls them an excellent attack-surface signal. Data Access logs are off by default for most services.
+On GCP, Admin Activity audit logs are free, always on, and kept 400 days by default at the project level; aggregate them to an org-level log sink. Policy Denied logs, on by default, record what a security policy such as a VPC Service Controls perimeter refuses. For ordinary IAM refusals, look for permission-denied errors in Admin Activity and Data Access. Data Access logs are off by default for most services.
 
 == Ingest the identity provider
 layout: text
 section: logging
-If you ingest only one extra source beyond cloud control planes, ingest the IdP. The majority of cloud incidents start at identity, and the IdP log sees the first event in the kill chain.
+If you ingest only one extra source beyond cloud control planes, ingest the IdP. The majority of cloud incidents start at identity, and the IdP log often sees the first event in the kill chain.
 notes:
 Identity providers are the often-skipped layer. Okta's System Log API records every authentication and admin action. Entra ID is covered with Azure, and the page notes that the cloud-provider audit logs don't show identity-provider activity that didn't reach the cloud. JumpCloud, OneLogin, Ping and Auth0 all expose an event stream, usually as a webhook or API, and the Workspace and M365 audit logs record what humans did in productivity tools.
 
-The page's advice: if you ingest only one extra source beyond the cloud control planes, ingest the IdP. The majority of cloud incidents start at identity, with an MFA-fatigue push, a stolen session token or a service-account key leaked to GitHub, and the IdP log sees the first event in the kill chain.
+The page's advice: if you ingest only one extra source beyond the cloud control planes, ingest the IdP. The majority of cloud incidents start at identity, with an MFA-fatigue push, a stolen session token or a service-account key leaked to GitHub, and the IdP log often sees the first event in the kill chain.
 
 == The data-access log gotcha
 layout: table
@@ -87,7 +87,7 @@ With only the control plane, you can see that an attacker assumed a role, but no
 notes:
 Each cloud splits its audit log into what someone did to the resource and what someone read or wrote inside it. The split has cost and privacy reasons, and it has detection consequences that catch programs off guard.
 
-The page calls this the most common cloud-detection blind spot: having CloudTrail, Activity Log or Cloud Audit Logs enabled without realizing that the data-plane stream is a separate enablement. You can see that an attacker assumed a role, but not that they then listed every object in a sensitive bucket. You can see who changed a Key Vault access policy, but not whose secret was retrieved. You can see who granted BigQuery dataset permissions, but not who exported the data.
+The page calls this the most common cloud-detection blind spot: having CloudTrail, Activity Log or Cloud Audit Logs enabled without realizing that the data-plane stream is a separate enablement. You can see that an attacker assumed a role, but not that they then listed every object in a sensitive bucket. You can see who changed a Key Vault access policy, but not whose secret was retrieved. You can see who granted access to a Cloud Storage bucket, but not who downloaded its objects.
 
 The pragmatic posture is to enable data-plane logging on your crown-jewel data resources, scoped tightly. Logging every S3 GetObject across thousands of buckets has a real cost; logging the dozen buckets that hold customer data is trivial. Inventory first, scope deliberately, accept the bill.
 
@@ -102,7 +102,7 @@ Sigma exists because every SIEM has its own query language, Splunk SPL, KQL, Ela
 
 It is good at portability: one rule, several backends, useful if you run a SIEM and a data lake or migrate between SIEMs. The SigmaHQ public library holds thousands of community-maintained rules across Windows, Linux, AWS, Azure, GCP, Okta and GitHub, a useful starter library and benchmark. It reads more easily than most native languages, and stable rule IDs and revision tracking are part of the spec.
 
-It is not good at complex logic: multi-event correlation, joins and stateful behavior either don't translate well or compile to inefficient native queries. The converter doesn't know your indexes, data model or time-window economics, so expect to hand-tune the output for high-volume rules. Its cloud-log taxonomies are still maturing next to its Windows and endpoint coverage, so expect to define custom log-source mappings.
+It is not good at complex logic: multi-event correlation needs a Sigma correlation rule, which only some backends support, and joins and other stateful behavior either don't translate well or compile to inefficient native queries. The converter doesn't know your indexes, data model or time-window economics, so expect to hand-tune the output for high-volume rules. Its cloud-log taxonomies are still maturing next to its Windows and endpoint coverage, so expect to define custom log-source mappings.
 
 The practical workflow is a per-rule decision: Sigma where the logic fits cleanly, the backend's own language where it doesn't.
 
@@ -138,9 +138,9 @@ Every rule in a mature program tags one or more techniques. The tags produce the
 notes:
 MITRE ATT&CK is the threat-model taxonomy detection engineers and SOC analysts share. The Enterprise matrix has cloud-specific sub-matrices that matter directly to the role: IaaS, SaaS, Office Suite and Identity Provider. The Identity Provider matrix also covers conditional-access bypass, and the Office Suite matrix covers app password abuse and Workspace admin role abuse.
 
-Every detection rule in a mature program tags one or more ATT&CK techniques. Those mappings produce the coverage report, which in the page's example reads: we have detections for 142 of the 213 cloud techniques relevant to our environment, and here's the prioritized backlog of the rest. That report is the most-requested artifact when a CISO or a customer asks about the detection program's maturity.
+Every detection rule in a mature program tags one or more ATT&CK techniques. Those mappings produce the coverage report: how many of the cloud techniques relevant to your environment you have detections for, and the prioritized backlog of the rest. That report is the most-requested artifact when a CISO or a customer asks about the detection program's maturity.
 
-Cross-reference ATT&CK with the Center for Threat-Informed Defense's open-source security stack mappings, which connect ATT&CK techniques to specific AWS, Azure and GCP service controls. They are useful when you plan preventative coverage alongside detective.
+Cross-reference ATT&CK with the Center for Threat-Informed Defense's open-source Mappings Explorer, which connects ATT&CK techniques to specific AWS, Azure and GCP service controls. It is useful when you plan preventative coverage alongside detective.
 
 == How a rule ships
 layout: figure
@@ -174,18 +174,18 @@ For the shape of a real repo, the page points to Elastic detection-rules, Micros
 == Native threat detection is one signal source
 layout: compare
 section: native-detection
-col: AWS GuardDuty | Strong: instance compromise, S3 anomalies | Weak: low-and-slow insiders | Cost scales with API calls
+col: AWS GuardDuty | Strong: instance compromise, S3 anomalies | Weak: low-and-slow insiders | Cost scales with events and logs
 col: Defender for Cloud | CSPM and CWPP plans | Strong: Microsoft-platform context | Non-trivial bill at scale
 col: Security Command Center | Standard and Premium; Enterprise deprecated | Strong: GCP-native API anomalies | Weak: cross-cloud correlation
 Each catches the well-known stuff cheaply; everything else still needs custom rules. Treat native findings as a high-priority queue, not the whole program.
 notes:
 Each major cloud ships a managed threat-detection service. Detection engineers use them as signal sources, high-confidence findings that flow into the SIEM as one input among many, rather than as a complete detection program.
 
-GuardDuty analyzes CloudTrail, VPC Flow Logs, DNS queries, S3 data events, EKS audit logs and more, with findings categorized by attack stage and mapped to ATT&CK. It is strong on instance compromise, S3 anomalies, mining and credential exfiltration, and weak on low-and-slow insider activity and anything that needs environment-specific context. Its cost scales with API-call volume, so large environments need budgeting.
+GuardDuty analyzes CloudTrail, VPC Flow Logs, DNS queries, S3 data events, EKS audit logs and more, with findings categorized by threat purpose. Some of those purposes align with ATT&CK tactics. It is strong on instance compromise, S3 anomalies, mining and credential exfiltration, and weak on low-and-slow insider activity and anything that needs environment-specific context. Its cost scales with the volume of events, logs and data analyzed, so large environments need budgeting.
 
 Defender for Cloud bundles CSPM and CWPP plans and is tightly integrated with Sentinel and Defender XDR. It is strong on Microsoft-platform context and on integrating identity-side and infrastructure-side signal, and its bill is non-trivial at scale.
 
-Security Command Center comes in Standard, Premium and Enterprise tiers; Premium and Enterprise add Event, Container and VM Threat Detection, among others. Google has deprecated the Enterprise tier and plans to shut it down on May 21, 2027, moving its organizations to Premium. Findings stream to Pub/Sub for SIEM ingestion.
+Security Command Center comes in Standard, Premium and Enterprise tiers; Premium and Enterprise add Event, Container and VM Threat Detection, among others. Google has deprecated the Enterprise tier: it left sale on 21 May 2026, shuts down on 21 May 2027, and its organizations move to Premium. Findings stream to Pub/Sub for SIEM ingestion.
 
 Every native service is built around the patterns its vendor has seen across all customers. Only you can write detections for your access patterns, your service accounts, your geo footprint and your business-hours norms.
 
@@ -200,7 +200,7 @@ Most mature programs run a hybrid. Cost comes down to where each log lands: the 
 notes:
 The page describes three competing patterns for where the logs go and where the detections run, and most large programs run more than one.
 
-A traditional SIEM, such as Splunk Enterprise Security, QRadar, ArcSight or Elastic Security, has a mature ecosystem and deep correlation engines, but its cost has historically scaled with ingest volume, which the page calls the structural reason data-lake patterns are eating the low end of the market. Cloud-native SIEMs such as Microsoft Sentinel, Google SecOps, Sumo Logic, Datadog Cloud SIEM and Panther are usually cheaper per GB. A security data lake, such as Snowflake, Databricks, BigQuery or S3 with Iceberg and Athena, is cheap, schema-on-read and long-retention, paired with a security-analytics layer for the SIEM-shaped work. XDR platforms are endpoint-centric, extended to identity, cloud and email, and are often complementary to a SIEM, not a replacement.
+A traditional SIEM, such as Splunk Enterprise Security, QRadar, ArcSight or Elastic Security, has a mature ecosystem and deep correlation engines, but its cost has historically scaled with ingest volume, which the page calls the structural reason data-lake patterns are eating the low end of the market. Cloud-native SIEMs such as Microsoft Sentinel, Google SecOps, Sumo Logic, Datadog Cloud SIEM and Panther, which has been part of Databricks since August 2026, are usually cheaper per GB. A security data lake, such as Snowflake, Databricks, BigQuery or S3 with Iceberg and Athena, is cheap, schema-on-read and long-retention, paired with a security-analytics layer for the SIEM-shaped work. XDR platforms are endpoint-centric, extended to identity, cloud and email, and are often complementary to a SIEM, not a replacement.
 
 In the 2026 reality the page describes, an EDR or XDR covers endpoint and increasingly identity and cloud telemetry. A SIEM hosts the real-time, high-value correlations and the SOC's primary alerting. A data lake holds flow logs, DNS and full audit cheaply for forensics, threat hunting and slower detections, queried by an analytics layer. The detection-as-code repo compiles rules to both, and the SOC has one front-end UI.
 
@@ -215,7 +215,7 @@ row: Warm | 30-180 days | Indexed but slower and cheaper
 row: Cold or archive | 1-7 years | Object storage, rehydrated on demand for IR
 Regulatory floors, detection needs and incident response want different things. PCI DSS requires at least one year of audit logs, and IR needs enough history to bracket when an intrusion started.
 notes:
-Retention has three drivers, and they want different things. Regulatory floors: PCI DSS requires at least one year of audit-log retention, with 90 days immediately available, and HIPAA's Security Rule, via documentation retention, implies 6 years for audit-log evidence. SOX, FedRAMP Moderate, NYDFS Part 500 and similar each set their own, so map your applicable regulations to a floor. Detection needs: most real-time detections look back hours or days, some hunt queries look back months, and trend-based detections need 30 to 90 days of history. Incident-response needs: dwell times for cloud incidents range from days to months, and the page calls "we'd like a year" a reasonable IR ask.
+Retention has three drivers, and they want different things. Regulatory floors: PCI DSS requires at least one year of audit-log retention, with the most recent three months immediately available, and HIPAA's Security Rule, via documentation retention, implies 6 years for audit-log evidence. NYDFS Part 500 sets three years for the audit trails used to detect and respond to cybersecurity events, and five for records of financial transactions. FedRAMP Class C, formerly Moderate, leaves the period to the organization, and SOX's seven-year rule covers the auditor's own records. Map your applicable regulations to a floor. Detection needs: most real-time detections look back hours or days, some hunt queries look back months, and trend-based detections need 30 to 90 days of history. Incident-response needs: dwell times for cloud incidents range from days to months, and the page calls "we'd like a year" a reasonable IR ask.
 
 Tiering reconciles them. Hot is indexed and queryable in seconds, typically 7 to 30 days, and the SIEM rules run against it. Warm, such as Splunk SmartStore or Sentinel's Auxiliary Logs and Basic Logs tier, runs 30 to 180 days; Google SecOps packages instead keep 12 months hot. Cold is object storage such as S3 Glacier, Azure Archive or GCS Coldline, for 1 to 7 years, rehydrated on demand for incident response.
 
@@ -235,7 +235,7 @@ Audit logs cover the API plane. The workload and data planes have their own sour
 notes:
 Audit logs cover the API plane; the workload plane and the data plane have their own signal sources.
 
-EDR and XDR products such as Crowdstrike Falcon, SentinelOne, Cortex XDR and Defender XDR bring process, file, network and registry telemetry from endpoints and, increasingly, VMs. Vendor-curated detections cover most known endpoint attacker behaviors, and the custom-content surface is for environment-specific patterns. CNAPP runtime products give visibility inside containers and VMs, such as syscalls, process trees, network flows and file modifications, correlated with the posture findings from the same platform. The open-source eBPF tools Falco, Tracee and Tetragon give kernel-level observability, and Falco rules are YAML that live in the detection-as-code repo alongside Sigma.
+EDR and XDR products such as CrowdStrike Falcon, SentinelOne, Cortex XDR and Defender XDR bring process, file, network and registry telemetry from endpoints and, increasingly, VMs. Vendor-curated detections cover most known endpoint attacker behaviors, and the custom-content surface is for environment-specific patterns. CNAPP runtime products give visibility inside containers and VMs, such as syscalls, process trees, network flows and file modifications, correlated with the posture findings from the same platform. The open-source eBPF tools Falco, Tracee and Tetragon give kernel-level observability, and Falco rules are YAML that live in the detection-as-code repo alongside Sigma.
 
 Application logs, the telemetry your own services emit, are often the most diagnostic signal for application-layer attacks and the least instrumented in immature programs. SaaS audit APIs, from GitHub, GitLab, Slack, Okta, Salesforce and Snowflake, matter because the kill chain often starts in SaaS before reaching the cloud. Network IDS and TLS-decrypting proxies are less universal in cloud than on-prem, but invaluable where deployed. DNS query logs still support C2 and DGA detection, and WAF and edge logs give first-touch visibility into web-side attacks.
 
@@ -260,13 +260,13 @@ Browser management and endpoint tooling inventory AI extensions, desktop apps, C
 == Walkthrough: a new access key as persistence
 layout: compare
 section: example
-col: Rule A | Any CreateAccessKey on a user with the service-account tag | Tune: suppress the platform team's break-glass role | Backtest: 2 fires a month, both genuine | Medium severity, 4-hour SLA
+col: Rule A | Any CreateAccessKey on a user in the IAM service-account list | Tune: suppress the platform team's break-glass role | Backtest: 2 fires a month, both genuine | Medium severity, 4-hour SLA
 col: Rule B | A key under 24 hours old used outside the operator's country list | Needs IP-geolocation enrichment, easier in KQL or SPL than Sigma | Tune: per-user approved-geo allowlist from HRIS travel data | High severity, 1-hour SLA
 An attacker with a compromised IAM principal creates an access key for an existing user (T1098.001), then uses it from outside normal geography. Two rules, not one.
 notes:
 The page walks one detection through the lifecycle. In research, the technique is T1098.001, Account Manipulation: Additional Cloud Credentials. The AWS API call is CreateAccessKey on IAM, and the diagnostic CloudTrail fields are eventName, userIdentity for who did it, requestParameters.userName for the target user, and responseElements.accessKey.accessKeyId for the new key. Benign cases include an admin onboarding a new service integration and a CI system rotating its own key.
 
-In development it becomes two rules. Rule A is high-signal and low-volume: any CreateAccessKey against a user with the service-account tag, because those keys should be rotated by the platform team's automation, not manually. Rule B is a correlation rule: a key created in the last 24 hours used from a country outside the operator's list. It joins CloudTrail with IP-geolocation enrichment, which is easier in KQL or SPL than in pure Sigma.
+In development it becomes two rules. Rule A is high-signal and low-volume: any CreateAccessKey against a user with the service-account tag, because those keys should be rotated by the platform team's automation, not manually. The CloudTrail event names the user but not the tag, so export the tagged users from IAM on a schedule and have the rule check the name against that list. Rule B is a correlation rule: a key created in the last 24 hours used from a country outside the operator's list. It joins CloudTrail with IP-geolocation enrichment, which is easier in KQL or SPL than in pure Sigma.
 
 Backtesting Rule A against 30 days of CloudTrail finds the platform team's emergency-rotation runbook also firing it, so a suppression on the break-glass role brings it to 2 fires a month, both genuine investigations. Rule B's backtest over the same window finds traveling executives, so it gets a per-user approved-geo allowlist sourced from HRIS travel data. Rule A ships at Medium severity with a 4-hour SLA, and Rule B at High with a 1-hour SLA.
 
@@ -274,15 +274,15 @@ Backtesting Rule A against 30 days of CloudTrail finds the platform team's emerg
 layout: timeline
 section: example
 event: Deploy | CI compiles Sigma to KQL for Sentinel and Python for Panther
-event: Validate A | Run the Stratus Red Team technique; confirm Rule A fires within 5 minutes
-event: Validate B | Exercise the new key from a non-allowlisted IP; confirm the alert
+event: Validate A | Run the Stratus technique on a tagged test user; confirm Rule A fires
+event: Validate B | Use a second new key from a non-allowlisted IP; confirm the alert
 event: Log | Both validations recorded against the rule IDs
 event: Retire | Archive once long-lived IAM access keys are gone
 One PR holds the hypothesis, two rule files, four test cases, a backtest report, a validation log and a retirement criterion. Multiply across 200 rules and you have a program.
 notes:
 Merging the PR has CI compile the Sigma source to KQL for Sentinel and to Panther Python for the data-lake side, and both deploy.
 
-Validation runs the Stratus Red Team technique aws.persistence.iam-create-user-access-key in the test AWS account and confirms that Rule A fires in Sentinel within 5 minutes. For Rule B, a test runner exercises the new key from a non-allowlisted IP, and the alert is confirmed. Both validations are logged against the rule IDs.
+Validation runs the Stratus Red Team technique aws.persistence.iam-backdoor-user in the test AWS account: warm it up, give the test user it creates the service-account tag, refresh Rule A's list, then detonate. Confirm Rule A fires in Sentinel, allowing for the delay: CloudTrail takes about 5 minutes on average to deliver an event, and scheduled rules run on a further five-minute delay. For Rule B, create a second key on the same user yourself, because Stratus never shows the secret of the one it makes. A test runner uses that second key from a non-allowlisted IP, and the alert is confirmed. Both validations are logged against the rule IDs.
 
 The retirement criterion is written down now: if the organization migrates fully to short-lived federated credentials, with no more long-lived IAM access keys, the rule becomes meaningless and should be archived.
 
@@ -306,18 +306,18 @@ Backtest against 7 to 30 days of historical production logs before any rule reac
 
 A suppression is a rule-level exception, such as don't fire when the platform-team break-glass role is the principal. An allowlist is a data-level exception, such as this IP is approved. Both belong in the rule file under version control, not in the SIEM UI. Suppressions accumulate, and one added for a long-gone integration is a silent gap, so review them on a cadence.
 
-Rules that get dismissed without investigation are either broken or noise, and both need fixing. A single weak signal becomes a strong one in combination: the create-access-key rule is medium-confidence alone and high-confidence when stacked with first use from a new geography and a principal that has not used the region in 90 days. Risk-based alerting, such as Splunk RBA, Sentinel anomaly behavior analytics or custom risk scores, is the modern pattern.
+Rules that get dismissed without investigation are either broken or noise, and both need fixing. A single weak signal becomes a strong one in combination: the create-access-key rule is medium-confidence alone and high-confidence when stacked with first use from a new geography and a principal that has not used the region in 90 days. Risk-based alerting, such as Splunk RBA, Sentinel UEBA or custom risk scores, is the modern pattern.
 
 == Three ways to validate
 layout: table
 section: validation
 row: Approach | Examples | What it gives you
-row: Automated emulation | Atomic Red Team, Stratus Red Team, MITRE CALDERA | Technique-by-technique checks; CALDERA chains full operations
+row: Automated emulation | Atomic Red Team, Stratus Red Team, Apache Caldera | Technique-by-technique checks; Caldera chains full operations
 row: Purple teaming | A red team operates while the detection team watches | Dense: one day can surface a quarter's backlog
 row: Breach and attack simulation | AttackIQ, SafeBreach, Picus, XM Cyber, Cymulate | Reporting, technique breadth, SIEM and ticketing integration
 A rule library you've never tested is one you have to assume is broken. Run validation continuously: detections decay silently when an API schema changes, a field renames or tuning regresses.
 notes:
-Atomic Red Team is an open-source library of small attack-technique scripts organized by ATT&CK, general-purpose and strong on Windows and Linux endpoints. Stratus Red Team is the DataDog-built cloud-specific equivalent: dozens of AWS, Azure, GCP and Kubernetes techniques, each invokable with one command and each mapped to ATT&CK, built for validating cloud detections one technique at a time. MITRE CALDERA is heavier-weight and chains techniques into full operations, which suits end-to-end kill-chain testing rather than per-rule validation. Cloud-attack toolkits such as Pacu and MicroBurst help with adversary-shaped testing of specific techniques.
+Atomic Red Team is an open-source library of small attack-technique scripts organized by ATT&CK, general-purpose and strong on Windows and Linux endpoints. Stratus Red Team is the Datadog-built cloud-specific equivalent: dozens of AWS, Azure, GCP and Kubernetes techniques, each invokable with one command and each mapped to ATT&CK, built for validating cloud detections one technique at a time. Apache Caldera, originally MITRE Caldera, is heavier-weight and chains techniques into full operations, which suits end-to-end kill-chain testing rather than per-rule validation. Cloud-attack toolkits such as Pacu and MicroBurst help with adversary-shaped testing of specific techniques.
 
 In purple teaming, an offensive team runs realistic operations against the live environment while the detection team watches: for each technique, did the detection fire, at what severity, with what fidelity, in what time. The page says a one-day exercise can surface a quarter's worth of detection-engineering backlog.
 
@@ -331,15 +331,15 @@ section: comparison | native-detection
 row: Capability | AWS | Azure | GCP
 row: Control-plane audit log | CloudTrail management events | Activity Log | Cloud Audit Logs: Admin Activity
 row: Identity sign-in log | IAM Identity Center sign-ins | Entra ID Sign-in and Audit Logs | Cloud Audit Logs for IAM
-row: Network flow logs | VPC Flow Logs | Virtual network flow logs | VPC Flow Logs, subnet-level
-row: Managed threat detection | GuardDuty | Defender for Cloud | SCC Premium or Enterprise
-row: Native SIEM | None; CloudTrail Lake for limited cases | Microsoft Sentinel | Google SecOps
+row: Network flow logs | VPC Flow Logs | Virtual network flow logs | VPC Flow Logs
+row: Managed threat detection | GuardDuty | Defender for Cloud | SCC Premium
+row: Native SIEM | None; CloudTrail Lake closed to new customers | Microsoft Sentinel | Google SecOps
 notes:
 This is an excerpt of the page's one-screen reference of the detection-relevant native primitives each cloud ships. The full table also covers data-plane audit logs, DNS query logs, finding aggregators, SaaS audit and default audit retention.
 
-GuardDuty has 10+ feature sets, Defender for Cloud works through per-resource plans, and Security Command Center Premium and Enterprise carry Event, Container and VM Threat Detection. On the identity row, AWS has IAM Identity Center sign-ins and CloudTrail for AssumeRole, while Azure has Entra ID Sign-in and Audit Logs and GCP has Cloud Audit Logs for IAM plus the Workspace Reports API. On the network row, Azure's virtual network flow logs replace NSG flow logs, which can no longer be created and retire on 30 September 2027.
+GuardDuty has 10+ feature sets, Defender for Cloud works through per-resource plans, and Security Command Center Premium carries Event, Container and VM Threat Detection. On the identity row, AWS has IAM Identity Center sign-ins and CloudTrail for AssumeRole, while Azure has Entra ID Sign-in and Audit Logs and GCP has Cloud Audit Logs for IAM plus the Workspace Reports API. On the network row, Azure's virtual network flow logs replace NSG flow logs, which can no longer be created and retire on 30 September 2027.
 
-The structural difference is the SIEM. Microsoft and Google ship their own, Sentinel and Google SecOps; AWS does not, and most large AWS shops run Splunk, Sentinel, Google SecOps or Panther on top of CloudTrail. The page says CloudTrail Lake is closing the gap on the simplest cases but isn't a full SIEM replacement.
+The structural difference is the SIEM. Microsoft and Google ship their own, Sentinel and Google SecOps; AWS does not, and most large AWS shops run Splunk, Sentinel, Google SecOps or Panther on top of CloudTrail. CloudTrail Lake, which covered the simplest cases, closed to new customers on 31 May 2026; AWS now points to Amazon CloudWatch for similar capabilities.
 
 == Four maturity stages
 layout: table

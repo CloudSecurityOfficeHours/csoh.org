@@ -162,8 +162,8 @@ of internal file needs a rule there before it is committed. `infra/` is
 published on purpose (the Terraform is teaching material), so the filter and
 nginx both refuse Terraform state and variable files by name.
 
-Object storage has no request-time access rules, so on AWS and Azure "never
-stage it" is the whole control. The GCP origin has a second lock: `nginx.conf`
+Anyone can read whatever we upload to the object-storage origins, so on AWS and
+Azure the control is "never stage it". The GCP origin has a second lock: `nginx.conf`
 refuses the same kinds of file at request time, in case the filter is ever
 loosened by mistake. On a correct build these rules match no file in the image.
 
@@ -395,7 +395,7 @@ steps actually do rather than inheriting the block.
 
 Three workflows run a model over input nobody here controls:
 
-| Workflow | Untrusted input | Tools the model may use | Credentials in the model's job | How a result can reach the repo |
+| Workflow | Untrusted input | Tools the model may use without asking | Credentials in the model's job | How a result can reach the repo |
 |---|---|---|---|---|
 | `update-resources.yml` (`research` job) | pages fetched from the open web | `Read,Edit,Glob,Grep,WebSearch,WebFetch` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | the eight category pages are handed to a second job as an artifact; that job mints the `csoh-ci` token and opens a PR, auto-merged unless the model also changed other files |
 | `weekly-docs-review.yml` (`judgment` job) | pages fetched from the open web | `Read,Glob,Grep,WebSearch,WebFetch,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | none: a later step asserts the review changed nothing, and a separate job posts its report to the tracking issue |
@@ -411,7 +411,9 @@ credential path, and **none may be relaxed**:
    list decorative. Subtler: `grep` takes a path like nearly every Unix command,
    so `Bash(grep:*)` or `Bash(wc:*)` would be a read primitive over the whole
    runner filesystem, `/proc/self/environ` included. The built-in `Grep` tool
-   searches the checked-out workspace and is not a shell. If a future prompt
+   is not a shell and searches the checked-out workspace by default. Each step
+   also sets `--permission-mode default`, which refuses any other call that
+   needs approval. If a future prompt
    needs Python, add a checked-in script and allowlist that exact path, never
    the interpreter itself.
 2. **The model's session is handed the job's own token, by name, and the job
@@ -440,9 +442,10 @@ credential path, and **none may be relaxed**:
    `CLAUDE_CODE_OAUTH_TOKEN`, which buys model usage and grants nothing in this
    repo or in any cloud account, and the job's read-only token.
 4. **`persist-credentials: false` on the model jobs' `actions/checkout`.** By
-   default checkout leaves whatever token it used in `.git/config` as an
-   `http.extraheader` for the remainder of the job, where any later step could
-   read it back out with a plain file read. Nothing after the clone talks to
+   default checkout leaves whatever token it used on disk for the remainder of
+   the job (since v6 in a file under `$RUNNER_TEMP`, before that in
+   `.git/config`), where any later step could read it back out with a plain
+   file read. Nothing after the clone talks to
    git; a step that needs a token is passed it explicitly.
 
 Property 3 matters more than it looks because `csoh-ci` is on the `Main`
@@ -703,7 +706,7 @@ state. Both are listed under
 - `RUN apk upgrade --no-cache` after `FROM` refreshes Alpine's packages on top of the pinned base. It never upgrades nginx itself, which the official image installs from nginx.org's own repository; a newer nginx only arrives as a newer base image.
 - The container is **Trivy-scanned** for HIGH and CRITICAL CVEs that have a fix available, and the build fails if any are found. The one way past that is an entry in [`.trivyignore.yaml`](.trivyignore.yaml), which needs a written reason and an expiry date; an empty list is the healthy state.
 - Artifact Registry runs with `immutable_tags=false`, and **the integrity guarantee is the digest, not the tag**. Both deploy workflows resolve `csoh-site:<short-sha>` to its `sha256:` digest and pass that to `gcloud run deploy`, so a tag moved after the fact cannot change the bytes a revision runs; Binary Authorization evaluates the digest-resolved reference regardless. Immutability is off deliberately because Artifact Registry will not delete tagged artifacts while it is on, which would make every retention policy inert (see below). What is genuinely weaker: two workflows racing the same tag end in a silent overwrite rather than a rejection. Rollback is still `gcloud run services update-traffic --to-revisions <name>=100`. The registry keeps only the newest ten images, so plan on rolling back no further than that.
-- **Binary Authorization is enforcing** on all three Cloud Run services, `csoh-site`, `csoh-site-qa` and `csoh-site-preview` ([`infra/terraform/gcp/binary_authorization.tf`](infra/terraform/gcp/binary_authorization.tf)): a project-level allowlist of our own two Artifact Registry repositories (`csoh-containers` for production and QA, `csoh-previews` for pull request previews) plus a default `ALWAYS_DENY`. Cloud Run will not start a container that did not come out of one of them. It checks **provenance, not signatures**: Cloud Run accepts only the project's single default policy, so requiring an attestation would require it on QA too, where images are born before anything has approved them. The same single policy means a preview image would be admitted on any service; IAM is what keeps it off production, because only `csoh-deployer-preview` writes to `csoh-previews` and it can deploy only to the preview service. Note the failure mode: a denied deploy creates the revision, fails it, leaves traffic on the previous revision (so the site stays up and every external check passes) and still writes the rejected image into the service spec, which then sits `Ready: False` until the next passing deploy. "The site is up" says nothing about whether the service is healthy.
+- **Binary Authorization is enforcing** on all three Cloud Run services, `csoh-site`, `csoh-site-qa` and `csoh-site-preview` ([`infra/terraform/gcp/binary_authorization.tf`](infra/terraform/gcp/binary_authorization.tf)): a project-level allowlist of our own two Artifact Registry repositories (`csoh-containers` for production and QA, `csoh-previews` for pull request previews) plus a default `ALWAYS_DENY`. Cloud Run will not start a container that did not come out of one of them. It checks **provenance, not signatures**: Cloud Run accepts only the project's single default policy, so requiring an attestation would require it on QA too, where images are born before anything has approved them. The same single policy means a preview image would be admitted on any service; IAM and the workflows are what keep it off production: previews deploy under an identity of their own, and no production or QA job reads from `csoh-previews`. Note the failure mode: a denied deploy creates the revision, fails it, leaves traffic on the previous revision (so the site stays up and every external check passes) and still writes the rejected image into the service spec, which then sits `Ready: False` until the next passing deploy. "The site is up" says nothing about whether the service is healthy.
 - The cleanup policy on `csoh-containers` keeps the most recent 10 versions and deletes any other version, tagged or untagged, once it is a day old. The preview repository keeps every image for 30 days. This depends on `immutable_tags=false`: with immutability on, every image is tagged at birth (so an untagged rule never *matches*) and Artifact Registry refuses to delete a tagged artifact (so a tagged rule never *executes*). The two settings are a package, and re-enabling immutability silently breaks the sweep.
 
 **Workflow hardening:**
@@ -778,8 +781,8 @@ so start there before changing any of them.
    is what makes that trade possible, and an `environment:` is what every
    cloud's trust condition matches on.
 3. **`persist-credentials: false` on those jobs' checkouts stays.** Otherwise
-   the token checkout used sits in `.git/config` as an `http.extraheader` for
-   the rest of the job, readable by a plain file read from any later step.
+   the token checkout used sits in a file on the runner for the rest of the
+   job, readable by a plain file read from any later step.
 4. **In `update-resources.yml` the model and the App token live in different
    jobs.** `csoh-ci` is on the `Main` ruleset bypass list, so its token
    is a direct push to `main` however the job scopes it. It must not exist

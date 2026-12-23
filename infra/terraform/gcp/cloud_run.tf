@@ -223,7 +223,7 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 # three production origins that actually runs nginx.conf and
 # nginx-security-headers.conf. S3 and Azure Blob just hand back stored bytes,
 # and Azure cannot emit custom response headers at all. So one Cloud Run QA
-# origin exercises strictly MORE of the serving path than two of the three
+# origin exercises MORE of the serving path than two of the three
 # production origins do - redirects, the JSON allowlist, cache-control tiers,
 # and every security header - at no extra cost.
 #
@@ -241,9 +241,9 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 # promoting a commit to `main` redeploys the EXACT bytes QA tested rather than
 # rebuilding them from source. That property only holds while QA's image is
 # still in the registry, which keeps its newest 10 (a later promotion rebuilds
-# the commit instead), and while production and QA stay configuration-identical,
-# so resist adding QA-only container settings here: anything QA-specific belongs
-# at the Cloudflare edge, not in the image.
+# the commit instead), and while production and QA keep identical container
+# settings, so resist adding QA-only ones here: anything QA-specific belongs at
+# the Cloudflare edge, not in the image.
 resource "google_cloud_run_v2_service" "site_qa" {
   project = var.project_id
   # Distinct service name, hence a distinct *.run.app URL. Everything else
@@ -265,8 +265,8 @@ resource "google_cloud_run_v2_service" "site_qa" {
   # a secrecy boundary for anything that would actually harm you if read early.
   ingress = "INGRESS_TRAFFIC_ALL"
 
-  # Same project policy as production, and that sameness is the point. QA builds
-  # the image production later runs, so a QA service allowed to run images
+  # Same project policy as production, and that sameness is the point. A
+  # promotion ships the image QA built, so a QA service allowed to run images
   # production would reject would make the QA pass mean less than it appears to.
   binary_authorization {
     use_default = true

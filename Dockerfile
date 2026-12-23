@@ -6,7 +6,7 @@
 # could be extracted.
 #
 # THE BASE IMAGE is pinned to a tag and a digest. The tag says which release
-# line we follow. The digest makes the build reproducible and tamper-evident:
+# line we follow. The digest makes the build tamper-evident:
 # a tag can be re-pointed at different bytes, a digest cannot.
 #
 # Follow a tag that is still being rebuilt. The official image installs nginx

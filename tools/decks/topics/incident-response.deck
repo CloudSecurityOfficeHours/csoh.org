@@ -1,7 +1,7 @@
 title: Incident Response & Cloud Forensics
 page: incident-response.html
-as-of: 2026-11-25
-promise: The work that makes cloud IR survivable is done before any incident; without it, you investigate blind.
+as-of: 2026-12-22
+promise: The work that makes cloud IR survivable is done before any incident; without it, you have only what the provider logs by default.
 
 == The 30-second version
 layout: text
@@ -10,9 +10,9 @@ Cloud IR runs the same six-phase loop you already know, but every phase changes 
 notes:
 Cloud incident response is the same six-phase loop you already know: prepare, identify, contain, eradicate, recover, and lessons learned. What changes is that the workload lives behind an API in someone else's data center.
 
-The instance you want to image may already be gone. The credential the attacker is using leaves a perfect log if you're capturing it, and zero log if you're not. The blast radius is whatever scope an over-privileged role has, which is usually larger than anyone thinks.
+The instance you want to image may already be gone. The credential the attacker is using leaves a control-plane trail by default, but only for a while (90 days on AWS and Azure, 400 days on Google Cloud); most data-plane logs are off until you turn them on. The blast radius is whatever scope an over-privileged role has, which is usually larger than anyone thinks.
 
-The work that makes IR survivable in cloud is done before any incident: an immutable cross-account log archive, a dedicated forensics account with pre-staged tooling, snapshot pipelines, SCPs that block evidence destruction, and runbooks practiced in tabletop. Without those, you investigate blind. With them, the playbook is largely automatable.
+The work that makes IR survivable in cloud is done before any incident: an immutable cross-account log archive, a dedicated forensics account with pre-staged tooling, snapshot pipelines, SCPs that block evidence destruction, and runbooks practiced in tabletop. Without those, you have only what the provider logs by default. With them, the playbook is largely automatable.
 
 == The IR lifecycle in cloud
 layout: timeline
@@ -37,7 +37,7 @@ You will loop between identification and containment as scope expands, and re-er
 layout: table
 section: cloud-changes
 row: Dimension | Traditional IR | Cloud IR
-row: Workload persistence | A physical host is still there next week | Instances scale in, containers restart, functions are gone
+row: Workload persistence | A physical host is still there next week | Instances scale in, containers restart, function instances are recycled
 row: Attack surface | OS-level: shell, malware, lateral movement | API-level: a stolen credential calling cloud APIs
 row: Primary evidence | Disk image, memory dump, endpoint telemetry | Audit logs, plus disk and memory when the workload is the target
 row: Containment unit | Pull the cable, isolate the host | Detach IAM, quarantine security group, kill role sessions
@@ -45,11 +45,11 @@ row: Blast radius | Whatever is on the network segment | Whatever the compromise
 notes:
 The lifecycle survives the move to cloud, but the execution looks meaningfully different. The slide shows an excerpt of the page's comparison table.
 
-Instances scale in, containers restart, and functions are gone in milliseconds, so capture evidence at the moment of detection or lose it. The primary attack surface is the API: a stolen credential calling AWS, Azure or GCP APIs from somewhere it shouldn't be. The primary evidence is CloudTrail, the Activity Log and Cloud Audit Logs, plus disk and memory when the workload is the target.
+Instances scale in, containers restart, and function instances are recycled without notice, so capture evidence at the moment of detection or lose it. The primary attack surface is the API: a stolen credential calling AWS, Azure or GCP APIs from somewhere it shouldn't be. The primary evidence is CloudTrail, the Activity Log and Cloud Audit Logs, plus disk and memory when the workload is the target.
 
 Containment means detaching IAM, swapping to a quarantine security group, revoking OAuth grants and killing role sessions. The blast radius is whatever the compromised role can call, often cross-account, cross-region and cross-service.
 
-The page's table adds two more rows. Speed: spread takes minutes to seconds instead of hours to days, and automated exploitation can run thousands of API calls before a human is even paged. Shared responsibility: the provider owns the hypervisor, network and storage layer, and you escalate when an incident crosses it.
+The page's table adds two more rows. Speed: spread takes minutes to seconds instead of minutes to days, and automated exploitation can run thousands of API calls before a human is even paged. Shared responsibility: the provider owns the hypervisor, network and storage layer, and you escalate when an incident crosses it.
 
 == Most cloud breaches are control-plane incidents
 layout: text
@@ -65,16 +65,16 @@ layout: checklist
 section: readiness
 check: An immutable, cross-account log archive
 check: A dedicated forensics account, subscription or project
-check: Snapshot pipelines that preserve evidence in under a few minutes
+check: Snapshot pipelines that start preserving evidence within minutes
 check: Policies above production that block evidence destruction
 check: A break-glass account, ready to use
 The attacker is not going to wait while you deploy a logging pipeline. Treat these as preconditions to a viable IR program, not nice-to-haves.
 notes:
 The page calls this the hardest lesson of cloud IR: almost everything that matters has to be set up before the incident.
 
-The snapshot pipeline is a script or runbook that, given a workload ID, snapshots the disk, copies the snapshot to the forensics account, captures metadata such as instance config, IAM role, network state and tags, and writes it to immutable storage, all in under a few minutes. It should be idempotent, so running it twice doesn't double the work, and tested, because runbooks that have never run for real don't run for real on the worst day.
+The snapshot pipeline is a script or runbook that, given a workload ID, snapshots the disk, copies the snapshot to the forensics account, captures metadata such as instance config, IAM role, network state and tags, and writes it to immutable storage, with the snapshot started and the metadata captured in the first few minutes. On AWS a large snapshot can take hours to finish, and it can't be copied until it does. It should be idempotent, so running it twice doesn't double the work, and tested, because runbooks that have never run for real don't run for real on the worst day.
 
-The attacker with admin in your production account should still be unable to disable the audit logs, delete the log archive bucket, modify forensics IAM trust policies or change the immutable storage configuration. SCPs on AWS, management group policies on Azure and organization policies on GCP enforce this above the production account, so production admin doesn't grant the scope to undo them. The page calls this the second-most-important control after the immutable log archive itself.
+The attacker with admin in your production account should still be unable to disable CloudTrail, delete the diagnostic settings or log sinks that export the Activity Log and Audit Logs, delete the log archive bucket, modify forensics IAM trust policies or change the immutable storage configuration. SCPs on AWS, management group policies on Azure (with the deny and denyAction effects) and IAM deny policies attached to the organization on GCP enforce this above the production account, so production admin doesn't grant the scope to undo them. The page calls this the second-most-important control after the immutable log archive itself.
 
 The break-glass account is a separately credentialed identity, used only in emergencies, broad enough to investigate any account but narrow enough that abuse is detectable. It is MFA-required and monitored, and its use pages the security team automatically. If the attacker rotated the credentials of every other admin, you need it.
 
@@ -82,15 +82,15 @@ The break-glass account is a separately credentialed identity, used only in emer
 layout: compare
 section: readiness
 col: AWS | Organization CloudTrail to a Log Archive account | S3 Object Lock in compliance mode, MFA delete | An SCP at the org root stops production disabling the trail
-col: Azure | Activity Log and Diagnostic Settings to a separate subscription | Immutable blob storage as the long-term archive | Management locks prevent deletion
-col: GCP | Org-aggregated Cloud Audit Logs to a dedicated logging project | Retention-locked Cloud Storage as the archive | Organization policies stop production disabling audit logs
+col: Azure | Activity Log and Diagnostic Settings to a separate subscription | Blob storage with a locked immutability policy | Locks guard the account, not its data
+col: GCP | Org-aggregated Cloud Audit Logs to a dedicated logging project | Retention-locked Cloud Storage as the archive | Data Access logs enabled at org level stay on
 The attacker who lands in production will try to disable logging and delete logs. The archive has to be somewhere they cannot reach.
 notes:
 This is the foundational control. On AWS, the organization trail covers all regions, with management and S3 data events at minimum, and writes to an S3 bucket in a dedicated Log Archive account. Object Lock runs in compliance mode with MFA delete, and a bucket policy denies delete from any principal except a break-glass role. Pair it with a separate Security tooling account that has read-only access for the SOC.
 
-On Azure, the Activity Log and Diagnostic Settings export to a Log Analytics workspace in a separate subscription, with immutable blob storage as the long-term archive and management locks at the subscription level. On GCP, organization-aggregated Cloud Audit Logs sink to a dedicated logging project, with retention-locked Cloud Storage as the immutable archive.
+On Azure, the Activity Log and Diagnostic Settings export to a Log Analytics workspace in a separate subscription, with immutable blob storage as the long-term archive. Management locks at the subscription level stop the workspace and storage account from being deleted, but not the data inside them, and an Owner can remove a lock; a locked immutability policy is what protects the archive. On GCP, organization-aggregated Cloud Audit Logs sink to a dedicated logging project, with retention-locked Cloud Storage as the immutable archive. Admin Activity logs cannot be turned off, and Data Access logs enabled at the organization level cannot be disabled in a project.
 
-How long to keep it? Long enough for the longest regulatory clock that applies to you. For most organizations that is 365 days minimum, often 7 years in financial-services contexts.
+How long to keep it? Long enough for the longest regulatory clock that applies to you. PCI DSS, for example, asks for at least 12 months of audit logs, and New York's NYDFS Part 500 asks the financial firms it covers for three years of the audit trails used to detect and respond to cybersecurity events.
 
 == A dedicated forensics account
 layout: checklist
@@ -120,9 +120,9 @@ This is part of the page's minimum logging baseline for each cloud.
 
 On AWS: the org trail in all regions with management events and S3 data events at a minimum, Lambda invocation events for sensitive functions, and file integrity validation on. VPC Flow Logs on every production VPC, accept and reject. Route 53 query logs, because DNS is where exfil and C2 frequently show up. GuardDuty enabled in every account, every region, plus WAF, load balancer and CloudFront logs for internet-facing services.
 
-On Azure: the Activity Log exported to Log Analytics and immutable storage, and diagnostic logs for every relevant resource type, because defaults are not enough. Entra ID sign-in and audit logs are the cloud-identity equivalent of CloudTrail's identity events; keep them longer than the 30-day free tier. Add virtual network flow logs, and Sentinel when you have the spend. NSG flow logs can no longer be created and retire on 30 September 2027.
+On Azure: the Activity Log exported to Log Analytics and immutable storage, and diagnostic logs for every relevant resource type, because defaults are not enough. Entra ID sign-in and audit logs are the cloud-identity equivalent of CloudTrail's identity events; keep them longer than the default, which is 7 days on Entra ID Free and 30 days on P1 and P2. Add virtual network flow logs, and Sentinel when you have the spend. NSG flow logs can no longer be created and retire on 30 September 2027.
 
-On GCP: Admin Activity audit logs are always on. Data Access logs must be enabled and cost more, and the page calls them worth it for sensitive services like BigQuery, Cloud Storage, Cloud KMS and IAM. Add VPC Flow Logs on every subnet in scope and Cloud DNS query logging.
+On GCP: Admin Activity audit logs are always on. Data Access logs are on by default only for BigQuery. Elsewhere you must enable them and they cost more, and the page calls them worth it for sensitive services like Cloud Storage, Cloud KMS and IAM. Add VPC Flow Logs on every subnet in scope and Cloud DNS query logging.
 
 The volume looks alarming on the bill the first month. The single time an incident requires you to reconstruct three months of activity for a compromised credential, the cost has paid itself off many times over.
 
@@ -131,19 +131,19 @@ layout: table
 section: evidence
 row: Workload | What to capture
 row: VM instance | Snapshot first, stop second; share it to the forensics account
-row: Kubernetes pod | Pin the image SHA, then attach a kubectl debug container
+row: Kubernetes pod | Pin the image SHA, then attach a debug container with --target
 row: Serverless function | The code, config and environment that ran; invocation logs
 row: Storage objects | Access logs or data events; hashes against a known-good baseline
 row: IAM credential | Who used it, from where, when, and what API calls
 Runbooks split by workload class because the mechanics differ.
 notes:
-For a VM, snapshot first and stop second. Stopping first risks losing in-memory state and may trigger anti-forensics in malware that watches for shutdown. Mount the copy read-only in an isolated VPC, and capture metadata alongside the disk: IAM role and policies, security groups, tags, launch template, AMI ID and user data. Cloud-side metadata is often more useful than anything on the disk. If memory matters, capture it before the snapshot.
+For a VM, snapshot first and stop second. The snapshot holds what was written to the volume, not memory. Stopping first loses memory and, on AWS, any instance store data, and may trigger anti-forensics in malware that watches for shutdown. Mount the copy read-only in an isolated VPC, and capture metadata alongside the disk: IAM role and policies, security groups, tags, launch template, AMI ID and user data. Cloud-side metadata is often more useful than anything on the disk. If memory matters, capture it before the snapshot.
 
 For a pod, treat the container as evidence about the deployment, not as the state itself. Without the image SHA, a pod compromised via image vulnerability is meaningless to investigate. Runtime telemetry has to have been running before the incident.
 
 Serverless evidence is mostly side-channel: the function instance is gone, so you investigate what it did. Capture the version that was running, including environment variables, which often contain secrets that need rotating, and export invocation logs before retention windows expire.
 
-For storage, turn on versioning by default for sensitive buckets. Without access logs or data events, the answer to "what did they exfiltrate?" is a guess.
+For storage, turn on versioning by default for sensitive buckets. Without access logs or data events, the answer to "what did they exfiltrate?" is a guess. S3 server access logs are best-effort and can miss requests, so prefer data events.
 
 The credential is often the primary evidence. CloudTrail's userIdentity, the Activity Log's caller and Cloud Audit Logs' protoPayload.authenticationInfo tell you who. Anomalous geos and unexpected user agents are classic indicators. A well-indexed log corpus in your SIEM is the foundation.
 
@@ -159,9 +159,9 @@ item: Containment may remove the egress to ship the image
 notes:
 Memory forensics on cloud VMs is technically possible, useful for a narrow class of incidents, and constrained by cloud realities.
 
-On Linux, LiME is a kernel module that needs a kernel-version-matched build; AVML runs in userspace and works on most cloud Linux distros without recompilation. Both can be pre-staged. On Windows, MAGNET RAM Capture, FTK Imager or WinPmem, run via Session Manager, Azure Run Command or OS Login to avoid inbound SSH or RDP. Volatility 3 is the de-facto open-source analysis framework.
+On Linux, LiME is a kernel module that needs a kernel-version-matched build; AVML runs in userspace and works on most cloud Linux distros without recompilation. Both can be pre-staged. On Windows, MAGNET RAM Capture, FTK Imager or WinPmem, run via Session Manager or Azure Run Command, or on Google Cloud through Identity-Aware Proxy TCP forwarding, to avoid exposing RDP to the internet. Volatility 3 is the de-facto open-source analysis framework.
 
-AWS, Azure and GCP do not expose hypervisor-level memory acquisition to tenants, so you capture from inside the guest. Autoscaling, spot reclamation and an attacker's StopInstances calls erase live state. An AWS Nitro Enclave's memory cannot be read from its parent instance, even by root, so a capture of the instance misses it. Azure and GCP Confidential VMs encrypt memory against the hypervisor and host, so a capture has to run inside the guest. Plan around them rather than against them. If containment cuts egress, capture to local storage, then move the storage.
+AWS, Azure and GCP do not expose hypervisor-level memory acquisition to tenants, so you capture from inside the guest. Autoscaling, spot reclamation and an attacker's StopInstances calls erase live state. An AWS Nitro Enclave's memory cannot be read from its parent instance, even by root, so a capture of the instance misses it. Azure and GCP Confidential VMs encrypt memory against the hypervisor and host, so a capture has to run inside the guest. Plan around them rather than against them. If containment cuts egress, capture to a separate volume attached for the purpose, not the machine's own disk, where the image can overwrite deleted files. Then move that volume.
 
 For most cloud incidents, memory forensics is not the activity that repays the effort best. Save it for the cases that warrant it.
 
@@ -172,15 +172,15 @@ check: Capture the image SHA first; the registry tag may move
 check: Snapshot the writable layer into your forensics registry
 check: Use an ephemeral debug container for live state
 check: Pull runtime telemetry captured before the incident
-check: Read the Kubernetes audit log: exec, port-forward, cp, secret reads
+check: Read the Kubernetes audit log: exec, port-forward, secret reads, if its policy covers them
 check: Snapshot the node disk if escape is suspected
 The container is short-lived, the filesystem is layered, and most of the interesting state is somewhere the container layer doesn't preserve.
 notes:
 Container forensics is its own discipline. The image SHA is the first action: without the precise digest you cannot say what code was running, and the registry tag may move under you.
 
-The container's writable layer, the diff from the read-only image, holds whatever the malware wrote at runtime. docker commit creates an image of the current state, with crictl and nerdctl equivalents for containerd and CRI-O. A kubectl debug container gives you the process list, network sockets, mounted filesystems and environment.
+The container's writable layer, the diff from the read-only image, holds whatever the malware wrote at runtime. docker commit saves the current filesystem as an image, without mounted volumes or memory, and nerdctl commit does the same on containerd. On CRI-O, or to keep memory as well, use crictl checkpoint where the runtime supports it. A kubectl debug container started with --target gives you the process list, network sockets, mounted filesystems and environment.
 
-The most valuable evidence is what was being captured continuously: Falco rules firing on syscalls, Tracee traces and eBPF-based sensors. Without these, the container's history is largely unrecoverable after the fact. The Kubernetes audit log records every exec, port-forward, cp and secret read, and is often the attacker's clearest trail. For a suspected escape, capture the node's disk snapshot as if it were a VM compromise.
+The most valuable evidence is what was being captured continuously: Falco rules firing on syscalls, Tracee traces and eBPF-based sensors. Without these, the container's history is largely unrecoverable after the fact. The Kubernetes audit log records every exec and port-forward (kubectl cp shows up as an exec) and every secret read, if it is on and its policy covers them. It is often the attacker's clearest trail. For a suspected escape, capture the node's disk snapshot as if it were a VM compromise.
 
 == Isolate the workload; don't shut it down
 layout: compare
@@ -189,35 +189,35 @@ col: Network | AWS: swap in a quarantine security group | Azure: a quarantine NS
 col: IAM | Explicit deny on all but the IR team's calls | Revoke active role sessions | Disable federated users at the IdP, revoke refresh tokens
 The goal is a workload alive enough to capture from and dead enough not to cause further harm. With pre-built runbooks and IAM, most cloud incidents reach that in under 5 minutes.
 notes:
-The page calls containment without evidence loss the hardest single skill in cloud IR. The instinct to shut it down is wrong; isolate the workload from anything it can damage or call, while keeping it intact enough to interrogate.
+The page calls containment without evidence loss the hardest single skill in cloud IR. Don't shut the workload down. First deal with its autoscaling group, because a quarantined machine can fail its health check and be replaced. On AWS, detach it or use Standby, not scale-in protection. On GCP, abandon it from the group. On Azure, turn on instance protection.
 
-The AWS quarantine security group has no ingress rules, and egress only to your forensics VPC peering, your logging endpoints and the SSM endpoints for remote commands. Swapping it in isolates the workload in seconds while leaving it running. Azure and GCP use the same pattern with an NSG on the NIC or a network tag matching a deny-all firewall rule that allows only logged forensic endpoints.
+Next, the network. The AWS quarantine security group has no ingress, and egress only to an S3 endpoint for your evidence bucket, your logging endpoints and the SSM endpoints. Swapping it in blocks new connections in seconds, but tracked connections already open stay up until they time out. A network ACL cuts them, except inside the subnet, but it hits every machine there and is stateless, so first allow the evidence and SSM endpoints in both directions. Azure and GCP rule changes leave open connections up too. To end one, stop the VM, after capturing memory and the disk if the damage can wait.
 
-IAM containment is often more important than network containment in cloud breaches. Replace the principal's policies with an explicit deny on everything except the calls your IR team will use. The AWSRevokeOlderSessions inline policy denies any call made with a session issued before the revocation, apart from sts:GetCallerIdentity, which needs no permission, while the credential keeps existing so attempted reuse stays in the audit trail. A principal that can still assume the role gets a fresh session the policy does not block. For federated identities, disable the user at the IdP and revoke all refresh tokens.
+Then IAM, which often matters more than the network. Replace the principal's policies with an explicit deny on everything except the calls your IR team will use. AWSRevokeOlderSessions denies calls from sessions issued before the revocation, but a principal that can still assume the role gets a fresh one. On a running instance's role, first swap in a minimal profile that still allows Session Manager and check that a session opens, or you can lose your own access. For federated identities, disable the user at the IdP and revoke all refresh tokens.
 
-If the runbooks and IAM aren't pre-built, you'll spend 30 minutes deciding what to do while the attacker continues.
+Last, capture memory if it matters, start the disk snapshot, and only then stop the machine. Cutting connections changes what memory shows, so if the machine is doing no further damage, capture memory before you quarantine it. Pre-build the runbooks.
 
 == Credential rotation: disable, don't delete
 layout: compare
 section: credentials
-col: AWS | Access keys: set Inactive, delete after the active phase | Role sessions: the AWSRevokeOlderSessions policy | Root: rotate, re-MFA, audit its usage history
-col: Azure | Service principal secrets: rotate via Entra ID | Managed identities: if compromised, remove the role assignment, re-grant | Users: revoke all refresh tokens
-col: GCP | Service account keys: disable, delete after the active phase | OAuth: revoke refresh tokens | Users: per-user session reset
-Rotation is necessary but rarely the first thing to do. Disable, don't delete, until evidence is captured: a deleted credential's history is harder to recover.
+col: AWS | Access keys: set Inactive, deny tokens already issued | Role sessions: the AWSRevokeOlderSessions policy | Root: rotate, re-MFA, audit its usage history
+col: Azure | Service principals: disable, then rotate secrets | Managed identities: if compromised, remove the role assignment, re-grant | Users: revoke all refresh tokens
+col: GCP | Service accounts: disable the key, then the account | OAuth: revoke refresh tokens | Users: per-user session reset
+Disable a leaked or abused credential at once; rotate it later. Don't delete it until evidence is captured: a deleted credential's history is harder to recover.
 notes:
-The discipline is to capture evidence and contain first, then rotate, and to rotate correctly so you don't leave windows open.
+Disabling comes first: at once if the credential has leaked or misuse is confirmed, and after a quick check if the activity is only unusual. Then revoke its sessions, capture evidence, and rotate correctly so you don't leave windows open.
 
-On AWS, setting an access key Inactive preserves it for audit lookup; delete it after the active phase, and create a new key only after confirming the workload that uses it has a containment plan. The AWSRevokeOlderSessions policy denies all actions where aws:TokenIssueTime is before a chosen timestamp, which kills active sessions without affecting the long-term credential. If the federation trust itself is suspected, rotate the IdP-side credential. The root key should never be in regular use; any use is an event in itself.
+On AWS, setting an access key Inactive preserves it for audit lookup, but temporary credentials already issued from it can keep working for up to 36 hours. Block those with a user deny policy that tests the token's issue time, and revoke the sessions of any role the key assumed. Delete the key after the active phase, and create a new one only after confirming the workload that uses it has a containment plan. For roles, the AWSRevokeOlderSessions policy kills active sessions without affecting the long-term credential. If the federation trust itself is suspected, rotate the IdP-side credential. The root key should never be in regular use; any use is an event in itself.
 
-On Azure, old service principal credentials remain in audit logs for the retention window. Managed identities cannot be rotated in the user-managed sense, so remove the role assignment and re-grant if you suspect the identity itself. Revoking a user's refresh tokens forces reauth on every device.
+On Azure, disable a service principal before you rotate its secrets; tokens already issued can last until they expire. Managed identities cannot be rotated in the user-managed sense, so remove the role assignment and re-grant if you suspect the identity itself. For users, revoke refresh tokens and browser sessions; access tokens already issued last about an hour unless the app supports continuous access evaluation.
 
-On GCP, disabling a service account key preserves the audit trail. The page says the presence of long-lived keys at all is increasingly a finding, and to prefer Workload Identity Federation. Active OAuth access tokens expire on their own clock but cannot be retroactively killed in all cases.
+On GCP, disabling a service account key preserves the audit trail but does not revoke tokens already issued from it. To stop those, disable the service account or use an IAM deny policy. A Workspace session reset does not revoke access tokens either; revoke the OAuth tokens. The page prefers Workload Identity Federation to long-lived keys.
 
 == Runbooks for the common incident classes
 layout: table
 section: runbooks
 row: Runbook | Typical trigger | Key move
-row: Compromised IAM credential | Unusual API activity, or a public leak | Store its full activity trail, then disable
+row: Compromised IAM credential | Unusual API activity, or a public leak | Disable at once if leaked or abused, then store its trail
 row: Exposed bucket | Researcher report or CSPM alert | Confirm exposure, enumerate accessed objects, bring in Legal
 row: Crypto-mining VM | Detection finding or billing spike | Snapshot, then find the launching principal
 row: Ransomware in storage | Mass deletion in the versioning chain | Pause auto-replication, restore from versions or backups
@@ -225,11 +225,11 @@ row: Insider misuse | HR notification or anomalous privileged activity | Do not 
 notes:
 The right set of runbooks covers the 80% of incidents that look the same time after time. Each runbook should answer: who's on call, what to capture, how to contain, how to verify, who to notify. This is five of the page's six runbooks.
 
-The compromised IAM credential is the most common cloud incident. Identify the principal, query its full log history, store the trail in immutable storage, disable the credential, revoke active sessions, scope the blast radius from the API calls made, then notify the owner, rotate, and audit for persistence such as new IAM users, roles and modified policies.
+The compromised IAM credential is among the most common cloud incidents. Identify the principal, then disable the credential: at once if it has leaked or misuse is confirmed, after a quick check if the activity is only unusual. Revoke active sessions, store its full log history in immutable storage, scope the blast radius from the API calls made, then notify the owner, rotate, and audit for persistence such as new IAM users, roles and modified policies.
 
-For an exposed bucket, don't trust the alert alone. Enumerate accessed objects from the access logs, fix the policy, and escalate to the data owners and Legal for breach-notification analysis. Crypto-mining is usually downstream of a compromised credential, often a forgotten access key in a code repo, so after shutting the workload down, move to the credential runbook.
+For an exposed bucket, don't trust the alert alone. Enumerate accessed objects from the access logs, fix the policy, and escalate to the data owners and Legal for breach-notification analysis. Crypto-mining is usually downstream of a compromised credential, often a forgotten access key in a code repo, so shut the workload down, capturing memory first if it matters, and move to the credential runbook.
 
-For ransomware in storage, pause replication so the deletions don't propagate to backups, verify versioning is intact and restore, then engage Legal for the ransom decision and law-enforcement notification. The sixth, exfiltration via egress, is triggered by a flow log anomaly, a GuardDuty network finding or DNS-tunneling indicators: quarantine the workload, capture it, identify the data and the principal, then run the credential and data-loss runbooks in parallel. For insider misuse, preserve evidence and coordinate any disablement with HR's timing.
+For ransomware in storage, pause replication so the deletions don't propagate to backups, verify versioning is intact and restore, then engage Legal for the ransom decision and law-enforcement notification. The sixth, exfiltration via egress, is triggered by a flow log anomaly, a GuardDuty network finding or DNS-tunneling indicators: quarantine the workload (that doesn't filter the cloud's own DNS resolver by default, so block the tunnel's domain there too), capture it, identify the data and the principal, then run the credential and data-loss runbooks in parallel. For insider misuse, preserve evidence and coordinate any disablement with HR's timing.
 
 The page points to the AWS Incident Response Playbooks, the CISA federal playbooks and Microsoft's playbooks as reference sets.
 
@@ -284,12 +284,12 @@ layout: stats
 section: communication | pitfalls
 stat: 72 | Hours, GDPR Article 33 | To the supervisory authority, from becoming aware
 stat: Four | Business days, SEC 8-K Item 1.05 | For public companies, from the materiality determination
-stat: 60 | Days, HIPAA | Breach notification
+stat: 60 | Days at most, HIPAA | Without unreasonable delay, from discovery
 U.S. state laws vary, and NIS2, DORA and sector regulators add their own clocks. Keep a one-page summary of the ones that apply, owned by your General Counsel.
 notes:
-GDPR Article 33 requires notification to the supervisory authority within 72 hours of becoming aware of a personal-data breach. SEC 8-K Item 1.05 gives public companies four business days from the materiality determination. HIPAA breach notification is 60 days.
+GDPR Article 33 requires notification to the supervisory authority within 72 hours of becoming aware of a personal-data breach, where feasible, unless it is unlikely to put people at risk. SEC 8-K Item 1.05 gives public companies four business days from the materiality determination. HIPAA breach notification is due without unreasonable delay, and no later than 60 days after discovery. NYDFS Part 500 gives 72 hours from determining that an incident has occurred, and the U.S. bank regulators give 36.
 
-U.S. state laws vary: most require notice without unreasonable delay, a minority set 30 to 60 day deadlines, and some require law-enforcement consultation first. NIS2, DORA and sector regulators add their own clocks.
+U.S. state laws vary: most require notice without unreasonable delay, a minority set 30 to 60 day deadlines, and New Jersey requires a report to its State Police before customers are told. NIS2, DORA and other sector regulators add their own clocks. This is a summary, not legal advice.
 
 Your IR runbook should include a one-page summary of the regulatory clocks that apply to you, by data type, by jurisdiction and by sector. Your General Counsel should own it, and your security team should know where to find it at 2am.
 
@@ -320,7 +320,7 @@ Native tools are necessary but not sufficient: none of the three ships a complet
 notes:
 This is an excerpt of the page's one-screen reference. Its full table also covers flow logs, investigation graphs, SIEM and SOAR, memory acquisition, container runtime detection, session revocation, each provider's IR service and the vendor IR contact.
 
-Memory acquisition is the same story on all three: you run a tool such as AVML from inside the guest, via Session Manager, Run Command or OS Login, and none of them offers hypervisor-level acquisition.
+Memory acquisition is the same story on all three: you run a tool such as AVML from inside the guest, via Session Manager on AWS, Run Command on Azure or an SSH session on GCP, and none of them offers hypervisor-level acquisition.
 
 None of the three clouds ships a complete forensics workbench. A category of tooling fills the gap, including Velociraptor, an open-source tool that deploys agents to cloud VMs for query-based collection; GRR Rapid Response, Google's open-source remote live forensics framework; Timesketch for collaborative timeline analysis; and Google's cloud-forensics-utils, a Python library that automates disk acquisition across AWS, Azure and GCP.
 
@@ -341,7 +341,7 @@ Stage 2 has the immutable log archive and the forensics account, written runbook
 
 Stage 3 adds an annual full-day exercise with Legal and executives, a retainer firm that has done an environment-familiarization engagement, and detection engineering tied to MITRE ATT&CK Cloud.
 
-At Stage 4, a GuardDuty finding snapshots the workload, applies the quarantine security group, pages the on-call and files a ticket, all in seconds. Evidence collection is reproducible from a runbook commit hash.
+At Stage 4, a GuardDuty finding starts a snapshot of the workload, applies the quarantine security group, pages the on-call and files a ticket, all in seconds. Evidence collection is reproducible from a runbook commit hash.
 
 An org that tries to automate IR without runbooks gets automation that is wrong. Sequence matters.
 
@@ -351,15 +351,15 @@ section: pitfalls
 Beyond the seven below: buying a tool only when you need it, and skipping the retro.
 item: No immutable log archive
 item: Forensics in the production account, or no forensics account
-item: Rotating credentials before capturing evidence
+item: Rotating credentials before containing the compromise
 item: No tabletop, ever
 item: Conflating containment with eradication
 item: Forgetting identity-side persistence
 item: Underestimating regulatory clocks
 notes:
-The page calls the missing log archive the most common and most consequential IR readiness failure: the attacker disables logging on day zero, and without a tamper-resistant archive in a separate account, the investigation goes blind.
+The page calls the missing log archive the most common and most consequential IR readiness failure: the attacker disables logging on day zero, and without a tamper-resistant archive in a separate account, the investigation has only the provider's default history to work from.
 
-Forensics in the production account contaminates evidence and exposes the IR team to whatever the attacker is still doing. Setting up a forensics account takes a week and pays for itself the first time. Rotating credentials first destroys the live session state that's often the best evidence: disable first, capture, then rotate. Quarterly is the minimum tabletop cadence that produces lasting muscle memory.
+Forensics in the production account contaminates evidence and exposes the IR team to whatever the attacker is still doing. Setting up a forensics account takes a week and pays for itself the first time. Rotating first does nothing about the sessions an attacker already holds: disable first, capture, then rotate. Quarterly is the minimum tabletop cadence that produces lasting muscle memory.
 
 Quarantine buys time; eradication is the work that prevents the second incident an hour later. An attacker who compromised an IdP admin can plant trust relationships, app consent grants and federation backdoors that survive every workload-side cleanup, so audit the IdP after every credential-compromise incident. GDPR's 72-hour window and the SEC's clock don't pause for your investigation: pre-map the clocks in the runbook, and have Legal in the room from hour one.
 
@@ -379,22 +379,22 @@ Build one that an attacker who compromises production cannot tamper with: the or
 notes:
 Build an immutable, cross-account log archive that an attacker who compromises your production environment cannot tamper with.
 
-In AWS, that's CloudTrail, as an org trail across all regions with management and data events, writing to an S3 bucket in a dedicated Log Archive account, with bucket policies and SCPs that prevent deletion or alteration. In Azure, it's the Activity Log and Diagnostic Settings exported to a Log Analytics workspace and a locked storage account in a separate subscription. In GCP, it's organization-aggregated Cloud Audit Logs sinking to a retention-locked bucket in a dedicated logging project.
+In AWS, that's CloudTrail, as an org trail across all regions with management and data events, writing to an S3 bucket in a dedicated Log Archive account, with bucket policies and SCPs that prevent deletion or alteration. In Azure, it's the Activity Log and Diagnostic Settings exported to a Log Analytics workspace and a storage account with a locked immutability policy in a separate subscription. In GCP, it's organization-aggregated Cloud Audit Logs sinking to a retention-locked bucket in a dedicated logging project.
 
-Without this, the attacker rotates credentials, disables CloudTrail, deletes logs, and you investigate blind.
+Without this, an attacker who disables your trail and deletes its logs leaves you with only what the provider keeps by default: a limited control-plane history (90 days on AWS and Azure, 400 days on Google Cloud) and little or no record of data access.
 
 == Should I rotate credentials immediately on detecting a compromise?
 layout: question
 section: faq
-Consider what rotating takes away from the investigation, and who else might depend on the credential.
+Consider the difference between disabling and rotating, and who else might depend on the credential.
 notes:
 This is another question from the page's FAQ. Again, ask it before showing the answer.
 
-== Not before you capture the trail and choose containment
+== Disable it now, rotate it later
 layout: answer
 section: faq
-Premature rotation tips off the attacker, destroys live session state and can lock out legitimate workloads if the credential is shared. Query its history, snapshot workloads, then rotate and revoke active sessions.
+If it has leaked or misuse is confirmed, disable it and revoke its sessions at once. If the activity is only unusual, check quickly first. Then store its history, snapshot workloads, and rotate.
 notes:
-The instinct to kill the access key is right eventually. Rotating prematurely tips off the attacker, destroys live session state that may be the best evidence of what's happening right now, and can lock out legitimate workloads if the credential is shared.
+Disabling can be undone, keeps the credential's ID for the investigation, and leaves the provider's logs in place, so you don't need to save the audit trail first. If the activity is only unusual, check first whether it is legitimate, and keep that check short: disabling a shared credential can lock out legitimate workloads. Rotating on its own is not containment, because sessions the attacker already holds keep working.
 
-The order is: identify the compromised principal, query CloudTrail, the Activity Log or Cloud Audit Logs for the credential's full activity history, snapshot any associated workloads, then rotate. Use AssumeRole session revocation, the AWSRevokeOlderSessions inline policy, to kill active sessions, not just the long-term credential.
+The order is: identify the compromised principal, disable the credential, and revoke the sessions already issued from it. On AWS, the AWSRevokeOlderSessions inline policy does that for AssumeRole sessions. Then store the credential's full activity history from CloudTrail, the Activity Log or Cloud Audit Logs, snapshot any associated workloads, and rotate once you know how it was exposed.

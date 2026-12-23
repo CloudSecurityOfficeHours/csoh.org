@@ -64,8 +64,8 @@ artifacts while tags are immutable, and retention needs to delete them.
 
 This only holds while the two workflows produce identical images. **Do not add
 QA-only container settings.** Anything QA-specific belongs at the Cloudflare
-edge, not in the image. Terraform keeps the two Cloud Run services
-configuration-identical for the same reason.
+edge, not in the image. Terraform keeps the two Cloud Run services'
+container settings identical for the same reason.
 
 ## Decisions that look wrong and are not
 
@@ -83,8 +83,8 @@ would make filtered-out commits unpromotable. The two files are coupled; both
 say so.
 
 **`cancel-in-progress: true` in QA, `false` in production.** Production cannot
-be cancelled mid-flight: its publish jobs upload assets first and HTML second
-across three origins, and a cancel between those passes leaves an origin serving
+be cancelled mid-flight: its AWS and Azure jobs upload assets first and HTML
+second, and a cancel between those passes leaves an origin serving
 new CSS beside HTML naming the old hash, which SRI then blocks. None of that
 exists in QA - a Cloud Run rollout is one atomic revision switch, a
 half-finished push cannot corrupt a tag because a push publishes atomically, and
