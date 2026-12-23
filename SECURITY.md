@@ -81,14 +81,14 @@ object-src 'none'
 
 Key points:
 - **No `unsafe-inline` or `unsafe-eval`** in `script-src` - inline scripts and `eval()` are blocked
-- **No wildcards** - every external domain is explicitly listed (`docs.google.com`/`drive.google.com` are present only to allow the embedded Google Slides decks on `presentations.html`)
+- **No wildcards** - every external domain is explicitly listed (`docs.google.com`/`drive.google.com` are present only to allow the embedded slide decks on `presentations.html` and many other pages)
 - **`frame-ancestors 'none'`** - supersedes `X-Frame-Options` for modern browsers
 - **`object-src 'none'`** - blocks Flash, Java applets, and other plugin content
 - `csoh.goatcounter.com` is allowed in `img-src` + `connect-src` for cookieless, privacy-friendly analytics; the loader is self-hosted at `/vendor/goatcounter-count.js`, so `script-src` stays `'self'`
 - The CSP string is byte-identical in all three sources listed above (`rules.tf`, `nginx-security-headers.conf`, `cloudfront.tf`). Drift between the repo and the live edge is a CI failure, not a silent regression - see [Edge header drift is a CI gate](#edge-header-drift-is-a-ci-gate)
 - [`tools/check_csp.py`](tools/check_csp.py) reads the policy from `nginx-security-headers.conf` and fails CI on anything in a page that the policy would block: an inline script or style, a `style` attribute, an `on*` handler, a `javascript:` URL, or a source the policy does not list. localhost sends no CSP, so without the gate such a page looks right in every local preview and breaks only in production
 
-In addition to CSP, the following cross-origin isolation headers are set:
+In addition to CSP, the following cross-origin headers are set:
 
 - `Cross-Origin-Opener-Policy: same-origin` - only same-origin windows can hold a reference to ours; defends against cross-origin info leaks via `window.opener` and Spectre-class side channels.
 - `Cross-Origin-Resource-Policy: same-origin` - resources from this origin can only be loaded by same-origin contexts; stops arbitrary sites from embedding our images/scripts/etc.

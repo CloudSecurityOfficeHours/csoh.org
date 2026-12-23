@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-07-05">
-    <meta property="article:modified_time" content="2026-07-05">
+    <meta property="article:modified_time" content="2026-12-23">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Home Lab">
     <meta property="article:tag" content="vulnerable aws lab">
@@ -63,7 +63,7 @@
       "totalTime": "PT4H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-07-05",
-      "dateModified": "2026-07-05",
+      "dateModified": "2026-12-23",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -87,7 +87,7 @@
           "@type": "HowToStep",
           "position": 2,
           "name": "Deploy the vulnerable stack",
-          "text": "Terraform a public bucket, an SSM secret, and an over-permissive IAM user with a leaked access key."
+          "text": "Terraform a loot bucket, an SSM secret, and an over-permissive IAM user with a leaked access key. The bucket is made public only in an account that does not block public buckets."
         },
         {
           "@type": "HowToStep",
@@ -99,7 +99,7 @@
           "@type": "HowToStep",
           "position": 4,
           "name": "Automated enumeration with Pacu",
-          "text": "Run iam__enum_permissions and iam__privesc_scan to map escalation paths."
+          "text": "Run iam__enum_permissions and iam__privesc_scan --scan-only to map escalation paths."
         },
         {
           "@type": "HowToStep",
@@ -117,7 +117,7 @@
           "@type": "HowToStep",
           "position": 7,
           "name": "Tear it all down",
-          "text": "Run stratus cleanup --all and terraform destroy and verify nothing is left running."
+          "text": "As your lab admin, run stratus cleanup --all, destroy the leaked key and the loot bucket, and turn GuardDuty off if this lab turned it on. Then destroy the trail and verify nothing is left running."
         }
       ]
     }
@@ -334,13 +334,13 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-07-05">Last updated <strong>2026-07-05</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
-            <p><strong>Time:</strong> ~4 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>Stack:</strong> AWS free tier &middot; Terraform &middot; AWS CLI &middot; Pacu &middot; GuardDuty &middot; Stratus Red Team</p>
+            <p><strong>Time:</strong> ~4 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>Stack:</strong> AWS (mostly free tier) &middot; Terraform &middot; AWS CLI &middot; Pacu &middot; GuardDuty &middot; Stratus Red Team</p>
         </div>
 
         <div class="highlight-box">
-            <p><strong>Authorization and safety.</strong> This walkthrough deploys deliberately weak resources in a <em>real</em> AWS account and runs offensive tooling against them. Do it only in a dedicated throwaway lab account that already has the budget guardrails from the <a href="../cloud-security-home-lab.html#guardrails">home-lab guide</a>, and tear everything down the same day. Never point these tools at an account you do not fully own.</p>
+            <p><strong>Authorization and safety.</strong> This walkthrough deploys deliberately weak resources in a <em>real</em> AWS account and runs offensive tooling against them. Do it only in a dedicated throwaway lab account that already has the budget guardrails from the <a href="../cloud-security-home-lab.html#guardrails">home-lab guide</a>, and tear everything down the same day. If AWS offers you two ways to sign up, choose the advanced one: the simplified sign-up does not include GuardDuty, which this lab needs. GuardDuty's 30-day free trial comes with the Paid plan. Never point these tools at an account you do not fully own.</p>
         </div>
 
         <section id="intro">
@@ -363,7 +363,7 @@
             <h2>What you will build</h2>
             <ul>
                 <li>GuardDuty and CloudTrail enabled as your sensors.</li>
-                <li>A deliberately-vulnerable Terraform stack: a public bucket, a leaked access key, an over-permissive user, an SSM secret, and a wide-open security group.</li>
+                <li>A deliberately-vulnerable Terraform stack: a loot bucket that can be made public, a leaked access key, an over-permissive user, and an SSM secret.</li>
                 <li>Three attack runs against it, from manual recon to automated ATT&amp;CK detonation.</li>
                 <li>A read-through of the resulting GuardDuty findings, mapped to what you did.</li>
                 <li>A clear list of what GuardDuty caught and what it did not, which is your detection-engineering to-do list.</li>
@@ -374,7 +374,9 @@
             <h2>Prerequisites</h2>
             <ul>
                 <li>A <strong>dedicated lab AWS account</strong> with the <a href="../cloud-security-home-lab.html#guardrails">budget guardrails</a> already in place.</li>
-                <li>AWS CLI and Terraform configured with an admin profile for the lab account.</li>
+                <li>AWS CLI and Terraform configured with an admin profile for the lab account. The whole lab runs in us-east-1.</li>
+                <li>On a Mac, run <code>setopt interactivecomments</code> once in the terminal you will use, so zsh ignores the notes after <code>#</code> when you paste a command.</li>
+                <li>If your account blocks S3 public access account-wide, leave that on. Step 2 checks for it, and the lab works without the public bucket.</li>
                 <li>Python 3.9+ (for Pacu) and Homebrew or a binary install for Stratus Red Team.</li>
                 <li>Comfort with the enumeration commands from the <a href="localstack-aws-lab.html">LocalStack lab</a>. This is the real-account sequel.</li>
             </ul>
@@ -384,11 +386,17 @@
             <h2>Step-by-step</h2>
 
             <h3>1. Turn on the sensors first</h3>
-            <p>Enable detection before you attack, so every action is recorded from the start.</p>
-<div class="code-block" data-lang="bash"><pre># GuardDuty: enable the detector (30-day free trial on a new account)
-aws guardduty create-detector --enable --region us-east-1   # a "detector" is GuardDuty's per-region sensor; --enable turns it on
-aws guardduty list-detectors                                # returns the detector id you just created - keep it handy</pre></div>
-            <p>Now a CloudTrail trail delivering management events to S3. <code>trail.tf</code>:</p>
+            <p>Enable detection before you attack, so every management action is recorded from the start. Reading an object from a bucket is a data event, and the trail below does not record those.</p>
+<div class="code-block" data-lang="bash"><pre># Make a new folder for this lab and stay in it. Terraform reads every .tf file in a folder, so do not reuse the LocalStack one.
+mkdir -p ~/break-detect-lab &amp;&amp; cd ~/break-detect-lab
+export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1   # the region for every command below; Stratus will not run unless one is set
+aws sts get-caller-identity                                # must show your lab admin in your lab account
+# GuardDuty: enable the detector (the 30-day free trial comes with the Paid plan). A "detector" is the per-region sensor.
+# Its id is saved to a file, so the teardown removes this detector and no other.
+# If AWS says a detector already exists, GuardDuty is already on: carry on.
+aws guardduty create-detector --enable --region us-east-1 --query DetectorId --output text &gt;&gt; lab-detector-id.txt
+aws guardduty list-detectors                                # returns the id of the detector that is now on</pre></div>
+            <p>Now, in the same folder, a CloudTrail trail delivering management events to S3. If your account already has a trail, as it will if you followed the home-lab guide, this one delivers a second copy of those events, and AWS bills that at $2.00 per 100,000 events until you destroy it. <code>trail.tf</code>:</p>
 <div class="code-block" data-lang="hcl"><pre># The S3 bucket CloudTrail will write its log files into.
 resource "aws_s3_bucket" "trail" {
   bucket        = "ct-lab-${data.aws_caller_identity.me.account_id}"   # account id makes the name globally unique
@@ -398,7 +406,8 @@ resource "aws_s3_bucket" "trail" {
 data "aws_caller_identity" "me" {}   # a read-only lookup of the current account id (used above and below)
 
 # CloudTrail is an AWS service, not you, so the bucket needs a policy that lets
-# the service write to it. These two statements are the exact grants AWS documents.
+# the service write to it. These two statements are the grants AWS documents, minus its
+# aws:SourceArn condition, which limits them to one trail.
 resource "aws_s3_bucket_policy" "trail" {
   bucket = aws_s3_bucket.trail.id
   policy = jsonencode({
@@ -423,17 +432,24 @@ resource "aws_cloudtrail" "lab" {
   s3_bucket_name                = aws_s3_bucket.trail.id   # deliver logs to the bucket above
   include_global_service_events = true                     # capture global services (IAM, STS) too, not just regional ones
   is_multi_region_trail         = true                     # record activity in every region, so attacks can't hide in an unused one
-  depends_on                    = [aws_s3_bucket_policy.trail]   # the policy must exist first, or CloudTrail's first write is denied
+  depends_on                    = [aws_s3_bucket_policy.trail]   # the policy must exist first, or AWS refuses to create the trail
 }</pre></div>
             <h3>2. Deploy the vulnerable stack</h3>
             <p>In <code>vuln.tf</code>, each resource is a real-world mistake you will recognize:</p>
-<div class="code-block" data-lang="hcl"><pre># A public bucket holding fake "loot" - the target an attacker exfiltrates.
+<div class="code-block" data-lang="hcl"><pre># Off by default, so nothing here fights a block on S3 public access for the whole account.
+# The apply step below says when you can turn it on.
+variable "public_loot" {
+  type    = bool
+  default = false
+}
+
+# A bucket holding fake "loot" - the target an attacker exfiltrates. Public only if public_loot is true.
 resource "aws_s3_bucket" "loot" {
   bucket        = "exports-lab-${data.aws_caller_identity.me.account_id}"
   force_destroy = true
 }
-# Same trick as the LocalStack lab: disabling all four guards is what lets the
-# public policy below actually expose the bucket.
+# Same trick as the LocalStack lab: disabling all four guards on the bucket is what lets the
+# public policy below expose it, unless the whole account blocks public access.
 resource "aws_s3_bucket_public_access_block" "loot" {
   bucket                  = aws_s3_bucket.loot.id
   block_public_acls       = false
@@ -442,6 +458,9 @@ resource "aws_s3_bucket_public_access_block" "loot" {
   restrict_public_buckets = false
 }
 resource "aws_s3_bucket_policy" "loot" {
+  count      = var.public_loot ? 1 : 0                    # no public policy unless you ask for it
+  depends_on = [aws_s3_bucket_public_access_block.loot]   # lift the bucket's own block first, or AWS can refuse this policy
+
   bucket = aws_s3_bucket.loot.id
   policy = jsonencode({
     Version = "2012-10-17",
@@ -459,7 +478,10 @@ resource "aws_ssm_parameter" "db_password" {
 }
 
 # An over-permissive IAM user with a long-lived access key ("the leaked key").
-resource "aws_iam_user" "legacy" { name = "legacy-app" }
+resource "aws_iam_user" "legacy" {
+  name          = "legacy-app"
+  force_destroy = true   # let `terraform destroy` delete the user even if an attack step gave it extra keys or policies
+}
 resource "aws_iam_user_policy" "legacy" {
   name   = "too-much"
   user   = aws_iam_user.legacy.name
@@ -473,65 +495,81 @@ resource "aws_iam_access_key" "legacy" { user = aws_iam_user.legacy.name }   # t
 
 # Terraform outputs surface the generated key so the attack steps can read it back.
 output "leaked_access_key_id"     { value = aws_iam_access_key.legacy.id }
-output "loot_bucket"              { value = aws_s3_bucket.loot.id }          # step 2 uploads here; without this output the upload silently goes nowhere
+output "loot_bucket"              { value = aws_s3_bucket.loot.id }          # step 2 uploads here; without this output the upload falls back to a placeholder name and fails
 output "leaked_secret_access_key" {
   value     = aws_iam_access_key.legacy.secret
   sensitive = true                     # sensitive = hide it from normal CLI output
 }</pre></div>
 <div class="code-block" data-lang="bash"><pre>terraform init                    # download providers (run once per project)
-terraform apply -auto-approve     # create the trail + vulnerable stack; -auto-approve skips the prompt
-echo "top-secret export data" &gt; loot.txt   # make a decoy file to plant in the public bucket
+# Is S3 public access blocked for this whole account? This command only reads the setting.
+aws s3control get-public-access-block --account-id "$(aws sts get-caller-identity --query Account --output text)"</pre></div>
+            <p>Read the answer before you go on. A <code>true</code> on any line means the account blocks public buckets, as it will if you followed the <a href="../cloud-security-home-lab.html#aws">home-lab guide</a>. <strong>Leave that block on.</strong> The plain apply below keeps the loot bucket private, the other steps still work, and the one finding you will not see in step 6 is <code>Policy:S3/BucketAnonymousAccessGranted</code>. The error <code>NoSuchPublicAccessBlockConfiguration</code>, or <code>false</code> on all four lines, means the account has no such block, so you can also run the second apply and make the bucket public. Nothing in this lab changes the account-wide setting.</p>
+<div class="code-block" data-lang="bash"><pre>terraform apply -auto-approve     # create the trail + vulnerable stack; -auto-approve skips the prompt
+# Only in an account with no block, to make the loot bucket public, remove the # and run this too:
+# terraform apply -auto-approve -var public_loot=true
+echo "top-secret export data" &gt; loot.txt   # make a decoy file to plant in the loot bucket
 # Upload it. $(...) runs terraform output to fetch the real bucket name; if that fails,
-# the || fallback uses a placeholder you'd edit by hand.
+# the || fallback uses a placeholder you would edit by hand.
 aws s3 cp loot.txt s3://$(terraform output -raw loot_bucket 2&gt;/dev/null || echo exports-lab-CHANGEME)/</pre></div>
             <h3>3. Attack path 1 - manual recon with the leaked key</h3>
-            <p>Configure a profile with the leaked key (as if you found it in a public git repo), then walk the recon-to-collection chain:</p>
-<div class="code-block" data-lang="bash"><pre># Load the leaked key into this shell's environment (as if you'd found it in a public repo).
+            <p>Load the leaked key into your shell (as if you found it in a public git repo), then walk the recon-to-collection chain:</p>
+<div class="code-block" data-lang="bash"><pre># Load the leaked key into the environment of this shell (as if you had found it in a public repo).
 export AWS_ACCESS_KEY_ID=$(terraform output -raw leaked_access_key_id)       # -raw = print the value with no quotes/formatting
 export AWS_SECRET_ACCESS_KEY=$(terraform output -raw leaked_secret_access_key)
-unset AWS_PROFILE   # make sure these env vars win, not some admin profile in ~/.aws/config
+# These two win over any AWS_PROFILE you have set, so leave that alone: it is how you get your admin back in step 5.
 
 aws sts get-caller-identity                         # step 1, credential access: confirm which identity the key is
 aws iam list-user-policies --user-name legacy-app   # step 2, discovery: what inline policies does it have?
-aws iam get-user-policy --user-name legacy-app --policy-name too-much   # read the policy - it's the wildcard admin one
+aws iam get-user-policy --user-name legacy-app --policy-name too-much   # read the policy - it is the wildcard one
 
 # step 3, collection: find and read the loot, then decrypt the SSM secret
 aws s3 ls                                           # list buckets the key can see
-aws s3 cp s3://exports-lab-&lt;account-id&gt;/loot.txt -   # trailing "-" streams the object to stdout instead of a file
-aws ssm get-parameter --name /lab/db_password --with-decryption \   # --with-decryption returns the plaintext SecureString
-  --query Parameter.Value --output text             # --query/--output text = print just the value, nothing else</pre></div>
-            <p>Each command is one link in a real kill chain: <em>credential access</em> (the leaked key), <em>discovery</em> (enumerating what it can do), and <em>collection</em> (reading the bucket and the decrypted secret). This is exactly how the majority of cloud breaches begin. See the <a href="../breach-timeline.html">breach kill chains</a> for the production versions.</p>
+aws s3 cp "s3://$(terraform output -raw loot_bucket)/loot.txt" -   # trailing "-" streams the object to stdout instead of a file
+# --with-decryption returns the plaintext SecureString; --query and --output text print just the value
+aws ssm get-parameter --name /lab/db_password --with-decryption \
+  --query Parameter.Value --output text</pre></div>
+            <p>Each command is one link in a real kill chain: <em>credential access</em> (the leaked key), <em>discovery</em> (enumerating what it can do), and <em>collection</em> (reading the bucket and the decrypted secret). Long-lived credentials like this one are one of the most common root causes of publicly documented cloud breaches. See the <a href="../breach-timeline.html">breach kill chains</a> for the production versions.</p>
 
             <h3>4. Attack path 2 - automated enumeration with Pacu</h3>
-<div class="code-block" data-lang="bash"><pre>pip install pacu
-pacu                               # launches Pacu's own interactive shell (its own prompt, not bash)
+<div class="code-block" data-lang="bash"><pre># A private Python environment: Homebrew and Debian Python refuse a plain pip install.
+python3 -m venv ~/pacu-venv &amp;&amp; source ~/pacu-venv/bin/activate
+pip install pacu
+terraform output -raw leaked_access_key_id; echo       # print the leaked key ID and secret: you paste them into Pacu below
+terraform output -raw leaked_secret_access_key; echo
+pacu                               # launches the interactive shell of Pacu (its own prompt, not bash)
 # inside the Pacu shell:
-#   import_keys --import-aws-cli   # pull the leaked creds from your AWS CLI config into Pacu (or set them manually)
+#   set_keys                       # give the key any alias, paste the ID and secret printed above, leave the session token empty
 #   run iam__enum_permissions      # enumerate every permission the key has
-#   run iam__privesc_scan          # take those permissions and map concrete paths to admin
-#   run s3__download_bucket        # bulk-download readable buckets - automated collection</pre></div>
-            <p><a href="https://github.com/RhinoSecurityLabs/pacu" target="_blank" rel="noopener noreferrer">Pacu</a> is the AWS exploitation framework. <code>iam__privesc_scan</code> is the highlight: it takes the permissions you enumerated and tells you <em>how</em> to escalate to admin from them. It is the same reasoning an attacker (or a good IAM reviewer) applies to an over-permissive policy.</p>
+#   run iam__privesc_scan --scan-only   # map concrete paths to admin; without --scan-only Pacu also carries them out
+#   run s3__download_bucket        # offer to download every readable bucket - automated collection (answer y or n to each)
+#   exit                           # leave Pacu and go back to your normal shell</pre></div>
+            <p><a href="https://github.com/RhinoSecurityLabs/pacu" target="_blank" rel="noopener noreferrer">Pacu</a> is the AWS exploitation framework. <code>iam__privesc_scan</code> is the highlight: with <code>--scan-only</code> it takes the permissions you enumerated and tells you <em>how</em> to escalate to admin from them. Without that flag it tries the escalation itself. It is the same reasoning an attacker (or a good IAM reviewer) applies to an over-permissive policy.</p>
 
             <h3>5. Attack path 3 - detonate ATT&amp;CK techniques with Stratus Red Team</h3>
-<div class="code-block" data-lang="bash"><pre>brew install stratus-red-team          # or grab a binary from the releases page
-stratus list                            # browse the catalog; each entry maps to a MITRE ATT&amp;CK technique
+<div class="code-block" data-lang="bash"><pre># The first line adds the Homebrew source that Datadog keeps; the tool is not in the default one.
+brew tap "datadog/stratus-red-team" "https://github.com/DataDog/stratus-red-team"
+brew install datadog/stratus-red-team/stratus-red-team   # or grab a binary from the releases page
+stratus list                            # browse the catalog; each entry maps to a MITRE ATT&amp;CK tactic
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY   # drop the leaked key, so you are your lab admin again
+aws sts get-caller-identity             # must show your admin. Stop here if it still says legacy-app
 
 # detonate a few - each command spins up its own prerequisites, performs the technique,
-# and generates the exact telemetry a real attacker would leave in CloudTrail
-stratus detonate aws.credential-access.ec2-steal-instance-credentials   # steal an instance's role credentials
+# and generates the same kind of CloudTrail events a real attacker would
+stratus detonate aws.credential-access.ec2-steal-instance-credentials   # steal the role credentials of an instance
 stratus detonate aws.defense-evasion.cloudtrail-stop                    # stop logging to blind the defender
-stratus detonate aws.exfiltration.s3-backdoor-bucket-policy            # open a bucket to the world
+stratus detonate aws.exfiltration.s3-backdoor-bucket-policy            # share a bucket with an outside AWS account
 
-stratus cleanup --all                   # ALWAYS run this - it deletes the instances/roles each technique created (they're billable)</pre></div>
-            <p><a href="https://github.com/DataDog/stratus-red-team" target="_blank" rel="noopener noreferrer">Stratus Red Team</a> is purpose-built to test detections: each technique maps to a MITRE ATT&amp;CK ID and produces the exact telemetry a real attacker would. You are generating a labeled dataset of malicious activity in your own account.</p>
+stratus cleanup --all                   # ALWAYS run this - it deletes what each technique created, including an EC2 instance and a NAT gateway that bill by the hour</pre></div>
+            <p><a href="https://github.com/DataDog/stratus-red-team" target="_blank" rel="noopener noreferrer">Stratus Red Team</a> is purpose-built to test detections: each technique maps to a MITRE ATT&amp;CK tactic and produces the same kind of API activity a real attacker would. You are generating a labeled dataset of malicious activity in your own account.</p>
 
             <h3>6. Read the GuardDuty findings</h3>
 <div class="code-block" data-lang="bash"><pre># Grab the detector id into a shell variable so the next two commands can reuse it.
 DETECTOR=$(aws guardduty list-detectors --query 'DetectorIds[0]' --output text)   # --query pulls the first id out of the JSON
 aws guardduty list-findings --detector-id "$DETECTOR"        # list finding IDs GuardDuty has raised
-aws guardduty get-findings --detector-id "$DETECTOR" \       # fetch the full detail for one finding...
-  --finding-ids &lt;finding-id&gt; --query 'Findings[0].{type:Type,severity:Severity}'   # ...and print just its type and severity</pre></div>
-            <p>Expect findings such as <code>Stealth:IAMUser/CloudTrailLoggingDisabled</code> (from the Stratus cloudtrail-stop), <code>UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS</code> (from the credential-theft technique), and <code>Policy:S3/BucketAnonymousAccessGranted</code> (from your public bucket). Findings can take minutes to hours to surface; to see the <em>shape</em> of a finding immediately, generate samples with <code>aws guardduty create-sample-findings --detector-id "$DETECTOR"</code>. Read each finding in full. Every one is a real attack pattern, annotated, in an environment you control.</p>
+# Fetch the full detail for one finding and print just its type and severity.
+aws guardduty get-findings --detector-id "$DETECTOR" \
+  --finding-ids &lt;finding-id&gt; --query 'Findings[0].{type:Type,severity:Severity}'</pre></div>
+            <p>Expect findings such as <code>Stealth:IAMUser/CloudTrailLoggingDisabled</code> (from the Stratus cloudtrail-stop), <code>UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS</code> (from the credential-theft technique), and, only if you made the loot bucket public in step 2, <code>Policy:S3/BucketAnonymousAccessGranted</code>. Findings can take minutes to hours to surface; to see the <em>shape</em> of a finding immediately, generate samples with <code>aws guardduty create-sample-findings --detector-id "$DETECTOR"</code>. Read each finding in full. Every one is a real attack pattern, annotated, in an environment you control.</p>
         </section>
 
         <section id="gaps">
@@ -539,20 +577,45 @@ aws guardduty get-findings --detector-id "$DETECTOR" \       # fetch the full de
             <p>GuardDuty is anomaly- and signature-based, so it will not flag everything you did. The quiet <code>ssm:GetParameter</code> read of the secret, the <code>iam:PutUserPolicy</code> self-escalation Pacu mapped, and the plain enumeration calls often raise <em>no</em> managed finding at all. That gap is not a failure of the lab but the reason detection engineers write their own logic against the raw audit trail. Take your list of "things GuardDuty missed" straight into the <a href="cloudtrail-siem-detection.html">CloudTrail-to-SIEM walkthrough</a> and build detections for them.</p>
         </section>
 
-        <div class="highlight-box">
-            <p><strong>Tear it all down.</strong> The most important step. Run it before you close the laptop:</p>
+        <div class="highlight-box" id="teardown">
+            <p><strong>Tear it all down.</strong> The most important step. Run this first part before you close the laptop, even if you stopped half way. It removes the leaked key, the loot bucket and everything that bills by the hour. If you stopped before step 5, a "command not found" from <code>stratus</code> is fine, and if you stopped before step 2, so is an error from <code>terraform</code>: there was nothing to remove.</p>
         </div>
-<div class="code-block" data-lang="bash"><pre>stratus cleanup --all             # remove anything Stratus created (do this first - Terraform doesn't know about it)
-terraform destroy -auto-approve   # tear down the trail + vulnerable stack you built
-# sanity-check the console: no running EC2, no public bucket, no stray access keys
-# The || fallback prints a friendly message once the user (and its keys) is gone.
-aws iam list-access-keys --user-name legacy-app 2&gt;/dev/null || echo "user gone - good"</pre></div>
+<div class="code-block" data-lang="bash"><pre># The region, in case this is a new terminal.
+export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
+# Drop the leaked key: the teardown needs your lab admin. Fix it before you go on if the second line does not show your admin.
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+aws sts get-caller-identity
+
+# Remove anything Stratus created. Do this first, because Terraform does not know about it.
+stratus cleanup --all
+# Destroy the leaked key and its user, the loot bucket and the secret, but keep the trail for now.
+# Terraform warns that targeting is in effect: that is expected. If it stops with an error, run it again.
+cd ~/break-detect-lab &amp;&amp; terraform destroy -auto-approve \
+  -target=aws_iam_user.legacy -target=aws_s3_bucket.loot -target=aws_ssm_parameter.db_password
+
+# Turn GuardDuty off, or it bills once the 30-day trial ends. This does nothing if GuardDuty was on before the lab.
+# It also deletes the findings. Skip this line if you want to keep GuardDuty on.
+[ -s lab-detector-id.txt ] &amp;&amp; aws guardduty delete-detector --detector-id "$(tail -1 lab-detector-id.txt)" &amp;&amp; rm lab-detector-id.txt
+
+# Check. The first command should print nothing: anything it lists still exists.
+stratus status | grep -E 'WARM|DETONATED'
+# Look for "NoSuchEntity": it means the user is gone, and its key with it. Any other answer means it is not.
+aws iam get-user --user-name legacy-app
+# sanity-check the console: no running EC2, no public bucket, no stray access keys</pre></div>
+        <p>That leaves only the trail and its log bucket. If you are going on to the <a href="cloudtrail-siem-detection.html">CloudTrail-to-SIEM walkthrough</a>, do it now, the same day, then come back and run this last block, because it deletes the trail and every log in it. Otherwise run it now:</p>
+<div class="code-block" data-lang="bash"><pre># The region and the identity again, in case this is a new terminal. The second line must show your lab admin.
+export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
+aws sts get-caller-identity
+# Tear down what is left: the trail and its bucket. The last command should then print nothing.
+cd ~/break-detect-lab &amp;&amp; terraform destroy -auto-approve
+terraform state list</pre></div>
+        <p>What is left is on your own computer and costs nothing: the folder <code>~/break-detect-lab</code>, the Pacu environment <code>~/pacu-venv</code>, the Pacu session in <code>~/.local/share/pacu</code> with anything it downloaded, and Stratus itself. Delete the lab folder only after <code>terraform state list</code> prints nothing, because Terraform needs the state file in it to destroy the rest.</p>
         <section id="mistakes">
             <h2>Common mistakes</h2>
             <ul>
                 <li><strong>Running this outside a dedicated lab account.</strong> Deliberately-vulnerable resources plus offensive tooling belong nowhere near shared or production accounts.</li>
                 <li><strong>Leaving the public bucket or leaked key live.</strong> A real access key with <code>iam:*</code> in a public repo is a genuine incident. Destroy it the same day.</li>
-                <li><strong>Forgetting <code>stratus cleanup</code>.</strong> Stratus leaves prerequisite infrastructure (instances, roles) running and billable if you skip it.</li>
+                <li><strong>Forgetting <code>stratus cleanup</code>.</strong> Stratus leaves prerequisite infrastructure (an EC2 instance, a NAT gateway) running and billable if you skip it.</li>
                 <li><strong>Reading "no GuardDuty finding" as "not detectable."</strong> It means "build your own detection", which is the entire next walkthrough.</li>
             </ul>
         </section>
