@@ -1,14 +1,14 @@
 title: SharePoint ToolShell
 page: breaches/sharepoint-toolshell.html
-as-of: 2026-11-23
-promise: Mass exploitation of on-premises SharePoint came to light around July 18, 2025: attackers stole servers' ASP.NET machine keys, and requests forged with them survive patching until the keys are rotated.
+as-of: 2026-12-22
+promise: Mass exploitation of on-premises SharePoint came to light around July 18, 2025: attackers stole servers' ASP.NET machine keys, and requests forged with them would be trusted even after patching, until the keys are rotated.
 
 == At a glance
 layout: stats
 stat: None | credentials needed | unauthenticated remote code execution
 stat: 400+ | compromised servers found | in Eye Security's own scanning, reported by its July 29 update
 stat: 75-85+ | compromised servers, estimated | in Bitsight's July 22, 2025 brief
-Stolen machine keys outlive the patch, and the attacker stays until they are rotated. SharePoint Online in Microsoft 365 was not affected.
+Stolen machine keys outlive the patch: whoever holds them can return until they are rotated. SharePoint Online in Microsoft 365 was not affected.
 notes:
 Start with what the page leads with.
 
@@ -16,7 +16,7 @@ No credential was needed. A crafted request to on-premises SharePoint Server gav
 
 The two counts come from different sources. Eye Security reported finding more than 400 compromised servers in its own scanning, by its July 29 update. Bitsight's July 22, 2025 brief put compromises at an estimated 75 to 85 or more servers globally. Keep each figure with its source, and keep the word estimated on Bitsight's.
 
-The point the page stresses has no number. Stolen machine keys outlive the patch: an attacker holding them can return through requests indistinguishable from normal traffic, and stays until the keys are rotated. SharePoint Online in Microsoft 365 was not affected.
+The point the page stresses has no number. Stolen machine keys outlive the patch: an attacker holding them can return through requests the server accepts as its own, and can keep doing so until the keys are rotated. SharePoint Online in Microsoft 365 was not affected.
 
 Among those hit, the page names the US Department of Energy, which confirmed that exploitation affected a very small number of its systems, including at the National Nuclear Security Administration.
 
@@ -70,15 +70,15 @@ The page words them differently: Bitsight's is an estimate, and Eye Security's i
 layout: flow
 step: 01 | Initial Access | One POST to a settings page | T1190
 step: 02 | Persistence | A web shell in layouts | T1505.003
-step: 03 | Credential Access | Machine keys extracted | T1552.004
-step: 04 | Stealth | Forged __VIEWSTATE | T1606
-step: 05 | Lateral Movement | Sits next to everything | T1078.002
+step: 03 | Credential Access | Machine keys extracted | T1552.001
+step: 04 | Persistence | Forgeable __VIEWSTATE | T1606
+step: 05 | Lateral Movement | Sits next to everything | T1570
 step: 06 | Impact | Warlock ransomware | T1486
 Arrows follow the page's stage order. Stages 05 and 06 draw on what Microsoft observed of Storm-2603, one of multiple actors.
 notes:
 Here is the whole chain on one slide: the page's six stages, each with its phase and primary ATT&CK technique.
 
-Stage 01 is initial access: one crafted HTTP POST to ToolPane.aspx, a web part settings page, gave unauthenticated remote code execution. Stage 02 is persistence, a web shell in SharePoint's layouts folder. Stage 03 is credential access: the attackers extracted the ASP.NET machine keys. Stage 04, which the page files under Stealth, is the forged __VIEWSTATE requests those keys allow. Stage 05, under Lateral Movement, covers where on-premises SharePoint sits and what Microsoft saw Storm-2603 do next: steal credentials, move laterally and change Group Policy to distribute Warlock. Stage 06 is impact: Microsoft attributed some of the exploitation to Storm-2603, which went on to deploy Warlock ransomware.
+Stage 01 is initial access: one crafted HTTP POST to ToolPane.aspx, a web part settings page, gave unauthenticated remote code execution. Stage 02 is persistence, a web shell in SharePoint's layouts folder. Stage 03 is credential access: the attackers extracted the ASP.NET machine keys. Stage 04, which the page also files under Persistence, is the forged __VIEWSTATE requests those keys allow. Stage 05, under Lateral Movement, covers where on-premises SharePoint sits and what Microsoft saw Storm-2603 do next: steal credentials, move laterally and change Group Policy to distribute Warlock. Stage 06 is impact: Microsoft attributed some of the exploitation to Storm-2603, which went on to deploy Warlock ransomware.
 
 Read the arrows as the page's stage order. The next slides take each stage in turn.
 
@@ -125,15 +125,15 @@ phase: Persistence
 technique: T1505.003 | Server Software Component: Web Shell
 fact: Artifact | web shells including spinstall0.aspx
 fact: Location | the layouts folder, full of legitimate .aspx files
-fact: Capability | persistent command execution and staging of further malware
+fact: Capability | spinstall0.aspx returned machine keys; others ran commands
 fact: The trap | deleting it feels like remediation, and is not
 The attacker has usually already taken something shell removal will not affect.
 notes:
 Stage 02 is persistence. The page maps it to T1505.003, Server Software Component: Web Shell.
 
-Attackers planted web shells such as spinstall0.aspx in SharePoint's layouts directory, giving persistent command execution and a stage for further payloads. An .aspx file is an ASP.NET web page. The layouts folder legitimately contains many of them, so one more does not stand out to a human browsing the directory. The observed shells fetched and ran further malware from attacker infrastructure, converting a single exploited request into an interactive foothold on the server.
+Attackers planted web shells in SharePoint's layouts directory: spinstall0.aspx read out the machine keys, and other shells ran the attackers' commands. An .aspx file is an ASP.NET web page. The layouts folder legitimately contains many of them, so one more does not stand out to a human browsing the directory. The best-known shell, spinstall0.aspx, did one job: it returned the server's machine keys. Other shells seen in these attacks ran the commands attackers sent, converting a single exploited request into an interactive foothold on the server.
 
-This is the artifact most defenders went looking for once the advisories landed. The page warns that finding and deleting it feels like resolution, and that this is exactly the trap the next step sets: by the time the shell is found, the attacker has usually already taken something that removing it will not affect.
+A planted web shell is the artifact most defenders went looking for once the advisories landed. The page warns that finding and deleting it feels like resolution, and that this is exactly the trap the next step sets: by the time the shell is found, the attacker has usually already taken something that removing it will not affect.
 
 The next slide explains web shells in general terms.
 
@@ -156,14 +156,14 @@ The page maps its stage 02 to this technique.
 layout: stage
 stage: 03
 phase: Credential Access
-technique: T1552.004 | Unsecured Credentials: Private Keys
+technique: T1552.001 | Unsecured Credentials: Credentials In Files
 fact: Stolen | ASP.NET ValidationKey and DecryptionKey
 fact: Purpose | signing and encrypting __VIEWSTATE, trusted client-side state
 fact: Effect of theft | the ability to produce state the application accepts as its own
 fact: Why forgotten | rarely rotated, inventoried or thought of as credentials
 The page calls the keys the server's identity to itself.
 notes:
-Stage 03 is the move the page says elevates ToolShell above a typical web application compromise. The page maps it to T1552.004, Unsecured Credentials: Private Keys.
+Stage 03 is the move the page says elevates ToolShell above a typical web application compromise. The page maps it to T1552.001, Unsecured Credentials: Credentials In Files.
 
 The attackers extracted the ASP.NET machine keys, the ValidationKey and DecryptionKey, from the compromised server. ASP.NET uses them to sign and encrypt __VIEWSTATE, the mechanism by which the framework trusts state that round-trips through the client, the user's browser. Whoever holds those keys can produce state the application will accept as its own.
 
@@ -189,23 +189,25 @@ The machineKey element configures those keys. The validationKey is used to valid
 
 Also from machineKey Element (ASP.NET Settings Schema): https://learn.microsoft.com/en-us/previous-versions/dotnet/netframework-4.0/w8h3skw9(v=vs.100)
 
-== Forged __VIEWSTATE signed with the stolen keys passed as legitimate
+== Forged __VIEWSTATE signed with the stolen keys would pass as legitimate
 layout: stage
 stage: 04
-phase: Stealth
+phase: Persistence
 technique: T1606 | Forge Web Credentials
 technique: T1550 | Use Alternate Authentication Material
 fact: Technique | forged __VIEWSTATE payloads signed with the stolen keys
 fact: Application's view | a correctly signed, entirely legitimate request
-fact: Result | authenticated command execution that survives patching
+fact: Result | command execution, no sign-in, that survives patching
 fact: Recovery needs | rotating the machine keys, then restarting IIS
-Until the keys are rotated, log review will not separate this from legitimate use.
+Some leave Event ID 1316 in the Application log; a clean log proves nothing.
 notes:
-Stage 04 is what the stolen keys buy. The page files it under Stealth and maps it to T1606, Forge Web Credentials, and T1550, Use Alternate Authentication Material.
+Stage 04 is what the stolen keys buy. The page files it under Persistence and maps it to T1606, Forge Web Credentials, and T1550, Use Alternate Authentication Material.
 
-With the keys, attackers forged __VIEWSTATE payloads that SharePoint accepted as legitimate, giving authenticated command execution that survives patching. To the application, a forged __VIEWSTATE signed with the real keys is a correctly signed request, and SharePoint validates it exactly as it validates its own. The page calls this the most important operational fact about ToolShell, and the one most likely to be missed during response.
+With the keys, attackers could forge __VIEWSTATE payloads that SharePoint accepts as legitimate, providing command execution that needs no sign-in and survives patching. To the application, a forged __VIEWSTATE signed with the real keys is a correctly signed request, and SharePoint validates it exactly as it validates its own. The page calls this the most important operational fact about ToolShell, and the one most likely to be missed during response.
 
-Multiple analyses described the result as a permanent backdoor. The page calls the phrasing fair, with a condition: until the machine keys are rotated, the attacker can return through traffic that is cryptographically indistinguishable from legitimate use, and no amount of log review will separate the two.
+Multiple analyses described the result as a permanent backdoor. The page calls the phrasing fair, with a condition: until the machine keys are rotated, the attacker can return through requests that carry a valid signature, so the server treats them as its own.
+
+Some forged payloads do leave a trace. If unpacking one raises an error, ASP.NET by default writes Event ID 1316, with event code 4009, to the Windows Application log, with the payload inside. A payload that raises no error is not logged there, so a clean log does not show that the keys went unused.
 
 Recovery requires rotating the machine keys, then restarting IIS. IIS, Internet Information Services, is Microsoft's web server.
 
@@ -220,7 +222,7 @@ The page lines up three response steps against what each one does.
 
 Applying the patch closes the door the attacker came through, and does nothing about the key they copied on the way in. Removing the web shell deletes the artifact and leaves the capability.
 
-Recovery needs the third step: rotate the machine keys, then restart IIS so the new keys take effect. The page calls this the most important instruction on the page, and says everything else in a response is undone if it is skipped, because forged __VIEWSTATE traffic is cryptographically valid and will not be found in logs.
+Recovery needs the third step: rotate the machine keys, then restart IIS so the new keys take effect. The page calls this the most important instruction on the page, and says everything else in a response is undone if it is skipped, because forged __VIEWSTATE requests are cryptographically valid and easy to miss.
 
 Stage 06 comes back to what can happen when an organization takes the first two steps and not the third.
 
@@ -228,14 +230,14 @@ Stage 06 comes back to what can happen when an organization takes the first two 
 layout: stage
 stage: 05
 phase: Lateral Movement
-technique: T1078.002 | Valid Accounts: Domain Accounts
-technique: T1213.002 | Data from Information Repositories: Sharepoint
+technique: T1570 | Lateral Tool Transfer
+technique: T1484.001 | Group Policy Modification
 fact: Position | domain-joined; service accounts often hold excess privilege
 fact: Content | network documentation, pasted credentials, contracts, HR files
 fact: Storm-2603, per Microsoft | Mimikatz against LSASS, then lateral movement with PsExec and Impacket
 Those hit tend to have kept SharePoint on-premises for regulatory or data residency reasons.
 notes:
-Stage 05 covers where the server sits, and what Microsoft saw happen next. The page files it under Lateral Movement and maps it to T1078.002, Valid Accounts: Domain Accounts, and T1213.002, Data from Information Repositories: Sharepoint.
+Stage 05 covers where the server sits, and what Microsoft saw happen next. The page files it under Lateral Movement and maps it to T1570, Lateral Tool Transfer, and T1484.001, Domain or Tenant Policy Modification: Group Policy Modification.
 
 On-premises SharePoint is rarely isolated, the page says. It is domain-joined, and its service accounts frequently hold more Active Directory privilege than anyone intended. It stores the corpus an intruder most wants next: network documentation, credentials pasted into pages, contracts, HR files and project material.
 
@@ -289,7 +291,7 @@ This matrix sets the page's six defenses against the six stages. A cell is marke
 
 Rotating the machine keys answers stage 03, since the page says to assume the ValidationKey and DecryptionKey are stolen, and stage 04, where the page names it as required for recovery from forged __VIEWSTATE. It reaches stage 06 through the page's own scenario: an organization that patched and removed the web shell but did not rotate its keys could be encrypted weeks later.
 
-Getting servers off the public internet answers stage 01, where reachability was the entire prerequisite. Hunting from the start of the window answers stage 01 through IIS logs of POST requests to ToolPane.aspx, and stage 02 through unexpected .aspx files such as spinstall0.aspx. Default-deny egress breaks stage 02's payload fetching, in the page's words, and auditing the service account answers stage 05. Inventorying signing material answers stage 03's forgotten keys.
+Getting servers off the public internet answers stage 01, where reachability was the entire prerequisite. Hunting from the start of the window answers stage 01 through IIS logs of POST requests to ToolPane.aspx, and stage 02 through unexpected .aspx files such as spinstall0.aspx. Default-deny egress, DNS included, cuts off the stage 02 web shells that took their commands from attacker infrastructure, though not spinstall0.aspx, and auditing the service account answers stage 05. Inventorying signing material answers stage 03's forgotten keys.
 
 The emergency patch path answers stage 01: the page says applying the patch closes the door the attacker came through. Its own words are about speed: active exploitation to public advisory to broad opportunistic scanning within days.
 
@@ -301,21 +303,21 @@ The page calls key rotation its most important instruction.
 notes:
 Two defenses answer the stolen keys.
 
-First, rotate the machine keys, then restart IIS. The page calls this the most important instruction on the page. If a SharePoint server was exposed during the exploitation window, assume the ValidationKey and DecryptionKey are stolen, rotate them, and restart IIS so the new keys take effect. Patching alone leaves the attacker inside, and everything else in the response is undone if this step is skipped, because forged __VIEWSTATE traffic is cryptographically valid and will not be found in logs.
+First, rotate the machine keys, then restart IIS. The page calls this the most important instruction on the page. If a SharePoint server was exposed during the exploitation window, assume the ValidationKey and DecryptionKey are stolen, rotate them, and restart IIS so the new keys take effect. Patching alone leaves the attacker inside, and everything else in the response is undone if this step is skipped, because forged __VIEWSTATE requests are cryptographically valid and easy to miss.
 
 Second, inventory cryptographic material as credentials with owners and rotation schedules. Almost nobody tracks machine keys, which is why stealing them works so well. Build an inventory of signing and encryption material across the estate: ASP.NET machine keys, SAML signing certificates, JWT signing keys and API signing secrets, each with an owner, a rotation interval and a tested rotation procedure. SAML, the Security Assertion Markup Language, and JWT, the JSON Web Token, are formats for signed identity data.
 
 == Take SharePoint off the internet, and limit what it can reach
 layout: compare
 col: Off the public internet (01) | Reachability was the entire prerequisite | Put SharePoint behind a VPN or identity-aware proxy | Or move to SharePoint Online, which this vulnerability did not affect
-col: Egress, service account (02, 05) | Default-deny egress from the host breaks payload fetching | Audit the service account's Active Directory privilege | Apply least privilege; tier administrative accounts
+col: Egress, service account (02, 05) | Default-deny egress, DNS included, cuts off shells run from outside | Audit the service account's Active Directory privilege | Apply least privilege; tier administrative accounts
 Surplus service account privilege turns a web compromise into a domain problem, the page says.
 notes:
 Two defenses limit who can reach the server, and what the server can reach.
 
 First, get on-premises collaboration servers off the public internet. The vulnerability was unauthenticated, so reachability was the entire prerequisite. Put SharePoint behind a VPN or an identity-aware proxy, or move to SharePoint Online, which this vulnerability did not affect. An identity-aware proxy checks who is asking before a request reaches the application. The page reads the Microsoft 365 exclusion as a statement about where the maintenance burden lands: someone has to patch it within hours, and it does not have to be you.
 
-Second, constrain what the server can do outbound and what its service account can reach. Web shells fetched further payloads from attacker infrastructure, so default-deny egress from the SharePoint host breaks that stage. Egress is outbound traffic, and default-deny blocks every destination not explicitly allowed. Then audit the service account: the page says SharePoint service accounts routinely accumulate Active Directory privilege far past what the application needs. Apply least privilege and tier your administrative accounts.
+Second, constrain what the server can do outbound and what its service account can reach. Some web shells took their commands from attacker infrastructure over HTTP or DNS, so default-deny egress from the SharePoint host, DNS included, cuts those off. It does not stop spinstall0.aspx, which returned the machine keys in the response to an ordinary web request. Egress is outbound traffic, and default-deny blocks every destination not explicitly allowed. Then audit the service account: the page says SharePoint service accounts routinely accumulate Active Directory privilege far past what the application needs. Apply least privilege and tier your administrative accounts.
 
 == Hunt from the start of the exploitation window
 layout: table
@@ -323,13 +325,14 @@ row: Where | What to look for
 row: Layouts folder | Unexpected .aspx files, including spinstall0.aspx
 row: IIS logs | POST requests to ToolPane.aspx
 row: SharePoint worker process | Unusual child processes it spawns
-Absence of a web shell is not absence of compromise: the keys may already be gone, and forged __VIEWSTATE traffic will not show in logs.
+row: Windows Application log | Event ID 1316, event code 4009, "Viewstate was invalid"
+Absence of a web shell is not absence of compromise: the keys may already be gone. Finding no 1316 event does not clear the server.
 notes:
 Assume compromise from the start of the exploitation window, and hunt accordingly. The page says exploitation was underway before advisories landed.
 
-It names three places to look. Search the layouts folder for unexpected .aspx files, including spinstall0.aspx. Review IIS logs for POST requests to ToolPane.aspx. And look for unusual child processes spawned by the SharePoint worker process, the process that runs the web application. A child process is a program another process starts.
+The page names four places to look, three of them in this defense. Search the layouts folder for unexpected .aspx files, including spinstall0.aspx. Review IIS logs for POST requests to ToolPane.aspx. And look for unusual child processes spawned by the SharePoint worker process, the process that runs the web application. A child process is a program another process starts.
 
-Keep the page's caveat with these. Absence of a web shell is not absence of compromise, because the keys may already be gone. And the page says forged __VIEWSTATE traffic is cryptographically valid and will not be found in logs, so log review will not separate it from legitimate use.
+Keep the page's caveat with these. Absence of a web shell is not absence of compromise, because the keys may already be gone. The fourth place comes from the page's key rotation defense: the Windows Application log, for Event ID 1316 with event code 4009 and the reason "Viewstate was invalid". It can hold a forged payload, even one that ran. It is logged at Information level, harmless errors can cause it too, and finding none does not clear the server.
 
 == An emergency patch path measured in hours
 layout: text
@@ -376,14 +379,14 @@ Ask each person what is still open, and how they would tell, before you show the
 == The keys may already be gone
 layout: answer
 Assume the ValidationKey and DecryptionKey are stolen. Rotate them, then restart IIS so the new keys take effect.
-- Forged __VIEWSTATE traffic is cryptographically valid, and will not show in logs.
+- Forged __VIEWSTATE requests are cryptographically valid and easy to miss.
 - Absence of a web shell is not absence of compromise.
 notes:
 The page's answer is the machine keys.
 
 If a SharePoint server was exposed during the exploitation window, assume the ValidationKey and DecryptionKey are stolen, rotate them, and restart IIS so the new keys take effect. The page calls this its most important instruction.
 
-Clean logs settle nothing here. Forged __VIEWSTATE traffic is cryptographically valid, the page says you will not find it in logs, and no amount of log review will separate it from legitimate use. Absence of a web shell is not absence of compromise, because the keys may already be gone.
+Clean logs settle nothing here. Forged __VIEWSTATE requests are cryptographically valid and easy to miss. Do check the Windows Application log for Event ID 1316, but a payload that raises no error is not logged there, so finding none does not clear the server. Absence of a web shell is not absence of compromise, because the keys may already be gone.
 
 Stage 06 gives the stakes: an organization that patched promptly, removed the web shell and did not rotate its machine keys could be encrypted weeks later, and have no idea how the actor got back in.
 
