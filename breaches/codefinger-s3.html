@@ -24,7 +24,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-04-30">
-    <meta property="article:modified_time" content="2026-11-22">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Cloud Security Office Hours">
     <meta property="article:section" content="Breach Kill Chains">
     <meta property="article:tag" content="Codefinger S3 / SSE-C 2025">
@@ -63,7 +63,7 @@
 {
   "@context": "https://schema.org",
   "@type": "NewsArticle",
-  "headline": "Codefinger / S3 Ransomware - Stolen AWS Keys → Valid Access → Bucket Enum → SSE-C Encryption → 7-Day Delete + BTC Ransom",
+  "headline": "Codefinger / S3 Ransomware - Stolen AWS Keys → Valid Access → SSE-C Encryption → 7-Day Delete + BTC Ransom",
   "description": "How the Codefinger ransomware crew abused compromised AWS keys to encrypt S3 buckets with SSE-C: a phase-by-phase kill chain, MITRE mapping, and defenses.",
   "author": {
     "@type": "Organization",
@@ -79,7 +79,7 @@
     }
   },
   "datePublished": "2026-04-30",
-  "dateModified": "2026-11-22",
+  "dateModified": "2026-12-22",
   "mainEntityOfPage": "https://csoh.org/breaches/codefinger-s3.html",
   "speakable": {
     "@type": "SpeakableSpecification",
@@ -93,7 +93,7 @@
   "about": {
     "@type": "Event",
     "name": "Codefinger S3 SSE-C Ransomware",
-    "startDate": "2025-01",
+    "startDate": "2024-12",
     "description": "Exposed AWS keys abused to encrypt victim S3 buckets with attacker-held SSE-C keys, with 7-day lifecycle deletion as ransom pressure."
   },
   "mentions": [
@@ -354,7 +354,7 @@
       </span>
       <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
     </nav>
-    <h2 class="inc-title">Codefinger / S3 Ransomware - Stolen AWS Keys → Valid Access → Bucket Enum → SSE-C Encryption → 7-Day Delete + BTC Ransom</h2>
+    <h2 class="inc-title">Codefinger / S3 Ransomware - Stolen AWS Keys → Valid Access → SSE-C Encryption → 7-Day Delete + BTC Ransom</h2>
     <p class="inc-summary">A financially motivated actor tracked as Codefinger used compromised or publicly exposed AWS access keys to encrypt victims' S3 buckets using AWS's own Server-Side Encryption with Customer-Provided Keys (<span class="no-glossary">SSE-C</span>). Because the attacker generates and holds the AES-256 key locally, and AWS stores only an HMAC of that key, victims cannot decrypt their data without paying. Codefinger applied S3 Lifecycle policies to delete the encrypted objects within seven days as ransom pressure and demanded payment in Bitcoin. No AWS vulnerability was exploited. The entire campaign relied on abusing valid <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> and native AWS features. Halcyon, which disclosed the campaign on January 13, 2025, observed at least two victim organisations.</p>
     <div class="inc-stats">
       <div class="inc-stat"><strong><span class="no-glossary">SSE-C</span></strong> abused as the encryption primitive</div>
@@ -448,7 +448,7 @@
           <div class="step-title">Attacker obtained AWS access keys from public exposure or prior compromise</div>
           <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">T1552 - Unsecured Credentials</a>
         </div>
-        <p class="step-desc">Codefinger sourced valid AWS access key IDs and secret access keys that had been publicly disclosed or otherwise compromised. Long-lived <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> access keys routinely leak through committed source code, exposed config files, <a class="glossary-link" href="../glossary.html#term-ci-cd">CI</a> logs, and public buckets, and are harvested by scanners within minutes of exposure. Halcyon assessed the actor used keys with permissions to read and write S3 objects, so no <a class="glossary-link" href="../glossary.html#term-privilege-escalation">privilege escalation</a> or AWS vulnerability was needed. Possession of a working key pair was sufficient.</p>
+        <p class="step-desc">Codefinger sourced valid AWS access key IDs and secret access keys that had been publicly disclosed or otherwise compromised. Long-lived <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> access keys routinely leak through committed source code, exposed config files, <a class="glossary-link" href="../glossary.html#term-ci-cd">CI</a> logs, and public buckets, and can be harvested by scanners within minutes when they leak on GitHub. Halcyon assessed the actor used keys with permissions to read and write S3 objects, so no <a class="glossary-link" href="../glossary.html#term-privilege-escalation">privilege escalation</a> or AWS vulnerability was needed. A working key pair with the right permissions was sufficient.</p>
         <div class="step-code">
           <span class="hl">Credential type:</span> Long-lived AWS IAM access key ID + secret access key<br>
           <span class="hl">Common leak paths:</span> Git commits, public S3 buckets, CI/CD logs, hardcoded app config<br>
@@ -469,7 +469,7 @@
         <p class="step-desc">Using the compromised keys, Codefinger authenticated to the victim's AWS account as a legitimate principal via the AWS SDK, CLI, or API. Because the request came from a valid IAM identity, it passed authentication with no anomaly. The keys carried s3:GetObject and s3:PutObject permissions, which were enough to read existing objects and overwrite them with encrypted copies. By default, AWS <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> records <a class="glossary-link" href="../glossary.html#term-bucket">bucket</a>-level S3 calls such as lifecycle changes, but it records object-level calls such as PutObject and CopyObject only when S3 data events are turned on, which costs extra. No cited source says whether the victims had them on. Either way, no alert fires by default on legitimate-looking S3 calls from a new IP or region.</p>
         <div class="step-code">
           <span class="hl">Access method:</span> AWS CLI / SDK / S3 API calls signed with the stolen key pair<br>
-          <span class="hl">Required IAM perms:</span> s3:GetObject, s3:PutObject on target buckets<br>
+          <span class="hl">Required IAM perms:</span> s3:GetObject, s3:PutObject on target buckets (named by Halcyon), plus s3:PutLifecycleConfiguration for the lifecycle rule in step 5<br>
           <span class="hl">Detection gap:</span> <span class="no-glossary">Valid-credential access</span> from a new IP raised no default alert
         </div>
         <div class="step-tags"><span class="stag">Valid Accounts</span><span class="stag">IAM</span><span class="stag">No <a class="glossary-link" href="../glossary.html#term-mfa">MFA</a> on Keys</span><span class="stag">T1078.004</span></div>
@@ -521,7 +521,7 @@
           <div class="step-title">7-day S3 Lifecycle deletion set as pressure, ransom note demands Bitcoin</div>
           <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 - Financial Theft</a>
         </div>
-        <p class="step-desc">To force fast payment, Codefinger applied an S3 Lifecycle policy configured to permanently delete the encrypted objects within seven days. The attacker left a ransom note in each affected directory with a Bitcoin address and payment instructions, and warned victims not to alter account permissions or attempt recovery. Because AWS never held the <span class="no-glossary">SSE-C</span> key, victims who did not pay before the lifecycle timer expired lost the data outright. Halcyon reported at least two organisations were hit.</p>
+        <p class="step-desc">To force fast payment, Codefinger applied an S3 Lifecycle policy configured to permanently delete the encrypted objects within seven days. The attacker left a ransom note in each affected directory with a Bitcoin address and payment instructions, and warned victims that changes to account permissions or files would end negotiations. Because AWS did not store the <span class="no-glossary">SSE-C</span> key, victims who did not pay before the lifecycle timer expired stood to lose the data outright. Halcyon reported at least two organisations were hit.</p>
         <div class="step-code">
           <span class="hl">Pressure mechanism:</span> S3 Lifecycle policy: permanent object deletion within 7 days<br>
           <span class="hl">Ransom demand:</span> Bitcoin payment for the AES-256 <span class="no-glossary">SSE-C</span> decryption key<br>
@@ -536,7 +536,7 @@
       <h3>🛡 How to Defend Against This Chain</h3>
       <div class="def-items">
         <div class="def-item"><strong>Restrict or disable <span class="no-glossary">SSE-C</span> where you do not need it.</strong> Most workloads use <span class="no-glossary">SSE-S3</span> or <span class="no-glossary">SSE</span>-<a class="glossary-link" href="../glossary.html#term-kms">KMS</a>, not <span class="no-glossary">SSE-C</span>. Add an S3 bucket policy or <a class="glossary-link" href="../glossary.html#term-scp">SCP</a> that denies s3:PutObject when the request carries the x-amz-server-side-encryption-customer-algorithm header, so an attacker cannot encrypt your objects with a key you do not control. This closes the exact primitive Codefinger abused. AWS has since changed the default. In a change announced on November 19, 2025 and deployed from April 6, 2026 (completed that month, per AWS), S3 disables <span class="no-glossary">SSE-C</span> by default on new general purpose buckets, and AWS also disabled it on existing buckets in accounts that held no <span class="no-glossary">SSE-C</span> encrypted objects. AWS's FAQ lists Middle East (Bahrain) and Middle East (UAE) as exceptions for new buckets. Writes that specify <span class="no-glossary">SSE-C</span> to a bucket where it is blocked are rejected with a 403 AccessDenied error. In accounts that already had <span class="no-glossary">SSE-C</span> objects, AWS changed no bucket's configuration, so check which case yours is. Turning <span class="no-glossary">SSE-C</span> back on for a bucket takes a PutBucketEncryption call and the s3:PutEncryptionConfiguration permission.</div>
-        <div class="def-item"><strong>Eliminate long-lived IAM access keys and rotate what remains.</strong> Prefer short-lived credentials via IAM roles, <a class="glossary-link" href="../glossary.html#term-sso">SSO</a>, and <a class="glossary-link" href="../glossary.html#term-sts">STS</a>. Where keys are unavoidable, rotate them regularly, scope them tightly, and scan your repos, CI logs, and buckets for exposed keys. Nearly every cloud ransomware case starts with a leaked long-lived IAM key.</div>
+        <div class="def-item"><strong>Eliminate long-lived IAM access keys and rotate what remains.</strong> Prefer short-lived credentials via IAM roles, <a class="glossary-link" href="../glossary.html#term-sso">SSO</a>, and <a class="glossary-link" href="../glossary.html#term-sts">STS</a>. Where keys are unavoidable, rotate them regularly, scope them tightly, and scan your repos, CI logs, and buckets for exposed keys. AWS says the root cause of this kind of attack, and of a large portion of security events, is the compromise of long-term access keys.</div>
         <div class="def-item"><strong>Apply <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a> to S3 permissions.</strong> Grant s3:PutObject and s3:GetObject only to the principals and buckets that require them. A leaked key with narrow, read-only scope cannot re-encrypt your data. Audit for over-permissioned keys and wildcard S3 policies.</div>
         <div class="def-item"><strong>Enable S3 Versioning and Object Lock, and keep isolated backups.</strong> Versioning preserves prior object versions so an <span class="no-glossary">SSE-C</span> overwrite does not destroy the original, and Object Lock in compliance mode blocks deletion within a retention window, which defeats the 7-day lifecycle pressure. Maintain backups in a separate account the leaked key cannot reach.</div>
         <div class="def-item"><strong>Alert on <span class="no-glossary">SSE-C</span> usage and lifecycle changes in CloudTrail.</strong> CloudTrail records S3 object-level calls only as data events, which are off by default and cost extra, so turn them on for the buckets you need to watch. Then monitor for PutObject and CopyObject events whose request parameters carry x-amz-server-side-encryption-customer-algorithm, for PutBucketLifecycle events (the CloudTrail name for PutBucketLifecycleConfiguration), and for unfamiliar source IPs on existing keys. Route these to your <a class="glossary-link" href="../glossary.html#term-siem">SIEM</a> so unusual S3 encryption or new deletion policies trigger an immediate response.</div>
