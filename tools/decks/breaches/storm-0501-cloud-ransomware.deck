@@ -1,6 +1,6 @@
 title: Storm-0501 Cloud-Based Ransomware in Azure
 page: breaches/storm-0501-cloud-ransomware.html
-as-of: 2026-11-23
+as-of: 2026-12-22
 promise: Per Microsoft, Storm-0501 turned domain admin rights on premises into Owner of every Azure subscription, then copied, deleted and encrypted cloud data; how it first got in is not disclosed.
 
 == At a glance
@@ -61,7 +61,7 @@ Arrows show the page's stage order. Microsoft gives no date for any step.
 notes:
 The page has ten stages, so the chain takes two slides. Each step shows its phase and one ATT&CK technique the page maps to it.
 
-Stage 01 is the starting position: domain administrator in one of the victim's domains, by a route Microsoft does not describe. Stage 02 is lateral movement on premises: checks for Defender, Evil-WinRM, a likely pivot through an Entra Connect Sync server that Defender did not cover, and DCSync. Stage 03 is discovery in the first tenant through the sync account and AzureHound, and the privileged sign-ins that Conditional Access blocked. Stage 04 is a second Entra Connect server, tied to a second tenant, where the actor extracted the sync account and found a synced Global Administrator with no MFA method. Stage 05 turns an on-premises password reset into a cloud sign-in as that Global Administrator.
+Stage 01 is the starting position: domain administrator in one of the victim's domains, by a route Microsoft does not describe. Stage 02 is lateral movement on premises: an Entra Connect Sync server that Defender did not cover, compromised earlier and likely used as a pivot, then Evil-WinRM with checks for Defender, and DCSync. Stage 03 is discovery in the first tenant through the sync account and AzureHound, and the privileged sign-ins that Conditional Access blocked. Stage 04 is a second Entra Connect server, tied to a second tenant, where the actor extracted the sync account and found a synced Global Administrator with no MFA method. Stage 05 turns an on-premises password reset into a cloud sign-in as that Global Administrator.
 
 Read the arrows as the page's stage order, not as a timeline.
 
@@ -343,7 +343,7 @@ fact: Created | a new Azure Key Vault and customer-managed key
 fact: Applied | encryption scopes, on data immutability still protected
 fact: Then | the key deleted; ransom demanded over Microsoft Teams
 fact: Not stated | if the key was purged, data recovered or ransom paid
-The deleted key stayed recoverable for 7 to 90 days, a window the actor set.
+The deleted key stayed recoverable for 7 to 90 days, 90 by default.
 notes:
 "For resources that remained protected by immutability policies, the actor resorted to cloud-based encryption." It created a new Azure Key Vault and a new customer-managed key, and applied it through storage encryption scopes. Encryption alone "wasn't sufficient, as the organization could still access the data," Microsoft notes, so the actor deleted the key.
 
@@ -365,9 +365,9 @@ Microsoft's title calls this cloud-based ransomware, and its introduction says S
 
 The actor still used tools: Evil-WinRM and AzureHound on the way in, and AADInternals once it held Global Administrator.
 
-The page sets this beside Codefinger, another chain on the site, which used the same idea in S3, encrypting with keys AWS never stores. Here the key lived in Key Vault, where soft delete and the purge protection that encryption scopes require kept a deleted key recoverable until the retention period ran out. The actor created the vault, so the actor set that period, anywhere from 7 to 90 days.
+The page sets this beside Codefinger, another chain on the site, which used the same idea in S3, encrypting with keys AWS never stores. Here the key lived in Key Vault, where soft delete and the purge protection that encryption scopes require kept a deleted key recoverable until the retention period ran out. The actor created the vault, so the actor could set that period, anywhere from 7 to 90 days; Microsoft does not say what it was.
 
-That makes the response a race against a clock the attacker set: find vaults created during the intrusion and recover their soft-deleted keys before the period ends. Microsoft does not say whether that happened here.
+That makes the response a race against a clock the attacker could set: find vaults created during the intrusion and recover their soft-deleted keys before the period ends. Microsoft does not say whether that happened here.
 
 == Identity: four defenses against stages 01 to 05
 layout: matrix
@@ -444,7 +444,7 @@ Alert on elevate access, and remove it after use. Microsoft Learn says to remove
 == Protect backups from the Owner, and recover deleted keys in time
 layout: compare
 col: Backups the Owner cannot remove | Owner deleted locks and immutability policies here | Microsoft Learn: "You can't delete a locked time-based retention policy" | Locked immutable vault can't be disabled; not for operational blob, file or disk backups | Locking is irreversible: test first
-col: New Key Vaults and encryption scopes | The actor's own vault: the victim's settings did not govern it | Purge protection required; the creator sets retention, 7 to 90 days | Find vaults created in the intrusion; recover keys before retention ends | The page: alert on vaults or scopes made outside the pipeline
+col: New Key Vaults and encryption scopes | The actor's own vault: the victim's settings did not govern it | Purge protection required; the creator can set retention, 7 to 90 days | Find vaults created in the intrusion; recover keys before retention ends | The page: alert on vaults or scopes made outside the pipeline
 notes:
 Two defenses for recovery.
 

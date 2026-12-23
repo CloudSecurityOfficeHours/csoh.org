@@ -1,6 +1,6 @@
 title: Salesloft Drift / UNC6395
 page: breaches/salesloft-drift-unc6395.html
-as-of: 2026-11-22
+as-of: 2026-12-22
 promise: UNC6395 used stolen Drift OAuth tokens to bulk-export data from hundreds of Salesforce tenants, then combed it for secrets; Google estimated 700+ organizations were potentially affected.
 
 == At a glance
@@ -26,7 +26,7 @@ event: March to June 2025 | Undetected access to Salesloft's GitHub account
 event: Date not given | Pivot into the Drift AWS environment; customer OAuth tokens harvested
 event: August 8 to 18, 2025, or longer | Bulk SOQL queries and Bulk API exports, about ten days
 event: August 9 | Drift Email tokens used to read a very small number of Workspace accounts' email
-event: August 20, 2025 | Salesloft and Salesforce revoke all active Drift OAuth tokens
+event: August 20, 2025 | Salesloft and Salesforce revoke all active Drift OAuth tokens for Salesforce
 The page says the root cause was traced to Salesloft's GitHub, and that the exports were combed for secrets. Spacing is not to scale.
 notes:
 The timeline shows only the dates the page gives.
@@ -37,7 +37,7 @@ GTIG dates the campaign from as early as August 8 through at least August 18, 20
 
 Separately, on August 9, the actor used OAuth tokens for the Drift Email integration to read email from a very small number of Google Workspace accounts.
 
-On August 20, 2025, Salesloft and Salesforce revoked all active Drift OAuth tokens, and Salesforce removed the Drift app from AppExchange pending investigation. AppExchange is Salesforce's marketplace for third-party apps.
+On August 20, 2025, Salesloft and Salesforce revoked all active Drift-to-Salesforce OAuth tokens, and Salesforce removed the Drift app from AppExchange pending investigation. AppExchange is Salesforce's marketplace for third-party apps.
 
 The markers are evenly spaced, so do not read the gaps between them as durations.
 
@@ -60,8 +60,8 @@ Keep the 700+ figure as the page gives it: Google's estimate of organizations po
 == The kill chain on one slide
 layout: flow
 step: 01 | Recon & Upstream Compromise | GitHub, then Drift's AWS | T1552
-step: 02 | Initial Access | Stolen Drift OAuth tokens | T1528
-step: 03 | Discovery | Salesforce objects mapped | T1213
+step: 02 | Initial Access | Stolen Drift OAuth tokens | T1550.001
+step: 03 | Discovery | Salesforce objects mapped | T1213.004
 step: 04 | Exfiltration | Bulk SOQL exports | T1530
 step: 05 | Impact | Secrets mined from exports | T1552
 Arrows show the page's stage order.
@@ -82,7 +82,7 @@ technique: T1552 | Unsecured Credentials
 fact: Entry | Salesloft's GitHub, undetected March through June 2025
 fact: In GitHub | content downloaded from multiple repositories; a guest user and CI/CD workflows added
 fact: Pivot | the Drift AWS environment, holding customer OAuth tokens
-Those tokens gave pre-authenticated access to every downstream Salesforce tenant that had connected Drift.
+Those tokens gave pre-authenticated access to hundreds of downstream Salesforce tenants that had connected Drift.
 notes:
 Stage 01 is the upstream root cause, which the page maps to T1552, Unsecured Credentials.
 
@@ -90,9 +90,9 @@ From March through June 2025 the actor had access to Salesloft's GitHub account.
 
 From there the actor pivoted into the Drift AWS environment, where the OAuth access and refresh tokens issued to Drift's customer integrations were stored. The page does not say how the pivot was made.
 
-Harvesting those tokens gave the actor pre-authenticated access to every downstream Salesforce tenant that had connected Drift, with no victim-side credential theft required.
+Harvesting those tokens gave the actor pre-authenticated access to hundreds of downstream Salesforce tenants that had connected Drift, with no victim-side credential theft required.
 
-Dwell time is how long an attacker is in an environment before detection. Here the GitHub access went undetected from March to June 2025, before the Salesforce campaign.
+Dwell time is how long an attacker is in an environment before detection. The page puts it at about five months at Salesloft and its Drift product: from March 22, 2025, the earliest date in Mandiant's final summary, to August 20, when Salesloft reported the problem and Drift's Salesforce tokens were revoked.
 
 No defense on the page names Salesloft's GitHub account or the Drift AWS environment. That gap comes back in the discussion at the end.
 
@@ -100,13 +100,13 @@ No defense on the page names Salesloft's GitHub account or the Drift AWS environ
 layout: stage
 stage: 02
 phase: Initial Access
-technique: T1528 | Steal Application Access Token
+technique: T1550.001 | Use Alternate Authentication Material: Application Access Token
 fact: Credential | OAuth refresh and access tokens for the Drift integration
 fact: Auth path | trusted third-party app; no login, MFA or password prompt
 fact: Also abused | Drift Email tokens, for a very small number of Workspace accounts
 The tokens were valid, pre-authorized application credentials, so the actor connected directly to each customer's Salesforce instance.
 notes:
-Stage 02 is initial access, which the page maps to T1528, Steal Application Access Token.
+Stage 02 is initial access, which the page maps to T1550.001, Use Alternate Authentication Material: Application Access Token.
 
 The stolen Drift OAuth refresh and access tokens were valid, pre-authorized application credentials. The actor connected directly to each customer's Salesforce instance through the trusted integration, bypassing user login, MFA and password controls entirely. MFA is multi-factor authentication.
 
@@ -135,17 +135,17 @@ Refresh tokens are credentials used to obtain access tokens. The authorization s
 layout: stage
 stage: 03
 phase: Discovery
-technique: T1213 | Data from Information Repositories
+technique: T1213.004 | Data from Information Repositories: Customer Relationship Management Software
 fact: Tooling | Python-based, through Salesforce's APIs
 fact: Objects targeted | Case, Account, Contact, User, Opportunity
 fact: User agents | Salesforce-Multi-Org-Fetcher/1.0, Salesforce-CLI/1.0, python-requests, aiohttp (GTIG and Cloudflare indicators)
-Support case text was a prime target because customers routinely paste keys, tokens and passwords into tickets.
+Support case text was a prime target because customers sometimes paste keys, tokens and passwords into tickets.
 notes:
-Stage 03 is discovery, which the page maps to T1213, Data from Information Repositories.
+Stage 03 is discovery, which the page maps to T1213.004, Data from Information Repositories: Customer Relationship Management Software.
 
 Working through Salesforce's APIs with Python-based tooling, UNC6395 enumerated the standard objects reachable by the compromised Drift integration, to find where sensitive text lived. It focused on records that commonly hold free-text and credential-bearing content: Cases, which hold support ticket bodies, and Accounts, Contacts, Users and Opportunities.
 
-Support case text was a prime target because customers routinely paste keys, tokens and passwords into tickets.
+Support case text was a prime target because customers sometimes paste keys, tokens and passwords into tickets.
 
 GTIG and Cloudflare publish the user-agent strings on the actor's requests as indicators of compromise: Salesforce-Multi-Org-Fetcher/1.0 and Salesforce-CLI/1.0, which GTIG labels malicious, alongside python-requests and aiohttp. A user agent is the string a client sends to identify its software.
 
@@ -174,7 +174,7 @@ technique: T1530 | Data from Cloud Storage
 fact: Method | automated SOQL queries and Bulk API export jobs
 fact: Window | as early as August 8 to at least August 18, 2025
 fact: Taken | support-case text, contact and account data, from hundreds of tenants
-The exports looked like ordinary bulk integration activity, and no real-time DLP alert fired during the bulk pulls.
+The exports looked like ordinary bulk integration activity. Cloudflare learned of its August 17 export six days later, from Salesforce and Salesloft.
 notes:
 Stage 04 is exfiltration, which the page maps to T1530, Data from Cloud Storage.
 
@@ -182,7 +182,7 @@ The actor ran automated SOQL queries and used the Bulk API to export large volum
 
 GTIG dates the campaign from as early as August 8 through at least August 18, 2025. Over those roughly ten days the actor systematically exported support-case text, contact and account data from hundreds of organizations' Salesforce instances.
 
-Salesforce event logs retained the queries for post-incident forensics, but the page says no real-time DLP alert fired during the bulk pulls. DLP, data loss prevention, is tooling that detects and blocks sensitive data leaving its boundary. The page also names the gap as no DLP or rate-limit alert on large SOQL or Bulk API exports.
+Salesforce event logs retained the queries for post-incident forensics, but Cloudflare learned of its August 17 export only on August 23, when Salesforce and Salesloft told it. The page gives that as the detection gap. It adds that Darktrace says its tool flagged activity that appears to be this campaign at several customers.
 
 Google estimated that 700+ organizations were potentially affected. Keep the word potentially, and Google's name, with that figure.
 
@@ -206,18 +206,18 @@ layout: stage
 stage: 05
 phase: Impact
 technique: T1552 | Unsecured Credentials
-fact: Method | scanning the stolen exports, likely with scripts and regex
+fact: Method | scanning the exports, apparently with TruffleHog
 fact: Secrets hunted | AWS key IDs (AKIA...), Snowflake tokens, VPN credentials, passwords
 fact: Contained | August 20, 2025: Drift tokens revoked; app pulled from AppExchange pending investigation
-Any live secret found became a foothold into a victim's cloud estate.
+Any live secret found could become a foothold into a victim's cloud estate.
 notes:
 Stage 05 is the stage the page labels Impact. It maps to T1552, Unsecured Credentials, the same technique as stage 01.
 
-GTIG assesses that the actor's primary intent is to harvest credentials; Cloudflare believes it intended to harvest customer information for future attacks as well. UNC6395 scanned the stolen exports, likely with scripts and regex, for patterns that reveal secrets: AWS access key IDs beginning AKIA, Snowflake tokens, VPN credentials, and password strings pasted into support cases. Keep the word likely; the page gives the method as likely. Regex, short for regular expression, is a pattern language for matching text. Snowflake is a cloud data warehouse.
+GTIG assesses that the actor's primary intent is to harvest credentials; Cloudflare believes it intended to harvest customer information for future attacks as well. UNC6395 scanned the stolen exports, apparently with the secret scanner TruffleHog, which Cloudflare saw the actor use, for patterns that reveal secrets: AWS access key IDs beginning AKIA, Snowflake tokens, VPN credentials, and password strings pasted into support cases. Keep the word apparently; the page hedges the method. Snowflake is a cloud data warehouse.
 
-Any live secret found became a foothold into a victim's cloud estate. The page calls the result potential AWS and data-warehouse compromise.
+Any live secret found could become a foothold into a victim's cloud estate. The page calls the result potential AWS and data-warehouse compromise.
 
-On August 20, 2025, Salesloft and Salesforce revoked all active Drift OAuth tokens, and Salesforce removed the Drift app from AppExchange pending investigation.
+On August 20, 2025, Salesloft and Salesforce revoked all active Drift-to-Salesforce OAuth tokens, and Salesforce removed the Drift app from AppExchange pending investigation.
 
 The next slide explains AWS access keys and the AKIA prefix in general terms.
 
@@ -245,11 +245,11 @@ layer: Salesloft | GitHub account, accessed March to June 2025
 layer: Drift | AWS environment holding customer OAuth tokens
 layer: Customers | Salesforce tenants that had connected Drift
 layer: Exports searched | AWS keys, Snowflake tokens, VPN credentials, passwords
-Any live secret found became a foothold toward potential AWS and data-warehouse compromise.
+Any live secret found could become a foothold toward potential AWS and data-warehouse compromise.
 notes:
 This slide draws the path the page describes, from one vendor's GitHub account to secrets in its customers' data. Each arrow is a step the page states.
 
-The actor accessed Salesloft's GitHub account from March to June 2025, then pivoted into the Drift AWS environment, where OAuth tokens issued to Drift's customer integrations were stored. Those tokens gave pre-authenticated access to every downstream Salesforce tenant that had connected Drift. Records exported from those tenants were combed for AWS keys, Snowflake tokens, VPN credentials and passwords, and any live secret found became a foothold toward potential AWS and data-warehouse compromise.
+The actor accessed Salesloft's GitHub account from March to June 2025, then pivoted into the Drift AWS environment, where OAuth tokens issued to Drift's customer integrations were stored. Those tokens gave pre-authenticated access to hundreds of downstream Salesforce tenants that had connected Drift. Records exported from those tenants were combed for AWS keys, Snowflake tokens, VPN credentials and passwords, and any live secret found could become a foothold toward potential AWS and data-warehouse compromise.
 
 The page calls this one of the largest SaaS supply-chain incidents of 2025. SaaS is software as a service: a hosted application where the customer manages only its data and users.
 
@@ -301,17 +301,17 @@ Deploy SaaS Security Posture Management, SSPM, to watch integration behavior as 
 
 Feed connected-app and API telemetry into your SIEM. A SIEM, security information and event management, gathers logs centrally, correlates them and raises alerts.
 
-Recall stage 04's detection gap. The page says no real-time DLP alert fired during the bulk pulls, and that the access blended in with normal Drift API traffic. The page's answer is a baseline of each integration's normal behavior, which it says can flag the anomaly.
+Recall stage 04's detection gap. The page says Cloudflare learned of its August 17 export six days later, from Salesforce and Salesloft, and that the access blended in with normal Drift API traffic. The page's answer is a baseline of each integration's normal behavior, which it says can flag the anomaly.
 
 == Keep secrets out of tickets, and rotate any that were there
 layout: compare
 col: Keep secrets out of free text (stage 05) | Never store secrets in support cases, CRM notes or free-text fields | Use a dedicated secrets manager | Scan free text for patterns such as AKIA; redact or block at ingestion
 col: Assume exposed keys are burned (stage 05) | Rotate and monitor every key, token or password that touched an affected tenant | Review CloudTrail and Snowflake query history for use after the exposure window
-The page says this breach was devastating because customers had pasted AWS keys, Snowflake tokens and passwords into Salesforce Cases.
+Customers had pasted secrets into Salesforce Cases: Cloudflare found 104 Cloudflare API tokens in its stolen case data.
 notes:
 Two defenses answer stage 05.
 
-First, never store secrets in support cases, CRM notes or free-text SaaS fields. The page says this breach was devastating because customers had pasted AWS keys, Snowflake tokens and passwords into Salesforce Cases. Use a dedicated secrets manager. Scan CRM and ticketing free text for credential patterns, such as AKIA, token= and password:, and auto-redact or block them at ingestion. CRM is customer relationship management.
+First, never store secrets in support cases, CRM notes or free-text SaaS fields. The page says customers had pasted secrets into Salesforce Cases: Cloudflare found 104 Cloudflare API tokens in its stolen case data, and PagerDuty found a limited number of API keys it had issued to customers. Use a dedicated secrets manager. Scan CRM and ticketing free text for credential patterns, such as AKIA, token= and password:, and auto-redact or block them at ingestion. CRM is customer relationship management.
 
 Second, assume any exposed key is burned and rotate downstream credentials. Because the actor mined exports for embedded secrets, every AWS access key, Snowflake token or password that ever touched an affected Salesforce or Workspace tenant should be rotated and monitored.
 
@@ -347,7 +347,7 @@ Think of your own ticketing and CRM free text. What would turn up, and how would
 notes:
 Give the room a minute with this one before moving on.
 
-At stage 03 the actor targeted support cases because customers routinely paste keys, tokens and passwords into tickets. At stage 05 it scanned the exports, likely with scripts and regex, for AWS access key IDs, Snowflake tokens, VPN credentials and password strings.
+At stage 03 the actor targeted support cases because customers sometimes paste keys, tokens and passwords into tickets. At stage 05 it scanned the exports, apparently with the secret scanner TruffleHog, for AWS access key IDs, Snowflake tokens, VPN credentials and password strings.
 
 Ask each person to picture an export of their own ticketing system or CRM notes. What would a pattern search find? Would anyone know it had been run? The answer slide gives what the page says.
 
@@ -394,11 +394,14 @@ link: Google GTIG, data theft via Salesloft Drift | https://cloud.google.com/blo
 link: Cloudflare, response to the Salesloft Drift incident | https://blog.cloudflare.com/response-to-salesloft-drift-incident/
 link: CyberScoop, GitHub root cause | https://cyberscoop.com/salesloft-drift-attack-root-cause-github-oauth/
 link: CyberScoop, Google's 700+ estimate | https://cyberscoop.com/salesloft-drift-compromise-scope-expands/
-link: MITRE ATT&CK T1528 | https://attack.mitre.org/techniques/T1528/
+link: Salesloft trust page, Mandiant investigation findings | https://trust.salesloft.com/?uid=Update+on+Mandiant+Drift+and+Salesloft+Application+Investigations
+link: Darktrace on the CSA blog, Unpacking the Salesloft Incident | https://cloudsecurityalliance.org/blog/2026/07/20/unpacking-the-salesloft-incident
+link: PagerDuty, notice to customers | https://www.pagerduty.com/blog/news-announcements/salesloft-drift-data-breach-update-to-our-customers/
+link: MITRE ATT&CK T1550.001 | https://attack.mitre.org/techniques/T1550/001/
 notes:
 These are the primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which draws on these.
 
-Google Threat Intelligence Group's analysis covers the data theft through Salesloft Drift. Cloudflare published its response to the incident. CyberScoop reported the GitHub root cause, and separately carried Google's estimate that 700+ organizations were potentially affected. The MITRE page defines T1528, Steal Application Access Token, the technique behind stage 02.
+Google Threat Intelligence Group's analysis covers the data theft through Salesloft Drift. Cloudflare published its response to the incident. CyberScoop reported the GitHub root cause, and separately carried Google's estimate that 700+ organizations were potentially affected. Salesloft's trust page carries the findings of Mandiant's investigation. Darktrace describes the activity its tool flagged at customers. PagerDuty's notice reports the API keys found in its support cases. The MITRE page defines T1550.001, Use Alternate Authentication Material: Application Access Token, the technique behind stage 02.
 
 The background slides name their own sources: the OAuth standard, two MITRE ATT&CK techniques, and AWS's IAM documentation.
 
