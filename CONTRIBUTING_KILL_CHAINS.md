@@ -73,7 +73,7 @@ Common cloud techniques:
 | Secret in source code / file | T1552.001 - Credentials in Files |
 | Public repository secret exposure | T1552.004 - Private Keys |
 | SAML token forgery (Golden SAML) | T1606.002 - SAML Tokens |
-| OAuth token forgery | T1606.001 - Web Cookies / Tokens |
+| OAuth token forgery | T1606 - Forge Web Credentials |
 | Supply chain software compromise | T1195.002 - Compromise Software Supply Chain |
 | Cloud storage enumeration | T1619 - Cloud Storage Object Discovery |
 | Exfiltration from cloud storage | T1530 - Data from Cloud Storage |
