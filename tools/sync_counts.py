@@ -316,7 +316,7 @@ def og_rules(counts: dict) -> list[tuple[str, str]]:
         (r'(\d+) meetings searchable', f'{meetings} meetings searchable'),
         # breach-lessons.html
         (r'Lessons From \d+ Cloud Breaches', f'Lessons From {breaches} Cloud Breaches'),
-        (r'\d+ real cloud breach kill chains', f'{breaches} real cloud breach kill chains'),
+        (r'\d+ cloud breach kill chains, boiled down', f'{breaches} cloud breach kill chains, boiled down'),
         # news.html and rss.html
         (r'from \d+ independent sources', f'from {feeds} independent sources'),
         # vendor-landscape.html
@@ -499,7 +499,7 @@ HTML_PROSE_RULES = [
     # chains" is not "Across these 46 kill chains". Keep it that way: one site,
     # one owner. check_faq_jsonld_parity strips comments before comparing, so
     # the marker in a visible answer stays invisible to that gate.
-    (r"\d+ real cloud breach kill chains", "{breaches} real cloud breach kill chains"),
+    (r"\d+ cloud breach kill chains, boiled down", "{breaches} cloud breach kill chains, boiled down"),
     (r"Across these \d+ kill chains", "Across these {breaches} kill chains"),
     (r"turns \d+ stories into a short", "turns {breaches} stories into a short"),
 ]
