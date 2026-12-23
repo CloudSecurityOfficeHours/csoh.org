@@ -1,6 +1,6 @@
 title: Mini Shai-Hulud / TanStack npm 2026
 page: breaches/beginner/mini-shai-hulud-tanstack.html
-as-of: 2026-12-19
+as-of: 2026-12-22
 promise: In May 2026 an attacker's code, running inside TanStack's own release routine, published bad versions of its ready-made code, and the attack then spread by itself.
 
 == At a glance
@@ -19,7 +19,7 @@ layout: text
 On May 11, 2026, an attacker published 84 bad versions of 42 TanStack packages on npm. The attacker's code did it from inside TanStack's own release routine. Research by Wiz is one source (disclosure: the site's author works at Wiz).
 notes:
 This story has eight steps. The first four happen in TanStack's own project on GitHub and end with the bad versions on npm. The last four happen on the machines that installed them.
-On May 11, 2026, an attacker published 84 bad versions of 42 TanStack packages on npm in six minutes. No person's publishing token was stolen. Instead, code sent in a pull request tainted files that TanStack's own release workflow later loaded. Running inside that workflow, the attacker's code took the workflow's identity token, traded it at npm for the right to publish, and published the bad versions. Each carried npm's genuine badge of origin, the mark that shows which workflow built a package. The attack then spread by itself to other packages, and security companies' counts differ, from more than 70 packages to more than 170. Research by Wiz, a security company, is one of the sources for this story, and the site's author works at Wiz.
+On May 11, 2026, an attacker published 84 bad versions of 42 TanStack packages on npm in six minutes. No person's publishing token was stolen. Instead, code sent in a pull request tainted files that TanStack's own release workflow later loaded. Running inside that workflow, the attacker's code took the workflow's identity token, traded it at npm for the right to publish, and published the bad versions. Each carried npm's genuine badge of origin, the mark that shows which workflow built a package. The attack then spread by itself to other packages, and security companies count at least 170 in all. Research by Wiz, a security company, is one of the sources for this story, and the site's author works at Wiz.
 
 == Ideas to know first
 layout: ideas
@@ -105,10 +105,10 @@ why: One cache served both untrusted checks and the trusted release workflow, so
 word: Build cache poisoning | Planting a tampered entry in a cache that builds share, so a later, trusted build picks it up and runs it.
 notes:
 From inside the pull request check, the attacker's code saved a tainted copy of the build's package store into the shared cache. That store holds the other packages a build needs, kept so each build does not download them again. The attacker's code used the exact name the release workflow would look for, worked out from a public file in the project. The tainted copy held programs the attacker controlled.
-The tainted files sat in the cache for roughly eight hours. Then TanStack's maintainers, the people with the right to accept changes and publish releases, merged ordinary changes. The release workflow started. It loaded the same files from the cache, and the attacker's programs ran during its build and test tasks, inside the trusted workflow.
-GitHub does not keep untrusted runs and trusted runs apart unless a project sets that up.
+The tainted files sat in the cache for roughly eight hours. Then an earlier release run was started again, and a maintainer merged an ordinary change. A maintainer is a person with the right to accept changes and publish releases. So the release workflow ran twice. It loaded the same files from the cache, and the attacker's programs ran during its build and test tasks, inside the trusted workflow.
+At the time, GitHub did not keep untrusted runs and trusted runs apart unless a project set that up. Since June 26, 2026, GitHub by default stops checks like this one from saving to the main cache.
 Planting a tampered entry in a shared cache, so a later, trusted build runs it, is called build cache poisoning.
-On the technical page this step is Execution. T1036.005 Match Legitimate Resource Name or Location
+On the technical page this step is Execution. T1080 Taint Shared Content
 
 == The attacker's program read every secret from the runner's memory
 layout: step
@@ -145,9 +145,9 @@ why: A provenance badge records which workflow built a package, not whether that
 word: Provenance | A checkable record of where and how a package was built, which npm shows as a badge.
 word: Install script | Code a package tells the installer to run automatically while the package is being installed.
 notes:
-npm can accept an identity token from a project's release workflow in exchange for the right to publish that project's packages. The attacker's code sent the stolen OIDC token to npm and got publishing rights in return. It published from its own code, not through the workflow's normal publishing task. On May 11, 2026, between 19:20 and 19:26 UTC, the world's standard time, it published 84 bad versions of 42 TanStack packages.
-Each bad version was much bigger than a real one, because it carried an extra 2.3 MB file. A package can also name other packages to install with it, even straight from GitHub. Each bad version named an optional one, taken from the code the second attacker account wrote. That extra package was a fake, with an install script that ran the attacker's program. The script then failed on purpose, so the optional install failed quietly and left little trace.
-Because the publishing came from inside TanStack's real release workflow, npm stamped every bad version with a genuine provenance badge. Nothing was forged. Socket, a security company, judges it the first documented npm supply-chain attack to carry valid provenance of the kind called SLSA Build Level 3 on bad packages.
+npm can accept an identity token from a project's release workflow in exchange for the right to publish its packages. The attacker's code sent the stolen OIDC token to npm and got publishing rights. It published from its own code, not through the workflow's normal publishing task. On May 11, 2026, between 19:20 and 19:26 UTC, the world's standard time, it published 84 bad versions of 42 TanStack packages.
+Each bad version was much bigger than a real one, because it carried an extra 2.3 MB file. A package can also name other packages to install with it, even straight from GitHub. Each bad version named an optional one, taken from the code the second attacker account wrote. That extra package was a fake, with an install script that ran the attacker's program. The script then failed on purpose, so the install failed quietly and left little trace.
+Because the publishing came from inside TanStack's real release workflow, npm stamped every bad version with a genuine provenance badge. Nothing was forged. StepSecurity, a security company, judges it the first documented npm worm to carry valid provenance of the kind called SLSA Build Level 3 on bad packages. A worm is a harmful program that spreads by itself.
 On the technical page this step is Impact. T1195.002 Compromise Software Supply Chain
 
 == Two releases, one genuine badge
@@ -163,13 +163,13 @@ On the right is May 11, 2026. The attacker's code runs inside the release workfl
 layout: step
 stage: 05
 phase: Spreading by Itself
-On each machine that installed a bad version, the program published infected versions of the packages that machine's npm account could reach. Security companies' counts differ, from more than 70 packages to more than 170.
+On each machine that installed a bad version, the program published infected versions of the packages that machine's npm account could reach. Security companies count at least 170 affected packages in all.
 picture: Other bakeries mix the tainted dough into their bread. In each kitchen, the mix uses that bakery's own passes to send tainted products to the market.
-why: The attacker's code ran with whatever publishing access the installing machine had, so each newly infected package carried the attack further.
+why: The attacker's code ran with whatever publishing access the installing machine had, so each infected package that worked carried the attack further.
 word: Worm | A harmful program that spreads by itself, using each system it infects to reach the next.
 notes:
-On every machine where a bad version was installed, the attacker's program looked up the packages owned by the npm account that machine was signed in to. It also hunted for tokens set to skip the two-factor check. That check can ask for a second proof, such as a code from a phone, before a package is published. Then it published an infected version of each package it could reach. Every newly infected package became a new starting point, with no more work by the attacker. A harmful program that spreads by itself like this is called a worm.
-Counts of the blast radius, how far the damage reaches, differ, because security companies counted at different times. Wiz counted more than 70 npm packages plus 2 on PyPI, the package store for Python. Snyk put the total above 170. Affected groups of packages included @uipath, with more than 60 packages, @mistralai and @opensearch-project. One TanStack package alone, @tanstack/react-router, is downloaded about 12 million times a week.
+On every machine where a bad version was installed, the attacker's program looked up the packages owned by the npm account that machine was signed in to. It also hunted for tokens set to skip the two-factor check. That check can ask for a second proof, such as a code from a phone, before a package is published. Then it published an infected version of each package it could reach. Every newly infected package that worked became a new starting point, with no more work by the attacker. Wiz later found that a bug stopped the attacker's program from working in the @uipath and @mistralai packages on npm. A harmful program that spreads by itself like this is called a worm.
+Security companies published their own counts of the blast radius, meaning how far the damage reaches. Wiz lists more than 170 npm packages plus 2 on PyPI, the package store for Python. Snyk put the total at 170 or more. Affected groups of packages included @uipath, with more than 60 packages, @mistralai and @opensearch-project. One TanStack package alone, @tanstack/react-router, was downloaded about 12 million times a week at the time.
 On the technical page this step is Propagation. T1550.001 Application Access Token
 
 == Each install searched for keys and asked cloud services for more
@@ -190,30 +190,30 @@ On the technical page this step is Credential Access. T1552.005 Cloud Instance M
 layout: step
 stage: 07
 phase: Leaving Ways Back In
-A planted service on Mac and Linux computers kept sending out GitHub tokens. Opening a project in VS Code or Claude Code ran it again. Repositories got secret-stealing workflows named after a security scanner.
-picture: The mix leaves three things behind: a hidden helper copying passes after the bakery reopens, a note in the recipe binder that acts when opened, and a fake inspection step.
-why: Code editors and coding assistants run settings found in a project folder when it is opened. A workflow named after a security tool looks routine.
+A planted service tried to delete the user's files if a stolen GitHub token was cancelled. Opening a project could run the program again. Repositories got secret-stealing workflows named after a security scanner.
+picture: The mix leaves a helper that tries to wreck the office if a stolen pass is cancelled, a recipe binder note that acts when trusted, and a fake inspection step.
+why: Code editors and coding assistants can run settings found in a project folder once the user trusts it. A workflow named after a security tool looks routine.
 word: Persistence | Ways an attacker sets up to keep access, or come back, after restarts and password changes.
 notes:
 It set itself up to come back in three ways. Ways an attacker sets up to keep access, or come back, are called persistence.
-On Mac and Linux computers, it installed a background service called gh-token-monitor. It kept sending GitHub tokens out, even after restarts.
-In project folders, it added settings that ran it again whenever someone opened the folder in VS Code, a code editor, or started Claude Code there. So opening the project in either tool was enough to infect the machine again.
+On Mac and Linux computers, it installed a background service called gh-token-monitor. It checked every minute whether a stolen GitHub token still worked. If the token had been cancelled, it tried to delete the user's files.
+In project folders, it added settings that ran it again whenever someone opened the folder in VS Code, a code editor, or started Claude Code there. So opening the project in either tool could infect the machine again, though VS Code asks before it runs such tasks.
 In repositories, it added workflows named after CodeQL, a real security scanner. They copied out all of the repository's secrets. They sent them to an outside web address, or saved them as a file dressed up as output from a code formatter, a tool that tidies code. The security tool's name made the change look normal in a list of changes.
 On the technical page this step is Persistence. T1543.001 Launch Agent
 
-== Stolen data left two ways, and a threat guarded a token
+== Stolen data left at least two ways; a threat guarded a token
 layout: step
 stage: 08
 phase: Shipping Out the Secrets
-The program locked the stolen data and sent it out two ways, one dressed as Dependabot, a GitHub bot. The attacker wrote a threat on an npm token: cancelling it would wipe the owner's computer.
-picture: The mix packs what it found into locked boxes and sends them by two couriers, one dressed as the regular supplier's driver. On one stolen pass it pins a threat.
+The program locked the stolen data and sent it out at least two ways, one dressed as Dependabot, a GitHub bot. A threat on an npm token said cancelling it would wipe the owner's computer.
+picture: The mix sends what it found in locked boxes by more than one courier, one dressed as the regular supplier's driver. On one stolen pass it pins a threat.
 why: The GitHub route used ordinary web traffic and looked like a familiar GitHub bot. The threat on the token was meant to make owners afraid to cancel it.
 word: Exfiltration | Copying data out of a system to somewhere the attacker controls.
 word: Credential rotation | Replacing a password, key or token with a new one and cancelling the old, so a stolen copy stops working.
 notes:
-The program locked the stolen data with encryption, scrambling it so only someone with the right key can read it. It sent the data out two ways. One route uploaded it to file servers used by Session, a private messaging app. The other committed it into repositories the attacker controlled on GitHub, over ordinary web traffic. Those commits were dressed up to look like Dependabot, GitHub's bot that suggests package updates. Copying data out like this is called exfiltration.
+The program locked the stolen data with encryption, scrambling it so only someone with the right key can read it. It sent the data out at least two ways. One route uploaded it to file servers used by Session, a private messaging app. Another committed it into repositories the attacker controlled on GitHub, over ordinary web traffic. Those commits were dressed up to look like Dependabot, GitHub's bot that suggests package updates. Copying data out like this is called exfiltration.
 The attacker also set an npm token's description to a threat, shown on the owner's own token page: cancelling the token would wipe the owner's computer. It was there to stop people cancelling the token. The attacker's code ties damage to cancelling tokens, so the safe order is to remove the services it planted first, then rotate the tokens. Rotating a token means replacing it with a new one and cancelling the old.
-The attack also reached OpenAI, the company behind ChatGPT. OpenAI said on May 14, 2026 that two employee devices were affected. By its own account, credentials kept in a limited set of its internal code repositories were stolen, and it found no evidence that user data was accessed.
+The attack also reached OpenAI, the company behind ChatGPT. OpenAI said on May 13, 2026 that two employee devices were affected. By its own account, credentials kept in a limited set of its internal code repositories were stolen, and it found no evidence that user data was accessed.
 On the technical page this step is Exfiltration & Impact. T1567.001 Exfiltration to Code Repository
 
 == Words to know
@@ -296,7 +296,7 @@ layout: links
 link: StepSecurity: Mini Shai-Hulud teardown | https://www.stepsecurity.io/blog/mini-shai-hulud-is-back-a-self-spreading-supply-chain-attack-hits-the-npm-ecosystem
 link: Wiz: TanStack and more npm packages compromised | https://www.wiz.io/blog/mini-shai-hulud-strikes-again-tanstack-more-npm-packages-compromised
 link: Snyk: TanStack npm packages compromised | https://snyk.io/blog/tanstack-npm-packages-compromised/
-link: Socket: analysis of the provenance badges | https://socket.dev/blog/tanstack-npm-packages-compromised-mini-shai-hulud-supply-chain-attack
+link: Socket: analysis of the attacker's program | https://socket.dev/blog/tanstack-npm-packages-compromised-mini-shai-hulud-supply-chain-attack
 link: GitHub security advisory for the TanStack packages | https://github.com/advisories/GHSA-g7cv-rxg3-hmpx
 link: TechCrunch: the impact on OpenAI | https://techcrunch.com/2026/05/14/openai-says-hackers-stole-some-data-after-latest-code-security-issue/
 link: The Hacker News: compromised actions re-enabled | https://thehackernews.com/2026/09/compromised-github-actions-came-back.html
