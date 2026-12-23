@@ -1,6 +1,6 @@
 title: Entra ID Actor Token
 page: breaches/entra-id-actor-token.html
-as-of: 2026-11-22
+as-of: 2026-12-22
 promise: In July 2025 a researcher found that, through legacy Azure AD Graph, an Actor token from his own tenant allowed impersonating any user in any Entra ID tenant in Microsoft's public cloud; Microsoft found no evidence of exploitation before the fix.
 
 == At a glance
@@ -36,7 +36,7 @@ The page gives these dates, and the timeline shows only those. The markers are e
 
 In July 2025 the security researcher Dirk-jan Mollema found that an Actor token, requested from a tenant he controlled, would be accepted by the legacy Azure AD Graph API in any other tenant. Mollema put the reach at every Entra ID tenant in the world, except probably those in national cloud deployments.
 
-He reported it to MSRC, the Microsoft Security Response Center, on July 14, 2025. Microsoft deployed a production fix globally on July 17, three days later, restoring the tenant check.
+He reported it to MSRC, the Microsoft Security Response Center, on July 14, 2025. Microsoft deployed a production fix globally on July 17, three days later, closing the tenant validation gap.
 
 On August 6 Microsoft shipped a second mitigation, preventing applications from obtaining Actor tokens for Azure AD Graph using service principal credentials. The page says that narrowed the mechanism to Microsoft's own internal services.
 
@@ -87,7 +87,7 @@ Together, the page says, they describe a bearer credential with no issuance reco
 notes:
 Stage 01 is where the research started, somewhere unglamorous: hybrid Exchange. The page maps it to T1580, Cloud Infrastructure Discovery.
 
-Microsoft's own back-end services need to act on a user's behalf when talking to Azure AD Graph, SharePoint and Exchange Online. The mechanism they use is an undocumented service-to-service credential called an Actor token, issued by the Access Control Service, ACS.
+Microsoft's own back-end services need to act on a user's behalf when talking to Azure AD Graph, SharePoint and Exchange Online. The mechanism they use is a service-to-service credential called an Actor token, issued by the Access Control Service, ACS.
 
 Read the properties together: twenty-four hour validity; a trustedfordelegation claim marking the holder as allowed to act as anyone, set true for Microsoft first-party apps; no audit log when one is issued; no way to revoke one inside its validity window; and explicitly outside Conditional Access, because Conditional Access evaluates user sign-ins and this is not one.
 
@@ -160,7 +160,7 @@ Stage 03 is where the impersonation token is edited. The page maps it to T1606, 
 
 To impersonate a user, a Microsoft service builds a second JWT, a JSON Web Token, that contains the Actor token, the target tenant ID and the target user's identifier. It does not sign that outer token. The trust is meant to come from the embedded Actor token rather than from a signature over the whole thing.
 
-So the researcher edited it. He changed the tenant GUID, the globally unique identifier of a tenant, to a different organization's, where none of his test accounts existed, and sent the token to graph.windows.net expecting a generic access denied for the obvious tenant mismatch. Instead he got an error suggesting that the token was valid but the identity could not be found in that tenant. He then looked up the netId of a user who did exist there, put it in the nameid, and the API returned the data he asked for.
+So the researcher edited it. He changed the tenant GUID, the globally unique identifier of a tenant, to that of a different tenant, where none of his test accounts existed, and sent the token to graph.windows.net expecting a generic access denied for the obvious tenant mismatch. Instead he got an error suggesting that the token was valid but the identity could not be found in that tenant. He then looked up the netId of a user who did exist there, put it in the nameid, and the API returned the data he asked for.
 
 The UPN fields, the user principal names, turned out to be decorative. Azure AD Graph ignored them and keyed entirely off nameid.
 
@@ -283,7 +283,7 @@ technique: T1685.002 | Disable or Modify Tools: Disable or Modify Cloud Log
 fact: Token issuance | no log
 fact: Impersonation token | no log, when crafted
 fact: Directory reads | no log
-fact: Writes | logged: the impersonated user's UPN, Exchange's display name
+fact: Writes | usually logged: user's UPN, Exchange's display name
 The page's conclusion: a victim organization could not have answered the question "were we accessed."
 notes:
 Stage 07 is about the victim's logs. The page maps it to T1685.002, Disable or Modify Tools: Disable or Modify Cloud Log.
@@ -292,23 +292,23 @@ The page says that, taken as a whole, the telemetry would not have let a victim 
 
 Issuing the Actor token, crafting the impersonation token and reading the entire directory through Azure AD Graph each produced no log.
 
-Only write operations landed in the audit log, and even those arrived confusingly. They recorded the impersonated Global Administrator's UPN alongside the display name of Exchange. That artifact pattern reads as a Microsoft service doing something odd rather than as an intrusion.
+Only write operations landed in the audit log, and even those arrived confusingly. They recorded the impersonated Global Administrator's UPN alongside the display name of Exchange. To anyone who does not know that pattern, it reads as a legitimate Global Administrator making changes rather than as an intrusion.
 
-The page calls this the same failure that made Storm-0558 so painful two years earlier, and names the general form. When authentication material is forged rather than stolen, logs are the only remaining detection, and a design that does not log issuance has removed the last one.
+The page says a related gap made Storm-0558 so painful two years earlier, when the only log known to show the mail reads needed a premium license, and names the general form. When authentication material is forged rather than stolen, logs are the only remaining detection, and a design that does not log issuance has removed the last one.
 
 == Fixed on the provider's side, three days after the report
 layout: stage
 stage: 08
 phase: Resolution
 fact: July 14, 2025 | reported to the Microsoft Security Response Center
-fact: July 17 | production fix deployed globally, restoring tenant validation
+fact: July 17 | global production fix closed the tenant validation gap
 fact: August 6 | apps blocked from requesting Actor tokens for Azure AD Graph with service principal credentials
 fact: Exploitation | no evidence before the fix, per Microsoft's internal telemetry
 No customer action was required: it could only be fixed on the provider's side, the page says.
 notes:
 Stage 08 is the resolution. The page maps it to no ATT&CK technique, so the slide shows no chip. The page calls the disclosure timeline the encouraging part of this entry.
 
-Mollema reported to MSRC on July 14, 2025. Microsoft deployed a production fix globally on July 17, three days later, restoring tenant validation. On August 6 it shipped a second mitigation, preventing applications from obtaining Actor tokens for Azure AD Graph using service principal credentials, which the page says narrowed the mechanism to Microsoft's own internal services.
+Mollema reported to MSRC on July 14, 2025. Microsoft deployed a production fix globally on July 17, three days later, closing the tenant validation gap. On August 6 it shipped a second mitigation, preventing applications from obtaining Actor tokens for Azure AD Graph using service principal credentials, which the page says narrowed the mechanism to Microsoft's own internal services.
 
 Microsoft published CVE-2025-55241 on September 4, and the research was published on September 17. On September 18 Microsoft raised its CVSS score to 10.0, by changing the Attack Complexity metric from High to Low; NVD's own score is 9.8. Microsoft's internal telemetry found no evidence of exploitation before the fix.
 
@@ -339,14 +339,14 @@ row: Retire legacy API surfaces | 04
 row: Treat internal identifiers as sensitive | 05
 row: Log what your provider does not | 07
 row: Hunt for the audit artifact | 07
-row: Reduce standing Global Administrator | 05 | 06
+row: Reduce standing Global Administrator | 06
 No defense on the page is tied to stages 01, 02, 03 or 08. The first defense names no stage.
 notes:
 This matrix sets the page's six defenses against the eight stages. A cell is marked only where the page ties that defense to that stage.
 
 Retiring legacy API surfaces answers stage 04, because the flaw lived in Azure AD Graph. Treating internal identifiers as sensitive answers stage 05's enumerable netIds.
 
-Logging what your provider does not, and hunting for the audit artifact, both answer stage 07. Reducing standing Global Administrator answers stage 06, the impersonated Global Administrator, and stage 05, because it aims to keep the high-value nameid values out of guest invitations.
+Logging what your provider does not, and hunting for the audit artifact, both answer stage 07. Reducing standing Global Administrator answers stage 06, the impersonated Global Administrator, though the page says it would not have stopped this flaw.
 
 The first defense names no stage. It asks you to accept that you could not have stopped this one, and to spend on containment.
 
@@ -355,14 +355,14 @@ Now look at the empty columns. No defense on the page is tied to stages 01, 02 o
 == Spend on containment; shrink the Global Admin target set
 layout: compare
 col: Accept the ceiling, no stage | No tenant setting, licence tier or architecture mitigated it | Limit what an account reaches; notice and revoke fast | Prevention has a ceiling your provider sets; containment does not
-col: Fewer standing Global Admins, stages 05 and 06 | Use Privileged Identity Management for just-in-time elevation | Keep break-glass accounts minimal and monitored | Separate admin identities, keeping their nameids out of guest invitations
+col: Fewer standing Global Admins, stage 06 | Use Privileged Identity Management for just-in-time elevation | Keep break-glass accounts minimal and monitored | Separate admin identities, so a phished everyday account lacks the role
 The page calls the first an argument for containment, not a counsel of despair.
 notes:
 Two defenses about where to spend once prevention has run out.
 
 First, the page asks you to accept honestly that you could not have stopped this one, and to let that inform where you spend. There was no tenant setting, no licence tier and no architecture that mitigated it. The page calls this an argument for controls that limit consequences rather than prevent access, and not a counsel of despair. Those controls cover what an account can reach once it is inside, how quickly you would notice a change, and how fast you can revoke. Prevention has a ceiling that your provider sets; containment does not.
 
-Second, reduce standing Global Administrator, since impersonation targets whoever holds the role. Fewer permanent Global Admins is a smaller target set. Use Privileged Identity Management for just-in-time elevation, keep break-glass accounts minimal and monitored, and separate administrative identities from day-to-day ones, so the high-value nameid values are not the ones that appear in every guest invitation and shared document. Break-glass accounts are emergency administrator accounts kept for when normal access fails.
+Second, reduce standing Global Administrator, since impersonation targets whoever holds the role. Fewer permanent Global Admins is a smaller target set. Use Privileged Identity Management for just-in-time elevation, keep break-glass accounts minimal and monitored, and separate administrative identities from day-to-day ones, so that a phished everyday account does not carry the role. The page says this would not have stopped this flaw: an ordinary user's netId was enough to list the Global Administrators and then act as one. Break-glass accounts are emergency administrator accounts kept for when normal access fails.
 
 == Retire legacy APIs; treat internal identifiers as sensitive
 layout: compare
@@ -482,10 +482,10 @@ link: Azure security | azure-security.html
 link: IAM and cloud identity | iam.html
 link: Detection engineering | detection-engineering.html
 link: Shared responsibility | shared-responsibility-model.html
-Stage 07 names Storm-0558: the same failure, the page says, that made it so painful two years earlier.
+Stage 07 names Storm-0558: a related gap, the page says, made it so painful two years earlier.
 notes:
 One related kill chain on csoh.org, and the page's related defense topics.
 
-Stage 07 names Storm-0558, which has its own kill chain. After describing how little reached the victim's logs, the page says this is the same failure that made Storm-0558 so painful two years earlier, and names the general form: when authentication material is forged rather than stolen, logs are the only remaining detection. The page draws no other connection between the two.
+Stage 07 names Storm-0558, which has its own kill chain. After describing how little reached the victim's logs, the page says a related gap made Storm-0558 so painful two years earlier, when the only log known to show the mail reads needed a premium license, and names the general form: when authentication material is forged rather than stolen, logs are the only remaining detection. The page draws no other connection between the two.
 
 The defense topics cover Azure security, identity and access management in the cloud, detection engineering, and the shared responsibility model.
