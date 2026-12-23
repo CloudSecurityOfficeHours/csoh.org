@@ -320,7 +320,7 @@ A few rules to know before you touch a workflow:
 - **Auto-merge checks the diff.** A workflow that merges its own pull request first checks that the diff touches only a known set of files. Anything else stays open for a human.
 - **Actions are pinned to a commit SHA**, with the version as a trailing comment. Do not replace a SHA with a tag.
 - **`permissions:` is `contents: read`** unless a step really uses the built-in token for more. Tokens that write are passed to the one step that needs them.
-- **`persist-credentials: false`** on any checkout that is handed a write-scoped token, so the token is not left in `.git/config` for later steps to read.
+- **`persist-credentials: false`** on any checkout that is handed a write-scoped token, so the token is not left on disk for later steps to read.
 - **Cloud credentials and model jobs** have their own rules: [CLAUDE.md, Workflow security](CLAUDE.md#workflow-security). In short, a job reaches a cloud only by declaring an `environment:`, and the three workflows that run a model over untrusted input declare none, pass `github_token: ${{ github.token }}` and hold no `id-token: write`.
 
 ### The deploy pipeline, end to end

@@ -166,7 +166,7 @@ is the one direction that silently weakens the gate.
 
 The job checks out the repo only to get this script (the SRI step above it is an inline
 heredoc), with `persist-credentials: false` - nothing in the job talks to git after the clone, so
-the credential should not be left sitting in `.git/config`.
+the credential should not be left in a file on the runner.
 
 ## When it fails
 

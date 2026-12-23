@@ -72,10 +72,9 @@ resource "google_binary_authorization_policy" "default" {
   }
 
   # Pull request preview images (preview.tf). Allowed project wide because a
-  # Cloud Run policy cannot be scoped per service. Only csoh-deployer-preview
-  # can write to this repo, and it can deploy only to csoh-site-preview, so
-  # reaching production with one of these images would take the production
-  # deployer, which never references this repo.
+  # Cloud Run policy cannot be scoped per service. What keeps these images off
+  # production is IAM and the workflows: previews deploy under an identity of
+  # their own, and no production or QA job references this repo.
   admission_whitelist_patterns {
     name_pattern = "${google_artifact_registry_repository.previews.location}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.previews.repository_id}/**"
   }

@@ -104,15 +104,15 @@ build (search index + stage dist/) ─┬─► publish-aws    (s3 sync + CF inv
                                     └─► publish-gcp    (container + Trivy + Run)  ┘
 ```
 
-Each publish job uploads **assets first, HTML second**. A single-pass sync can
+The AWS and Azure jobs upload **assets first, HTML second**. A single-pass sync can
 land `index.html` (asking for `/style.css?v=NEW`) before `style.css` itself; any
 request in that window makes Cloudflare cache the OLD bytes under the NEW `?v=`
 key, and since assets are served `immutable, max-age=31536000` that wrong answer
 sticks for a year while SRI blocks the file and the site renders unstyled. The
 final `purge-cloudflare` job runs only after all
-three origins are current, purges the edge, then re-derives every versioned
-asset's SHA-384 from what the edge and each origin actually serve and fails the
-deploy on a mismatch.
+three origins are current, purges the edge, then re-derives the
+SHA-384 of every versioned asset the home page references from what the edge
+and each origin actually serve and fails the deploy on a mismatch.
 
 `publish-gcp` is the only origin that ships a container, and it is the only one
 with an admission control in front of it. **Binary Authorization is enforcing**
@@ -123,9 +123,9 @@ allowlist of `us-central1-docker.pkg.dev/csoh-org-495800/csoh-containers/**`
 `csoh-site`, `csoh-site-qa` and `csoh-site-preview` with
 `binary_authorization { use_default = true }`. Cloud Run will not start an
 image that did not come out of one of those repositories. The policy cannot be
-scoped per service, so a preview image would be admitted on production too; IAM
-is what prevents it, because only `csoh-deployer-preview` writes to
-`csoh-previews` and that identity can deploy only to `csoh-site-preview`.
+scoped per service, so what keeps preview images off production is IAM and the
+workflows: previews deploy under an identity of their own, and no production or
+QA job reads from `csoh-previews`.
 Three things about it are easy to get wrong:
 
 - **It checks provenance, not signatures.** A project has exactly one default
@@ -664,7 +664,7 @@ since then with no setting changed, because deploys fell from 6.6 a day to 5.3.
 | AWS S3 + CloudFront | $0.00 | $0.00 | measured - $3.43 of usage ($3.34 of it PUTs), offset by credits |
 | Terraform state (GCS), GCP logging, billing export | $0.00 | $0.00 | measured - inside the free tier |
 | Staging origin (qa.csoh.org): Cloud Run, Worker, Access | $0.00 | $0.00 | measured - no rows in the resource-level export |
-| **Total** | **~$14/mo** | ~$14/mo | ~$17 when the AWS credits lapse; ~$27 in early September, ~$97 in August |
+| **Total** | **~$14/mo** | ~$14/mo | ~$17 without the AWS credits, at this window's upload volume; ~$27 in early September, ~$97 in August |
 
 **Not yet in this table: pull request previews** (`gcp/preview.tf`), which went
 live on 13 November, after this window. Measured so far: the resource-level
@@ -742,8 +742,8 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
 
 - **WAF**: Cloud Armor's tunable OWASP CRS is replaced by Cloudflare's **Free
   Managed Ruleset** (lighter coverage). There is no rate-limit rule: none is
-  declared in `cloudflare/`. To restore parity: Cloudflare paid WAF, or
-  per-origin AWS WAF on CloudFront.
+  declared in `cloudflare/`. To restore parity: Cloudflare paid WAF. AWS WAF on
+  CloudFront would cover only the traffic that origin serves.
 - **WebP content negotiation**: a server-side `Accept`-based `.jpg→.webp`
   rewrite has no static-hosting equivalent. Prefer `<picture>` / direct `.webp`
   references in HTML, or Cloudflare Polish (paid).
