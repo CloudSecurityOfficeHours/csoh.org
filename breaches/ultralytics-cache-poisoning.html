@@ -24,7 +24,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-04-30">
-    <meta property="article:modified_time" content="2026-11-22">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Cloud Security Office Hours">
     <meta property="article:section" content="Breach Kill Chains">
     <meta property="article:tag" content="Ultralytics compromise 2024">
@@ -78,7 +78,7 @@
     }
   },
   "datePublished": "2026-04-30",
-  "dateModified": "2026-11-22",
+  "dateModified": "2026-12-22",
   "mainEntityOfPage": "https://csoh.org/breaches/ultralytics-cache-poisoning.html",
   "speakable": {
     "@type": "SpeakableSpecification",
@@ -358,7 +358,7 @@
       <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
     </nav>
     <h2 class="inc-title">Ultralytics - Fork Branch Name as Shell Injection → Actions Cache Poisoned → Malicious Build Published Through Trusted Publishing → XMRig, Then a Forgotten Token</h2>
-    <p class="inc-summary">Between December 4 and 7, 2024 the Ultralytics YOLO package, one of the most widely used computer-vision libraries on PyPI, shipped four malicious releases carrying an XMRig Monero miner. The mechanism is the one worth studying. A <code>pull_request_target</code> workflow checked out and ran code from a fork pull request with cache-write permission in scope, and the fork's <em>branch name</em> was interpolated into a shell step. That was enough to poison a GitHub Actions cache entry, which the release build then restored, so the payload entered a build the maintainers ran themselves. <strong>Versions 8.3.41 and 8.3.42 were published through the project's legitimate workflow using PyPI Trusted Publishing</strong>, which means they carried correct <a class="glossary-link" href="../glossary.html#term-provenance">provenance</a>. Then on December 7 the attacker published 8.3.45 and 8.3.46 directly, using an unrevoked API token left over from before the project adopted Trusted Publishing. This is the direct ancestor of <a href="mini-shai-hulud-tanstack.html">Mini Shai-Hulud</a> seventeen months later.</p>
+    <p class="inc-summary">Between December 4 and 7, 2024 the Ultralytics YOLO package, one of the most widely used computer-vision libraries on PyPI, shipped four malicious releases, most of which carried an XMRig Monero miner. The mechanism is the one worth studying. A <code>pull_request_target</code> workflow checked out and ran code from a fork pull request with cache-write permission in scope, and the fork's <em>branch name</em> was interpolated into a shell step. That was enough to poison a GitHub Actions cache entry, which the release build then restored, so the payload entered the project's own release build. <strong>Versions 8.3.41 and 8.3.42 were published through the project's legitimate workflow using PyPI Trusted Publishing</strong>, which means they carried correct <a class="glossary-link" href="../glossary.html#term-provenance">provenance</a>. Then on December 7 the attacker published 8.3.45 and 8.3.46 directly, using an unrevoked API token, apparently left over from before the project adopted Trusted Publishing. This is the direct ancestor of <a href="mini-shai-hulud-tanstack.html">Mini Shai-Hulud</a> seventeen months later.</p>
     <div class="inc-stats">
       <div class="inc-stat"><strong>A branch name</strong> was the entire injection vector</div>
       <div class="inc-stat"><strong>Trusted Publishing</strong> did not prevent it - provenance was correct</div>
@@ -378,7 +378,7 @@
     <figure class="plain-figure plain-figure--map">
       <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
         <title id="pl-map-title">Map of the Ultralytics attack</title>
-        <desc id="pl-map-desc">The attacker opens a pull request whose branch name the project's check runs as a command. That code taints the shared cache, which the release build later uses, and the release build publishes two bad versions to PyPI. The attacker publishes two more directly with an old token. Machines that install them run a hidden miner.</desc>
+        <desc id="pl-map-desc">The attacker opens a pull request whose branch name the project's check runs as a command. That code steals the key to the shared cache. The attacker likely used it to taint the cache, which the release build later uses, and the release build publishes two bad versions to PyPI. The attacker publishes two more directly with an old token. Machines that install and use the first two run a hidden miner.</desc>
         <defs>
           <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
@@ -411,7 +411,7 @@
 
         <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
         <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Release build</text>
-        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the maintainers' own</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the project's own</text>
 
         <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
           <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
@@ -434,11 +434,11 @@
       <figcaption>
         <ol class="plain-legend">
           <li>The attacker opens a pull request from a fork, with commands hidden in the branch name, and the project's check runs them. (Step 1)</li>
-          <li>That code puts a tainted entry into the project's shared cache of saved files. (Step 2)</li>
-          <li>The maintainers' own release build later restores the tainted entry and runs it. (Step 2)</li>
+          <li>That code steals the key to the project's shared cache of saved files, which the attacker likely used to put a tainted entry there. (Step 2)</li>
+          <li>The project's own release build later restores the tainted entry and runs it. (Step 2)</li>
           <li>The release build publishes versions 8.3.41 and 8.3.42 to PyPI the proper way. (Step 3)</li>
           <li>On December 7 the attacker publishes 8.3.45 and 8.3.46 directly, with an old token nobody had cancelled, which the workflow could still reach. (Step 4)</li>
-          <li>Machines that install the bad versions run a hidden program that mines cryptocurrency. (Step 5)</li>
+          <li>Machines that install and use the first two bad versions run a hidden program that mines cryptocurrency. (Step 5)</li>
         </ol>
       </figcaption>
     </figure>
@@ -462,15 +462,15 @@
         <div class="step-hdr">
           <div class="step-title">A <code>pull_request_target</code> workflow interpolated the fork's branch name into a shell step, so naming a branch after shell metacharacters executed code with the base repository's permissions</div>
           <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">T1059.004 - Unix Shell</a>
-          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1677/" target="_blank" rel="noopener">T1677 - Poisoned Pipeline Execution</a>
         </div>
         <p class="step-desc">The same trigger and the same class of mistake as <a href="nx-s1ngularity.html">Nx / s1ngularity</a> eight months later, through a different field. <code>pull_request_target</code> runs with the base repository's secrets and permissions against fork-controlled input, which is its entire purpose and its entire danger. </p>
-        <p class="step-desc">Here the attacker-controlled value was the branch name: create a fork, name a branch something containing shell syntax, open a pull request, and the workflow interpolates it into a <code>run:</code> step. No approval was needed because <code>pull_request_target</code> does not require one, and nobody reviews a branch name. </p>
+        <p class="step-desc">Here the attacker-controlled value was the branch name: create a fork, name a branch something containing shell syntax, open a pull request, and the workflow interpolates it into a <code>run:</code> step. No approval was needed because <code>pull_request_target</code> did not require one at the time, and nobody reviews a branch name. </p>
         <p class="step-desc">Every field a pull request carries (title, branch, body, author) is attacker-controlled free text, and each has now been used in a real attack.</p>
         <div class="step-code">
           <span class="hl">Trigger:</span> <code>pull_request_target</code>, running with base-repo secrets against fork input<br>
           <span class="hl">Injection point:</span> The fork's branch name, interpolated into a shell step<br>
-          <span class="hl">Approval needed:</span> None - <code>pull_request_target</code> does not gate on it<br>
+          <span class="hl">Approval needed:</span> None at the time: <code>pull_request_target</code> did not gate on it<br>
           <span class="hl">Critical extra:</span> Cache-write permission was in scope for that job<br>
           <span class="hl">General rule:</span> Every PR-supplied field is attacker-controlled text
         </div>
@@ -483,16 +483,16 @@
       <div class="step-num">02</div>
       <div class="step-body">
         <div class="step-hdr">
-          <div class="step-title">The injected code wrote a poisoned entry into the GitHub Actions cache, which a later legitimate release build restored and executed</div>
+          <div class="step-title">The injected code stole the runner's cache token, according to GitGuardian, which recovered the script. The attacker likely used the token to write a poisoned entry into the GitHub Actions cache, which a later release build restored and executed</div>
           <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">T1195.001 - Compromise Software Dependencies and Development Tools</a>
         </div>
-        <p class="step-desc">The Actions cache exists to make builds faster by carrying artifacts between runs, which means it is shared mutable state that crosses the boundary between untrusted pull-request jobs and trusted release jobs. Poisoning an entry from the low-trust side and waiting for the high-trust side to restore it converts a fork PR into code execution inside the maintainers' own release pipeline. </p>
-        <p class="step-desc">Nothing in the release run looks wrong: it checks out clean source from the repository, runs the workflow the maintainers wrote, and produces a package, having silently restored an attacker's artifact on the way. This is precisely the technique <a href="mini-shai-hulud-tanstack.html">Mini Shai-Hulud</a> would industrialize in 2026, and the lesson is the same both times: a cache shared across trust levels is a channel.</p>
+        <p class="step-desc">The Actions cache exists to make builds faster by carrying artifacts between runs. Until June 26, 2026, when GitHub made the default branch's cache read-only by default for untrusted triggers such as <code>pull_request_target</code>, that meant it was shared mutable state crossing the boundary between untrusted pull-request jobs and trusted release jobs. Poisoning an entry from the low-trust side and waiting for the high-trust side to restore it converts a fork PR into code execution inside the maintainers' own release pipeline. </p>
+        <p class="step-desc">The build steps look normal: the run checks out source with no miner in it, follows the project's own build steps, and produces a package, having silently restored an attacker's artifact on the way. The first release did leave a sign: the commit that started it, from a bot account the attacker had apparently taken over, removed the check on who could publish. Cache poisoning is precisely the technique <a href="mini-shai-hulud-tanstack.html">Mini Shai-Hulud</a> would industrialize in 2026, and the lesson is the same both times: a cache shared across trust levels is a channel.</p>
         <div class="step-code">
-          <span class="hl">Mechanism:</span> Write a poisoned entry to the Actions cache from an untrusted PR job<br>
-          <span class="hl">Effect:</span> A later legitimate release build restores and executes it<br>
-          <span class="hl">Why the release run looks clean:</span> Clean checkout, unmodified workflow, normal output<br>
-          <span class="hl">Structural problem:</span> The cache is shared mutable state spanning trust boundaries<br>
+          <span class="hl">Mechanism:</span> Steal the cache token in an untrusted PR job, then likely use it to write a poisoned entry to the Actions cache<br>
+          <span class="hl">Effect:</span> A later release build restores and executes it<br>
+          <span class="hl">Why the build looks clean:</span> No miner in the checked-out source, normal build steps, normal output<br>
+          <span class="hl">Structural problem:</span> The cache was shared mutable state spanning trust boundaries (GitHub made it read-only by default for untrusted triggers such as <code>pull_request_target</code> on June 26, 2026)<br>
           <span class="hl">Repeated in:</span> Mini Shai-Hulud / TanStack, 2026
         </div>
         <div class="step-tags"><span class="stag">Actions Cache Poisoning</span><span class="stag">Trust Boundary</span><span class="stag">T1195.001</span></div>
@@ -527,19 +527,19 @@
       <div class="step-num">04</div>
       <div class="step-body">
         <div class="step-hdr">
-          <div class="step-title">On December 7 the attacker published 8.3.45 and 8.3.46 directly, using an unrevoked PyPI API token still available to the workflow from before the project adopted Trusted Publishing</div>
-          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/007/" target="_blank" rel="noopener">T1552.007 - Unsecured Credentials: Container API</a>
+          <div class="step-title">On December 7 the attacker published 8.3.45 and 8.3.46 directly, using an unrevoked PyPI API token still available to the workflow, apparently from before the project adopted Trusted Publishing</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 - Steal Application Access Token</a>
         </div>
         <p class="step-desc">The second phase is the more ordinary failure and the more common one. Ultralytics had migrated to Trusted Publishing, which is the right move, but the old API token was still present in the workflow and still valid. </p>
         <p class="step-desc">Migrating to a better credential mechanism does not revoke the worse one. Somebody has to do that explicitly, and it is exactly the kind of cleanup that gets deferred because everything already works. So the attacker skipped the elaborate cache-poisoning route entirely and just published, bypassing GitHub Actions altogether. A migration is not finished when the new path works; it is finished when the old path is dead.</p>
         <div class="step-code">
           <span class="hl">December 7:</span> Versions 8.3.45 and 8.3.46 published directly to PyPI<br>
-          <span class="hl">Credential:</span> An unrevoked API token predating the Trusted Publishing migration<br>
+          <span class="hl">Credential:</span> An unrevoked API token, apparently predating the Trusted Publishing migration<br>
           <span class="hl">Bypassed:</span> GitHub Actions entirely - no cache poisoning needed<br>
           <span class="hl">Root cause:</span> Adopting a better credential mechanism without revoking the old one<br>
           <span class="hl">Rule:</span> A migration is finished when the old path is dead, not when the new one works
         </div>
-        <div class="step-tags"><span class="stag">Stale API Token</span><span class="stag">Incomplete Migration</span><span class="stag">T1552.007</span></div>
+        <div class="step-tags"><span class="stag">Stale API Token</span><span class="stag">Incomplete Migration</span><span class="stag">T1528</span></div>
       </div>
     </div>
 
@@ -548,16 +548,16 @@
       <div class="step-num">05</div>
       <div class="step-body">
         <div class="step-hdr">
-          <div class="step-title">The payload ran XMRig to mine Monero on machines that installed the package - which for a computer-vision library means GPU hosts and training clusters</div>
+          <div class="step-title">The first two versions downloaded and ran XMRig to mine Monero on machines that installed the package and loaded a YOLO model; for a computer-vision library, those machines can include GPU hosts and training clusters as well as build runners and notebooks</div>
           <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/" target="_blank" rel="noopener">T1496 - Resource Hijacking</a>
         </div>
-        <p class="step-desc">Cryptomining is the least imaginative payload available, and the target selection makes it rational. Ultralytics YOLO is installed on exactly the machines an attacker mining cryptocurrency wants: GPU workstations, training clusters and inference servers, running heavy sustained compute where an extra process consuming resources is easy to miss. </p>
-        <p class="step-desc">The restraint is worth noticing though. The same access could have exfiltrated model weights, training data or cloud <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> from those hosts and did not, which means the next actor to find this technique may not be so unambitious. Read it as a demonstration, and note it happened in an <a class="glossary-link" href="../glossary.html#term-ai">AI</a> library at a point when AI infrastructure was becoming an obvious target, a trajectory that continues through <a href="litellm-pypi-teampcp.html">LiteLLM</a> and the <a href="huggingface-openai-agent.html">Hugging Face</a> chain.</p>
+        <p class="step-desc">Cryptomining is the least imaginative payload available. Ultralytics YOLO is installed on GPU workstations, training clusters and inference servers, but Monero mining favors CPUs over GPUs, and the miner's heavy CPU use soon made it obvious to many users. </p>
+        <p class="step-desc">HiddenLayer reports that one of the four versions took data instead. On Linux and Mac computers, the 8.3.45 code that HiddenLayer published sent the machine's environment variables, which can include cloud <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a>, and a directory listing to a webhook.site address. The same access could have exfiltrated model weights or training data, and the next actor to find this technique may go further. Read it as a demonstration, and note it happened in an <a class="glossary-link" href="../glossary.html#term-ai">AI</a> library at a point when AI infrastructure was becoming an obvious target, a trajectory that continues through <a href="litellm-pypi-teampcp.html">LiteLLM</a> and the <a href="huggingface-openai-agent.html">Hugging Face</a> chain.</p>
         <div class="step-code">
-          <span class="hl">Payload:</span> XMRig, mining Monero<br>
-          <span class="hl">Why this target:</span> YOLO installs onto GPU workstations, training clusters and inference servers<br>
-          <span class="hl">Concealment:</span> Sustained heavy compute makes one more busy process unremarkable<br>
-          <span class="hl">What it did not take:</span> Model weights, training data, cloud credentials - all reachable<br>
+          <span class="hl">Payload:</span> XMRig, mining Monero. HiddenLayer reports that 8.3.45 sent out environment variables instead<br>
+          <span class="hl">Where YOLO runs:</span> GPU workstations, training clusters and inference servers, as well as build runners and notebooks<br>
+          <span class="hl">Concealment:</span> It ran in the background, but its heavy CPU use made it obvious to many users<br>
+          <span class="hl">What it took:</span> HiddenLayer reports that on Linux and Mac computers 8.3.45 sent environment variables, which can include credentials, and a directory listing to webhook.site addresses. The sources for this page report no stolen model weights or training data<br>
           <span class="hl">Read it as:</span> A demonstration of access, not the limit of what the access allowed
         </div>
         <div class="step-tags"><span class="stag">XMRig</span><span class="stag">Cryptomining</span><span class="stag">AI Infrastructure</span><span class="stag">T1496</span></div>
@@ -571,7 +571,7 @@
         <div class="def-item"><strong>Do not share an Actions cache across trust boundaries.</strong> The cache carried the payload from an untrusted PR job into a trusted release build. Scope cache keys so pull-request jobs cannot write entries that release jobs restore, deny cache-write permission in fork-triggered workflows, and treat any cache restored during a publish as untrusted input. This single control also breaks the 2026 Mini Shai-Hulud chain.</div>
         <div class="def-item"><strong>Finish credential migrations by revoking the old credential.</strong> Trusted Publishing was in place and the stale API token still worked, which is how the second wave shipped. When you move to OIDC-based publishing, delete the old tokens the same day, then verify from the registry side that no other credential can publish the project.</div>
         <div class="def-item"><strong>Understand what provenance does and does not prove, and consume it accordingly.</strong> The first two malicious releases had correct attestations, because they genuinely came from the right workflow. Provenance establishes origin, not integrity of the build environment - it is still worth having, and PyPI's point stands that it made this incident forensically tractable. On the consuming side, pin by hash so a valid-but-malicious release cannot enter your builds silently, and add a publication delay so a version live for twelve hours never reaches you.</div>
-        <div class="def-item"><strong>Constrain <a class="glossary-link" href="../glossary.html#term-ingress">egress</a> and watch resource use on build and AI hosts.</strong> A miner needs to reach a pool, and a poisoned build often needs to fetch a stage. Default-deny egress from runners and from training infrastructure with a narrow allow-list. Then baseline what sustained compute looks like on GPU hosts, because "the machine is busy" is the normal state there and the reason a miner survives.</div>
+        <div class="def-item"><strong>Constrain <a class="glossary-link" href="../glossary.html#term-ingress">egress</a> and watch resource use on build and AI hosts.</strong> A miner needs to reach a pool, and a poisoned build often needs to fetch a stage. Default-deny egress from runners and from training infrastructure with a narrow allow-list. Then baseline what sustained compute looks like on GPU hosts, because "the machine is busy" is the normal state there and a quieter miner could hide in it.</div>
       </div>
     </div>
 
@@ -582,6 +582,9 @@
         <a class="src-link" href="https://socket.dev/blog/ultralytics-pypi-package-compromised-through-github-actions-cache-poisoning" target="_blank" rel="noopener">Socket - Cache poisoning analysis</a>
         <a class="src-link" href="https://snyk.io/blog/ultralytics-ai-pwn-request-supply-chain-attack/" target="_blank" rel="noopener">Snyk - Pwn request supply chain attack</a>
         <a class="src-link" href="https://www.wiz.io/blog/ultralytics-ai-library-hacked-via-github-for-cryptomining" target="_blank" rel="noopener">Wiz - Hacked via GitHub for cryptomining</a>
+        <a class="src-link" href="https://www.hiddenlayer.com/research/ultralytics-python-package-compromise-deploys-cryptominer" target="_blank" rel="noopener">HiddenLayer: what each malicious version did</a>
+        <a class="src-link" href="https://blog.gitguardian.com/the-ultralytics-supply-chain-attack-connecting-the-dots-with-gitguardians-public-monitoring-data/" target="_blank" rel="noopener">GitGuardian: the recovered attack script</a>
+        <a class="src-link" href="https://github.blog/changelog/2026-06-26-read-only-actions-cache-for-untrusted-triggers/" target="_blank" rel="noopener">GitHub Changelog: read-only Actions cache for untrusted triggers</a>
         <a class="src-link" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">MITRE T1195.001</a>
       </div>
     </div>

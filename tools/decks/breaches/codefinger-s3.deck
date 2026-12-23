@@ -1,6 +1,6 @@
 title: Codefinger / S3 Ransomware
 page: breaches/codefinger-s3.html
-as-of: 2026-11-22
+as-of: 2026-12-22
 promise: With compromised or publicly exposed AWS keys and no AWS vulnerability, Codefinger encrypted S3 buckets under a key AWS never stored and set the data to delete within seven days.
 
 == At a glance
@@ -63,9 +63,9 @@ Stage 01 is where the keys came from. The page maps it to T1552, Unsecured Crede
 
 Codefinger sourced valid AWS access key IDs and secret access keys that had been publicly disclosed or otherwise compromised. The page does not say where any victim's keys leaked from.
 
-The leak paths on the slide are the page's common ones. Long-lived IAM access keys routinely leak through committed source code, exposed config files, CI logs and public buckets, and scanners harvest them within minutes of exposure. IAM is identity and access management, and CI/CD is continuous integration and continuous delivery.
+The leak paths on the slide are the page's common ones. Long-lived IAM access keys routinely leak through committed source code, exposed config files, CI logs and public buckets, and scanners can harvest them within minutes when they leak on GitHub. IAM is identity and access management, and CI/CD is continuous integration and continuous delivery.
 
-Halcyon assessed that the actor used keys with permissions to read and write S3 objects, so no privilege escalation or AWS vulnerability was needed. Keep that attribution: it is Halcyon's assessment. Possession of a working key pair was sufficient.
+Halcyon assessed that the actor used keys with permissions to read and write S3 objects, so no privilege escalation or AWS vulnerability was needed. Keep that attribution: it is Halcyon's assessment. A working key pair with the right permissions was sufficient.
 
 The next slide explains AWS access keys in general terms.
 
@@ -90,8 +90,8 @@ layout: stage
 stage: 02
 phase: Initial Access
 technique: T1078.004 | Valid Accounts: Cloud Accounts
-fact: Permissions | s3:GetObject and s3:PutObject on target buckets
-fact: Enough to | read existing objects and overwrite them with encrypted copies
+fact: To encrypt | s3:GetObject and s3:PutObject on target buckets, per Halcyon
+fact: To set deletion | s3:PutLifecycleConfiguration, for the stage 05 lifecycle rule
 fact: CloudTrail | object-level calls recorded only with S3 data events on
 No cited source says whether the victims had S3 data events on. Either way, no alert fires by default on legitimate-looking S3 calls from a new IP or region.
 notes:
@@ -99,7 +99,7 @@ Stage 02 is initial access. The page maps it to T1078.004, Valid Accounts: Cloud
 
 Using the compromised keys, Codefinger authenticated to the victim's AWS account as a legitimate principal, through the AWS SDK, the CLI or the API. Because the request came from a valid IAM identity, it passed authentication with no anomaly.
 
-The keys carried s3:GetObject and s3:PutObject permissions, which were enough to read existing objects and overwrite them with encrypted copies. Those two permissions come back in the defenses.
+The keys carried s3:GetObject and s3:PutObject permissions, which were enough to read existing objects and overwrite them with encrypted copies. Halcyon names those two, and they come back in the defenses. The lifecycle rule at stage 05 also requires s3:PutLifecycleConfiguration, which the page lists separately because Halcyon does not name it.
 
 AWS CloudTrail is the AWS audit log. By default, the page says, it records bucket-level S3 calls such as lifecycle changes, but it records object-level calls such as PutObject and CopyObject only when S3 data events are turned on, which costs extra. No cited source says whether the victims had them on. Either way, no alert fires by default on legitimate-looking S3 calls from a new IP or region.
 
@@ -185,15 +185,15 @@ phase: Extortion
 technique: T1657 | Financial Theft
 fact: Pressure | S3 Lifecycle policy, permanent object deletion within 7 days
 fact: Ransom note | in each affected directory, with a Bitcoin address
-fact: Warning | not to alter account permissions or attempt recovery
+fact: Warning | changing account permissions or files would end negotiations
 fact: Victims | at least two organisations hit, as Halcyon reported
-AWS never held the key, so victims who did not pay in time lost the data outright.
+AWS stored no key, so victims who did not pay in time stood to lose the data.
 notes:
 Stage 05 is the extortion. The page maps it to T1657, Financial Theft.
 
-To force fast payment, Codefinger applied an S3 Lifecycle policy configured to permanently delete the encrypted objects within seven days. The attacker left a ransom note in each affected directory with a Bitcoin address and payment instructions, and warned victims not to alter account permissions or attempt recovery.
+To force fast payment, Codefinger applied an S3 Lifecycle policy configured to permanently delete the encrypted objects within seven days. The attacker left a ransom note in each affected directory with a Bitcoin address and payment instructions, and warned victims that changes to account permissions or files would end negotiations.
 
-Because AWS never held the SSE-C key, victims who did not pay before the lifecycle timer expired lost the data outright. The page does not say whether any victim paid.
+Because AWS did not store the SSE-C key, victims who did not pay before the lifecycle timer expired stood to lose the data outright. The page does not say whether any victim paid.
 
 Halcyon reported that at least two organisations were hit. Keep the words at least, and keep the attribution to Halcyon. The page names no victim.
 
@@ -274,11 +274,11 @@ The change came after this campaign, which Halcyon disclosed on January 13, 2025
 layout: compare
 col: Long-lived keys (stage 01) | Prefer short-lived credentials via IAM roles, SSO and STS | Rotate unavoidable keys regularly, and scope them tightly | Scan repos, CI logs and buckets for exposed keys
 col: Least privilege (stage 02) | Grant s3:PutObject and s3:GetObject only to principals and buckets that require them | A leaked key with narrow, read-only scope cannot re-encrypt your data | Audit for over-permissioned keys and wildcard S3 policies
-The page says nearly every cloud ransomware case starts with a leaked long-lived IAM key.
+AWS says the root cause of this kind of attack, and of a large portion of security events, is the compromise of long-term access keys.
 notes:
 Two defenses work on the keys themselves.
 
-The first answers stage 01. Eliminate long-lived IAM access keys and rotate what remains. Prefer short-lived credentials through IAM roles, SSO and STS. Where keys are unavoidable, rotate them regularly, scope them tightly, and scan your repos, CI logs and buckets for exposed keys. The page says nearly every cloud ransomware case starts with a leaked long-lived IAM key; keep the word nearly. SSO is single sign-on, and STS is AWS Security Token Service, which issues short-lived credentials.
+The first answers stage 01. Eliminate long-lived IAM access keys and rotate what remains. Prefer short-lived credentials through IAM roles, SSO and STS. Where keys are unavoidable, rotate them regularly, scope them tightly, and scan your repos, CI logs and buckets for exposed keys. AWS says the root cause of this kind of attack, and of a large portion of security events, is the compromise of long-term access keys. Keep the attribution to AWS and the words a large portion. SSO is single sign-on, and STS is AWS Security Token Service, which issues short-lived credentials.
 
 The second answers stage 02. Apply least privilege to S3 permissions: grant s3:PutObject and s3:GetObject only to the principals and buckets that require them. A leaked key with narrow, read-only scope cannot re-encrypt your data. Audit for over-permissioned keys and wildcard S3 policies.
 
