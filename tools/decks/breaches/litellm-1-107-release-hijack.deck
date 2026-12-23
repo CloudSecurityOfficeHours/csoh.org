@@ -1,6 +1,6 @@
 title: LiteLLM 1.107.0 Release Hijack
 page: breaches/litellm-1-107-release-hijack.html
-as-of: 2026-11-21
+as-of: 2026-12-22
 promise: Per LiteLLM's attack-chain record, an admin key committed in May and never revoked led to an owner's GitHub token, a lookalike repository in the release workflow, and signed malware.
 
 == At a glance
@@ -172,7 +172,7 @@ Within the hour, the attacker used CI to collect more identities. CI is continuo
 
 At 22:11:45 UTC on October 10, a workflow on a branch of BerriAI/litellm posted six secrets to a webhook.site endpoint. One was GH_TOKEN, a second maintainer's GitHub CLI token. At 22:12:09 a workflow in BerriAI/litellm-auto posted RELEASE_PLEASE_TOKEN, a third maintainer's token. At 22:14 UTC both runs were deleted with the owner's token, within about three minutes.
 
-Between 12:08 and 12:30 UTC on October 12, workflows on a variety of private repositories posted all their secrets to the same endpoint. LiteLLM says those were minimally sensitive and played no part in the path to the poisoned artifacts.
+Between 12:08 and 12:30 UTC on October 12, workflows on a variety of private repositories posted all their secrets to webhook.site as well. LiteLLM says those were minimally sensitive and played no part in the path to the poisoned artifacts.
 
 StepSecurity reports that the domain litellm.dev was registered on October 13.
 
@@ -218,18 +218,18 @@ technique: T1195.002 | Compromise Software Supply Chain
 technique: T1553.002 | Code Signing
 technique: T1070 | Indicator Removal
 fact: PyPI | seven wheels, live 11:39:51 to 13:23 UTC
-fact: Images | four tags at 11:46:56; Docker Hub to 14:20, GHCR to 13:51 UTC
+fact: Images | four tags at 11:46:56; Docker Hub to 14:20, off GHCR by 13:51
 fact: Signature | valid under the previous key, replaced October 23
-fact: Cleanup | run records deleted at 11:53:49 UTC
+fact: Cleanup | run records deleted at 11:53:49 and 11:54:01 UTC
 Verification alone passes on the malicious images, so their digests have to be checked against the affected list.
 notes:
 Seven litellm==1.107.0 wheels reached PyPI between 11:39:51 and 11:40:13 UTC, and images followed at 11:46:56 on Docker Hub and GHCR, the GitHub Container Registry, under v1.107.0, latest, main-latest and main-stable. The page maps this stage to T1195.002, Compromise Software Supply Chain, and tags T1553.002 for code signing and T1070 for indicator removal.
 
-The official v1.107.0 source tag did not contain the malicious files, and the private enterprise registry was not affected.
+The malicious files came from the lookalike repository, not LiteLLM's own code, and the private enterprise registry was not affected.
 
 The images carry a valid signature from the previous signing key, and the release went out under LiteLLM's own Trusted Publisher identity, because the real pipeline built, signed and published it. LiteLLM believes the private half of that key was exposed when the attacker exfiltrated additional tokens. It replaced the key on October 23, and the first releases signed with the new key went out on October 24. It now says to trust a signature from the previous key only on an image published before v1.107.0 on October 21.
 
-At 11:53:49 the third maintainer's token deleted the production and staging run records, removing the workflow logs.
+At 11:53:49 and 11:54:01 the third maintainer's token deleted the production and staging run records, removing the workflow logs.
 
 == What ATT&CK calls code signing
 layout: background
@@ -315,14 +315,14 @@ row: Release workflow | GitHub permissions removed
 row: Release approval | Again only one account, tied to one device in its office
 row: Owner work | Dedicated owner accounts; no tokens, OAuth apps, API or gh CLI
 row: Audit logs | Organization audit logs stream to Splunk with alerting
-row: Ticketed revocation | Planned for November 30
+row: Ticketed revocation | Now marked complete
 Approval, owner work and audit logs are from LiteLLM's October 30 status table.
 notes:
 After the attack, LiteLLM says it is revoking tokens across internal systems and vendor platforms. It cut its GitHub organization down to one temporarily promoted account, and removed GitHub permissions from the release workflow.
 
 On October 30 it published what it is changing. By its own status table, release approval is again held only by a single account tied to one device in its office. Owner work has moved to dedicated owner accounts that may not use tokens, OAuth apps, the API or the gh CLI, which is GitHub's command-line tool. Organization audit logs stream to Splunk with alerting.
 
-Ticketed revocation is planned for November 30. Under it, secret-scanning alerts open tickets that close only when revocation is confirmed.
+Ticketed revocation is now marked complete. Under it, secret-scanning alerts open tickets that close only when revocation is confirmed.
 
 These are LiteLLM's own statements about its changes, and the page reports them that way.
 
@@ -485,9 +485,9 @@ Be clear where the page stops. No defense on the page cites a fact from stage 02
 
 For stage 02, the page comes close. The revoke defense says the entire chain rests on a key that was removed from view and left valid, and that is the key the attacker used on October 10. Its specific advice, a named owner and a deadline on the revocation, answers stage 01, where the key was noted down and forgotten.
 
-For stage 04, no defense cites the CI workflows on throwaway branches, the webhook.site endpoint or the deleted runs. Any control the group proposes there is its own suggestion.
+For stage 04, no defense cites the CI workflows on throwaway branches, the posts to webhook.site or the deleted runs. Any control the group proposes there is its own suggestion.
 
-Test each proposal against the facts the page reports. For stage 02, those are the 21:13 to 21:28 UTC window on October 10 and the source address. For stage 04, the throwaway branches, the webhook.site endpoint and the runs deleted within about three minutes.
+Test each proposal against the facts the page reports. For stage 02, those are the 21:13 to 21:28 UTC window on October 10 and the source address. For stage 04, the throwaway branches, the posts to webhook.site and the runs deleted within about three minutes.
 
 == Primary sources
 layout: links
