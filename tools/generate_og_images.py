@@ -571,7 +571,7 @@ PAGES = [
      "Breach Kill Chain"),
     ("breaches/midnight-blizzard-microsoft.html",
      "Midnight Blizzard / Microsoft 2024 Kill Chain",
-     "A forgotten test tenant with no MFA, a legacy OAuth app with production rights, then executive email.",
+     "An old test tenant with no MFA, a legacy OAuth app with corporate rights, then executive email.",
      "Breach Kill Chain"),
     ("breaches/circleci-session-theft.html",
      "CircleCI 2023 Kill Chain",
