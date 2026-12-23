@@ -1,7 +1,7 @@
 title: CHAINDROP / keyv npm Worm
 page: breaches/chaindrop-keyv-npm.html
-as-of: 2026-11-21
-promise: Attackers compromised the keyv maintainer; by August 6, per Elastic, 400+ npm packages were compromised, and the worm leaves a watcher that runs a remote-supplied handler when a stolen token is revoked.
+as-of: 2026-12-22
+promise: Attackers compromised the keyv maintainer; by August 6, per Elastic, 400+ npm packages were compromised, and the worm can leave a watcher that runs a remote-supplied handler when a stolen token is revoked.
 
 == At a glance
 layout: stats
@@ -38,13 +38,13 @@ The next slide covers the part of the summary the page puts in bold.
 
 == If you think you are affected, read stage 05 before revoking
 layout: text
-The worm leaves a dead-man's switch: a watcher that runs a remote-supplied handler when a stolen token is revoked.
+The worm can leave a dead-man's switch: a watcher that runs a remote-supplied handler when a stolen token is revoked.
 
 Nobody outside the operation can say what that handler does.
 notes:
 The page puts this in bold in its summary, so the deck puts it early.
 
-The worm leaves a dead-man's switch: a watcher that runs a remote-supplied handler when a stolen token is revoked. The handler is fetched at runtime and can change, so nobody outside the operation can say what it does. SANS lists data destruction and re-implantation among the possibilities.
+The worm can leave a dead-man's switch: a watcher that runs a remote-supplied handler when a stolen token is revoked. The handler is fetched at runtime and can change, so nobody outside the operation can say what it does. SANS lists data destruction and re-implantation among the possibilities.
 
 The page's instruction is to read step 05, which is stage 05 in this deck, before you revoke anything. Its defense is to isolate the host first, and SANS and Socket both say to deal with the watcher before revoking credentials. Kodem's runbook rotates first, and the defenses section sets the two orders side by side.
 
@@ -54,23 +54,23 @@ If anyone in the room is responding to this worm today, this is the slide to rem
 layout: table
 row: Source | What it reports | On the watcher and the response
 row: Elastic | Ties republishing to tokens able to publish without 2FA | No destructive payload described; does not cover the watcher
-row: Socket | Valid provenance on trojanized releases; also spread via trusted publishing | Deal with the watcher before revoking credentials
+row: Socket | Valid provenance on trojanized keyv 6.0.0; also spread via trusted publishing | Deal with the watcher before revoking credentials
 row: SANS ISC | Watcher polls every 60 seconds; handler might destroy data or re-implant | Isolate, preserve, eradicate, rotate, audit; do not power off
 row: Kodem | A first-hour response runbook | Rotate first: the worm's next hop is your publishing token
 notes:
-Four sources carry most of the page, and they cover different parts of it.
+Four sources carry most of the page, each covering different parts.
 
 Elastic Security Labs identified the campaign and ties the worm's npm republishing to tokens that can publish without 2FA. Elastic describes no destructive payload, and its report does not cover the watcher.
 
-Socket says the malicious versions went out through the legitimate release workflow, which built already-trojanized source, so the signed provenance was valid. It also reports republishing through npm OIDC trusted publishing, and it says to deal with the watcher before revoking credentials.
+Socket says keyv 6.0.0 went out through the legitimate release workflow, which built already-trojanized source, so the signed provenance was valid. It also reports republishing through npm OIDC trusted publishing, and it says to deal with the watcher before revoking credentials.
 
-SANS ISC says the watcher polls the GitHub API with the stolen token every 60 seconds, and lists data destruction and re-implantation among the possibilities for its handler. Its order is isolate, preserve, eradicate, rotate, audit, and it says not to power the machine off, because memory is evidence. Socket gives the same order.
+SANS ISC says the watcher polls the GitHub API with the stolen token every 60 seconds, and lists data destruction and re-implantation among the possibilities for its handler. Its order is isolate, preserve, eradicate, rotate, audit, and it says not to power the machine off, because memory is evidence. Socket also says to remove the watcher and the payload before rotating any credential. JFrog says to hunt for the watcher but not to assume it is active without evidence.
 
 Kodem's first-hour runbook rotates first, on the grounds that the worm's next hop is your publishing token. The page keeps both orders, and its advice is to isolate quickly and not let a slow cleanup leave a token live.
 
 == The kill chain on one slide
 layout: flow
-step: 01 | Initial Access | The keyv maintainer | T1195.002
+step: 01 | Initial Access | The keyv maintainer | T1195.001
 step: 02 | Execution | preinstall, then Bun | T1059.007
 step: 03 | Credential Access | 300+ patterns | T1552.001
 step: 04 | Propagation | Republish on bypass_2fa | T1195.001
@@ -89,17 +89,17 @@ The arrows follow the page's stage order. The next slides take each stage in tur
 layout: stage
 stage: 01
 phase: Initial Access
-technique: T1195.002 | Supply Chain Compromise: Compromise Software Supply Chain
+technique: T1195.001 | Supply Chain Compromise: Compromise Software Dependencies and Development Tools
 fact: Entry | keyv maintainer, method not published
-fact: Release | the legitimate workflow built already-trojanized source, so signed provenance was valid, per Socket
+fact: Release | workflow built keyv 6.0.0 from trojanized source, so signed provenance was valid, per Socket
 fact: Reach, per Elastic | over 1.3 billion monthly downloads across co-owned packages
 These small utility packages sit deep in other projects' dependency trees, so most of the people installing them never chose them.
 notes:
-Stage 01 is the way in. The page maps it to T1195.002, Compromise Software Supply Chain.
+Stage 01 is the way in. The page maps it to T1195.001, Compromise Software Dependencies and Development Tools.
 
 Attackers compromised the maintainer of keyv, a key-value storage library, and trojanized the monorepo. A monorepo is a single repository that holds several packages. How the maintainer's account was compromised has not been published, so do not guess at it when you present this.
 
-Socket says the malicious versions went out through the legitimate release workflow, which built already-trojanized source, so the signed provenance was valid.
+Socket says keyv 6.0.0 went out through the legitimate release workflow, which built already-trojanized source, so the signed provenance was valid.
 
 The page says the choice of target did the rest. These are small utility packages that sit deep in other projects' dependency trees, so most of the people installing them never chose them.
 
@@ -133,7 +133,7 @@ The glossary defines provenance as a verifiable record of how a build artifact w
 
 Google Cloud Build's documentation describes build provenance as a collection of verifiable data about a build. Its metadata includes details such as the digests of the built images, the input source locations, the build arguments and the build duration.
 
-So provenance records how, and from what, an artifact was built. Read it beside stage 01, where Socket says the legitimate release workflow built already-trojanized source, so the signed provenance was valid.
+So provenance records how, and from what, an artifact was built. Read it beside stage 01, where Socket says the legitimate release workflow built keyv 6.0.0 from already-trojanized source, so the signed provenance was valid.
 
 Also from Generate and validate build provenance: https://cloud.google.com/build/docs/securing-builds/generate-validate-build-provenance
 
@@ -200,7 +200,7 @@ phase: Propagation
 technique: T1195.001 | Supply Chain Compromise: Compromise Software Dependencies and Development Tools
 fact: Condition | token with write permission and bypass_2fa, per Elastic
 fact: Also | republishing through npm OIDC trusted publishing, per Socket
-fact: Commit signature | author claude, message chore: update config
+fact: Commit signature | claude as author or co-author, message chore: update config
 Commit messages say revoking will crash production. Elastic reads that as an attempt to discourage revocation. Do not dismiss the idea that revocation has consequences, though: stage 05 describes a real trigger.
 notes:
 Stage 04 is how the worm spreads. The page's phase label is Propagation, and it maps the stage to T1195.001, Compromise Software Dependencies and Development Tools.
@@ -211,7 +211,7 @@ For each writable package, the worm downloads the latest tarball, injects its fi
 
 Commit messages carry the stolen GitHub token and the string IfYouBlockThisAPIKeyItWillCrashTheLiveProductionServersOfAllThirdPartyClients. Elastic reads that as an attempt to discourage revocation. The page adds a warning: do not dismiss the idea that revocation has consequences, because stage 05 describes a real trigger.
 
-Worm commits use the author claude and the message chore: update config. The defenses search for exactly that.
+Worm commits name claude as author or co-author and use the message chore: update config. The defenses search for exactly that.
 
 The next slide explains, in general terms, how ATT&CK describes this technique.
 
@@ -228,38 +228,38 @@ Applications often depend on external software to function properly. ATT&CK says
 
 The page cites this ATT&CK entry among its primary sources.
 
-== Claude Code and VS Code hooks, and a watcher awaiting revocation
+== Claude Code and VS Code hooks, and a watcher for revocation
 layout: stage
 stage: 05
 phase: Persistence
 technique: T1546 | Event Triggered Execution
 technique: T1543.002 | Create or Modify System Process: Systemd Service
-fact: Claude Code | SessionStart hook in settings.json runs node .claude/setup.mjs
-fact: VS Code | folderOpen task in tasks.json runs node .vscode/setup.mjs
+fact: Claude Code | SessionStart hook in settings.json runs node .vscode/setup.mjs
+fact: VS Code | folderOpen task in tasks.json runs node .claude/setup.mjs
 fact: Spread | up to 50 branches per repository with a GitHub App token
 A developer who only clones and opens a repository can be infected, and removing the npm package leaves the hook in place.
 notes:
 Stage 05 is persistence, and it has two parts. The page maps it to T1546, Event Triggered Execution, and tags T1543.002, Systemd Service.
 
-First, developer tool hooks. A SessionStart hook in the Claude Code settings.json runs node .claude/setup.mjs when a session begins. A folderOpen task in the VS Code tasks.json runs node .vscode/setup.mjs when an infected repository is opened. If the worm steals a GitHub App token, it commits these hooks to up to 50 branches per accessible repository.
+First, developer tool hooks. A SessionStart hook in the Claude Code settings.json runs node .vscode/setup.mjs when a session begins. A folderOpen task in the VS Code tasks.json runs node .claude/setup.mjs when an infected repository is opened. If the worm steals a GitHub App token, it commits these hooks to up to 50 branches per accessible repository.
 
 That extends the attack beyond package installation. A developer who only clones and opens a repository can be infected, and removing the npm package leaves the hook in place.
 
-Second, the watcher, installed as a macOS LaunchAgent or a Linux systemd user service and named to look like a GitHub token monitor. Its handler is supplied remotely at runtime, and nobody outside the operation can say what it does. The next slide takes the watcher on its own.
+Second, the watcher. The payload also carries a watcher, built to install as a macOS LaunchAgent or a Linux systemd user service and named to look like a GitHub token monitor. SANS and Socket say it is installed on the host, while JFrog says to hunt for it but not to assume it is active without evidence. Its handler is supplied remotely at runtime, and nobody outside the operation can say what it does. The next slide takes the watcher on its own.
 
 == The dead-man's switch: the watcher and its handler
 layout: table
 row: Watcher | What the page reports
-row: Installed as | macOS LaunchAgent or Linux systemd user service: gh-token-monitor
+row: Built as | macOS LaunchAgent or Linux systemd user service: gh-token-monitor
 row: Polling | the GitHub API with the stolen token, every 60 seconds, per SANS
 row: Trigger | an HTTP 4xx on the token, which is what revocation returns
 row: Then | runs a remote-supplied handler, deletes its own state and exits
 row: Lifetime | removes itself after 24 hours
 The handler is fetched at runtime and can change. SANS lists data destruction and re-implantation among the possibilities.
 notes:
-This slide takes the watcher, the dead-man's switch, on its own, because the page's response advice turns on it.
+This slide takes the watcher on its own, because the page's response advice turns on it.
 
-The host gets a watcher, installed as a macOS LaunchAgent or a Linux systemd user service and named to look like a GitHub token monitor. SANS says it polls the GitHub API with the stolen token every 60 seconds. When the token stops working, which is what revocation produces, it evaluates a remote-supplied handler, deletes its own state and exits. It also removes itself after 24 hours. The trigger is an HTTP 4xx on the token, the class of error a revoked token returns.
+The payload also carries a watcher, built to install as a macOS LaunchAgent or a Linux systemd user service and named to look like a GitHub token monitor. SANS and Socket say it is installed on the host, while JFrog says to hunt for it but not to assume it is active without evidence. SANS says it polls the GitHub API with the stolen token every 60 seconds. When the token stops working, which is what revocation produces, it evaluates a remote-supplied handler, deletes its own state and exits. It also removes itself after 24 hours. The trigger is an HTTP 4xx on the token, the class of error a revoked token returns.
 
 Nobody outside the operation can say what that handler does, because it is fetched at runtime and can change. SANS lists data destruction and re-implantation among the possibilities. Present those as SANS does, as possibilities.
 
@@ -349,7 +349,7 @@ This matrix sets the page's six defenses against the seven stages. A cell is mar
 
 Removing tokens that can skip 2FA answers stage 04, where Elastic ties republishing to bypass_2fa and Socket reports republishing through trusted publishing. Blocking install scripts answers stage 02's preinstall hook. The soak period names no single stage.
 
-Reviewing developer tool configuration covers stage 05's settings.json and tasks.json, and its commit search looks for stage 04's commit signature: author claude, message chore: update config.
+Reviewing developer tool configuration covers stage 05's settings.json and tasks.json, and its commit search looks for stage 04's commit signature: claude as author or co-author, message chore: update config.
 
 Isolating before revoking reaches four stages. It stops stage 05's watcher seeing a 4xx, and its cleanup removes stage 05's hooks and stage 02's payload. The credentials it revokes afterwards overlap stage 03's list, Kubernetes and Vault among them. And the page says to isolate quickly because, as Kodem's runbook argues, the worm's next hop is your publishing token, which is stage 04's spread.
 
@@ -376,25 +376,25 @@ layout: text
 Stage 05's hooks can be committed to repositories.
 - Check .claude/settings.json and .vscode/tasks.json in repositories and in pull requests
 - Protect those paths with code owners
-- Search for commits from claude@users.noreply.github.com with the message chore: update config that nobody can account for
+- Search for unexplained commits that name claude@users.noreply.github.com as author or co-author, with message chore: update config
 notes:
 This defense answers stage 05 and stage 04.
 
 Check .claude/settings.json and .vscode/tasks.json in repositories and in pull requests, and protect those paths with code owners. Those are the files that hold stage 05's SessionStart hook and folderOpen task. Code owners are the people or teams named as responsible for a path, whose review a repository can require.
 
-Then search for commits from claude@users.noreply.github.com with the message chore: update config that nobody can account for. Stage 04 records that worm commits use the author claude and that message.
+Then search for commits that name claude@users.noreply.github.com as author or co-author, with the message chore: update config, that nobody can account for. Stage 04 records that worm commits name claude that way and use that message.
 
 Stage 05 shows why. A developer who only clones and opens a repository can be infected, and removing the npm package leaves the hook in place.
 
 == Isolate the host before you revoke anything
 layout: compare
-col: SANS, and Socket: isolate first | Cut the host from the network, so the watcher sees no 4xx | Copy ~/.config/gh-token-monitor/ and service files before they clear | Remove the watcher, hooks and payload | Only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials
+col: SANS: isolate first | Cut the host from the network, so the watcher sees no 4xx | Copy ~/.config/gh-token-monitor/ and service files before they clear | Remove the watcher, hooks and payload | Only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials
 col: Kodem: rotate first | Its reason: the worm's next hop is your publishing token | The page's answer: isolate quickly | And do not let a slow cleanup leave a token live
 SANS's order is isolate, preserve, eradicate, rotate, audit. SANS also says not to power the machine off, because memory is evidence.
 notes:
 The page's summary says, in bold, to read step 05 before you revoke anything. This defense answers stage 05 first.
 
-Revoking a token while the watcher is running can fire its handler. SANS gives the order as isolate, preserve, eradicate, rotate, audit. Cut the host from the network, which stops the watcher seeing a 4xx. Copy ~/.config/gh-token-monitor/ and the service files before they clear themselves. Remove the watcher, hooks and payload. Only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials. Socket gives the same order. SANS also says not to power the machine off, because memory is evidence.
+Revoking a token while the watcher is running can fire its handler. SANS gives the order as isolate, preserve, eradicate, rotate, audit. Cut the host from the network, which stops the watcher seeing a 4xx. Copy ~/.config/gh-token-monitor/ and the service files before they clear themselves. Remove the watcher, hooks and payload. Only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials. Socket also says to remove the watcher and the payload before rotating any credential. SANS also says not to power the machine off, because memory is evidence.
 
 Kodem's runbook rotates first, on the grounds that the worm's next hop is your publishing token. The page's answer is to isolate quickly and not let a slow cleanup leave a token live.
 
@@ -426,7 +426,7 @@ Turn the page's defenses into questions about your own estate. Each question com
 
 Ask whether any of your npm tokens can publish without 2FA, and which workflows and branches may publish your packages. Ask whether your builds use npm 12 or later, which Elastic notes blocks preinstall hooks by default, and whether you wait before adopting newly published versions.
 
-Ask whether code owners guard .claude/settings.json and .vscode/tasks.json, and whether anyone would question a commit from claude@users.noreply.github.com with the message chore: update config.
+Ask whether code owners guard .claude/settings.json and .vscode/tasks.json, and whether anyone would question a commit that names claude@users.noreply.github.com as author or co-author, with the message chore: update config.
 
 Ask whether your incident runbook isolates a host before revoking its tokens, and whether it keeps the machine powered on.
 
@@ -446,13 +446,13 @@ Ask each person to write down their first three steps before you show the answer
 
 == Isolate the host, preserve, remove, and only then revoke
 layout: answer
-SANS and Socket: isolate, preserve, eradicate, rotate, audit. Kodem rotates first. Isolate quickly: slow cleanup leaves tokens live.
+SANS: isolate, preserve, eradicate, rotate, audit. Kodem rotates first. Isolate quickly: slow cleanup leaves tokens live.
 - Cut the host from the network, so the watcher sees no 4xx
 - Do not power it off: memory is evidence, per SANS
 notes:
 The page's answer is to isolate before you revoke.
 
-SANS gives the order as isolate, preserve, eradicate, rotate, audit, and Socket gives the same order. Cut the host from the network, which stops the watcher seeing a 4xx. Then copy ~/.config/gh-token-monitor/ and the service files before they clear themselves, remove the watcher, hooks and payload, and only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials. SANS also says not to power the machine off, because memory is evidence.
+SANS gives the order as isolate, preserve, eradicate, rotate, audit. Cut the host from the network, which stops the watcher seeing a 4xx. Then copy ~/.config/gh-token-monitor/ and the service files before they clear themselves, remove the watcher, hooks and payload, and only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials. Socket also says to remove the watcher and the payload before rotating any credential. SANS also says not to power the machine off, because memory is evidence.
 
 Kodem's runbook rotates first, on the grounds that the worm's next hop is your publishing token. The page keeps both orders, and its advice is to isolate quickly and not let a slow cleanup leave a token live.
 
@@ -472,11 +472,11 @@ Let the group propose ideas before you show the answer slide. Ask each proposal 
 
 == The page ties no defense to stage 01
 layout: answer
-Any control you propose is your own suggestion. Test it against what the page reports: per Socket, the legitimate release workflow built already-trojanized source, so the signed provenance was valid.
+Any control you propose is your own suggestion. Test it against what the page reports: per Socket, the legitimate release workflow built keyv 6.0.0 from already-trojanized source, so the signed provenance was valid.
 notes:
 Be clear that the page stops here. It ties no defense to stage 01, and this deck adds none of its own. The group may argue that enabling 2FA on all npm accounts, or restricting which workflows may publish, reaches this stage. The page ties that advice to republishing, and says how the maintainer was compromised has not been published, so that argument is the group's own.
 
-Test each proposal against the facts the page reports for stage 01. Attackers compromised the keyv maintainer and trojanized the monorepo. Socket says the malicious versions went out through the legitimate release workflow, which built already-trojanized source, so the signed provenance was valid. And these are small utility packages that sit deep in other projects' dependency trees, so most of the people installing them never chose them.
+Test each proposal against the facts the page reports for stage 01. Attackers compromised the keyv maintainer and trojanized the monorepo. Socket says keyv 6.0.0 went out through the legitimate release workflow, which built already-trojanized source, so the signed provenance was valid. And these are small utility packages that sit deep in other projects' dependency trees, so most of the people installing them never chose them.
 
 The soak period, which delays adopting newly published versions, names no stage on the page either.
 
@@ -485,13 +485,14 @@ layout: links
 link: Elastic Security Labs, CHAINDROP | https://www.elastic.co/security-labs/shai-hulud-chaindrop-npm-supply-chain
 link: SANS ISC, Don't revoke that token yet | https://isc.sans.edu/diary/rss/33218
 link: Socket, keyv and cacheable compromise | https://socket.dev/blog/popular-npm-packages-in-the-keyv-and-cacheable-namespaces-compromised-in-active-supply-chain
+link: JFrog, Payload analysis | https://research.jfrog.com/post/shai-hulud-is-back-august/
 link: Kodem, First-hour response runbook | https://www.kodemsecurity.com/resources/keyv-supply-chain-attack-shai-hulud-npm-worm-affected-versions-iocs-and-first-hour-response-runbook
 link: MITRE ATT&CK T1102.001 | https://attack.mitre.org/techniques/T1102/001/
 link: MITRE ATT&CK T1195.001 | https://attack.mitre.org/techniques/T1195/001/
 notes:
 These are the primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which draws on these.
 
-Elastic Security Labs' analysis identified the campaign; its report does not cover the watcher. SANS ISC covers the dead-man's switch and the response order. Socket covers the keyv and cacheable compromise, including the release workflow and trusted publishing. Kodem's first-hour runbook gives the rotate-first order. The two MITRE pages define the techniques at stages 06 and 04.
+Elastic Security Labs' analysis identified the campaign; its report does not cover the watcher. SANS ISC covers the dead-man's switch and the response order. Socket covers the keyv and cacheable compromise, including the release workflow and trusted publishing. JFrog analyzed the payload and says not to assume the watcher is active without evidence. Kodem's first-hour runbook gives the rotate-first order. The two MITRE pages define the technique at stage 06 and the one at stages 01 and 04.
 
 The background slides name their own sources: the csoh.org glossary, Google Cloud and MITRE ATT&CK.
 

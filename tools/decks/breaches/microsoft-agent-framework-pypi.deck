@@ -1,6 +1,6 @@
 title: Microsoft agent-framework PyPI Hijack
 page: breaches/microsoft-agent-framework-pypi.html
-as-of: 2026-11-23
+as-of: 2026-12-22
 promise: Two credential-stealing releases reached PyPI; Wiz (disclosure: the site's author works at Wiz) assesses a compromised Microsoft release-service certificate, which Microsoft has not confirmed.
 
 == At a glance
@@ -63,7 +63,7 @@ JFrog read the repack from the wheel's ZIP headers and says the wheel came from 
 
 SafeDep, Socket, Aikido, Orca and Chainguard published their own analyses of the payload.
 
-A Microsoft spokesperson's statement says the company has made some repositories private while it investigates malicious content. Microsoft has not confirmed or explained the root cause.
+A Microsoft spokesperson's statement says the company has made some repositories private while it investigates malicious content. Microsoft's own account, posted November 25, says the malicious code was in the packages, not the repository. Microsoft has not confirmed or explained the root cause.
 
 == The root cause is one team's assessment
 layout: compare
@@ -75,7 +75,7 @@ Be precise on this slide, because the rest of the chain rests on it.
 
 The attacker's tooling reported its progress to the same public webhook it used for exfiltration. From those reports, Wiz Research says the attacker "appears to have compromised a client certificate and private key for Microsoft ESRP," the Engineering System Release Pipeline, which Wiz calls the internal service Microsoft uses to sign and publish this package. Wiz's chart labels this "Root cause (assessed)". The reports included a probe named CAIRN_ESRP_PROBE2 and, after the release, what Wiz's chart calls a "full ESRP release record".
 
-What is not known: how the certificate and key were obtained, which Wiz says "is not yet known." Microsoft had not answered BleepingComputer's question about the point of breach by publication time, and the page found no Microsoft advisory on the incident as of November 23. StepSecurity wrote that the evidence does not establish the initial access vector, the credential used, or the uploader's identity. Nobody has said whether the certificate has been revoked.
+What is not known: how the certificate and key were obtained, which Wiz says "is not yet known." Microsoft had not answered BleepingComputer's question about the point of breach by publication time, and Microsoft's own account, posted November 25, says "the malicious code was in the published packages, not in the repository itself" and, as of December 22, 2026, does not say how the attacker published them. StepSecurity wrote that the evidence does not establish the initial access vector, the credential used, or the uploader's identity. Nobody has said whether the certificate has been revoked.
 
 So keep the hedge whenever you speak about stage 01 or stage 04: Wiz assesses, and Microsoft has not confirmed.
 
@@ -112,13 +112,13 @@ The page maps only what Wiz saw: a credential ESRP accepted.
 notes:
 ESRP is, in Wiz's words, the internal service Microsoft uses to sign and publish this package. Wiz assesses that the attacker appears to have compromised a client certificate and private key for it. The evidence is the attacker's own status reports to the exfiltration webhook. The page maps this to T1078, Valid Accounts.
 
-Wiz is plain about the gap: how the credentials were obtained is not yet known. StepSecurity wrote that the available evidence does not establish the initial access vector, the specific account or credential used, or the uploader's identity.
+How the credentials were obtained is not yet known, Wiz says.
 
-What can be seen from outside points away from a poisoned build workflow. On November 17 Wiz found no python-1.26.1 tag or release in microsoft/agent-framework, and the main branch did not contain the malicious code. No source reports a compromised workflow.
+What can be seen from outside points away from a poisoned build workflow. On November 17 Wiz found no python-1.26.1 tag or release in microsoft/agent-framework, and the main branch did not contain the malicious code. Of the page's sources, only The Hacker News carries a suggestion of a compromised build, quoting OX Security.
 
 Wiz reports that Microsoft's durabletask package was compromised in May 2026 after its PyPI token was stolen, a different vector, and says it has not linked the two incidents.
 
-The theft itself is unknown, so the page maps no credential-access technique for it. StepSecurity wrote that the evidence does not establish whether that access remains available now. As of November 23, 1.26.0 is again the latest release on PyPI.
+The theft itself is unknown, so the page maps no credential-access technique for it. StepSecurity wrote that the evidence does not establish whether that access remains available now. As of December 22, 2026, the latest release on PyPI is 1.29.0; 1.27.0, on December 8, was the first after the two malicious versions were removed. Microsoft's post still tells anyone who did not install either version to pin 1.26.0 "until Microsoft provides further guidance."
 
 == Tooling that called itself Cairn, from AWS and Microsoft IP space
 layout: stage
@@ -200,7 +200,7 @@ layout: layers
 layer: IP filter | Refused the publish from AWS, HTTP 403 | Admitted Microsoft IP space four minutes later
 layer: Approval | Automatic: "auto-approved"
 layer: Malware scan | "Passed" a wheel carrying an executable .pth file
-Microsoft has said nothing about how ESRP authenticates clients.
+Microsoft's public tooling shows ESRP clients signing in with a certificate or a managed identity's token.
 notes:
 The page says three controls sat in the path, and Wiz's chart shows each one. This slide stacks them in the order a release met them, and every row is by Wiz's account.
 
@@ -210,7 +210,7 @@ Approval was automatic. The malware scan passed a wheel carrying an executable .
 
 Past ESRP, on PyPI, StepSecurity reports that neither malicious wheel carried a provenance attestation, and SafeDep found that neither did the legitimate 1.26.0, so there was no attested release to compare a bad one against. That finding is not on Wiz's chart.
 
-Keep the framing honest. These are the controls Wiz's chart shows, and Microsoft has said nothing about how ESRP authenticates clients.
+Keep the framing honest. These are the controls Wiz's chart shows. Microsoft's public release tooling shows ESRP clients authenticating with either a certificate or a managed identity's federated token, plus a certificate that signs each request.
 
 == The .pth hook ran the stealer on every Python start, pip included
 layout: stage
@@ -328,17 +328,17 @@ technique: T1195.002 | Supply Chain Compromise: Compromise Software Supply Chain
 technique: T1036 | Masquerading
 fact: 21:06:16 UTC | 1.26.1 quarantined (StepSecurity)
 fact: 21:08:39 UTC | 1.26.2 uploaded (StepSecurity)
-fact: Path to PyPI | no source describes it; same uploader user-agent (StepSecurity)
+fact: Path to PyPI | no source confirms it; same uploader user-agent (StepSecurity)
 fact: 21:16:44 UTC | 1.26.2 quarantined; both since removed (PyPI)
 Quarantine removes a version and leaves the credential that published it (JFrog).
 notes:
 PyPI quarantined 1.26.1 at 21:06:16 UTC, 31 minutes after it went live. At 21:08:39, "just 2 minutes 23 seconds after the first quarantine" in StepSecurity's words, 1.26.2 appeared.
 
-It restored __init__.py byte for byte and moved the hook to af_runtime_diag.pth and af_runtime_diag.py, which defeats a search for 1.26.1's file names and a diff of __init__.py. It added GitHub Actions OIDC token requests for api://AzureADTokenExchange and https://management.azure.com/ in jobs with id-token: write, runner paths, and the name substrings ACTIONS, OIDC, RUNNER and ARM_. The file cap rose from 60 to 80.
+It restored __init__.py byte for byte and moved the hook to af_runtime_diag.pth and af_runtime_diag.py, which defeats a search for 1.26.1's file names and a diff of __init__.py. It added runner paths, and GitHub Actions OIDC token requests for api://AzureADTokenExchange and https://management.azure.com/ in jobs with id-token: write.
 
-PyPI quarantined 1.26.2 at 21:16:44, eight minutes after upload. JFrog says PyPI removed both releases by 21:16; sources that checked later give about 21:20 (Aikido, Orca) and 21:30 (Wiz). The page maps this stage to T1195.002 and T1036, with T1528 as a tag.
+PyPI quarantined 1.26.2 at 21:16:44, eight minutes after upload. The page maps this stage to T1195.002 and T1036, with T1528 as a tag.
 
-No source describes the path 1.26.2 took to PyPI; StepSecurity notes only that both wheels carried the same uploader user-agent. JFrog names the gap: "Quarantining a single version on PyPI does not revoke the compromised publishing credential." OpenSourceMalware wrote the next morning that the attacker is believed to still have publishing access. Microsoft has made repositories private, which The Hacker News identifies as microsoft/agent-framework and microsoft/onnxruntime; The Register notes that nobody has linked the ONNX repository's pull to the campaign.
+No source confirms the path 1.26.2 took to PyPI. StepSecurity notes that both wheels carried the same uploader user-agent. SafeDep's post, updated November 23, says a publish through ESRP "would explain why removing 1.26.1 from PyPI did not stop 1.26.2," but that neither PyPI nor Microsoft has released the upload log. JFrog names the gap: "Quarantining a single version on PyPI does not revoke the compromised publishing credential." OpenSourceMalware wrote the next morning that the attacker is believed to still have publishing access. Microsoft made some repositories private, which The Hacker News says include microsoft/agent-framework and microsoft/onnxruntime (both public again by December 22); The Register notes that nobody has linked the ONNX repository's pull to the campaign.
 
 == Respond: five defenses against eight stages
 layout: matrix
@@ -406,7 +406,7 @@ Rotate from a clean machine, then deal with the tokens rotation cannot reach. Wi
 
 For GitHub Actions jobs that installed 1.26.2 with id-token: write, Wiz advises treating OIDC tokens for api://AzureADTokenExchange and https://management.azure.com/ as exposed, reviewing the Entra federated credentials that trust those repositories, and rotating the repository and organization secrets the job could read.
 
-For a publisher, revoke every credential that can release the project, including registry tokens, trusted publisher bindings and any release-service credential, alongside pulling the versions. JFrog says quarantining a version does not revoke the publishing credential. 1.26.2 followed two minutes later; no source describes its path to PyPI. Wiz assesses the ESRP certificate was compromised; Microsoft has neither confirmed that nor said whether it was revoked.
+For a publisher, revoke every credential that can release the project, including registry tokens, trusted publisher bindings and any release-service credential, alongside pulling the versions. JFrog says quarantining a version does not revoke the publishing credential. 1.26.2 followed two minutes later; no source confirms its path to PyPI. Wiz assesses the ESRP certificate was compromised; Microsoft has neither confirmed that nor said whether it was revoked.
 
 == Guard the release credential, and allow-list the build system
 layout: compare
@@ -415,7 +415,7 @@ col: Name build agents, not address space | The filter refused AWS, then admitte
 notes:
 Two defenses harden the release path. Both rest on Wiz's assessment and carry the page's own suggestions.
 
-Treat a release-service credential as the publisher's identity. By Wiz's assessment, one client certificate and key let the attacker submit a release that Microsoft's own service approved, scanned and published under Microsoft's name. Most PyPI chains on this site turn on a registry token or the project's own build workflow. If Wiz is right, this one sits further along, in the vendor's internal release service. In 3CX the attacker had to reach the vendor's build environments; here, by Wiz's account, a credential for the service at the end of the pipeline was enough. The page's suggestion: keep any credential that can submit releases in hardware or bound to the build system's workload identity rather than in a file that can be copied, and alert on any use of it from outside the build pipeline.
+Treat a release-service credential as the publisher's identity. By Wiz's assessment, one client certificate and key let the attacker submit a release that Microsoft's own service approved, scanned and published under Microsoft's name. Most PyPI chains on this site turn on a registry token or the project's own build workflow. If Wiz is right, this one sits further along, in the vendor's internal release service. Microsoft's public release tooling shows ESRP clients authenticating with either a certificate or a managed identity's federated token, plus a certificate that signs each request. The page's suggestion: keep any credential that can submit releases in hardware or bound to the build system's workload identity rather than in a file that can be copied, and alert on any use of it from outside the build pipeline.
 
 Allow-list the build system, not the company's address space. Wiz does not say whether the Microsoft-owned address space was rented Azure capacity or a Microsoft machine. The page's reading is that a release service's network rule should name the build agents allowed to call it, paired with a check on the caller's workload identity, so that a stolen certificate fails from anywhere else.
 
@@ -429,7 +429,7 @@ Two more defenses, for release services and their consumers.
 
 Refuse a release that no commit or tag explains. Approval was automatic and the malware scan passed a repackaged wheel with a new .pth file, while the repository had no python-1.26.1 tag and no malicious code on main. The page suggests two checks for a release service: compare each artifact with the source commit it claims, which here would have found nothing to match, and hold for a human any Python release that adds a .pth file the previous release did not have. Consumers can fail a build when a new version has no matching tag. Codecov is the older lesson: an artifact swapped outside the build ran for two months until one customer compared a published hash with what they had downloaded.
 
-Publish attestations so a bad release has something to be compared with. PyPI shows none for any release of the project, by the page's own check on November 23. Downstream, Renovate opened upgrade pull requests within six minutes, and both versions were gone within an hour. Chainguard says a cooldown keeps a same-day compromise out of reach; StepSecurity adds that a cooldown check on dependency pull requests does not protect every install path, because an unpinned dependency can resolve to the newest release without one.
+Publish attestations so a bad release has something to be compared with. PyPI shows none for any release of the project, by the page's own check on December 22. Downstream, Renovate opened upgrade pull requests within six minutes, and both versions were gone within an hour. Chainguard says a cooldown keeps a same-day compromise out of reach; StepSecurity adds that a cooldown check on dependency pull requests does not protect every install path, because an unpinned dependency can resolve to the newest release without one.
 
 == Markers the page gives
 layout: table
@@ -477,7 +477,7 @@ ESRP's IP filter refused the attacker's publish from AWS, then let the same cred
 notes:
 Give the room a minute with this one.
 
-Remind the group of the facts, all by Wiz's account. At 20:28:56 UTC a publish attempt from AWS was rejected by ESRP's IP filtering with HTTP 403. At 20:33:00 the release was submitted again from Microsoft IP space, and it was approved automatically. Wiz does not say whether that address space was rented Azure capacity or a Microsoft machine the attacker controlled. Microsoft has said nothing about how ESRP authenticates clients.
+Remind the group of the facts, all by Wiz's account. At 20:28:56 UTC a publish attempt from AWS was rejected by ESRP's IP filtering with HTTP 403. At 20:33:00 the release was submitted again from Microsoft IP space, and it was approved automatically. Wiz does not say whether that address space was rented Azure capacity or a Microsoft machine the attacker controlled. Separately, Microsoft's public release tooling shows ESRP clients authenticating with either a certificate or a managed identity's federated token, plus a certificate that signs each request.
 
 Ask each person to describe the network rule on a release or deploy service they know, and say whether this caller would have passed it. Then show the answer slide.
 
@@ -544,16 +544,16 @@ link: Chainguard, agent-framework compromised on PyPI | https://www.chainguard.d
 link: OpenSourceMalware, official agent-framework package compromised | https://opensourcemalware.com/blog/agent-framework-pypi-compromised
 link: Orca Security, versions 1.26.1 and 1.26.2 steal cloud credentials | https://orca.security/resources/research/microsoft-agent-framework-pypi-supply-chain-attack-versions-1-26-1-and-1-26-2-steal-cloud-credentials/
 link: OpenSSF malicious packages, MAL-2026-20101 | https://osv.dev/vulnerability/MAL-2026-20101
-link: GitHub Advisory Database, GHSA-764m-3ppc-5m73 | https://github.com/advisories/GHSA-764m-3ppc-5m73
+link: Microsoft, Agent Framework repository update (November 25) | https://devblogs.microsoft.com/agent-framework/microsoft-agent-framework-repository-update/
 link: The Register, with Microsoft's statement | https://www.theregister.com/2026/11/18/microsoft_onnx_runtime_github/5310858
 link: The Hacker News, with the repositories made private | https://thehackernews.com/2026/11/attackers-compromise-microsofts-agent.html
 link: BleepingComputer, reporting | https://www.bleepingcomputer.com/news/security/microsofts-agent-framework-pypi-package-compromised-to-steal-credentials/
 notes:
 Chainguard, OpenSourceMalware and Orca published their own analyses. The OpenSSF malicious-package advisory, mirrored in the GitHub Advisory Database, says it has not attributed this to a known campaign.
 
-The Register carries Microsoft's statement that it has made some repositories private while it investigates malicious content. The Hacker News identifies those repositories, and BleepingComputer reported on the incident.
+The Register carries Microsoft's statement that it has made some repositories private while it investigates malicious content. The Hacker News names two of those repositories, and BleepingComputer reported on the incident.
 
-The page also cites the PyPA advisory database pull request, Wiz's post on the durabletask compromise of May 2026 as context, and the MITRE pages for six of its techniques. They are left off these slides for space.
+The page also cites the GitHub Advisory Database entry, the PyPA advisory database pull request, the README of a Microsoft tool that releases npm packages through ESRP, Wiz's post on the durabletask compromise of May 2026 as context, and the MITRE pages for six of its techniques. They are left off these slides for space.
 
 The background slides name their own sources, MITRE ATT&CK and Microsoft Learn.
 
