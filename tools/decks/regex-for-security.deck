@@ -54,7 +54,7 @@ Each pattern should accept only HTTPS subdomains of example.com. Too broad match
 # TOO BROAD - the dot is unescaped, so it matches ANY character
 https://.*.example.com          # matches https://evilXexampleYcom
 
-# TOO BROAD - no anchors, so the match can sit anywhere in the string
+# TOO BROAD - .* can run past the hostname into the path or query
 https://.*\.example\.com        # matches https://evil.com/?x=.example.com
 
 # TOO NARROW - anchored and escaped, but assumes lowercase and no port
@@ -63,7 +63,7 @@ https://.*\.example\.com        # matches https://evil.com/?x=.example.com
 
 == Step 1: anchors are a security control
 section: 1. Anchors, and why they are a security control
-A validator is code that accepts or rejects input; there an unanchored pattern is a bug: "contains" is not "is". All three URLs print True; the first is wanted, but the second and third get written up as an incident.
+In a validator, code that accepts or rejects input, an unanchored pattern is a bug: "contains" is not "is". All three print True. Anchors alone stop only the third; in the second, .* runs past the hostname. ^https://[a-z0-9.-]+\.example\.com$ stops both.
 ```bash
 python3 - <<'PY'
 import re
@@ -84,7 +84,7 @@ import re
 p = re.compile(r'^[a-z0-9-]+$')          # "a simple hostname label"
 print(bool(p.match("prod-web")))          # True  - fine
 print(bool(p.match("prod-web\n")))        # True  - surprising
-print(bool(p.match("prod-web\nrm -rf /")))# False - the dot rule saves you here
+print(bool(p.match("prod-web\nrm -rf /")))# False - $ allows only a final newline
 
 q = re.compile(r'\A[a-z0-9-]+\Z')        # \A and \Z admit no newline at all
 print(bool(q.match("prod-web\n")))        # False - what you meant
@@ -129,7 +129,7 @@ rg -P '(?<![A-Z0-9])AKIA[A-Z0-9]{16}' secrets.txt
 
 == Step 7: time a nested quantifier
 section: 7. Catastrophic backtracking
-Nested quantifiers over overlapping alternatives, then something that fails, make a backtracking engine explore exponentially many paths. Each extra character roughly doubles the time. Your numbers depend on your computer; what matters is how fast they grow.
+If a repeated group can match the same text in several ways and the match then fails, a backtracking engine explores exponentially many paths. Each extra character roughly doubles the time. Your numbers will differ; watch how fast they grow.
 ```bash
 python3 - <<'PY'
 import re, time
@@ -144,9 +144,9 @@ PY
 
 == Step 7: why it matters, and three defences
 section: 7. Catastrophic backtracking
-An attacker who controls a validator's input can hang every worker running it. Defend in this order of preference:
+An attacker who controls a validator's input can hang every worker. In order of preference:
 - Use a finite-automaton engine for untrusted input.
-- Avoid nested quantifiers over overlapping alternatives.
+- Avoid repeated groups that can match the same text several ways.
 - Otherwise, cap input length before the regex.
 
 == Exercise: get past this URL allowlist
@@ -156,13 +156,13 @@ An internal service fetches a URL the user supplies and validates it with this a
 re.search(r'https://.*\.internal\.example\.com', url)
 ```
 
-== Answer: no anchors, three ways past
+== Answer: three ways past the allowlist
 section: Hands-on exercises
 Parse URLs first, then compare the parsed host.
-Each passes because the pattern has no anchors:
-- https://evil.test/?x=.internal.example.com puts the text in a query string.
-- https://api.internal.example.com.evil.test/ makes it only the start of the real host.
-- https://evil.test/#https://api.internal.example.com puts it in the fragment.
+Anchors alone stop only the second:
+- https://evil.test/?x=.internal.example.com: .* lets the text sit in a query string.
+- https://api.internal.example.com.evil.test/: no end anchor, so the real host runs on.
+- https://evil.test/#https://api.internal.example.com: .* again, in the fragment.
 
 == Exercise: which of these can hang?
 section: Hands-on exercises
@@ -179,6 +179,6 @@ section: Hands-on exercises
 
 == Common mistakes
 section: Common mistakes
-- Anchor validators at both ends; Python needs \A and \Z.
-- Test strings that should not match: a pattern matching everything passes every positive test.
-- Hostnames, HTTP header names and Windows paths are case-insensitive, so lowercase-only detections miss the obvious evasion.
+- Anchor both ends, replace .* with the characters you expect; Python needs \A and \Z.
+- Test what should not match: a match-everything pattern passes every positive test.
+- Hostnames, HTTP header names and Windows paths are case-insensitive; lowercase-only detections miss evasion.
