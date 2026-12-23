@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-09-27">
-    <meta property="article:modified_time" content="2026-11-07">
+    <meta property="article:modified_time" content="2026-12-22">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="How-To">
     <meta property="article:tag" content="falco">
@@ -62,7 +62,7 @@
       "totalTime": "PT2H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-09-27",
-      "dateModified": "2026-11-07",
+      "dateModified": "2026-12-22",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -358,7 +358,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-11-07">Last updated <strong>2026-11-07</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-22">Last updated <strong>2026-12-22</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~2 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>You need:</strong> Docker (Docker Desktop is fine), <code>jq</code> and a terminal. No cloud account: the lab is a file.</p>
             <p class="u-mt-075"><strong>How this page was checked:</strong> every command and rule on this page was run with Falco 0.45.2 and falcoctl 0.14.3 in Docker Desktop 4.97.0 on an Apple silicon Mac, using the projects' native arm64 images (the amd64 images were not tested), and the outputs shown are what they printed. Step 8 ran Falco's kernel probe against Docker Desktop's Linux kernel (7.0.14-linuxkit). falcosidekick, named in step 6, was not run.</p>
@@ -408,7 +408,7 @@
         <section id="model">
             <h2>How a rule works: one event at a time</h2>
             <p>Suppose you want to hear the moment anyone stops CloudTrail logging, which an attacker can do to hide what comes next. A log search finds that event after it has been stored, when a person or a scheduled rule searches for it. Falco tests it as it arrives, against every rule you loaded.</p>
-            <p>Everything in Falco follows from one idea: <strong>a rule is a test applied to each event on its own</strong>. Events arrive one at a time, Falco checks each against the loaded rules, and when a rule's condition is true it prints that rule's output with the event's values filled in. Then it moves on and remembers nothing. This is a complete rule for CloudTrail events:</p>
+            <p>Everything in Falco follows from one idea: <strong>a rule is a test applied to each event on its own</strong>. Events arrive one at a time, Falco checks each against the loaded rules, and when a rule's condition is true it prints that rule's output with the event's values filled in. Then it moves on, and no later condition can count that event or look it up. This is a complete rule for CloudTrail events:</p>
 <div class="code-block" data-lang="yaml"><pre>- rule: Trail stopped
   desc: Someone called StopLogging.
   condition: ct.name = "StopLogging"
@@ -445,7 +445,7 @@ docker run --rm --name csoh-lab-falcoctl -u 0 -v "$PWD":/lab \
             <p>Expect <code>Falco version: 0.45.2</code> and <code>Engine: 0.65.0</code> among the output, then <code>Signature successfully verified!</code> and <code>Artifact successfully installed</code> once per artifact. <code>-u 0</code> runs falcoctl as root, because its image's default user cannot create the configuration directory falcoctl needs. <code>plugins/</code> now holds <code>libcloudtrail.so</code> and <code>libjson.so</code>, built for your machine's architecture, and <code>rules/</code> holds <code>aws_cloudtrail_rules.yaml</code>.</p>
 
             <h3>2. Load the lab and give it CloudTrail's file shape</h3>
-            <p>The lab file holds one JSON (JavaScript Object Notation) event per line. CloudTrail itself writes files holding one object, <code>{"Records": [...]}</code>, and that is what the cloudtrail plugin reads, from files whose names end in <code>.json</code>. One <code>jq</code> command converts it (the <a href="jq-and-jmespath.html">jq guide</a> explains <code>-s</code> and <code>map</code>):</p>
+            <p>The lab file holds one JSON (JavaScript Object Notation) event per line. CloudTrail itself writes files holding one object, <code>{"Records": [...]}</code>, and that is what the cloudtrail plugin reads, from files whose names end in <code>.json</code> or <code>.json.gz</code>. One <code>jq</code> command converts it (the <a href="jq-and-jmespath.html">jq guide</a> explains <code>map</code>):</p>
 <div class="code-block" data-lang="bash"><pre>cat &gt; cloudtrail-lab.jsonl &lt;&lt;'EOF'
 {"eventTime":"2026-09-15T08:55:12Z","eventSource":"signin.amazonaws.com","eventName":"ConsoleLogin","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.20","userAgent":"Mozilla/5.0","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"responseElements":{"ConsoleLogin":"Success"},"additionalEventData":{"MFAUsed":"Yes"}}
 {"eventTime":"2026-09-15T09:02:40Z","eventSource":"iam.amazonaws.com","eventName":"CreateUser","awsRegion":"us-east-1","sourceIPAddress":"198.51.100.20","userAgent":"AWS Internal","userIdentity":{"type":"IAMUser","arn":"arn:aws:iam::111122223333:user/alice","userName":"alice"},"requestParameters":{"userName":"svc-reporting"},"readOnly":false}
@@ -594,7 +594,7 @@ Triggered rules by rule name:
 <div class="code-block" data-lang="bash"><pre>falco -r d2.yaml -o json_output=true \
   | jq -Rr 'fromjson? | .output_fields["ct.srcip"]' | sort | uniq -c | awk '$1 &gt;= 5'</pre></div>
 <div class="code-block" data-lang="text"><pre>   7 203.0.113.50</pre></div>
-            <p>The rule now fires ten times, once per refusal; <code>203.0.113.50</code> has seven and crosses the threshold, and <code>192.0.2.20</code> stays at three, the negative case. In production the counting moves to a SIEM or log store: Falco sends its JSON alerts over HTTP (<code>http_output</code>) to <a href="https://github.com/falcosecurity/falcosidekick" target="_blank" rel="noopener noreferrer">falcosidekick</a>, the project's forwarder, which passes them on to outputs such as Elasticsearch, Loki, Sumo Logic and Datadog Logs, and the threshold and the 10-minute window are that system's job.</p>
+            <p>The rule now fires ten times, once per refusal; <code>203.0.113.50</code> has seven and crosses the threshold, and <code>192.0.2.20</code> stays at three, the negative case. In production the counting moves to a SIEM or log store: Falco sends its JSON alerts over HTTP (<code>http_output</code>) to <a href="https://github.com/falcosecurity/falcosidekick/tree/2.x" target="_blank" rel="noopener noreferrer">falcosidekick</a>, the project's forwarder, which passes them on to outputs such as Elasticsearch, Loki, Sumo Logic and Datadog Logs, and the threshold and the 10-minute window are that system's job.</p>
             <p>D3, a user created and given an access key within 10 minutes, pairs two events by the new user's name, and no Falco rule can refer to an earlier event. Falco can alert on each half, as Exercise 3 does, and the system that receives both alerts does the pairing; the <a href="splunk-spl.html">Splunk</a> and <a href="kusto-kql.html">Kusto</a> guides show that part.</p>
 
             <h3>7. Stock rules, shadowing, and tuning by override</h3>
@@ -670,7 +670,7 @@ docker rm -f csoh-lab-falco-kernel &gt; /dev/null</pre></div>
   tags: [aws, iam, mitre_privilege_escalation, T1098.003]</pre></div>
                     <p>Run it with <code>falco -r d5.yaml</code>:</p>
 <div class="code-block" data-lang="text"><pre>10:06:30.000000000: Critical Administrator policy attached (by=build-bot to=backup-svc ip=203.0.113.50)</pre></div>
-                    <p>One alert, and the summary says <code>Events detected: 1</code>, so the other 23 events stayed silent. The plugin has a field called <code>iam.policy</code> that looks made for this, and a rule on it never fires: it reads <code>requestParameters.policyName</code>, and <code>AttachUserPolicy</code> sends <code>policyArn</code> instead. Print a field in an output before you filter on it (<code>%iam.policy</code> prints <code>&lt;NA&gt;</code> here). For real coverage, add <code>AttachRolePolicy</code>, <code>AttachGroupPolicy</code> and the inline <code>PutUserPolicy</code>.</p>
+                    <p>One alert, and the summary says <code>Events detected: 1</code>, so the other 23 events stayed silent. The plugin has a field called <code>iam.policy</code> that looks made for this, and a rule on it never fires: it reads <code>requestParameters.policyName</code>, and <code>AttachUserPolicy</code> sends <code>policyArn</code> instead. Print a field in an output before you filter on it (<code>%iam.policy</code> prints <code>&lt;NA&gt;</code> here). For real coverage, add <code>AttachRolePolicy</code> and <code>AttachGroupPolicy</code>, and give the inline <code>PutUserPolicy</code> its own rule: it sends <code>policyDocument</code>, not <code>policyArn</code>.</p>
                 </details>
             </div>
 
