@@ -1,6 +1,6 @@
 title: Kubernetes & Managed Kubernetes
 page: kubernetes.html
-as-of: 2026-11-25
+as-of: 2026-12-22
 promise: Managed Kubernetes hosts the control plane, but you still own the workloads, workload identity, network policy, RBAC and admission controls.
 
 == The 30-second version
@@ -30,7 +30,7 @@ A pod is the unit of scheduling: one or more containers sharing a network namesp
 == Why Kubernetes runs the cloud-native world
 layout: text
 section: why-cloud
-The security cost: Kubernetes is the largest source of misconfiguration in cloud environments.
+The security cost: Kubernetes is a common source of misconfiguration in cloud environments.
 - Workload definitions that port across clouds
 - One operational model for every kind of workload
 - A very large ecosystem
@@ -40,23 +40,23 @@ Kubernetes reached critical mass because it solved problems first-party cloud se
 
 Stateless apps, databases, batch jobs and ML workloads all use the same primitives. The CNCF landscape lists roughly 1,500 projects and products. Bin-packing many workloads onto fewer larger nodes is much cheaper than one VM per service, and above 50 services the page calls the math decisive.
 
-The security cost is that Kubernetes is also the largest source of misconfiguration in cloud environments. Wiz, Snyk and Datadog all publish State-of-Cloud reports (disclosure: the site's author works at Wiz), and every year Kubernetes-specific misconfigurations top the list. The configuration surface that makes the platform powerful is also the attack surface.
+The security cost is that Kubernetes is also a common source of misconfiguration in cloud environments. The configuration surface that makes the platform powerful is also the attack surface.
 
 == Shared responsibility: managed Kubernetes
 layout: table
 section: shared-resp
 row: Layer | Self-managed | Standard managed | Fully managed
 row: Control plane | You | Cloud | Cloud
-row: Worker node OS patching | You | You | Cloud
-row: Workload identity setup | You | You | You
+row: Worker node OS patching | You | Shared; on EKS, you | Cloud
+row: Workload identity setup | You | You | You (cluster side preconfigured)
 row: RBAC | You | You | You
 row: Admission control | You | You | You (Autopilot pre-installs some)
 row: Image security | You | You | You
 Fully managed means GKE Autopilot, EKS Auto Mode or AKS Automatic.
 notes:
-This is an excerpt of the page's responsibility table. The cloud takes more on the higher-tier managed modes, but the user always owns the workload layer. On standard managed clusters, managed node groups let the cloud auto-upgrade nodes, but you trigger it, and the cloud provides the plumbing for workload identity while the setup stays yours.
+This is an excerpt of the page's responsibility table. The cloud takes more on the higher-tier managed modes, but the user always owns the workload layer. On standard clusters, GKE and AKS auto-upgrade nodes by default, while on EKS managed node groups you start each update. The cloud provides the plumbing for workload identity; the setup stays yours.
 
-Even on the most managed offering, everything above the node OS is yours. The cloud cannot configure your RBAC, cannot decide which workloads should talk to which, and cannot decide whether a sidecar's permissions are reasonable. That is the security work of running Kubernetes in the cloud.
+Even on the most managed offering, the workload layer is yours. The cloud cannot configure your RBAC, cannot decide which workloads should talk to which, and cannot decide whether a sidecar's permissions are reasonable. That is the security work of running Kubernetes in the cloud.
 
 The page's full table also covers etcd encryption and backup, cluster networking, network policy, pod security context and runtime threat detection.
 
@@ -65,7 +65,7 @@ layout: timeline
 section: threat-model
 event: Foothold | Code execution in a pod
 event: Token | The pod's token calls the API server
-event: Node role | Without workload identity, IMDS yields the node role
+event: Node role | If pods can reach IMDS, it yields the node role
 event: Lateral | Movement over the flat pod network
 event: Persist | New DaemonSet or backdoor service account
 event: Exfiltrate | Out through outbound network, typically unrestricted
@@ -73,7 +73,7 @@ Almost every Kubernetes-in-cloud breach narrative follows this arc.
 notes:
 Almost every Kubernetes-in-cloud breach narrative follows the same arc. The foothold can be a vulnerable web app, leaked credentials or a supply chain attack in a base image: any code-execution primitive will do.
 
-The default service-account token is auto-mounted into every pod, and RBAC determines how far it gets, too often to cluster-admin through an unaudited operator. If workload identity is not configured, the attacker reaches the worker node's IMDS and steals the node IAM role.
+The default service-account token is auto-mounted into every pod, and RBAC determines how far it gets, too often to cluster-admin through an unaudited operator. If pods are not blocked from the worker node's IMDS, the attacker reaches it and steals the node IAM role.
 
 From there they move to other pods on the node or over the flat pod network, persist by deploying a DaemonSet or creating a backdoor service account, and exfiltrate through the typically unrestricted outbound network.
 
@@ -81,26 +81,26 @@ From there they move to other pods on the node or over the flat pod network, per
 layout: table
 section: threat-model
 row: Defense | What it targets
-row: Workload identity | Theft of the node's cloud role
+row: Workload identity, with IMDS blocked | Theft of the node's cloud role
 row: Network policy | Lateral movement
 row: RBAC scoping | Token abuse and persistence
 row: Admission control | Privileged pods and hostPath
 row: Runtime detection | Steps that slip through
 notes:
-Every defense on the page targets a step in the arc. Workload identity breaks the node-role step. Network policy breaks lateral movement. RBAC scoping breaks the service-account token step and the persistence step. Admission control prevents the worst-case primitives of the foothold, such as privileged pods and hostPath. Runtime detection catches the steps that slip through.
+Every defense on the page targets a step in the arc. Workload identity, with IMDS blocked from pods, breaks the node-role step. Network policy breaks lateral movement. RBAC scoping breaks the service-account token step and the persistence step. Admission control prevents the worst-case primitives of the foothold, such as privileged pods and hostPath. Runtime detection catches the steps that slip through.
 
 == Identity chaining: pod to node to cloud
 layout: compare
 section: identity
 col: Default service-account token | Auto-mounted in every pod | Default RBAC gives only API discovery | An elevated binding makes it a stepping stone
-col: Node IAM role | Needed to pull images and attach volumes | Reachable via the node's IMDS | Open to hostNetwork pods or with no hop-limit enforcement
+col: Node IAM role | Needed to pull images and read instance details | Reachable via the node's IMDS | Open to hostNetwork pods or with no hop-limit enforcement
 The page calls this the failure that produces the worst outcomes.
 notes:
 The page calls identity chaining the cloud-Kubernetes security failure that produces the worst outcomes, with two added wrinkles over the container version.
 
 Every pod gets a Kubernetes service-account JWT auto-mounted. With default RBAC the token has no permissions beyond API discovery, but if any RoleBinding or ClusterRoleBinding has elevated the default service account, that is the attacker's stepping stone.
 
-Worker nodes need an IAM role to pull images, attach volumes, write logs and register with the load balancer. That role is reachable via the node's IMDS, from any pod with hostNetwork: true or no IMDS hop-limit enforcement.
+Worker nodes need an IAM role to pull images, read instance details and, on GKE, write logs. Add-ons such as the CNI can borrow it too unless they get a role of their own. The node role is reachable via the node's IMDS, from any pod with hostNetwork: true or no IMDS hop-limit enforcement.
 
 == The fix is workload identity
 layout: table
@@ -111,7 +111,7 @@ row: Azure | AKS Workload Identity, federated to Entra ID | Reachable by default
 row: GCP | GKE Workload Identity | GKE metadata server intercepts; hostNetwork pods bypass it
 Also set automountServiceAccountToken: false on every workload that is not an operator.
 notes:
-Every cloud offers a per-pod identity that breaks both legs. On AWS, an EKS cluster runs an OIDC issuer, you annotate a service account with an IAM role, and pods exchange the token for a scoped role session. EKS Pod Identity is the newer, simpler alternative. AKS Workload Identity is federated to Entra ID on the same OIDC pattern. GKE maps Kubernetes service accounts to Google service accounts through Workload Identity Federation.
+Every cloud offers a per-pod identity, so a pod no longer needs the node's role. On AWS, an EKS cluster runs an OIDC issuer, you annotate a service account with an IAM role, and pods exchange the token for a scoped role session. EKS Pod Identity is the newer, simpler alternative. AKS Workload Identity is federated to Entra ID on the same OIDC pattern. On GKE you grant IAM roles directly to a Kubernetes service account through Workload Identity Federation.
 
 Once that is configured, also block IMDS from pods. On EKS, enforce IMDSv2 with hop-limit 1. On GKE the metadata server intercepts pods' metadata requests, though pods with hostNetwork: true bypass it. On AKS, pods can reach IMDS by default, and the opt-in restriction, in preview, blocks non-host-network pods.
 
@@ -128,7 +128,7 @@ section: rbac
 notes:
 Kubernetes RBAC is the equivalent of cloud IAM, scoped to the API server. The page lists common failures.
 
-A Helm chart for a logging agent, monitoring operator or autoscaler may ship a ClusterRoleBinding granting cluster-admin just to be safe, so any compromised pod in that namespace is cluster-admin. Wildcard verbs on wildcard resources are functionally cluster-admin in a different shape. Granting get on secrets grants access to every credential in the namespace.
+A Helm chart for a logging agent, monitoring operator or autoscaler may ship a ClusterRoleBinding granting cluster-admin just to be safe, so any compromised pod that runs as that service account is cluster-admin. Wildcard verbs on wildcard resources are functionally cluster-admin in a different shape. Granting get on secrets grants access to every credential in the namespace.
 
 The impersonate, escalate and bind verbs let a principal change its own permissions or impersonate someone else, which the page calls hard to audit and easy to abuse. Default ClusterRoles such as view, edit and admin are aggregated, so an operator installed later can silently expand what edit means.
 
@@ -177,14 +177,14 @@ This is the minimum hardened pod spec for production. Write to the root filesyst
 == Sandbox runtimes for untrusted code
 layout: compare
 section: pod-security
-col: GKE Sandbox | gVisor | Per-pod user-space syscall sandbox
+col: GKE Sandbox | gVisor or microVMs | Per-pod user-space syscall sandbox, or a micro-VM
 col: AKS | Pod sandboxing (Kata Containers) | Per-pod micro-VM
 col: EKS on Fargate | Per-pod Firecracker micro-VM | Not even two of your own pods share a kernel
 For customer-supplied or otherwise untrusted code, the host kernel is not enough isolation. The performance cost is modest; the escape-resistance gain is significant.
 notes:
 For workloads that run customer-supplied or otherwise untrusted code, the page says the host kernel is not enough isolation, and lists three options.
 
-GKE Sandbox uses gVisor, a per-pod user-space syscall sandbox. On AKS, Pod sandboxing (Kata Containers) gives each pod a micro-VM. EKS on Fargate runs each pod in its own Firecracker micro-VM, so you cannot even put two of your own pods on the same kernel.
+GKE Sandbox uses gVisor, a per-pod user-space syscall sandbox, or gives each pod a micro-VM. On AKS, Pod sandboxing (Kata Containers) gives each pod a micro-VM. EKS on Fargate runs each pod in its own Firecracker micro-VM, so you cannot even put two of your own pods on the same kernel.
 
 The page says the performance cost is modest and the escape-resistance gain is significant.
 
@@ -194,13 +194,13 @@ section: networking
 check: Default-deny for all pods in production namespaces
 check: Allow only the flows each workload needs
 check: Always allow egress to kube-dns
-check: Deny egress to 169.254.0.0/16, which is IMDS
+check: On EKS and AKS, deny egress to 169.254.169.254, which is IMDS
 check: Confirm your CNI supports NetworkPolicy
 Out of the box every pod can talk to every other pod.
 notes:
 Out of the box the pod CIDR is flat: no segmentation between namespaces or trust levels. The page calls this a design choice that makes service discovery simple and a security problem, because a compromised pod scans the cluster.
 
-NetworkPolicy defines allowed ingress and egress at the pod label level. The standard pattern is default-deny in production namespaces, then explicit allows such as frontend ingress from the ingress controller and egress to backend. Always allow egress to kube-dns in kube-system or DNS breaks, and always deny egress to the link-local range, which is IMDS.
+NetworkPolicy defines allowed ingress and egress at the pod label level. The standard pattern is default-deny in production namespaces, then explicit allows such as frontend ingress from the ingress controller and egress to backend. Always allow egress to kube-dns in kube-system or DNS breaks, and on EKS and AKS deny egress to 169.254.169.254, which is IMDS. Do not deny all of 169.254.0.0/16: EKS Pod Identity and GKE's metadata server are inside it, and pods need them for workload identity.
 
 NetworkPolicy needs a CNI plugin that supports it. The page says all three managed clouds support this, and tells you to verify before assuming.
 
@@ -211,7 +211,7 @@ col: NetworkPolicy | L3 and L4: IP and port | Usually enough for a small cluster
 col: Service mesh | L7 controls and mTLS between workloads | For multi-team production at different trust levels
 Options: Istio, Linkerd, Cilium. AWS retired App Mesh on 30 September 2026.
 notes:
-NetworkPolicy is L3 and L4. For L7 controls such as HTTP method, path and header, and for mutual TLS between every workload, a service mesh adds an identity-aware proxy alongside every pod.
+NetworkPolicy is L3 and L4. For L7 controls such as HTTP method, path and header, and for mutual TLS between every workload, a service mesh adds identity-aware proxies, one per pod or shared per node.
 
 Istio is comprehensive but has a large operational footprint. Linkerd is minimal and fast with a lower operational cost. Cilium is eBPF-based and can do mesh and CNI in one project. Managed equivalents are Cloud Service Mesh on GKE and the Istio-based add-on for AKS. AWS retired App Mesh on 30 September 2026, so on EKS you run Istio, Linkerd or Cilium yourself, or use Amazon VPC Lattice for service-to-service networking.
 
@@ -290,7 +290,7 @@ section: comparison
 row: Building block | EKS | AKS | GKE
 row: Fully managed mode | EKS Auto Mode, Fargate | AKS Automatic | GKE Autopilot
 row: Workload identity | IRSA, Pod Identity | Workload Identity | Workload Identity
-row: Image admission | Kyverno or Gatekeeper with AWS Signer | Image integrity policies | Binary Authorization
+row: Image admission | Kyverno or Gatekeeper with AWS Signer | Ratify, or Image Integrity (preview) | Binary Authorization
 row: Runtime detection | GuardDuty EKS Protection and Runtime Monitoring | Defender for Containers | SCC Container Threat Detection
 All three run upstream Kubernetes: same API, same primitives.
 notes:
@@ -328,7 +328,7 @@ item: No NetworkPolicy
 item: Admission control in audit-only forever
 item: Treating namespaces as security boundaries
 notes:
-These are the pitfalls the page lists. One giant cluster means a compromise crosses every trust boundary, and the page says multi-cluster, or at least one cluster per environment, is the standard pattern. Without workload identity, pods inherit the node's broad cloud role, which the page describes as one app exploit away from Capital-One-style identity chaining.
+These are the pitfalls the page lists. One giant cluster means a compromise crosses every trust boundary, and the page says multi-cluster, or at least one cluster per environment, is the standard pattern. Without workload identity, pods can inherit the node's cloud role, which the page describes as one app exploit away from Capital-One-style identity chaining.
 
 The page says Pod Security Standards are two namespace labels, so apply them. Flat networking means lateral movement on day one. Admission control left in audit-only forever is documentation, not control. Namespaces are for organization, not hard security boundaries: use clusters for those.
 
@@ -360,8 +360,8 @@ This is the second FAQ question. Again, ask it before showing the answer.
 == The API is the same; the cloud you live in matters more
 layout: answer
 section: faq
-The API surface is the same on all three. GKE has historically led on built-in defaults, but EKS and AKS have closed the gap. The bigger driver is which cloud you already live in.
+The API surface is the same on all three. Image signature checks are built in on GKE; on EKS and AKS you add a verifier. The bigger driver is which cloud you already live in.
 notes:
-The Kubernetes API surface is the same on all three. GKE has historically led on built-in defaults such as Workload Identity, Binary Authorization, GKE Sandbox and Autopilot, but EKS and AKS have closed the gap and offer equivalents.
+The Kubernetes API surface is the same on all three. All three now offer workload identity, a fully managed mode and pod sandboxing. Image signature checks at admission are built in on GKE; on EKS and AKS you add a verifier such as Ratify. AKS's managed version is in preview.
 
 The page says the bigger driver is which cloud you already live in. Running EKS from an Azure organization, or GKE from AWS, adds federation complexity you do not need.
