@@ -448,8 +448,9 @@ page set is every root-level card on `topics.html` less `EXCLUDED` in
 code change, followed by the pages `EXTRA_PAGES` names.
 
 `EXTRA_PAGES` holds teaching pages with no `topics.html` card that take a deck
-all the same: the career role pages, `breaking-into-cloud-security.html`,
-`breach-lessons.html` and `how-csoh-org-is-secured.html`. Each entry gives the
+all the same: the careers hub, the career role pages, the Getting Started
+pages in the Careers menu, `breach-lessons.html` and
+`how-csoh-org-is-secured.html`. Each entry gives the
 `img/thumbs/` tile its cover shows when the page has no hero illustration, or
 `None` when it has one. These pages get the deck line like any topic page. No
 `topics.html` card names them, so they get no strip there; the role pages get
@@ -651,6 +652,12 @@ Speaker notes, on every slide.
   and holds it to the same `--check` rules. Both hubs are an `_Hub` in
   `build_topic_decks.py` (the page, a pattern for each card form and a
   writer), run through one reader and writer.
+- The careers hub is a topic page too, so it carries its own deck line under
+  its `page-meta` line as well as the strips on its cards. The page check
+  reads the `data-topic-deck` line and the hub check reads the
+  `data-topic-hub-deck` lines, each ignoring the other's; a Slides link that
+  is neither fails both. `--stamp` writes the hub's own line and its cards
+  in one pass.
 
 ## Topic build
 

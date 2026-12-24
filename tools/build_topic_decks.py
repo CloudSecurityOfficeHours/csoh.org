@@ -134,6 +134,16 @@ EXTRA_PAGES: dict[str, tuple[str, str] | None] = {
     "cloud-security-cnapp-analyst.html": None,
     "cloud-security-customer-success-engineer.html": None,
     "cloud-security-sales-engineer.html": None,
+    "cloud-security-careers.html": None,
+    "learning-path.html": None,
+    "cloud-security-certifications.html": None,
+    "cloud-security-degree-programs.html": None,
+    "cloud-security-home-lab.html": None,
+    "cloud-security-portfolio-projects.html": None,
+    "cloud-security-reading-list.html": None,
+    "cloud-security-interview-questions.html": ("img/thumbs/careers.jpg", "Careers graphic"),
+    "cloud-security-resume-guide.html": ("img/thumbs/careers.jpg", "Careers graphic"),
+    "mentorship.html": ("img/thumbs/careers.jpg", "Careers graphic"),
 }
 # The id of the text before a page's first h2.
 TOP = "top"
@@ -960,10 +970,39 @@ def hub_findings(html: str, mapping: dict, hub: _Hub = TOPICS_HUB) -> list[str]:
                             f"{hub.what} is not published")
     if _hub_stray(html, cards):
         findings.append(f"{hub.page}: {HUB_DECK_ATTR} appears outside a decked card")
-    outside = "\n".join(ln for ln in html.splitlines() if HUB_DECK_ATTR not in ln)
+    # A hub that is a topic page too shows its own deck line, which the page
+    # check holds to the mapping.
+    own = TOPIC_DECK_LINE_RE.sub("", html) if hub.page in topic_pages() else html
+    outside = "\n".join(ln for ln in own.splitlines() if HUB_DECK_ATTR not in ln)
     if SLIDES_LINK in outside:
         findings.append(f"{hub.page}: a {SLIDES_LINK} link sits outside a decked card's strip lines")
     return findings
+
+
+def _own_line_stamped(html: str, mapping: dict, hub: _Hub) -> str:
+    """The hub page with its own deck line as --stamp writes it, when the hub
+    is a topic page too. This plan replaces the page plan's text for the
+    same file, so it has to carry the page's own line as well as the cards.
+    A page that cannot be stamped is returned as it is: the page plan
+    reports why, and that refusal stops every write."""
+    if hub.page not in topic_pages():
+        return html
+    entry = mapping.get(hub.page[:-5])
+    pres_id = bbd._entry_id(entry) if entry is not None else None
+    if entry is not None and pres_id is None:
+        return html
+    try:
+        return bbd.stamp_page(html, pres_id, TOPIC)
+    except ValueError:
+        return html
+
+
+def hub_markup_dropped(slug: str, html: str) -> str:
+    """A hub page without its cards' strip lines, which hub_findings holds
+    to the mapping; any other page as it is."""
+    if f"{slug}.html" not in {h.page for h in hubs()}:
+        return html
+    return "\n".join(ln for ln in html.splitlines() if HUB_DECK_ATTR not in ln)
 
 
 def hub_plan(mapping: dict) -> tuple[dict[Path, str], list[str]]:
@@ -975,7 +1014,7 @@ def hub_plan(mapping: dict) -> tuple[dict[Path, str], list[str]]:
         path = bbd.ROOT / hub.page
         try:
             html = path.read_text(encoding="utf-8")
-            new = stamp_hub(html, mapping, hub)
+            new = stamp_hub(_own_line_stamped(html, mapping, hub), mapping, hub)
         except (OSError, ValueError) as e:
             problems.append(str(e) if isinstance(e, ValueError) else f"{hub.page}: {e}")
             continue
@@ -1279,6 +1318,7 @@ TOPIC = bbd.DeckKind(
     page_changes=_page_changes,
     extra_plan=hub_plan,
     extra_findings=lambda mapping: hub_check(mapping) + extra_page_findings(),
+    extra_markup_dropped=hub_markup_dropped,
 )
 
 
@@ -2467,6 +2507,59 @@ def _case_careers_hub_wired(tmp: Path) -> None:
         assert hub_check({}) == [] and hub_plan({}) == ({}, [])
 
 
+def _case_hub_shows_its_own_deck(tmp: Path) -> None:
+    """A hub that EXTRA_PAGES names is a topic page too: it carries its own
+    deck line and its cards' strips at once, and each check reads only its
+    own markup."""
+    grid = '            <div class="resource-grid">\n' + _plain_card("role.html", "The Role") + "            </div>\n"
+    plain_hub = _plant(PAGE, "</main>", grid + "</main>")
+    own = CAREERS_HUB[:-5]
+    _topic_tree(tmp, {"role": _clean_outline("role", "role.html"), own: _clean_outline(own, CAREERS_HUB)},
+                {"role.html": PAGE, CAREERS_HUB: plain_hub}, {}, cards=())
+    hub = tmp / CAREERS_HUB
+    with _rooted(tmp), _extra_pages({"role.html": None, CAREERS_HUB: None}):
+        # With no deck anywhere the hub is clean.
+        rc, out = _capture(bbd.check_all, TOPIC)
+        assert rc == 0, out
+        rc, out = _capture(bbd.record, "role", ID_A, TOPIC)
+        assert rc == 0, out
+        rc, out = _capture(bbd.record, own, ID_B, TOPIC)
+        assert rc == 0, out
+        both = hub.read_text(encoding="utf-8")
+        mapping = {"role": {"id": ID_A}, own: {"id": ID_B}}
+        # The page's line and the card's strip, each with its own id.
+        assert both == stamp_hub(bbd.stamp_page(plain_hub, ID_B, TOPIC), mapping, CAREERS), both
+        assert both.count(TOPIC_DECK_ATTR + ">") == 2 and both.count(HUB_DECK_ATTR) == 2, both
+        own_lines = "".join(m.group(0) for m in TOPIC_DECK_LINE_RE.finditer(both))
+        assert ID_B in own_lines and ID_A not in own_lines, own_lines
+        rc, out = _capture(bbd.check_all, TOPIC)
+        assert rc == 0, out
+        # A second --stamp changes nothing.
+        rc, out = _capture(bbd.stamp_all, TOPIC)
+        assert rc == 0 and hub.read_text(encoding="utf-8") == both, out
+        # The hub's own line gone: the page check says so.
+        hub.write_text(TOPIC_DECK_LINE_RE.sub("", both), encoding="utf-8")
+        rc, out = _capture(bbd.check_all, TOPIC)
+        assert rc == 1 and "has no deck line" in out, out
+        # The card's strip gone: the hub check says so.
+        hub.write_text(bbd.stamp_page(plain_hub, ID_B, TOPIC), encoding="utf-8")
+        rc, out = _capture(bbd.check_all, TOPIC)
+        assert rc == 1 and "has no deck; it is published" in out, out
+        # A Slides link that is neither is still reported by both checks.
+        stray = _plant(both, "<p>Five checks apply.</p>",
+                       f'<p><a href="https://docs.google.com/presentation/d/{ID_A}/edit">A deck</a></p>')
+        hub.write_text(stray, encoding="utf-8")
+        rc, out = _capture(bbd.check_all, TOPIC)
+        assert rc == 1 and "outside its deck line" in out and "outside a decked card" in out, out
+        # --stamp puts both back from either loss.
+        hub.write_text(plain_hub, encoding="utf-8")
+        rc, out = _capture(bbd.stamp_all, TOPIC)
+        assert rc == 0 and hub.read_text(encoding="utf-8") == both, out
+    # Control: a page that is no hub keeps the rule that any other Slides
+    # link is a finding.
+    assert hub_markup_dropped("kube", "x\n<p data-topic-hub-deck>y</p>") == "x\n<p data-topic-hub-deck>y</p>"
+
+
 def _case_check_empty_tree(tmp: Path) -> None:
     _topic_tree(tmp, {}, {"kube.html": PAGE}, {})
     with _rooted(tmp):
@@ -2758,6 +2851,7 @@ CASES: list = [
     ("careers_hub_stamp", _case_careers_hub_stamp),
     ("careers_hub_findings", _case_careers_hub_findings),
     ("careers_hub_wired", _case_careers_hub_wired),
+    ("hub_shows_its_own_deck", _case_hub_shows_its_own_deck),
     ("check_empty_tree", _case_check_empty_tree),
     ("real_pages", _case_real_pages),
     ("stale_sees_cover", _case_stale_sees_cover),

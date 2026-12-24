@@ -1,0 +1,404 @@
+title: Cloud Security Home Lab
+page: cloud-security-home-lab.html
+as-of: 2026-12-23
+promise: Budget alerts before you deploy, a starting plan that stops instead of billing you if you are a new customer, and teardown every session.
+
+== The fear of a runaway bill is rational
+layout: text
+section: top
+An unused NAT gateway, RDS instance or Kubernetes cluster left running for a month costs tens to hundreds of dollars. The fix:
+- Budget alerts before you deploy anything
+- New customers: a plan that stops instead of billing
+- Teardown every session
+notes:
+The number-one reason people don't get hands-on cloud experience is fear of a runaway bill, and the page calls that fear rational. Leaving an unused NAT gateway, RDS instance or Kubernetes cluster running for a month costs tens to hundreds of dollars.
+
+The fix is straightforward: budget alerts before you deploy anything, a starting plan that stops instead of billing you if you are a new customer, and the habit of tearing down at the end of each session.
+
+If you cannot put a credit card on file at all, there are local-only options. They're more limited, but they will never bill you. We cover them later in the deck.
+
+== The shape of a home lab
+layout: figure
+section: top
+figure: arch-fig-title
+Three cloud accounts plus a local lane, all wrapped by budget alerts and limits.
+notes:
+This is a three-cloud and local home-lab architecture. Each lane has the same shape: a free-tier budget on top, then identity, network, compute and logging in the middle, and target challenges below.
+
+The dashed red border is the budget alerts and limits wrapping all of it.
+
+== Pick the environment that fits your goal
+layout: table
+section: choose
+row: Goal | Environment
+row: IAM and services at depth | Real account, free tier, guardrails
+row: CTFs such as CloudGoat | Real account; they deploy real resources
+row: AWS APIs and SDKs | LocalStack, free Hobby plan
+row: Kubernetes security | Local kind, minikube or k3s
+row: Image or IaC scanning | Local; IaC scans need no deploy
+row: Detection content | Local SIEM, plus a small cloud account
+Don't overspend on a real cloud account if a local one teaches the same thing.
+notes:
+Different goals deserve different environments. Don't overspend on a real cloud account if a local one teaches the same thing.
+
+To learn IAM, services and the console at depth, you need a real account in your chosen cloud. Use the free tier with the guardrails we are about to cover. CTFs also need a real account, because they deploy real resources via Terraform, and that's the point.
+
+LocalStack gets you a long way with the AWS APIs and SDKs for free: the Hobby plan emulates 30+ services. For Kubernetes, no cloud is needed for the fundamentals. Only spin up a managed cluster when you specifically need cloud-IAM-to-cluster integration.
+
+Trivy, Grype and Dockle all run against local images, and Checkov, KICS and Trivy all scan infrastructure-as-code files with no deploy. For detection content, pair a local SIEM, Wazuh or Elastic, with a small cloud account that generates real CloudTrail.
+
+== Start on a plan that stops, if you can
+layout: compare
+section: guardrails
+col: New to that provider | AWS Free plan, Azure free account or Google Cloud Free Trial | Credit or time runs out: resources stop, card not charged | Azure Marketplace purchases and paid Entra ID licenses still bill | Protection ends for good on upgrade
+col: Already a customer, or were one | Usually can't get one of these plans | You can be billed from the first hour | Alerts tell you about spending; they don't stop it | Tear down every session, or go local-only
+Set up guardrails the day you create the account. AWS and Azure refuse virtual cards; Azure and Google Cloud refuse prepaid ones.
+notes:
+Set the guardrails up the day you create the account. Don't wait until you need them; by then it's too late. Use a separate billing email.
+
+If you have never been a customer of the provider, you can start on the AWS Free plan, the Azure free account or the Google Cloud Free Trial. When the credit or the time runs out, your resources stop and your card is not charged. The exception is on Azure, where Marketplace purchases and paid Entra ID licenses are billed separately, even then.
+
+That protection ends for good when you upgrade. From then on you pay for whatever your credits and free allowances don't cover. On AWS, creating an Organization counts as upgrading.
+
+If you already have an account, or had one before, you usually can't get one of these plans, and you can be billed from the first hour. Alerts tell you about the spending, but they don't stop it. Deleting what you built does.
+
+Don't count on a capped card instead: AWS and Azure refuse virtual cards, and Azure and Google Cloud refuse prepaid ones.
+
+== Set three budget alerts on day one
+layout: table
+section: guardrails
+row: Cloud | Where | Pattern
+row: AWS | AWS Budgets, Cost budget | 80% actual, 100% forecasted; the forecast needs about five weeks of usage data
+row: Azure | Cost Management, Budgets | Same 80% and 100% pattern
+row: GCP | Billing, Budgets & alerts | Same 80% and 100% pattern
+Alert at $1, $5 and your monthly cap. The $1 alert can arrive hours after the spending and only emails you. AWS and Google Cloud budgets count credits by default: leave them out, or spending they cover won't show.
+notes:
+Set three alerts: $1, $5, and your monthly cap. On AWS, create a Cost budget in AWS Budgets, set the monthly amount, alert at 80% actual and 100% forecasted, and send it to your email. Azure and GCP follow the same pattern. The AWS forecast alert stays silent until AWS has about five weeks of usage data.
+
+The $1 alert is a smoke detector, and a slow one. It can arrive hours after the spending, and all it does is email you.
+
+Watch the credits setting too. AWS and Google Cloud budgets count your credits unless you say otherwise, so spending that credits cover won't show. Leave credits out when you create the budget. On Google Cloud, that means clearing Promotions under Savings.
+
+== Two more billing warnings to set up on AWS
+layout: compare
+section: guardrails
+col: CloudWatch billing alarm | Turn on billing alerts in Billing Preferences first | Create it in US East (N. Virginia) | A different code path from the budget alert
+col: Cost Anomaly Detection | Free; catches a sudden 10x jump | Needs about 10 days of use of a service | Default alert ignores anything under $100; lower it to a few dollars
+The billing alarm backs up the budget alert: if one misfires, the other catches it.
+notes:
+The CloudWatch billing alarm is a backup to the budget alert. It is a different code path, so if one misfires the other catches it. First turn on CloudWatch billing alerts under Billing Preferences, then create the alarm in US East (N. Virginia), the only region that holds billing data.
+
+Cost Anomaly Detection, or the equivalent on another cloud, catches "your bill suddenly jumped 10x" before the monthly billing cycle ends. It is free, but it needs about 10 days of use of a service before it can spot anything odd in it. The alert AWS sets up by default ignores anything under $100, so lower that to a few dollars.
+
+== Limit what the account can do
+layout: checklist
+section: guardrails
+check: MFA on root immediately: hardware key or TOTP, not SMS
+check: Register a spare MFA device; keep the root password in a password manager
+check: Restrict to one region; on AWS, US East (N. Virginia)
+check: Deny anything bigger than t3.medium, B2ls v2 or e2-medium
+On AWS the region policy prevents accidents only, because an admin can remove it.
+notes:
+Enable MFA on the root account immediately, with a hardware key or TOTP, not SMS. Register a second MFA device as a spare, and keep the root password in a password manager. The root account is your billing identity, so protect it accordingly.
+
+Restrict regions to one. Forgotten resources in unused regions are a classic billing-surprise pattern. Azure Policy and GCP Org Policy can restrict to a single region. On AWS, use US East (N. Virginia), where the billing alarm has to live. Take AWS's example policy, replace the regions in it with us-east-1, and attach it to the admin user alongside its admin permissions. It prevents accidents only, because an admin can remove it. SCPs do this job for the member accounts of an AWS Organization, not for a single account.
+
+Then deny expensive instance types with an IAM policy, Azure Policy or Org Policy: anything bigger than t3.medium, B2ls v2 or e2-medium. You don't need a p4d for learning. Production environments use these guardrails too.
+
+== Stop compute on a schedule, and tag everything
+layout: table
+section: guardrails
+row: Cloud | Auto-shutdown
+row: AWS | Lambda plus EventBridge rule; or Instance Scheduler, ~$9/month for a small deployment (AWS estimate)
+row: Azure | Built-in auto-shutdown on VMs
+row: GCP | Cloud Scheduler plus Cloud Run functions
+Tag everything you create. Owner=lab is enough for a single nightly cleanup job to find and stop or delete what you forgot.
+notes:
+Set up auto-shutdown for compute. On AWS, use a Lambda and an EventBridge rule that stops your lab instances nightly, or Instance Scheduler, which has a CDK template available. AWS estimates Instance Scheduler at about $9 a month for a small deployment.
+
+Azure has auto-shutdown built in to VMs, under Resource, Operations, Auto-shutdown. On GCP, use Cloud Scheduler with Cloud Run functions, formerly Cloud Functions, to stop instances nightly.
+
+Tag everything you create with a lab tag, so a single nightly cleanup job can find and stop or delete anything you forgot. Owner=lab is enough.
+
+== AWS: what the Free plan gives a new customer
+layout: stats
+section: aws
+stat: $100 | In credits to start | If you have never had an AWS account
+stat: $100 | More in credits, at most | For completing onboarding activities
+stat: Six | Months, or until the credits run out | Whichever comes first
+AWS then suspends the account unless you upgrade to a Paid plan.
+notes:
+AWS has the deepest learning material, and the most CTFs target it. If you have never had an AWS account, you can start on the Free plan with $100 in credits, plus up to $100 more for completing onboarding activities.
+
+The plan ends after six months or when the credits run out, whichever comes first, and AWS then suspends the account unless you upgrade to a Paid plan. With the right guardrails, that is enough for useful practice.
+
+== AWS free-tier highlights
+layout: table
+section: aws
+row: Service | What you get
+row: EC2 t3.micro, t4g.micro; S3 | Drawn from credits on accounts opened since July 15, 2025
+row: Lambda | 1M requests and 400K GB-seconds, always free
+row: CloudWatch logs | 5 GB ingest, 5 GB storage; verbose CloudTrail can exceed it
+row: GuardDuty | 30-day trial, Paid plan only; then ~$1-3/month for a quiet lab
+row: DynamoDB, SNS | 25 GB and 1M publishes respectively, always free
+row: CloudTrail | One trail of management events, always free
+notes:
+On accounts opened since July 15, 2025, EC2 t3.micro and t4g.micro hours are paid from your credits rather than a monthly hour allowance. S3 storage and requests also draw on your credits on those accounts, and there is no longer a 5 GB monthly allowance.
+
+Lambda gives you 1M requests and 400K GB-seconds always free. The page says you'll never bust this learning. CloudWatch logs give you 5 GB of ingest and 5 GB of storage, and that is one to watch, because verbose CloudTrail can blow past it.
+
+GuardDuty has a 30-day free trial, on the Paid plan only. After that it is about $1-3/month for a quiet lab account, and worth keeping on.
+
+== AWS starter setup, in order
+layout: checklist
+section: aws
+check: Separate email; "advanced" sign-up if offered two; Free plan if new to AWS
+check: MFA on root, then activate IAM access to billing information
+check: IAM admin user with MFA, not Identity Center; stop using root day to day
+check: Set the $1, $5 and monthly-cap alerts, plus Cost Anomaly Detection
+check: One CloudTrail trail to S3; GuardDuty once on the Paid plan
+check: IAM Access Analyzer, external access only; block S3 public access account-wide
+check: Restrict to one region via your IAM policy
+notes:
+The page calls this a 30-minute starter setup. Create the account with a separate email. If AWS offers two ways to sign up, choose the "advanced" one, because the simpler one leaves out GuardDuty, IAM Access Analyzer and your own SCPs. If you have never had an AWS account, choose the Free plan.
+
+Enable MFA on root. While you are still signed in as root, open the Account page and activate "IAM User and Role Access to Billing Information", then create the admin user. After that, don't use root for everyday work, and lock the credentials in a password manager. Put MFA on the admin user too.
+
+Set the three budget alerts, enable Cost Anomaly Detection, and enable CloudTrail with a single trail to S3. Once you are on the Paid plan, turn on GuardDuty; the free trial is for Paid plan accounts.
+
+Enable IAM Access Analyzer for external access, which is free. Its unused-access and internal-access analyzers are paid. Finish by blocking public access on S3 at the account level and restricting to one region.
+
+== Creating an AWS Organization ends the Free plan
+layout: list
+section: aws | what-to-do
+Creating an Organization moves a Free plan account to the Paid plan and ends its credits.
+item: Skip IAM Identity Center for now: signing in with it creates one
+item: On the Free plan, leave the multi-account Organization lab until credits are used
+notes:
+Creating an Organization ends the Free plan, and it can happen without your setting out to do it. Skip IAM Identity Center, AWS's SSO, for now. Using it to sign in to your account creates an AWS Organization, which ends the Free plan and your credits. Create an admin user in IAM instead.
+
+The same applies to one of the page's suggested exercises, building a multi-account AWS Organization with SCPs. On the Free plan, leave it until your credits are used, because creating the Organization moves the account to the Paid plan and ends the credits. It is still worth doing later: even with one user, the page calls it real production-shape work.
+
+== Azure: what the free account gives you
+layout: table
+section: azure
+row: Item | Amount
+row: Credit | $200 for 30 days
+row: B2ats v2 or B2pts v2 (Arm) Linux VM | 750 hours/month each for 12 months
+row: Blob storage | 5 GB LRS for 12 months
+row: Always free | Functions 1M requests, App Service 10 web apps, Cosmos DB 25 GB
+row: Entra ID; Defender for Cloud | Free tiers: 50K stored objects; foundational CSPM
+When the credit or the 30 days run out, services are disabled until you move to pay-as-you-go. Then you pay for anything beyond the free amounts.
+notes:
+The page calls Azure strong for identity-focused learning, because Entra ID is the heart of most enterprise environments.
+
+The free account gives $200 credit for 30 days plus permanently-free services. When the credit or the 30 days run out, Azure disables your services until you move to pay-as-you-go pricing. The free amounts then continue, but the spending limit is gone and you pay for anything beyond them.
+
+The B1S VM is still on the free list, but new subscriptions can't deploy it, so use B2ats v2 or B2pts v2. The always-free list also includes the Microsoft Defender for Cloud free tier, which is foundational CSPM. The Entra ID free tier is plenty for IAM learning.
+
+== Azure starter setup
+layout: checklist
+section: azure
+check: MFA on the global admin from minute one
+check: A separate non-admin user for daily work
+check: Set a budget in Cost Management; $0 is allowed
+check: Enable Microsoft Defender for Cloud, free tier
+check: Ship the Activity Log (free to ingest) to a Log Analytics workspace
+check: Restrict resource creation to one region via Azure Policy
+check: Use VM auto-shutdown when creating any compute
+Watch the bill for Standard Load Balancer, unused public IPs, resource logs, AKS clusters and Application Gateway.
+notes:
+Set up MFA on the global admin from minute one, and create a separate non-admin user for daily work. Sign in as the admin only when you need to. Privileged Identity Management does this better, but it needs a paid Entra ID P2 or ID Governance license.
+
+Set a budget in Cost Management. $0 is allowed, and you can alert at any threshold. The Defender for Cloud free tier covers CSPM basics. Enable Diagnostic Settings on the subscription to ship the Activity Log to a Log Analytics workspace.
+
+Watch the bill for Standard Load Balancer at about $18/month, unused public IPs, Log Analytics ingestion, forgotten Azure Kubernetes Service clusters, and Application Gateway. On ingestion, resource logs add up fast; the Activity Log is free to ingest.
+
+== GCP: credit plus always-free amounts
+layout: table
+section: gcp
+row: Item | Amount
+row: Credit | $300 for 90 days
+row: e2-micro VM | 1 instance always free, in select US regions
+row: Cloud Storage | 5 GB-month always free; us-east1, us-west1 and us-central1 only
+row: Cloud Run functions; BigQuery | Always free: 2M invocations; 1 TB queries and 10 GB storage
+row: Security Command Center Standard | Included free
+Watch the bill for Cloud SQL, disks left by deleted VMs, Cloud NAT, external IPs, and GKE control planes beyond one free Autopilot or zonal cluster.
+notes:
+The page calls GCP strong for Kubernetes, with GKE Autopilot, and for data security learning.
+
+You get $300 credit for 90 days. Beyond that, mind the regions: the always-free e2-micro VM is in select US regions, and the 5 GB-month of Cloud Storage is always free in us-east1, us-west1 and us-central1 only.
+
+== GCP starter setup
+layout: checklist
+section: gcp
+check: MFA on the owner identity
+check: A separate IAM principal for daily work, with minimum-needed roles
+check: Budget thresholds at $1, $5 and your monthly cap
+check: A separate project per learning topic, easy to delete
+check: Enable Security Command Center Standard on the org
+check: Enable Cloud Audit Logs; consider data access logs for selected services
+check: Restrict resource locations to one region with Org Policy
+Optional: an alert can trigger a billing cut-off. It is inexact; Google warns it stops the whole project and may delete resources for good.
+notes:
+Create the account and set up MFA on the owner identity. Create a separate IAM principal for daily work with the minimum roles it needs. Set the budget on your billing account; the Free Trial creates one. Use a separate project for each learning topic, so it is easy to delete and start over. Admin activity logs are enabled by default.
+
+If you want belt-and-suspenders, the budget alerts can also trigger Pub/Sub and a Cloud Run function that disables billing on the project. It is not an exact cap, because the alert lags, and Google warns that it shuts down everything in the project and may delete resources for good.
+
+Watch the bill for the GKE control plane, which is free for one Autopilot or zonal cluster and billable beyond, Cloud SQL instances, persistent disks left behind by deleted VMs, Cloud NAT, and external IPs.
+
+== Learn Kubernetes locally first
+layout: table
+section: k8s
+row: Option | What to know
+row: kind | Kubernetes in Docker; multi-node clusters in seconds
+row: minikube | Local, single-node by default; slightly more polished than kind
+row: k3s | Lightweight, production-grade; runs on a Raspberry Pi
+row: Managed: EKS, AKS, GKE | You pay for the nodes or pods on all three
+row: Managed control planes | EKS ~$0.10/hour; AKS free tier; GKE credit covers one Autopilot or zonal cluster
+You can learn 90% of Kubernetes security locally for free. If you do use a managed cluster, spin up, learn and tear down the same day.
+notes:
+You can learn 90% of Kubernetes security locally for free. Only pay for managed clusters when you need cloud-IAM-to-cluster integration.
+
+kind is great for testing network policies, admission controllers and RBAC. minikube has a slightly more polished experience than kind. k3s is a production-grade lightweight distribution.
+
+When you do need a managed cluster, EKS bills the control plane at about $0.10/hour, AKS has a free tier for cluster management, and GKE's monthly credit covers one Autopilot or zonal cluster. You pay for the nodes or pods on all three. Always spin up, learn, and tear down the same day.
+
+For Kubernetes security practice with tools such as Kubernetes Goat and kube-bench, local kind or minikube is enough.
+
+== No credit card? Build locally
+layout: table
+section: local
+row: Practice | Tools
+row: AWS API and SDKs | LocalStack, free Hobby plan: non-commercial use, auth token required
+row: Azure Storage | Azurite, limited surface
+row: Kubernetes | kind, minikube or k3s
+row: Web application security | DVWA, Juice Shop and WebGoat, run in Docker
+row: IaC and container scanning | Checkov, KICS, Trivy, Grype, Dockle, Hadolint, Syft
+row: Detection writing | Sigma rules, Security Datasets, Wazuh or local Elastic
+You won't get authentic IAM experience, but you'll cover most of the rest.
+notes:
+If putting a credit card on a cloud account is a non-starter, you can still build serious skills locally. You won't get authentic IAM experience, but you'll cover most of the rest.
+
+LocalStack emulates 110+ AWS services locally, 30+ of them on the free plan. The free Hobby plan is for non-commercial use, and an auth token has been required since March 2026. It covers most of what you need to practice the AWS API and SDKs; paid plans add more services. Azurite is Microsoft's local emulator for Azure Storage. Its surface is limited, but it is good for storage learning.
+
+Local Kubernetes works here too. For scanning, pull a popular image and audit it, or look for the issues in a production-shaped repo. A local SIEM lets you practice writing detections on real attack telemetry without leaving your laptop.
+
+In the browser, flaws.cloud and flaws2.cloud can be followed through their hints with no account at all. To play the levels yourself you need the AWS CLI, and for some of flaws.cloud an AWS account.
+
+== What keeps billing after you close the laptop
+layout: figure
+section: local
+figure: lab-cost-traps
+caption: none
+Ten resources keep charging after the session is over. The biggest cloud bills come from forgotten resources, not from active learning.
+notes:
+This picture shows ten resources that keep charging in a cloud lab after the learning session is over.
+
+Tag them, alarm on them, and tear them down at the end of the session. The page calls this the home-lab failure mode: the biggest cloud bills come from forgotten resources, not from active learning.
+
+The next slide puts rough costs on several of them.
+
+== What the forgotten resources cost
+layout: table
+section: expensive | aws
+row: Left running | Rough cost
+row: NAT Gateway (AWS) | ~$33/month just to exist, plus data transfer
+row: Application or Standard Load Balancer | $16-22/month each
+row: Managed SQL database | Even t3.micro RDS is ~$15/month, and up
+row: Public IPv4 addresses (AWS) | $3.65/month each since 2024
+row: GPU-backed ML notebooks | About $18 a day to hundreds of dollars per day
+row: Unattached disk volumes | Keep billing after you terminate the VM
+Six of the page's ten; on AWS, watch for abandoned ElastiCache clusters too. Tag them, set alarms, and tear them down every session.
+notes:
+The page says the classic four-figure-bill horror stories almost all involve one of the ten items on its list. These are six of them.
+
+NAT Gateway is the number one surprise-bill cause: about $33/month just to exist, plus data transfer. Load balancers are $16-22/month each. For managed databases, even a t3.micro RDS is about $15/month. Public IPv4 addresses on AWS add up if you spin up many things. GPU-backed notebook instances, on SageMaker, Google's Gemini platform or Azure ML, run from about $18 a day to hundreds of dollars per day.
+
+The other four are Kubernetes control planes, where the cost varies but they are easy to forget; snapshots and AMIs, which are cheap individually and expensive in aggregate over time; VPN, ExpressRoute and Cloud Interconnect, billed by the hour; and storage in the wrong class, which is usually small and occasionally terrible.
+
+The page's AWS section also names abandoned ElastiCache clusters among the classic surprise-bill culprits.
+
+== Lab tooling to install once
+layout: table
+section: tooling
+row: Job | Tools
+row: Cloud CLIs | aws, az, gcloud, with named profiles for each account
+row: Infrastructure as code | Terraform or OpenTofu, plus CDK, Bicep or Pulumi
+row: Posture and IaC scanning | Prowler, ScoutSuite, Steampipe; Checkov, KICS, Trivy
+row: Offensive, lab use only | Pacu, ROADtools, Stratus Red Team
+row: Containers and Kubernetes | Trivy, Grype, Dockle; kubectl, kubectl-neat, kind or minikube, kube-bench, kubescape
+row: Secret scanning | gitleaks, trufflehog, as pre-commit hooks
+notes:
+This is the standard kit. Install these on day one and you'll use them in every learning session.
+
+Configure the cloud CLIs with named profiles for each account. For infrastructure as code, have Terraform or OpenTofu and at least one other tool. Prowler and ScoutSuite are multi-cloud posture scanners, and Steampipe gives you SQL across cloud APIs.
+
+The offensive tools are for lab use only: Pacu for AWS, ROADtools for Entra, and Stratus Red Team for multi-cloud purple-team work. Run the secret scanners as pre-commit hooks in your lab repos.
+
+== Four guided walk-throughs to start with
+layout: table
+section: what-to-do
+row: Walk-through | Level | Where it runs | Time
+row: Free AWS lab with LocalStack | Beginner | Local, $0 | ~2h
+row: Kubernetes security lab | Intermediate | Local, $0 | ~3h
+row: Break it, then catch it | Intermediate | AWS throwaway account, mostly free tier | ~4h
+row: CloudTrail-to-SIEM pipeline | Advanced | AWS | ~4h
+A lab without exercises is a hobby. Start with one of these, then branch into open-ended ideas.
+notes:
+A lab without exercises is a hobby. Each of these is a complete project with the exact commands and the reasoning behind them, and two of the four cost nothing and run entirely on your laptop.
+
+The LocalStack lab deploys S3 and IAM with Terraform against a mock cloud, breaks it on purpose, and scans the config with Checkov. The Kubernetes lab breaks a kind cluster with Kubernetes Goat, then hardens it. Break it, then catch it attacks a deliberately vulnerable AWS stack three ways in a throwaway account and watches GuardDuty react. The CloudTrail pipeline turns raw logs into working detections with Athena and Sigma.
+
+Then branch out. Build a misconfiguration on purpose and find it with Prowler, but skip the public bucket: the account-level block should stay on. Walk every CloudGoat scenario and publish your kill chain. Do flaws.cloud and flaws2.cloud end to end. Recreate a real breach, with the vulnerable setup, the exploit, and the detections that close it.
+
+== Common mistakes
+layout: list
+section: mistakes
+item: Skipping budget alerts because "I'll only spend a few dollars"
+item: Using the root account for daily work
+item: A managed cluster just to learn pod security
+item: Not tearing down at the end of the session
+item: Learning three clouds at once in one lab
+item: Ignoring GuardDuty findings
+item: Storing real credentials in lab repos
+notes:
+Set the budget alerts on day one. Don't use root for daily work, even in a lab; build the habit now.
+
+The bill comes from forgotten resources, not active learning, so build the terraform destroy reflex.
+
+Pick one cloud, and add the others after you're competent in the first. Read each GuardDuty finding: every one is a learning opportunity, a real attack pattern in a controlled environment.
+
+And even labs leak. Use a separate IAM user, scope its permissions tightly, and never commit a key.
+
+== Will a $1 budget alert stop the spending?
+layout: question
+section: guardrails
+You set the alert before deploying anything. Then you leave a resource running overnight. Think about what the alert does, and when.
+notes:
+Ask this and let the room answer before moving on. It checks the difference between knowing about spending and stopping it.
+
+== No. Deleting what you built does
+layout: answer
+section: guardrails
+The alert can arrive hours after the spending, and all it does is email you. Tear down at the end of every session.
+notes:
+Alerts tell you about spending; they don't stop it. Deleting what you built does, so tear down at the end of every session, or use the local-only options.
+
+A new customer on the AWS Free plan, the Azure free account or the Google Cloud Free Trial has one more layer: when the credit or the time runs out, resources stop and the card is not charged. On Azure, Marketplace purchases and paid Entra ID licenses are billed separately, even then. That protection ends for good when you upgrade.
+
+== Does learning pod security need a managed cluster?
+layout: question
+section: k8s | mistakes
+Think about what EKS, AKS or GKE adds that a cluster on your laptop does not.
+notes:
+This is the second question. Again, ask it before showing the answer.
+
+== No: kind on your laptop teaches the same lesson
+layout: answer
+section: k8s | mistakes
+It costs nothing. Pay for a managed cluster only when you need cloud-IAM-to-cluster integration, and tear it down the same day.
+notes:
+Spinning up a managed Kubernetes cluster to learn pod security is one of the page's common mistakes. kind on your laptop teaches the same lesson and costs nothing.
+
+Move to managed only when the lab specifically requires it, for cloud-IAM-to-cluster integration. Then spin up, learn, and tear down the same day.
