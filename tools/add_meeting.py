@@ -91,17 +91,22 @@ def scrub_emails(s: str) -> str:
     Warns loudly rather than failing, so a late-Friday publish is never blocked -
     but the address never reaches the page either. Review the warning and give
     the person a first name if one is appropriate.
+
+    The warning gives a count and never the address. This runs in GitHub
+    Actions, where the log is public, so printing the address would publish
+    the thing the scrub removes. Search the page for the placeholder to find
+    each spot.
     """
     found = EMAIL_RE.findall(s)
     if not found:
         return s
-    for addr in dict.fromkeys(found):
-        if addr.lower().endswith("@csoh.org"):
-            continue
+    scrubbed = len({a.lower() for a in found if not a.lower().endswith("@csoh.org")})
+    if scrubbed:
         print(
-            f"  ! scrubbed an email address from recap text: {addr} "
-            f"-> '{EMAIL_PLACEHOLDER}' (Zoom display name; edit the page if a "
-            f"first name reads better)"
+            f"  ! scrubbed {scrubbed} email address{'es' if scrubbed != 1 else ''} "
+            f"from recap text -> '{EMAIL_PLACEHOLDER}' (Zoom display name; "
+            f"search the page for the placeholder and edit it if a first name "
+            f"reads better)"
         )
     return EMAIL_RE.sub(
         lambda m: m.group(0) if m.group(0).lower().endswith("@csoh.org") else EMAIL_PLACEHOLDER,
@@ -370,8 +375,24 @@ def _section_and_email_self_test() -> int:
     kept = parse_markdown_note(note.format(heading="New Attendees and Wiz Implementation", body=roster))["topics"]
     check(len(kept) == 2, "control: a longer title that contains the word is not a roster heading")
 
+    import contextlib
+    import io
+
     for label, text, want in EMAIL_CASES:
-        check(scrub_emails(text) == want, f"email: {label}")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = scrub_emails(text)
+        check(got == want, f"email: {label}")
+        removed = [a for a in EMAIL_RE.findall(text) if a not in got]
+        check(not any(a in out.getvalue() for a in removed),
+              f"email: {label}: the warning does not print the address")
+        check(bool(removed) == ("scrubbed 1 email address " in out.getvalue()),
+              f"email: {label}: the warning appears only when an address was removed")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        scrub_emails("a@example.com, b@example.org, A@Example.com and admin@csoh.org")
+    check("scrubbed 2 email addresses " in out.getvalue(),
+          "email: the warning counts each distinct address once and skips the project's own")
 
     print()
     if failures:
