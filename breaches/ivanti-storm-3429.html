@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Ivanti says a database of credentials customers shared with its cloud ITSM was accessed. Storm-3429 then signed in to customers' Entra ID tenants as their apps.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Ivanti ITSM / Storm-3429 2026, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, Ivanti, Ivanti ITSM, Ivanti Neurons for ITSM, Storm-3429, Microsoft Entra ID, service principal, client secret, app-only sign-in, Microsoft Graph, mailbox search, Mail.ReadWrite, added application credentials, Azure Resource Manager, storage account keys, AKS cluster admin credentials, Key Vault, ARTEX, agentic offensive framework, Conditional Access for workload identities, credential rotation, Obsidian Security, Expel, Nomios, Cloud Security Alliance, non-human identity, incident response">
+    <title>Ivanti ITSM / Storm-3429 2026 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/ivanti-storm-3429.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/ivanti-storm-3429.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/ivanti-storm-3429.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Ivanti ITSM / Storm-3429 2026 Breach Kill Chain">
+    <meta property="og:description" content="Ivanti says a database holding the credentials customers shared with its cloud IT Service Management product was accessed, and it suspended every commercial ITSM cloud environment on December 21, 2026. An actor Microsoft tracks as Storm-3429 used the client secrets to sign in to customers' own Entra ID tenants as their Ivanti integration applications, with no user and no MFA, then mapped tenants through Microsoft Graph, searched mailboxes for credential words, added its own secrets to other applications in some tenants and retrieved Azure storage keys and AKS admin credentials in a subset. No source says how Ivanti was entered or how many tenants were reached, and the service was still suspended on December 24.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-24">
+    <meta property="article:modified_time" content="2026-12-24">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Ivanti ITSM / Storm-3429 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="Ivanti">
+    <meta property="article:tag" content="Storm-3429">
+    <meta property="article:tag" content="Microsoft Entra ID">
+    <meta property="article:tag" content="service principal">
+    <meta property="article:tag" content="client secret">
+    <meta property="article:tag" content="Microsoft Graph">
+    <meta property="article:tag" content="vendor credential exposure">
+    <meta property="og:url" content="https://csoh.org/breaches/ivanti-storm-3429.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/ivanti-storm-3429.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Ivanti ITSM / Storm-3429 2026 Breach Kill Chain">
+    <meta name="twitter:description" content="Ivanti says a database holding the credentials customers shared with its cloud IT Service Management product was accessed, and it suspended every commercial ITSM cloud environment on December 21, 2026. An actor Microsoft tracks as Storm-3429 used the client secrets to sign in to customers' own Entra ID tenants as their Ivanti integration applications, with no user and no MFA, then mapped tenants through Microsoft Graph, searched mailboxes for credential words, added its own secrets to other applications in some tenants and retrieved Azure storage keys and AKS admin credentials in a subset. No source says how Ivanti was entered or how many tenants were reached, and the service was still suspended on December 24.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/ivanti-storm-3429.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=53d8e089" as="style"
+        integrity="sha384-2BcM50dOeihVXXemERcBrWXmJZ80XHG86KrcdRwB9O/JvH/6/cj9AjNeV6oKzLSG">
+    <link rel="stylesheet" href="/style.css?v=53d8e089"
+        integrity="sha384-2BcM50dOeihVXXemERcBrWXmJZ80XHG86KrcdRwB9O/JvH/6/cj9AjNeV6oKzLSG">
+    <link rel="stylesheet" href="/breach-timeline.css?v=cc1b28d6" integrity="sha384-xxru8yfSFCB5acEHJ2k2MRbpRNRKYBQis9UH45DNWLsiDrNEWNUivCWy3Qy2DXC9">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Ivanti ITSM / Storm-3429 - Vendor Credential Database Accessed → App-Only Sign-Ins to Customers' Entra ID Tenants → Mailboxes Searched for Secrets → New Credentials Added → Azure Keys Retrieved",
+  "description": "Ivanti says a database of credentials customers shared with its cloud ITSM was accessed. Storm-3429 then signed in to customers' Entra ID tenants as their apps.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2026-12-24",
+  "dateModified": "2026-12-24",
+  "mainEntityOfPage": "https://csoh.org/breaches/ivanti-storm-3429.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Access to Ivanti's ITSM cloud credential database and Storm-3429 sign-ins to customers' Entra ID tenants, first activity December 17, 2026, service suspended December 21, 2026, still open on December 24, 2026",
+    "description": "Ivanti says suspicious activity in its cloud IT Service Management (ITSM) product was first recorded in its WAZ environment on December 17, 2026 and appeared in additional environments from December 20. It identified a database that was accessed and that stored credentials customers had shared with ITSM, suspended every commercial ITSM cloud environment (status post of December 21, 03:22 UTC) and on December 22 told all commercial ITSM customers to treat those credentials as compromised. Ivanti has not said how it was entered and does not currently believe a zero-day was used. Microsoft tracks the actor that used the client secrets as Storm-3429. By Microsoft's account the actor signed in to customers' own Entra ID tenants as their Ivanti integration applications from December 18, with no user and no multifactor authentication, mapped tenants through Microsoft Graph, searched mailboxes for credential words and retrieved selected messages, added client secrets and certificates to other applications in some tenants, and in a subset of tenants retrieved Azure storage account keys and AKS cluster admin credentials. Ivanti states the attack was automated with AI tooling including at least ARTEX and publishes no evidence; Microsoft assesses that an agentic offensive framework was used and names no tool. No source gives the number of customers or tenants affected, no victim organization is named, and the service was still suspended at the last status post read, December 24, 2026 at 20:06 UTC."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Ivanti"
+    },
+    {
+      "@type": "Organization",
+      "name": "Microsoft"
+    },
+    {
+      "@type": "Organization",
+      "name": "Obsidian Security"
+    },
+    {
+      "@type": "Organization",
+      "name": "Expel"
+    },
+    {
+      "@type": "Organization",
+      "name": "Nomios"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cloud Security Alliance"
+    },
+    {
+      "@type": "Thing",
+      "name": "Ivanti IT Service Management (ITSM)"
+    },
+    {
+      "@type": "Thing",
+      "name": "Storm-3429"
+    },
+    {
+      "@type": "Thing",
+      "name": "Microsoft Entra ID"
+    },
+    {
+      "@type": "Thing",
+      "name": "Microsoft Graph"
+    },
+    {
+      "@type": "Thing",
+      "name": "Azure Resource Manager"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Ivanti ITSM / Storm-3429 2026",
+      "item": "https://csoh.org/breaches/ivanti-storm-3429.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Ivanti ITSM / Storm-3429 2026</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Ivanti ITSM / Storm-3429 2026</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="ivanti-storm-3429">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-azure">Azure</span>
+    </div>
+    <h2 class="inc-title">Ivanti ITSM / Storm-3429 - Vendor Credential Database Accessed &rarr; App-Only Sign-Ins to Customers' Entra ID Tenants &rarr; Mailboxes Searched for Secrets &rarr; New Credentials Added &rarr; Azure Keys Retrieved</h2>
+    <p class="inc-summary">Ivanti IT Service Management (ITSM), formerly Ivanti Neurons for ITSM, is a service desk product, and this incident concerns the version Ivanti hosts in its cloud. Customers connect it to their mail and identity systems, and to do that they store <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> in it. Microsoft describes the usual setup for Microsoft 365: each organization registers an application in its own <a class="glossary-link" href="../glossary.html#term-entra-id">Entra ID</a> <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a>, creates a client secret for it and stores "the application's client ID, tenant ID, and secret in Ivanti ITSM". Ivanti says the first suspicious activity was recorded on Thursday, December 17, 2026 in one hosting environment it calls WAZ, and that it began seeing activity in additional environments on December 20. Its advisory says Ivanti identified "a database that was accessed that stored credentials shared with Ivanti ITSM that may have been impacted", and it suspended every commercial ITSM cloud environment. The status page post announcing the suspension is stamped December 21 at 03:22 UTC, which is the evening of December 20 in Ivanti's US Mountain Time. On December 22 Ivanti told all commercial ITSM customers to treat the credentials they had shared as compromised and to rotate them.</p>
+    <p class="inc-summary">Microsoft published its account on December 22. It tracks the actor as Storm-3429, "a designation for the <span class="no-glossary">threat actor</span> responsible for this emerging cluster of activity". By that account the actor used the client secrets to sign in to customers' own Entra ID tenants as the customers' Ivanti integration applications. A sign-in of this kind has no person in it: "the application signs in as itself, with no user, no interactive sign-in, and no multifactor authentication". The earliest successful sign-in Microsoft observed was at 08:13 UTC on December 18, and a broader wave began at 22:16 UTC on December 19. After signing in, the actor mapped tenants through Microsoft Graph, searched mailboxes for credential words and retrieved the messages it selected. In some tenants it added its own client secrets and certificates to other applications and later signed in with them. In a subset of tenants where the applications could also reach Azure, it retrieved <a class="glossary-link" href="../glossary.html#term-storage-account">storage account</a> keys and Azure <a class="glossary-link" href="../glossary.html#term-kubernetes">Kubernetes</a> Service (<a class="glossary-link" href="../glossary.html#term-eks">AKS</a>) cluster admin credentials. So far, every application Microsoft has identified in this activity is registered in the customer's own tenant, so only the customer can rotate, restrict or disable it. Ivanti cannot do that for them.</p>
+    <p class="inc-summary"><strong>Four caveats belong next to the headline.</strong> First, no source says how Ivanti itself was entered. Ivanti's words are that the attack "has abused legitimate functionality" and that "At this time, we do not believe that there is a <span class="no-glossary">Zero-day vulnerability</span> being used in these attacks", with its investigation continuing. It has not said which functionality, when the database was read or whether the stored credentials were encrypted. Second, the scale is given in words and not in counts. Ivanti says it is aware of "one customer whose data from their tenant may have been impacted" (the same sentence read "a handful of customers" when the press quoted the advisory on December 22), that harvested credentials have been used in "a limited number" of customers' environments, and that "hundreds of customers" have reported attempted use, which counts attempts and not successes. No source gives the number of customers with credentials in the database or the number of tenants signed in to, and no victim organization has been named. Third, two parties speak about <a class="glossary-link" href="../glossary.html#term-ai">AI</a> tooling and they do not say the same thing. Ivanti states that this was "an automated attack originating from AI tooling, including at least ARTEX" and publishes no evidence for that. Microsoft writes "we assess that the actor used an agentic offensive framework (AOF) to automate it", names no tool and gives no basis for the assessment. Fourth, the incident is still developing. The suspension was unchanged at the last status post read for this page, December 24 at 20:06 UTC, Ivanti has given no restoration date, and both Ivanti's advisory and Microsoft's post may be revised.</p>
+    <p class="inc-summary"><strong>If your organization stored credentials in Ivanti ITSM or ITAM, the sources agree that it cannot wait.</strong> Rotate now and do not wait for the service to return. Ivanti says so directly and suggests starting with the email and collaboration integrations and the identity and access management integrations. For an Entra ID application, Microsoft's order is to disable sign-in for the <a class="glossary-link" href="../glossary.html#term-service-principal">service principal</a> first and not to delete the enterprise application as a first step, then to remove credentials you did not authorize and replace the compromised ones. Microsoft says tokens issued before sign-in was disabled keep working until they expire, which by default is 60 to 90 minutes for app-only tokens. Replacing a secret while the application stays enabled may leave longer than that. Obsidian saw Continuous Access Evaluation (CAE) tokens on the successful sign-ins, and Microsoft's documentation gives such tokens a life of up to 24 hours unless the service principal is disabled, deleted or flagged as high risk. Putting those two together is this page's reading: no source on the incident does it, and none reports a token used for that long. Look for added credentials on every application in the tenant and not only on the ones named for Ivanti, and rotate anything exposed in mail that was read or might have been read. Microsoft Entra keeps sign-in logs for 7 days with Entra ID Free and for 30 days with P1 or P2, so export them early. The defense section at the foot of this page gives the detail and names the source of each step.</p>
+    <p class="inc-summary"><strong>What this page rests on.</strong> Its sources are Ivanti's advisory and status page, Microsoft's post, write-ups from Obsidian Security, Expel and Nomios describing what each saw in its own customers, a <a class="glossary-link" href="../glossary.html#term-csa">Cloud Security Alliance</a> (CSA) research note and press coverage, all linked below. Times are UTC unless marked. Ivanti's change log uses US Mountain Time (MT), and its entries are given here as Ivanti wrote them. Each start date belongs to the party that saw it: December 17 is Ivanti's date for its own environment, December 18 is Microsoft's earliest observed sign-in in a customer tenant, and December 20 is when Obsidian, Expel and Nomios first saw the activity in their customers. This page names no affected customer, because no source does.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>December 17, 2026</strong> is the day Ivanti says the first activity was recorded, in its WAZ environment; Ivanti gives no time of day and does not say how the environment was entered</div>
+      <div class="inc-stat"><strong>December 18, 08:13 UTC</strong> is the earliest successful service principal sign-in Microsoft observed in a customer tenant, to an application named Ivanti Entra ID Connector</div>
+      <div class="inc-stat"><strong>30 credential types</strong> are in Ivanti's rotation table, by The Hacker News's count; the figure counts kinds of integration, and Ivanti gives no count of customers or of stored credentials</div>
+      <div class="inc-stat"><strong>23 IP addresses</strong>, all announced by one autonomous system and all geolocating to Hong Kong, are the pool Microsoft says the broader sign-in wave came from; each address was used against 13 to 24 tenants, which is a range per address and not a total of tenants</div>
+      <div class="inc-stat"><strong>One customer</strong> is the only one whose tenant data Ivanti says may have been impacted; the same sentence said "a handful of customers" when the press quoted the advisory on December 22</div>
+      <div class="inc-stat"><strong>Hundreds of customers</strong> reported attempted use of the credentials, by Ivanti's account; that counts reports of attempts. Where the credentials were used, Ivanti says only "a limited number" of customers' environments</div>
+      <div class="inc-stat"><strong>December 2028</strong> is when the added client secrets Microsoft could verify were set to expire; the added certificates expire in <strong>January 2027</strong></div>
+      <div class="inc-stat"><strong>60 to 90 minutes</strong> is the default life of an app-only token, so a token issued before sign-in is disabled can keep working for that long (Microsoft). Obsidian saw Continuous Access Evaluation tokens on the successful sign-ins, and Microsoft's documentation says such a token can last <strong>up to 24 hours</strong> unless the service principal is disabled, deleted or flagged as high risk; joining the two is this page's reading and no incident source does it</div>
+      <div class="inc-stat"><strong>7 days</strong> is how long Microsoft Entra keeps sign-in logs with Entra ID Free, and <strong>30 days</strong> with P1 or P2</div>
+      <div class="inc-stat"><strong>Not disclosed</strong> are how Ivanti was entered, when the database was read, how many customers had credentials in it, and how many tenants were signed in to, had mail read, had credentials added or had Azure keys returned</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> Storm-3429 is Microsoft's designation for the actor behind this cluster of activity. No source names a country, a known group or a motive</div>
+    </div>
+    <a class="pm-link" href="https://hub.ivanti.com/s/article/Ivanti-IT-Service-Management-Security-Incident?language=en_US" target="_blank" rel="noopener">📄 Ivanti: Ivanti IT Service Management Security Incident (advisory created December 21, 2026; last modified December 24) ↗</a>
+    <a class="pm-link" href="https://status.ivanticloud.com/incidents/7s1snlgcr914" target="_blank" rel="noopener">📄 Ivanti status page: Ivanti IT Service Management Down (December 21, 2026; latest post read December 24, 20:06 UTC) ↗</a>
+    <a class="pm-link" href="https://www.microsoft.com/en-us/security/blog/2026/12/22/storm-3429-aofs-targets-ivanti-integration-credentials-microsoft-graph-reconnaissance-mailbox-access/" target="_blank" rel="noopener">📄 Microsoft: Storm-3429 uses AOFs and targets Ivanti integration credentials for Microsoft Graph reconnaissance and mailbox access (December 22, 2026) ↗</a>
+    <a class="pm-link" href="https://www.obsidiansecurity.com/incident-watch/ivanti-integration-suspicious-client-secret-sign-ins-in-multiple-customer-tenants" target="_blank" rel="noopener">📄 Obsidian Security: Ivanti Integration: Suspicious Client Secret Sign-Ins In Multiple Customer Tenants (December 21, 2026) ↗</a>
+    <a class="pm-link" href="https://expel.com/blog/ivanti-itsm-incident-entra-app-access/" target="_blank" rel="noopener">📄 Expel: Ivanti ITSM cloud incident: Entra app access via shared secrets (December 22, 2026) ↗</a>
+    <a class="pm-link" href="https://www.nomios.co.uk/news-blog/ivanti-itsm-incident-technical-analysis/" target="_blank" rel="noopener">📄 Nomios: Ivanti ITSM incident: Technical analysis, Microsoft 365 threat hunting and remediation guidance (December 22, 2026) ↗</a>
+    <a class="pm-link" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-storm3429-ivanti-itsm-entra-app-secret-per/" target="_blank" rel="noopener">📄 Cloud Security Alliance: Rotated but Still Resident: Storm-3429's Self-Issued Entra App Secrets (December 23, 2026) ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/1QgZ_hbaVtdrez-4-piFR_TeZpxIJl1wf6-r7zKkLGu0/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/1QgZ_hbaVtdrez-4-piFR_TeZpxIJl1wf6-r7zKkLGu0/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-cred">🗄 Credential Exposure: Ivanti's Credential Database, Entry Not Explained</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A database holding the credentials customers shared with Ivanti ITSM was accessed; Ivanti does not say how it was reached, when it was read or what protected the credentials in it</div>
+        </div>
+        <p class="step-desc">Ivanti's advisory gives the sequence in its own environment. The activity was at first "contained to the WAZ environment with the first activity recorded on Thursday, December 17". Ivanti never expands WAZ, and press coverage reads it as a Washington data center region. At 22:19 UTC on December 18 the status page said: "Due to an ongoing security investigation we are disabling access to all WAZ environments to protect our customer environments." At 15:49 UTC on December 19 it said: "Currently, we believe the suspicious activity is limited to the WAZ landscape." Then, in the advisory's words, "Beginning on December 20, Ivanti began observing activity in additional environments", and the suspension of every commercial ITSM cloud environment was posted at 03:22 UTC on December 21.</p>
+        <p class="step-desc">The reason customers were told to rotate is one sentence in the advisory's FAQ: "Currently, we have identified a database that was accessed that stored credentials shared with Ivanti ITSM that may have been impacted". The advisory's rotation table shows what such a database can hold. The Hacker News counts "30 credential types across mail, directory, business and infrastructure connectors". The rows include client secrets for Microsoft Graph, Exchange and Microsoft Entra ID, Google service-account private keys, LDAP bind-account passwords, SAML certificate private keys, tokens and <a class="glossary-link" href="../glossary.html#term-api">API</a> keys for Azure DevOps, Jira, GitHub, SAP and Salesforce, database and SFTP passwords, and API keys for third-party AI providers. Ivanti notes that the list does not apply to every customer. Each customer has only the integrations it set up.</p>
+        <p class="step-desc">How the database was reached is not public. Ivanti says the attack "has abused legitimate functionality" and does not say which functionality. During containment it stopped its <a class="glossary-link" href="../glossary.html#term-vpn">VPN</a>, BIDS and Anonymous User services, and it tells <a class="glossary-link" href="../glossary.html#term-on-premises">on-premises</a> ITSM customers to suspend Anonymous User functionality as a precaution, but it does not say that any of these was the way in. Of the VPN it says: "We have no indication that there has been malicious activity originating from the VPN". Expel's summary is "It hasn't said how the database was accessed." CSA's is "How the credential database was accessed has not been publicly established." The Hacker News notes that Ivanti patched a separate critical ITSM flaw, <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2026-126124, earlier in December, and writes: "No evidence so far links that flaw, or any other, to this incident".</p>
+        <p class="step-desc">Ivanti also does not date the read. The earliest successful sign-in Microsoft observed in a customer tenant was at 08:13 UTC on December 18 (step 03). If those secrets came from this database, then the read happened before that time. Obsidian assesses "with high confidence" that the sign-ins it saw in its own customers used client secrets harvested in the Ivanti incident; its write-up does not mention the database. No source gives a time for the read. Microsoft's attack chain figure places "Credential exposure" first, ahead of the sign-ins, which is also the order the two timelines imply. The figure words that box as the actor's own step ("Accesses a database of integration credentials"), while the text beneath it says "Ivanti reports that a database containing credentials that customers shared with Ivanti ITSM was accessed". Neither company says in words who read the database, and this page does not either.</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step, because the method of entry is not disclosed. Data from Information Repositories: Databases would describe a read of the database. This page leaves that unmapped as well, because Ivanti says only that the database was accessed and that the credentials may have been impacted, and has not said what was read or copied.</p>
+        <div class="step-code">
+          <span class="hl">Accessed:</span> "a database that was accessed that stored credentials shared with Ivanti ITSM that may have been impacted" (Ivanti's advisory)<br>
+          <span class="hl">First activity:</span> December 17, 2026, in the WAZ environment (Ivanti; no time of day given)<br>
+          <span class="hl">WAZ access disabled:</span> December 18, 22:19 UTC<br>
+          <span class="hl">All commercial ITSM cloud environments suspended:</span> status post of December 21, 03:22 UTC<br>
+          <span class="hl">Stored there:</span> integration credentials; the rotation table lists 30 types<br>
+          <span class="hl">How Ivanti was entered:</span> not disclosed<br>
+          <span class="hl">Which legitimate functionality was abused:</span> not disclosed<br>
+          <span class="hl">Whether the credentials were stored encrypted:</span> not disclosed<br>
+          <span class="hl">When the database was read:</span> not disclosed<br>
+          <span class="hl"><a class="glossary-link" href="../glossary.html#term-zero-day">Zero-day</a>:</span> Ivanti does not believe one was used "At this time"; its investigation is continuing<br>
+          <span class="hl">Why it mattered:</span> one vendor database held long-lived secrets for applications in many customers' tenants; why the access worked is not known<br>
+          <span class="hl">Defend:</span> no source names a control for Ivanti's side. This page's suggestion for customers is an inventory of every credential stored in a vendor's product, with its owner and what it can reach, so that a notice like this one becomes a list to work through
+        </div>
+        <div class="step-tags"><span class="stag">Credential Database Accessed</span><span class="stag">Entry Not Disclosed</span><span class="stag">WAZ Environment</span><span class="stag">30 Credential Types</span><span class="stag">No Technique Mapped</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🧰 Tooling: Scripted Clients, Rotating Cloud Addresses and Two Statements About AI</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The sign-ins came from scripted HTTP clients on rotating cloud-hosted addresses; Ivanti names ARTEX, and Microsoft assesses an agentic framework without naming one</div>
+        </div>
+        <p class="step-desc">Microsoft describes the client side plainly: "The sign-ins came from scripted HTTP clients, not from Ivanti software." Most used the python-requests/2.31.0 <a class="glossary-link" href="../glossary.html#term-user-agent">user agent</a>, and Python-urllib/3.12 and curl/7.88.1 also appeared. Neither Microsoft nor Ivanti treats the user agent as proof. Ivanti's FAQ says: "The client string python-requests/2.31.0 is common and is not an indicator on its own." Obsidian adds the comparison that makes the signal useful. In the history it reviewed, earlier legitimate sign-ins of these applications "came from Microsoft's network and carried either no user agent or, sometimes, RestSharp", so the thing to look for is a client the application has not used before.</p>
+        <p class="step-desc">The broader wave that began on December 19 came, by Microsoft's account, "from a pool of 23 IP addresses, all announced by one autonomous system and all geolocating to Hong Kong". The actor spread its activity across the pool, "using each address against 13 to 24 tenants, which points to automated rotation rather than one main source". The range of 13 to 24 is per address. It is not a count of tenants, and Microsoft gives none. Obsidian identifies the network its customers saw as "ASN 132203 (Aceville and Tencent Cloud hosting addresses)", and Ivanti tells customers to block Tencent-based addresses "as these will not be valid calls from Ivanti solutions".</p>
+        <p class="step-desc">The sources do not agree on geography. Ivanti describes logins "initially originating from Hong Kong, China and Singapore" and later added addresses it places in South Korea. Microsoft places all 23 of its addresses in Hong Kong. Obsidian's geolocate to Hong Kong and Vietnam. Different geolocation databases place the same cloud addresses differently, so this page does not treat the disagreement as evidence of separate activity. Microsoft's caution covers all of it: "Addresses on commercial cloud infrastructure are easy to replace, so don't rely on IP-based indicators alone to find this activity."</p>
+        <p class="step-desc">Two parties make statements about AI tooling, and this page keeps them apart. Ivanti states it as fact: "This has been an automated attack originating from AI tooling, including at least ARTEX, that has abused legitimate functionality." Its FAQ repeats the name: "Due to the nature of the attack by ARTEX, switching to the Disaster Recovery infrastructure was not an option." Ivanti publishes no evidence for the statement, and The Hacker News notes that the advisory names the tool "without publishing evidence for that assessment". The CrowdStrike post that Ivanti links describes ARTEX as "an open-source, multi-agent AI framework originally developed for autonomous <span class="no-glossary">penetration testing</span>".</p>
+        <p class="step-desc">Microsoft's sentence is an assessment: "we assess that the actor used an agentic offensive framework (AOF) to automate it". Its account of Storm-3429 names no tool and states no basis for that assessment. Elsewhere the post describes behaviour that it ties to automation: the even rotation across the address pool, the move from sign-in to <a class="glossary-link" href="../glossary.html#term-reconnaissance">reconnaissance</a> "within minutes", and a mailbox sequence it calls "consistent with an automated workflow". Microsoft does not connect those observations to the framework assessment. CSA puts the limit of the evidence in one line: "The evidence for automation is operational rather than forensic." No source describes tooling, prompts or agent artifacts recovered from this incident.</p>
+        <p class="step-desc">ARTEX is the framework on this site's <a href="storm-0940-connectwise.html">Storm-0940 / ConnectWise</a>, <a href="artex-github-secrets-azure.html">ARTEX / Exposed Secrets</a> and <a href="vapor-panda-artex.html">VAPOR PANDA / ARTEX</a> kill chains. Microsoft's post does not connect Storm-3429 to the actors on those pages. It calls Storm-3429 "a designation for the threat actor responsible for this emerging cluster of activity", and CSA notes that Microsoft "has not attributed it to any nation".</p>
+        <p class="step-desc">No ATT&amp;CK technique is mapped to this step. Acquire Infrastructure: Virtual Private Server would fit rented cloud servers, but no source says how the actor obtained the addresses.</p>
+        <div class="step-code">
+          <span class="hl">Clients:</span> python-requests/2.31.0 (most), Python-urllib/3.12, curl/7.88.1 (Microsoft)<br>
+          <span class="hl">Address pool:</span> 23 addresses, one autonomous system, all geolocating to Hong Kong (Microsoft)<br>
+          <span class="hl">Rotation:</span> each address used against 13 to 24 tenants; a range per address, not a total<br>
+          <span class="hl">Network seen by Obsidian:</span> ASN 132203, Aceville and Tencent Cloud<br>
+          <span class="hl">Ivanti on tooling:</span> "AI tooling, including at least ARTEX"; stated as fact, no evidence published<br>
+          <span class="hl">Microsoft on tooling:</span> "we assess"; an agentic offensive framework, not named; no basis stated, and the post separately describes automated behaviour<br>
+          <span class="hl">Recovered tooling, prompts or agent artifacts:</span> none described by any source<br>
+          <span class="hl">How the addresses were obtained:</span> not stated<br>
+          <span class="hl">Why it worked:</span> an app-only sign-in needs only the client ID, the tenant ID and the secret, so a script on any address can make it<br>
+          <span class="hl">Defend:</span> <a class="glossary-link" href="../glossary.html#term-conditional-access">Conditional Access</a> for workload identities can block a single-tenant application's sign-ins from outside known address ranges (Microsoft, Ivanti); it needs Workload Identities Premium licenses
+        </div>
+        <div class="step-tags"><span class="stag">python-requests/2.31.0</span><span class="stag">23 Addresses, One Autonomous System</span><span class="stag">ARTEX Named by Ivanti</span><span class="stag">Framework Assessed by Microsoft</span><span class="stag">Not Attributed</span><span class="stag">No Technique Mapped</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: App-Only Sign-Ins as Customers' Own Ivanti Applications</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">From December 18 the actor signed in to customers' Entra ID tenants as the customers' own Ivanti integration applications, with client secrets and no user</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">T1199 - Trusted Relationship</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Microsoft explains the integration first. Ivanti ITSM connects to Microsoft 365 and Entra ID through applications that each organization registers in its own tenant. The organization creates a client secret and stores it in Ivanti ITSM with the application's client ID and tenant ID. The integrations Microsoft saw most often read a support mailbox through Microsoft Graph and turn incoming email into tickets, or let people sign in to Ivanti ITSM with their organization's accounts. The mail integrations use application permissions, which is why the sign-in involves no person: "Whoever holds the client secret can request an app-only token and reach anything the application is allowed to access".</p>
+        <p class="step-desc">By Microsoft's telemetry the activity in customer tenants began on December 18: "It started with credential checks against an Ivanti-linked service desk app from a cloud-hosted address." The first confirmed successful sign-in followed at 08:13 UTC, to an application named Ivanti Entra ID Connector, and "Over the next few hours" the activity spread to email and <a class="glossary-link" href="../glossary.html#term-sso">single sign-on</a> applications. The broader wave "began on December 19 at 22:16 UTC and ran for about seven and a half hours", with "a concentrated burst between 01:35 and 01:40" on December 20. Microsoft's timeline bullet for the same wave ends at 01:40 on December 20, which is under three and a half hours after 22:16, so this page uses the start time and the stated duration and notes that the two do not match.</p>
+        <p class="step-desc">Three vendors saw that burst in their own customers. Obsidian recorded sign-ins "between 01:36:28 and 01:37:27 UTC on December 20, 2026, against Ivanti-related Entra ID apps in three customer organizations", with failed attempts at a fourth in the same minute. Expel's table puts its customers' sign-ins at 01:36 to 01:41 UTC. Nomios gives about 01:30 GMT in one post and about 01:38 UTC in another for the same morning.</p>
+        <p class="step-desc">The secrets mostly worked. Microsoft writes: "Most of the actor's sign-in attempts succeeded, which strongly suggests that it held valid client secrets for these applications before the campaign started." The failures returned AADSTS7000215 (invalid client secret) and AADSTS7000222 (expired client secret), which Microsoft says "fits secrets that organizations had already replaced or that had expired". In Obsidian's customers, "we saw four successful and seven failed sign-ins, from nine IP addresses", and in one organization "two different client secrets of the same application were accepted in the same second". An application can hold several valid secrets at once, and the actor held more than one of them there, which is why Obsidian tells customers to delete older secrets as well as the current one.</p>
+        <p class="step-desc">Who can fix this is the part that differs from other vendor incidents. Microsoft states: "So far, every application Microsoft has identified in this activity is a single-tenant application registered in the customer's own tenant." It follows that "only the organization that owns the tenant can rotate, restrict, or disable these registrations". Ivanti cannot revoke anything on a customer's behalf. That is the reverse of the <a href="storm-0940-connectwise.html">Storm-0940 / ConnectWise</a> chain, where the stolen credentials were for the vendor's own application identities and the vendor disabled them itself.</p>
+        <p class="step-desc">Finding the applications takes more than a search for one name. Microsoft saw organizations give their registrations display names such as "Ivanti", "Ivanti Service Manager (ISM)", "Ivanti ITSM Email", and "Ivanti Entra ID Connector", and says "These are not a list of affected Ivanti products". Ivanti's FAQ warns that an organization "may have named these applications after its own service desk" and says to include applications used by staging or test instances.</p>
+        <p class="step-desc">The actor came back. About 17 hours after the first sign-ins, Obsidian saw attempts from 101.32.207.229 between 18:24 and 18:34 UTC and again at 22:21:44 UTC on December 20, aimed only at the three applications whose secrets had worked that morning. By then all three organizations had disabled the application, and every attempt was rejected with error 7000112 (application disabled). Obsidian's reading of such failures is: "They mean someone still holds a secret for it and is still trying."</p>
+        <p class="step-desc">Trusted Relationship and Valid Accounts: Cloud Accounts are Microsoft's own mapping for these sign-ins, and Nomios maps the same two.</p>
+        <div class="step-code">
+          <span class="hl">Sign-in type:</span> app-only, with a client secret; "no user, no interactive sign-in, and no multifactor authentication" (Microsoft)<br>
+          <span class="hl">Earliest successful sign-in Microsoft observed:</span> December 18, 2026, 08:13 UTC, to an application named Ivanti Entra ID Connector<br>
+          <span class="hl">Broader wave:</span> from December 19, 22:16 UTC, "about seven and a half hours"; burst on December 20, 01:35 to 01:40 UTC<br>
+          <span class="hl">Display names seen:</span> "Ivanti", "Ivanti Service Manager (ISM)", "Ivanti ITSM Email", "Ivanti Entra ID Connector"; these are names customers chose<br>
+          <span class="hl">Failed attempts:</span> AADSTS7000215 (invalid client secret), AADSTS7000222 (expired client secret)<br>
+          <span class="hl">After an application is disabled:</span> error 7000112 on each further attempt (Obsidian)<br>
+          <span class="hl">Number of tenants signed in to:</span> not given by any source<br>
+          <span class="hl">Why it worked:</span> a valid, long-lived client secret is all an app-only sign-in needs, and Conditional Access policies that target users do not apply to service principal sign-ins<br>
+          <span class="hl">Defend:</span> disable sign-in for the service principal first, then replace its credentials and delete every secret it no longer needs, older ones included (Microsoft, Obsidian)
+        </div>
+        <div class="step-tags"><span class="stag">App-Only Sign-In</span><span class="stag">Client Secret</span><span class="stag">No User, No <a class="glossary-link" href="../glossary.html#term-mfa">MFA</a></span><span class="stag">Single-Tenant Applications</span><span class="stag">AADSTS7000215</span><span class="stag">T1199</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Discovery: Mapping the Tenant Through Microsoft Graph</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Soon after signing in, the actor mapped each tenant through Microsoft Graph, as far as each application's permissions allowed</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1087/004/" target="_blank" rel="noopener">T1087.004 - Account Discovery: Cloud Account</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1069/003/" target="_blank" rel="noopener">T1069.003 - Permission Groups Discovery: Cloud Groups</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">T1526 - Cloud Service Discovery</a>
+        </div>
+        <p class="step-desc">Microsoft says that across affected tenants "the actor typically moved from sign-in to reconnaissance within minutes". What it asked for followed each application's permissions. Microsoft groups the requests into six categories: the tenant (ID, display name, verified domains, country or region code, creation date), users, groups and directory objects, directory roles and their members, applications and service principals, and, where the application held Microsoft Intune permissions, managed devices and Intune configuration. It gives two examples of the dependence on permissions: the actor "used an Ivanti Entra ID Connector application to enumerate service principals and an Ivanti Service Manager application to inventory devices and Intune configuration".</p>
+        <p class="step-desc">The application category includes owners, app role assignments, permission grants and credential metadata. Microsoft is specific about the limit of that read: "Reading credential metadata doesn't return secret values. Microsoft Graph returns a client secret's value only once, when the secret is created." The actor could learn which applications existed and what they were allowed to do. It could not read their existing secrets this way.</p>
+        <p class="step-desc">Expel and Nomios add request-level detail from their customers. Expel found the same two requests in three investigations, at 01:53 to 01:55 UTC on December 20, "about 17 minutes after sign-in": one for the organization's details and one for a user count. That is slower than Microsoft's "within minutes", and both describe different tenants. Nomios saw an attempt to list the members of the <a class="glossary-link" href="../glossary.html#term-global-administrator">Global Administrator</a> role, which "returned an HTTP 403 response because the application did not have the necessary directory role permissions". Nomios's point from that refusal is to read failed Graph requests as well as successful ones when reconstructing what an application was used for.</p>
+        <p class="step-desc">Account Discovery: Cloud Account and Permission Groups Discovery: Cloud Groups are Microsoft's mapping. Cloud Service Discovery is Nomios's, for requests about the cloud environment itself, and Microsoft's table does not list it. Nomios attaches a caution to its whole table that applies here as well: the mapping "should not be interpreted as evidence that every technique was successfully executed in every affected environment".</p>
+        <div class="step-code">
+          <span class="hl">Categories (Microsoft):</span> tenant; users; groups and directory objects; directory roles; applications and service principals; devices and Intune<br>
+          <span class="hl">Speed:</span> "within minutes" of sign-in (Microsoft); "about 17 minutes after sign-in" in three Expel investigations<br>
+          <span class="hl">Request seen by Expel:</span> GET /v1.0/organization?$select=id,displayName,verifiedDomains,countryLetterCode,createdDateTime<br>
+          <span class="hl">Request seen by Expel:</span> GET /v1.0/users?$top=1&amp;$count=true<br>
+          <span class="hl">Refused:</span> a request for the members of the Global Administrator role, HTTP 403 (Nomios)<br>
+          <span class="hl">Not returned:</span> the values of existing client secrets<br>
+          <span class="hl">Where to look:</span> Microsoft Graph activity logs. Microsoft says <code>MicrosoftGraphActivityLogs</code> in Sentinel needs Entra ID P1 or P2 and holds data only from the time the logs were sent there; it states no such condition for <code>GraphAPIAuditEvents</code> in Defender <a class="glossary-link" href="../glossary.html#term-edr">XDR</a>, so run that query either way<br>
+          <span class="hl">Why it worked:</span> each request used permissions the customer had already granted to the application<br>
+          <span class="hl">Defend:</span> remove Graph permissions the integration does not need (Microsoft, Ivanti, Nomios); Microsoft's hunting query flags reconnaissance across three or more of the six categories within 30 minutes, or two or more when one of them is Intune management activity
+        </div>
+        <div class="step-tags"><span class="stag">Microsoft Graph</span><span class="stag">Six Request Categories</span><span class="stag">Service Principals Enumerated</span><span class="stag">Intune Inventory</span><span class="stag">T1087.004</span><span class="stag">T1069.003</span><span class="stag">T1526</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📥 Collection: Mailboxes Searched for Credential Words, Selected Messages Retrieved</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The actor searched mailboxes for words such as password, secret and vpn, then retrieved the messages it selected by ID; the sources that could see mailboxes report reads only</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1114/002/" target="_blank" rel="noopener">T1114.002 - Email Collection: Remote Email Collection</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/008/" target="_blank" rel="noopener">T1552.008 - Unsecured Credentials: Chat Messages</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1119/" target="_blank" rel="noopener">T1119 - Automated Collection</a>
+        </div>
+        <p class="step-desc">Microsoft describes mail access in two stages. First the actor searched: "Because these applications held application permissions to read mail, the actor could search mailboxes without signing in as any mailbox owner." The search request, shown below, asked for seven terms and returned each matching message's subject, sender, received time, body preview and attachment flag, which let the actor judge messages without opening them. Then it fetched the ones it wanted: "the actor requested the selected messages by their message ID" and received the full body. Microsoft's description of the pattern is "consistent with an automated workflow: search broadly, pick specific messages, and then retrieve their contents".</p>
+        <p class="step-desc">How many mailboxes one application can reach depends on how the customer granted the permission. Microsoft says that with "an application permission such as Mail.ReadWrite, that includes every mailbox in the organization unless access is limited". Nomios reports that the email integration in its investigation "held Microsoft Graph application permissions including Mail.ReadWrite, Mail.Send and User.Read.All". An integration built to read one support mailbox was, in that configuration, able to read any mailbox in the tenant.</p>
+        <p class="step-desc">Expel saw the same seven search terms. In one of its investigations, on December 20 between 18:21 and 18:27 UTC from 101.32.207.229, "the attacker ran 11 searches and 53 message reads, all returning HTTP 200, and another 25 requests were refused with HTTP 403". It adds: "For each mailbox it searched, the attacker read up to six messages in under two seconds." The mailboxes it names are shared ones: "Mailboxes included names like service desk and certificates, with production, staging, and test (UAT) variants". Nomios describes searches of "a shared mailbox".</p>
+        <p class="step-desc">Nobody reports mail being sent, changed or deleted. Expel: "The access we saw was read-only: no sending, deleting, or mailbox rules in the investigations where we had mailbox visibility." Nomios: "All observed requests were read operations." Microsoft's post describes searches and retrieval and nothing else in mailboxes. Those statements cover the tenants each source could see. Microsoft still tells every affected organization to check the mailboxes for new <a class="glossary-link" href="../glossary.html#term-inbox-rule">inbox rules</a>, forwarding and delegated permissions.</p>
+        <p class="step-desc">Two consequences follow. A password or key that sat in a message the actor read is exposed whatever happens to the application afterwards. Microsoft says so directly: "Replacing the application's credentials does not protect credentials that have already been read from mailboxes." And the evidence is uneven. The Sentinel copy of the Microsoft Graph activity logs holds data only from the time a tenant began sending it, and Expel notes that "Exchange audit records show Microsoft front-end IPs, not the attacker's", so a search of mailbox audit records for an attacker address can miss the access.</p>
+        <p class="step-desc">All three techniques are Microsoft's mapping. The name of T1552.008 says chat messages, and the ATT&amp;CK page for it lists email among the communication services it covers.</p>
+        <div class="step-code">
+          <span class="hl">Search (Microsoft):</span> GET https://graph.microsoft.com/v1.0/users/{mailbox}/messages?$search="password" OR "secret" OR vpn OR sql OR "connection string" OR "<span class="no-glossary">api key</span>" OR "passwd"&amp;$select=subject,from,receivedDateTime,bodyPreview,hasAttachments<br>
+          <span class="hl">Retrieve (Microsoft):</span> GET /users/{mailbox}/messages/{message-id}<br>
+          <span class="hl">One Expel investigation:</span> 11 searches and 53 message reads returned HTTP 200; 25 more requests were refused with HTTP 403<br>
+          <span class="hl">Sending, deleting, mailbox rules:</span> none seen by Expel or Nomios in the tenants they could inspect<br>
+          <span class="hl">Number of tenants with mail read:</span> not given by any source<br>
+          <span class="hl">Where to look:</span> the <code>RequestUri</code> field of Microsoft Graph activity logs records the search terms; <code>MailItemsAccessed</code> events in Exchange Online mailbox audit records<br>
+          <span class="hl">Why it worked:</span> a tenant-wide application permission to read mail, held by an integration that needed one mailbox<br>
+          <span class="hl">Defend:</span> limit the application to specific mailboxes with <a class="glossary-link" href="../glossary.html#term-rbac">RBAC</a> for Applications in Exchange Online, and remove the matching tenant-wide grant in Entra ID, because the two are additive (Microsoft)
+        </div>
+        <div class="step-tags"><span class="stag">Mailbox Search</span><span class="stag">Seven Search Terms</span><span class="stag">Mail.ReadWrite</span><span class="stag">Reads Only Reported</span><span class="stag">T1114.002</span><span class="stag">T1552.008</span><span class="stag">T1119</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔐 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: The Actor's Own Secrets and Certificates on Other Applications</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In some tenants the actor added client secrets and certificates to other applications and later signed in with them, so rotating the Ivanti secret alone does not remove it</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">T1098.001 - Account Manipulation: Additional Cloud Credentials</a>
+        </div>
+        <p class="step-desc">Between December 18 and 21, Microsoft observed the actor use the tokens from the original sign-ins "to make Microsoft Graph requests to add credentials to other applications and service principals within the same tenant". Most of those requests did not work. Microsoft's sentence is: "Although most requests failed, Microsoft Graph activity logs and Microsoft Entra directory audit logs confirmed successful client secret additions and certificate updates across multiple tenants." In one case the actor updated certificates after its earlier attempts to add credentials had failed.</p>
+        <p class="step-desc">Microsoft then shows that the new credentials were used. "The newly added secrets we could verify were set to expire in December 2028, and the certificates in January 2027." Later sign-ins from the actor's infrastructure reached several of the affected applications, and "The ServicePrincipalCredentialKeyId values in those sign-in records matched the key IDs of the newly added client secrets, which confirms that the actor set up, and used, access that doesn't depend on the original credentials."</p>
+        <p class="step-desc">This happened in some tenants and not in all. Nomios reports that its investigation "found no evidence of additional application credentials, owners or permissions being added", and neither Obsidian's nor Expel's post reports any. Microsoft gives no count of tenants. No source reports a role assignment or a permission change by the actor. Microsoft tells defenders to look for added owners, app role assignments and consent grants as well, but the only additions it reports observing are credentials. The Hacker News reads one more limit out of Microsoft's post: "It has not reported any use of an added credential after a customer rotated or disabled its original Ivanti integration."</p>
+        <p class="step-desc">The practical effect is on cleanup. A customer that rotates the Ivanti integration's secret and stops there can leave the actor a working credential on an application that has nothing to do with Ivanti. Microsoft's instruction is to "Check for persistence across the whole tenant". CSA calls its version the minimum sequence: "rotate the Ivanti integration secret, delete every unexplained credential on every application, and then confirm that the old credentials fail".</p>
+        <div class="step-code">
+          <span class="hl">Added:</span> client secrets and certificates, on applications and service principals other than the one signed in with<br>
+          <span class="hl">Expiry of the added secrets Microsoft verified:</span> December 2028<br>
+          <span class="hl">Expiry of the added certificates:</span> January 2027<br>
+          <span class="hl">Proof of use:</span> <code>ServicePrincipalCredentialKeyId</code> in later sign-ins matched the key IDs of the added secrets (Microsoft)<br>
+          <span class="hl">Audit log, Sentinel <code>AuditLogs</code>:</span> OperationName == "Add service principal credentials", or OperationName starting with "Update application" and containing "Certificates and secrets management", where the initiator is an application<br>
+          <span class="hl">Tracing:</span> join <code>SignInActivityId</code> in Graph activity logs to <code>UniqueTokenIdentifier</code> in service principal sign-in logs (the field is in the Sentinel table <code>AADServicePrincipalSignInLogs</code>); <code>ClientAuthMethod</code> is 1 for a client secret and 2 for a certificate<br>
+          <span class="hl">Role or permission changes:</span> none reported by any source<br>
+          <span class="hl">Number of tenants:</span> "multiple tenants" (Microsoft); no count<br>
+          <span class="hl">Why it worked:</span> where the requests succeeded, the signed-in application was able to write credentials to other applications; Microsoft's post does not list the permissions involved<br>
+          <span class="hl">Defend:</span> review every application and service principal for credentials added since December 17, 2026, paying attention to ones added by an application and to new secrets expiring in December 2028 (Microsoft)
+        </div>
+        <div class="step-tags"><span class="stag">Added Client Secrets</span><span class="stag">Added Certificates</span><span class="stag">Expiry December 2028</span><span class="stag">Some Tenants Only</span><span class="stag">Survives Rotation of the Ivanti Secret</span><span class="stag">T1098.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">☁️ Azure, in a Subset of Tenants: Storage Account Keys and AKS Admin Credentials Returned</div>
+    <div class="kc-step step-o">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Where the applications could also reach Azure, the actor used Azure Resource Manager to see what was there, then requested storage account keys and AKS cluster admin credentials; no source reports those being used</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 - Cloud Infrastructure Discovery</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/006/" target="_blank" rel="noopener">T1555.006 - Credentials from Password Stores: Cloud Secrets Management Stores</a>
+        </div>
+        <p class="step-desc">Microsoft limits this stage carefully: "In a subset of affected tenants where the compromised applications also had access to Azure resources, the actor used Azure Resource Manager to discover infrastructure and inspect configuration before it called endpoints that return credentials." Two kinds of credential came back. The first was "storage account access keys, which give full access to the account's data and can be used to create <span class="no-glossary">shared access signature</span> (SAS) tokens". The second was "AKS cluster admin credentials, delivered as a <span class="no-glossary">kubeconfig</span> file with cluster-admin access". The actor also listed a role assignment scoped to a <a class="glossary-link" href="../glossary.html#term-key-vault">Key Vault</a>.</p>
+        <p class="step-desc">Key Vault itself is reported as attempts. Microsoft says the actor used scripted clients "to probe Key Vault and tried to list secrets, keys, and certificates", and adds the limit of a list call: "List operations return names and attributes, not secret values or private keys." No source reports a Key Vault secret value being read.</p>
+        <p class="step-desc">What happened next with the storage keys and the <a class="glossary-link" href="../glossary.html#term-kubeconfig">kubeconfig</a> is not in any source. The Hacker News states the gap: "Nothing in the report says those keys or cluster credentials were then used." CSA reads the post the same way and explains why the keys still need their own response: "storage account keys and local cluster-admin credentials sit outside Entra ID's sign-in controls, so evicting the service principal does nothing to them".</p>
+        <p class="step-desc">Microsoft's post includes a timeline figure for one example tenant. The line under its heading reads "From successful service principal sign-in to cloud resource access in 21 minutes". That figure describes a single tenant, and the article's caption for it ends "Timings vary." The same image shows "OneDrive file access" 19 minutes after the sign-in. OneDrive appears only in that figure and nowhere in the text of the report, so this page records it as shown in an image and not otherwise described.</p>
+        <p class="step-desc">Cloud Infrastructure Discovery is Microsoft's mapping for the Resource Manager reads, and Credentials from Password Stores: Cloud Secrets Management Stores is its mapping for the Key Vault attempts. Microsoft maps no technique to the storage key and AKS credential requests. The nearest entry, Unsecured Credentials, is a loose fit, so this page describes those two requests without a technique.</p>
+        <div class="step-code">
+          <span class="hl">Storage account keys:</span> POST /subscriptions/{subscription}/resourceGroups/{resource-group}/providers/Microsoft.Storage/storageAccounts/{account}/listKeys<br>
+          <span class="hl">AKS admin credentials:</span> POST /subscriptions/{subscription}/resourceGroups/{resource-group}/providers/Microsoft.ContainerService/managedClusters/{cluster}/listClusterAdminCredential<br>
+          <span class="hl">Key Vault role assignments:</span> GET /subscriptions/{subscription}/resourceGroups/{resource-group}/providers/Microsoft.KeyVault/vaults/{vault}/providers/Microsoft.Authorization/roleAssignments<br>
+          <span class="hl">Key Vault logs:</span> <code>SecretList</code>, <code>KeyList</code> and <code>CertificateList</code> operations; attempts to list, which return names and attributes and not values<br>
+          <span class="hl">Use of the storage keys or the kubeconfig:</span> not reported by any source<br>
+          <span class="hl">OneDrive file access:</span> shown only in Microsoft's figure of one example tenant, not in the report's text<br>
+          <span class="hl">Number of tenants:</span> "a subset"; no count<br>
+          <span class="hl">Why it worked:</span> the same application identity also had access to Azure resources (Microsoft); the post does not name the roles it held<br>
+          <span class="hl">Defend:</span> CSA's recommendation, where these operations succeeded, is to "regenerate storage account keys, rotate AKS cluster credentials and review Key Vault access"; Microsoft's guidance section has no step for the Azure keys
+        </div>
+        <div class="step-tags"><span class="stag">Azure Resource Manager</span><span class="stag">listKeys</span><span class="stag">listClusterAdminCredential</span><span class="stag">Key Vault List Attempts</span><span class="stag">Use Not Reported</span><span class="stag">T1580</span><span class="stag">T1555.006</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Execution, Not Confirmed: A Run-Command Request to a <a class="glossary-link" href="../glossary.html#term-vm">Virtual Machine</a></div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Azure Resource Manager accepted a run-command request against a virtual machine; Microsoft did not see the output and cannot confirm that the command ran</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1651/" target="_blank" rel="noopener">T1651 - Cloud Administration Command</a>
+        </div>
+        <p class="step-desc">One more Resource Manager operation appears in Microsoft's list: a POST to a virtual machine's <code>runCommand</code> endpoint. Microsoft says Azure Resource Manager "also accepted a request from the actor" concerning a virtual machine, and then states the limit of what it knows: "We did not observe the command's output, so we can't confirm that the command ran." The sentence that describes the request is unclear in the post as published, so this page relies on the operation Microsoft lists and on that second sentence.</p>
+        <p class="step-desc">Microsoft ties the request to the rest of the Azure activity. The Key Vault probing "came from the same application identity that later retrieved storage account keys and sent the virtual machine request, which ties the resource discovery to the <span class="no-glossary">credential access</span> and execution attempts". Microsoft's own word for this is attempts.</p>
+        <p class="step-desc">Cloud Administration Command is this page's mapping and not Microsoft's. Microsoft's technique table has no execution entry. The ATT&amp;CK page for the technique names Azure RunCommand, which is why it is used here, and the tag describes the request that was accepted. It does not say that code ran on the machine. Microsoft does not publish the command, the machine or the number of tenants where a request like this was made.</p>
+        <div class="step-code">
+          <span class="hl">Operation:</span> POST /subscriptions/{subscription}/resourceGroups/{resource-group}/providers/Microsoft.Compute/virtualMachines/{virtual-machine}/runCommand<br>
+          <span class="hl">Accepted by Azure Resource Manager:</span> yes (Microsoft)<br>
+          <span class="hl">Command output:</span> not observed by Microsoft<br>
+          <span class="hl">Whether the command ran:</span> not confirmed<br>
+          <span class="hl">The command, the machine, the number of tenants:</span> not published<br>
+          <span class="hl">Mapping:</span> this page's, for an accepted request; Microsoft maps no execution technique<br>
+          <span class="hl">Why it was possible:</span> the application identity held enough access in Azure for Resource Manager to accept the request; the role is not named<br>
+          <span class="hl">Defend:</span> no source names a control for this request. This page's suggestion is to search the Azure <a class="glossary-link" href="../glossary.html#term-cloudtrail">activity log</a> for run-command operations started by any service principal since December 17, 2026, and to investigate any virtual machine that received one
+        </div>
+        <div class="step-tags"><span class="stag">runCommand</span><span class="stag">Request Accepted</span><span class="stag">Execution Not Confirmed</span><span class="stag">Mapping Is This Page's</span><span class="stag">T1651</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Response: Suspension, Rotation for Every Commercial Customer and a Corrected Indicator List</div>
+    <div class="kc-step step-g">
+      <div class="step-num">09</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Ivanti locked WAZ on December 18 and suspended every commercial ITSM cloud environment on December 21; on December 22 it told all commercial customers to treat shared credentials as compromised; the service was still suspended on December 24</div>
+        </div>
+        <p class="step-desc">Ivanti's containment widened over three days. It disabled access to the WAZ environments at 22:19 UTC on December 18. On December 19 it suspended its BIDS services (15:35 UTC) and removed Anonymous User access in all environments (20:19 UTC), and it removed VPN connectivity globally "As a precaution". The full suspension followed at 03:22 UTC on December 21: "To contain a security incident, Ivanti has proactively suspended ITSM service." Ivanti's ITAM service went with it, because "ITAM is down as well and is the same platform as ITSM". The <a class="glossary-link" href="../glossary.html#term-fedramp">FedRAMP</a> environment "has not been taken offline". Ivanti says that environment shares no resources with the commercial landscape and that it has so far seen no impact there ("Currently, we have not seen any impact to the FedRAMP environment"). Ivanti also applied geographic IP restrictions that block its Neurons agents in Singapore, Beijing, Hong Kong and Shanghai, and says of that side effect: "This impacts products beyond ITSM."</p>
+        <p class="step-desc">The message to customers hardened on December 22. The update Ivanti marks as approximately 7:45 AM MT reads: "The credentials customers have shared below should be considered compromised and should be rotated. This applies to all ITSM commercial customers." The same update says hundreds of customers had reported attempted use of the credentials, and that "Ivanti has not seen compromise of ticket data that resides inside Ivanti ITSM for all but one customer". Expel's comment on the first figure is the right way to read it: "Attempted isn't the same as successful, and Ivanti hasn't said how many attempts worked." Ivanti is also explicit that rotation should not wait for the service: "Yes, you should rotate secrets for third-party services now. The matching update on the Ivanti side can be completed once service is restored."</p>
+        <p class="step-desc">Ivanti's list of suspect addresses changed several times, and one change is a lesson in itself. At 11:55am MT on December 22 Ivanti added five addresses, among them 20.190.144.170 and 40.126.35.153. Expel, writing the same day, left those two out of its own list "because both are registered to Microsoft, and blocking them could disrupt legitimate sign-ins". At 03:39am MT on December 23 Ivanti's change log records that it "removed <span class="no-glossary">false positive</span> Microsoft IPs 20.190.144.170 and 40.126.35.153". A customer that blocked the whole list in between was blocking two addresses registered to Microsoft, which is the outcome Expel had warned about. The list stood at 25 addresses when it was read for this page on December 24, the same number Nomios counted on December 22.</p>
+        <p class="step-desc">Microsoft published its post on December 22 with hunting queries, two Defender XDR alerts and the guidance used in the defense section below. It says "Microsoft Defender Experts MDR has notified affected Defender customers", gives no number, and warns that "The absence of an alert doesn't rule out this activity".</p>
+        <p class="step-desc">The incident was still open when this page was written. The latest status post read, at 20:06 UTC on December 24, repeats the suspension notice, and Ivanti's advisory says: "We do not yet have an estimated time for restoration". An update Ivanti marks as approximately 1:00 PM MT on December 24 adds that "Ivanti will not turn any tenant back on without advance notice to customers", and its FAQ puts that notice at "at least a few days". Still unknown are how Ivanti was entered, how many customers and tenants were affected at each stage, whether the storage keys and cluster credentials were used, whether the virtual machine command ran, and what the one customer Ivanti mentions lost. Ivanti's rotation table also covers credentials for Google, LDAP, SAP, Salesforce, GitHub, SFTP and AI providers, but every observation published so far concerns Microsoft 365, Entra ID and Azure. No source read for this page reports a claim of responsibility, a ransom demand or a leak.</p>
+        <div class="step-code">
+          <span class="hl">December 17:</span> first activity recorded in the WAZ environment (Ivanti)<br>
+          <span class="hl">December 18, 08:13 UTC:</span> earliest successful sign-in Microsoft observed in a customer tenant<br>
+          <span class="hl">December 18, 22:19 UTC:</span> Ivanti disables access to all WAZ environments<br>
+          <span class="hl">December 19, 15:49 UTC:</span> Ivanti: "Currently, we believe the suspicious activity is limited to the WAZ landscape."<br>
+          <span class="hl">December 19, 22:16 UTC:</span> the broader sign-in wave begins (Microsoft)<br>
+          <span class="hl">December 20:</span> Ivanti begins observing activity in additional environments; Obsidian, Expel and Nomios see sign-ins in their customers from about 01:30 UTC<br>
+          <span class="hl">December 21, 03:22 UTC:</span> status page: "To contain a security incident, Ivanti has proactively suspended ITSM service."<br>
+          <span class="hl">December 22, about 7:45 AM MT:</span> Ivanti tells all commercial ITSM customers to treat shared credentials as compromised<br>
+          <span class="hl">December 22:</span> Microsoft publishes its Storm-3429 post<br>
+          <span class="hl">December 23, 03:39am MT:</span> Ivanti removes two Microsoft addresses from its indicator list as false positives<br>
+          <span class="hl">December 24, 20:06 UTC:</span> latest status post read; suspension unchanged, no restoration date<br>
+          <span class="hl">Attribution:</span> Storm-3429 is Microsoft's designation; no country or known group is named
+        </div>
+        <div class="step-tags"><span class="stag">WAZ Locked December 18</span><span class="stag">Suspended December 21, 03:22 UTC</span><span class="stag">All Commercial Customers Told to Rotate</span><span class="stag">Two Microsoft Addresses Listed, Then Removed</span><span class="stag">Still Suspended December 24</span><span class="stag">Not Attributed</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Rotate every credential you stored in Ivanti ITSM or ITAM now, mail and identity first.</strong> Since December 22 Ivanti's instruction covers all commercial ITSM customers, and its advisory gives an order: "Suggested priority: If you need to sequence the work, start with Email &amp; collaboration and <span class="no-glossary">Identity &amp; access management</span>." The remaining categories follow in the order of its table. Do not wait for the service to return. Ivanti's FAQ says: "Yes, you should rotate secrets for third-party services now. The matching update on the Ivanti side can be completed once service is restored." The same applies to credentials shared with ITAM. Ivanti also says that "Inbound traffic to your network that appears to be from ITSM, particularly service principal traffic, should be considered malicious and should be prohibited."</div>
+        <div class="def-item"><strong>Find every application the integration used, whatever it is called.</strong> Microsoft says to review every application whose name or purpose relates to Ivanti and every application whose credentials you stored in Ivanti ITSM. Ivanti adds that the name may be your own service desk's and that staging and test instances count. Microsoft's guidance puts first the applications that connect third-party IT software to Entra ID or Microsoft 365, and the ones with Microsoft Graph application permissions to read mail or user data.</div>
+        <div class="def-item"><strong>Disable sign-in for the service principal first, and do not delete the application.</strong> This is the start of Microsoft's containment order: "Disable sign-in for the affected service principal to stop new tokens from being issued for your tenant. Do not delete the enterprise application as a first step; disabling it stops new sign-ins while keeping its configuration and evidence." If the business cannot do without the integration, Microsoft says to reduce its permissions to the minimum and monitor it closely until it can be disabled. Tokens issued before the change keep working until they expire, "which by default is 60 to 90 minutes for app-only tokens", and Microsoft notes that a token lifetime policy can make them last longer. There is a second reason to disable sign-in and not only replace the secret. Obsidian reports that the successful sign-ins it saw "carried a Continuous Access Evaluation (CAE) token". Microsoft's documentation says "CAE-enabled tokens for workload identities are long-lived tokens (LLTs) with a lifetime of up to 24 hours", that this covers requests sent to Microsoft Graph, and that the events which end such a token early are the service principal being disabled, being deleted or being found at high risk. Replacing a secret is not on that list. Setting Obsidian's observation beside the documentation is this page's reading: no source on the incident joins the two, and none reports a token used for that long. This page's suggestion follows from it: where a secret was replaced on an application that stayed enabled, review that application's Graph activity for a full day after the change and not for 90 minutes. Keep watching the service principal afterwards. Obsidian's customers saw error 7000112 (application disabled) when the actor came back, which shows the secret was still held and still being tried.</div>
+        <div class="def-item"><strong>Then remove credentials you did not authorize and replace the compromised ones.</strong> Microsoft's wording is to "remove credentials that you did not authorize and replace compromised ones". Obsidian adds: "Delete older secrets as well as the current one", because in one of its customers two secrets of the same application were accepted. CSA's minimum sequence ends with a test: "rotate the Ivanti integration secret, delete every unexplained credential on every application, and then confirm that the old credentials fail". Before the integration is switched back on, Microsoft says to "confirm with the vendor that the cause of the exposure has been addressed".</div>
+        <div class="def-item"><strong>Check every application in the tenant for added credentials, not only the Ivanti ones.</strong> The actor's own secrets and certificates were placed on other applications (step 06). Microsoft says to review Entra audit logs from December 17, 2026 onward for "credentials, owners, app role assignments, or consent grants added to any application or service principal" and to remove any you did not authorize. It points to changes made by an application and not by a user, and to new client secrets set to expire in December 2028. In Sentinel's <code>AuditLogs</code> table the operations are <code>Add service principal credentials</code> and the <code>Update application</code> events that involve certificates and secrets management. CSA advises a second pass without the filter for application initiators, so that additions made from user accounts are caught as well.</div>
+        <div class="def-item"><strong>Rotate what was exposed in searched mail.</strong> Microsoft: "Rotate passwords, keys, and VPN and database credentials found in messages that were accessed or might have been accessed." Where the logs cannot show which messages were read, its instruction is: "Where logging gaps prevent reliable scoping, rotate more broadly." A new application secret does nothing for a password that was already read out of a mailbox.</div>
+        <div class="def-item"><strong>If the application could reach Azure, CSA recommends regenerating storage account keys and rotating AKS cluster credentials.</strong> This step has one source. CSA says that in tenants where the Azure operations succeeded, teams should "regenerate storage account keys, rotate AKS cluster credentials and review Key Vault access", because those credentials keep working whatever is done to the service principal. Microsoft's post describes the keys being returned (step 07), but its guidance section has no step for them. The run-command request in step 08 has no sourced remediation at all.</div>
+        <div class="def-item"><strong>Preserve logs now, and hunt from December 17.</strong> Microsoft Entra keeps sign-in logs for 7 days with Entra ID Free and for 30 days with P1 or P2. The Hacker News made the consequence concrete on December 23: "Free-tier logs are kept for 7 days, so the first days' records can start dropping off as soon as tomorrow". By this page's arithmetic, on the 7-day tier the records of December 17 began to drop on December 24, Microsoft's earliest observed sign-in of December 18 drops on December 25, and the wave of December 19 and 20 drops on December 26 and 27. Microsoft says to export the Entra sign-in and audit logs, <a class="glossary-link" href="../glossary.html#term-purview">Microsoft Purview</a> audit records and any Microsoft Graph activity logs, "but do not delay containment while you wait for exports". The sources give different start dates for the hunt. Microsoft and Obsidian say December 17, Nomios says at least December 19, and Ivanti's FAQ says December 20 "and earlier where your logs allow". Microsoft's earliest observed sign-in is December 18, so December 17 is the one that covers everything reported.</div>
+        <div class="def-item"><strong>Know which log answers which question.</strong> Sign-ins are in the service principal sign-in logs: the <code>EntraIdSpnSignInEvents</code> table in Defender XDR, which requires Entra ID P2, or <code>AADServicePrincipalSignInLogs</code> in Sentinel. Look for a success from an unfamiliar address, for repeated failures against several applications from one address, and for the error codes AADSTS7000215, AADSTS7000222, AADSTS700016 and AADSTS700027. What the application then did is in Microsoft Graph activity logs (<code>GraphAPIAuditEvents</code> in Defender XDR, <code>MicrosoftGraphActivityLogs</code> in Sentinel), where the mailbox search terms appear in <code>RequestUri</code>. Microsoft attaches the Entra ID P1 or P2 requirement, and the limit to data from the time the logs were sent, to the Sentinel table only, so a tenant that never set that up should still run the Defender XDR query. Mail access is also in Exchange Online mailbox audit records as <code>MailItemsAccessed</code>, though Nomios and Expel both warn that those records may show Microsoft's addresses and not the caller's. Added credentials are in <code>AuditLogs</code>. Key Vault list attempts appear as <code>SecretList</code>, <code>KeyList</code> and <code>CertificateList</code>. To tie a Graph request to the sign-in that produced its token, join <code>SignInActivityId</code> to <code>UniqueTokenIdentifier</code>; <code>ServicePrincipalCredentialKeyId</code> shows which credential signed in. Microsoft's post names those two fields without a table. Its table references list both in <code>AADServicePrincipalSignInLogs</code>, and list <code>UniqueTokenId</code> and no credential key column for <code>EntraIdSpnSignInEvents</code>, so do the tracing in the Sentinel table where you have it. Microsoft names two Defender XDR alerts, "Failed service principal sign-ins across multiple applications from a suspicious IP address" and "Suspicious service principal sign-in from a threat-associated IP address", and warns that "The absence of an alert doesn't rule out this activity".</div>
+        <div class="def-item"><strong>Treat indicator lists as leads, and check who owns an address before you block it.</strong> Ivanti's list included two Microsoft addresses, 20.190.144.170 and 40.126.35.153, for part of December 22 and 23 before Ivanti removed them as false positives. Expel had declined to list them and wrote: "Don't block them." Microsoft's rule for any match is that "A sign-in from an unfamiliar IP address or location is a reason to investigate, not proof of compromise." Ivanti says the python-requests/2.31.0 client string is not an indicator on its own, and both Ivanti and Microsoft expect the addresses to change. The more durable signal is Obsidian's: a network or a client that this application has never used before.</div>
+        <div class="def-item"><strong>Narrow what the integration can reach before you turn it back on.</strong> Remove Microsoft Graph permissions the integration does not need. Where it needs mail, Microsoft and Nomios say to limit it to specific mailboxes with RBAC for Applications in Exchange Online, and Microsoft adds that the matching tenant-wide grant in Entra ID has to be removed too, because the two are additive and the application otherwise keeps access to every mailbox. Ivanti's FAQ names an Exchange Online application access policy for the same purpose. Nomios notes: "Application access policies are the older approach, and Microsoft advises against creating new ones." To limit where the application can sign in from, Microsoft, Ivanti and CSA all point to Conditional Access for workload identities. It needs Workload Identities Premium licenses, the service principals have to be selected in the policy directly, and Microsoft suggests starting in report-only mode. An ordinary policy will not do it: "Conditional Access policies that target users do not apply to service principal sign-ins."</div>
+        <div class="def-item"><strong>Move away from stored client secrets where the integration allows it, and keep a list of what vendors hold.</strong> Microsoft's last recommendation is to move application sign-ins away from stored client secrets where the integration supports it, shorten credential lifetimes and remove applications that are no longer used, "after confirming with their owners". Nomios says to prefer certificate-based or federated credentials over client secrets where they are supported. No source covers the vendor side, because how Ivanti was entered is not known. This page's suggestion is an inventory of every credential your organization has handed to a vendor's product, recording who owns it, what it can reach and when it was last rotated. With that list, an instruction to treat everything as compromised can be carried out in hours.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://hub.ivanti.com/s/article/Ivanti-IT-Service-Management-Security-Incident?language=en_US" target="_blank" rel="noopener">Ivanti: Ivanti IT Service Management Security Incident, article 000110844 (created December 21, 2026; last modified December 24; read December 24)</a>
+        <a class="src-link" href="https://status.ivanticloud.com/incidents/7s1snlgcr914" target="_blank" rel="noopener">Ivanti status page: Ivanti IT Service Management Down (December 21, 2026, 03:22 UTC; latest post read December 24, 20:06 UTC)</a>
+        <a class="src-link" href="https://status.ivanticloud.com/incidents/sm5vbcd26yyx" target="_blank" rel="noopener">Ivanti status page: WAZ Security Investigation (December 18 to 21, 2026)</a>
+        <a class="src-link" href="https://status.ivanticloud.com/incidents/25bwc1m88sl6" target="_blank" rel="noopener">Ivanti status page: the service disruptions thread for Ivanti IT Service Management (December 18 to 21, 2026)</a>
+        <a class="src-link" href="https://status.ivanticloud.com/incidents/dp9w80gnrp0z" target="_blank" rel="noopener">Ivanti status page: Anonymous User Accounts Disabled (December 19 to 21, 2026)</a>
+        <a class="src-link" href="https://status.ivanticloud.com/incidents/mgdbttgxlzbq" target="_blank" rel="noopener">Ivanti status page: BIDS Service Interruption (December 19 to 21, 2026)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2026/12/22/storm-3429-aofs-targets-ivanti-integration-credentials-microsoft-graph-reconnaissance-mailbox-access/" target="_blank" rel="noopener">Microsoft Security Blog: Storm-3429 uses AOFs and targets Ivanti integration credentials for Microsoft Graph reconnaissance and mailbox access (December 22, 2026)</a>
+        <a class="src-link" href="https://www.obsidiansecurity.com/incident-watch/ivanti-integration-suspicious-client-secret-sign-ins-in-multiple-customer-tenants" target="_blank" rel="noopener">Obsidian Security: Ivanti Integration: Suspicious Client Secret Sign-Ins In Multiple Customer Tenants (December 21, 2026)</a>
+        <a class="src-link" href="https://expel.com/blog/ivanti-itsm-incident-entra-app-access/" target="_blank" rel="noopener">Expel: Ivanti ITSM cloud incident: Entra app access via shared secrets (December 22, 2026)</a>
+        <a class="src-link" href="https://www.nomios.co.uk/news-blog/ivanti-itsm-incident-technical-analysis/" target="_blank" rel="noopener">Nomios UK: Ivanti ITSM incident: Technical analysis, Microsoft 365 threat hunting and remediation guidance (December 22, 2026)</a>
+        <a class="src-link" href="https://www.nomios.co.uk/news-blog/ivanti-itsm-incident-nomios-soc-findings-guidance/" target="_blank" rel="noopener">Nomios UK: Ivanti ITSM incident: Nomios SOC findings and guidance (December 21, 2026)</a>
+        <a class="src-link" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-storm3429-ivanti-itsm-entra-app-secret-per/" target="_blank" rel="noopener">Cloud Security Alliance: Rotated but Still Resident: Storm-3429's Self-Issued Entra App Secrets (December 23, 2026)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/hackers-behind-ivanti-breach-signed-in.html" target="_blank" rel="noopener">The Hacker News: Hackers Behind Ivanti Breach Signed In to Microsoft Tenants Using App Secrets They Created (December 23, 2026)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/ivanti-takes-cloud-itsm-offline-after.html" target="_blank" rel="noopener">The Hacker News: Ivanti Takes Cloud ITSM Offline After Attackers Use Stolen Credentials to Access Microsoft 365 (page dated December 21, 2026; updated since)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/ivanti-suspends-itsm-cloud-environments-after-ai-powered-cyberattack/" target="_blank" rel="noopener">BleepingComputer: Ivanti shuts down ITSM cloud services after AI-driven cyberattack (December 22, 2026; quotes the advisory's earlier wording)</a>
+        <a class="src-link" href="https://www.securityweek.com/ivanti-halts-itsm-cloud-in-response-to-ai-assisted-cyberattack/" target="_blank" rel="noopener">SecurityWeek: Ivanti Halts ITSM Cloud in Response to AI-Assisted Cyberattack (December 22, 2026; quotes the advisory's earlier wording)</a>
+        <a class="src-link" href="https://cyberscoop.com/ivanti-itsm-cloud-offline-artex-ai-attack-storm-3429/" target="_blank" rel="noopener">CyberScoop: Ivanti takes ITSM cloud offline after automated attack using AI tools (December 22, 2026; updated December 23)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-continuous-access-evaluation-workload" target="_blank" rel="noopener">Microsoft Learn: Continuous access evaluation for workload identities in Microsoft Entra ID (product documentation, read December 24, 2026)</a>
+        <a class="src-link" href="https://www.crowdstrike.com/en-us/blog/rise-of-artex-how-security-leaders-must-respond/" target="_blank" rel="noopener">CrowdStrike: The Rise of ARTEX: How Security Leaders Must Respond (linked from Ivanti's advisory; used here only for what ARTEX is; does not mention this incident)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">MITRE T1199</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1087/004/" target="_blank" rel="noopener">MITRE T1087.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1069/003/" target="_blank" rel="noopener">MITRE T1069.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">MITRE T1526</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1114/002/" target="_blank" rel="noopener">MITRE T1114.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/008/" target="_blank" rel="noopener">MITRE T1552.008</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1119/" target="_blank" rel="noopener">MITRE T1119</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">MITRE T1098.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">MITRE T1580</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/006/" target="_blank" rel="noopener">MITRE T1555.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1651/" target="_blank" rel="noopener">MITRE T1651</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../iam.html">IAM &amp; cloud identity</a>
+    <a class="src-link" href="../azure-security.html">Azure security</a>
+    <a class="src-link" href="../saas-security.html">SaaS security (SSPM)</a>
+    <a class="src-link" href="../cloud-logging.html">Logging &amp; telemetry</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="redis-ci-backups.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
