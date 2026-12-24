@@ -387,20 +387,24 @@ def style_findings(deck: Deck) -> list[str]:
 # ---------------------------------------------------------------------------
 
 DECK_ATTR = "data-howto-deck"
-# A deck line is one <p> carrying data-howto-deck, alone on its line and
-# closed on that line. Nothing it matches can reach past the line, so
-# removing a match never takes other page content with it.
+# A deck line is one <p> or <details> carrying data-howto-deck, alone on its
+# line and closed on that line. Nothing it matches can reach past the line,
+# so removing a match never takes other page content with it. A guide with a
+# deck holds two: the slides line and, under it, the closed preview panel.
 DECK_LINE_RE = re.compile(
-    r"^[ \t]*<p[^>\n]*\bdata-howto-deck\b[^>\n]*>(?:(?!</p>)[^\n])*</p>[ \t]*(?:\n|\Z)",
+    r"^[ \t]*<(p|details)(?=[\s>])[^>\n]*\bdata-howto-deck\b[^>\n]*>"
+    r"(?:(?!</\1>)[^\n])*</\1>[ \t]*(?:\n|\Z)",
     re.MULTILINE,
 )
-INFO_BOX_OPEN = '<div class="info-box--blue">'
-# The first info box as --stamp edits it: the opening tag ends its line, no
-# line inside opens or closes a div, and the box closes on a line starting
-# with </div>. The match ends where the deck line goes. Any other shape is
-# refused rather than guessed at.
-INFO_BOX_RE = re.compile(
-    re.escape(INFO_BOX_OPEN) + r"[ \t]*\n(?:(?:(?!</?div\b)[^\n])*\n)*?(?=[ \t]*</div>)"
+LINE_SHAPE = "(one <p> or <details> alone on its line, closed on that line)"
+# Where the deck lines go: right after the page-meta line (the "Last
+# updated" line) at the top of <main>, so a reader meets the slides before
+# the guide's first box. That line must be a whole line, closed on it; any
+# other shape is refused rather than guessed at.
+MAIN_OPEN_RE = re.compile(r"<main\b[^>]*>", re.IGNORECASE)
+PAGE_META_OPEN = '<p class="page-meta">'
+PAGE_META_LINE_RE = re.compile(
+    r"^([ \t]*)" + re.escape(PAGE_META_OPEN) + r"(?:(?!</p>)[^\n])*</p>[ \t]*\n", re.MULTILINE
 )
 PRESENTATION_RE = re.compile(r"docs\.google\.com/presentation\b")
 # A Google Drive file id. Anything else in the mapping would be written into
@@ -416,49 +420,54 @@ def outline_sha256(deck: Deck) -> str:
     return hashlib.sha256(deck.resolved_text.encode("utf-8")).hexdigest()
 
 
-def deck_line_html(pres_id: str) -> str:
+META_INDENT = " " * 8
+
+
+def deck_line_html(pres_id: str, indent: str = META_INDENT) -> str:
+    """The two lines --stamp writes on a guide page: the slides line, in the
+    page-meta style of the line above it, and the closed preview panel."""
     base = f"https://docs.google.com/presentation/d/{pres_id}"
     ext = 'target="_blank" rel="noopener noreferrer"'
     licence = "https://creativecommons.org/licenses/by-nc/4.0/"
     return (
-        '            <p class="u-mt-075" data-howto-deck><strong>Slides:</strong> '
+        f'{indent}<p class="page-meta" {DECK_ATTR}><strong>Slides:</strong> '
         f'<a href="{base}/export/pdf" {ext}>download the PDF</a> or '
         f'<a href="{base}/copy" {ext}>make your own editable copy</a> '
         "(copying needs a Google account). The slides are licensed "
-        f'<a href="{licence}" {ext}>CC BY-NC 4.0</a>.</p>'
+        f'<a href="{licence}" {ext}>CC BY-NC 4.0</a>.</p>\n'
+        f"{indent}" + preview_html(pres_id, DECK_ATTR, "Preview of this page's slides")
     )
 
 
 def loose_deck_markup(html: str) -> int:
     """data-howto-deck mentions that are not part of a whole deck line: a
-    line missing its </p>, one written inline after other markup, or two on
-    one line. --stamp cannot remove these without guessing."""
+    line missing its closing tag, one written inline after other markup, or
+    two on one line. --stamp cannot remove these without guessing."""
     return DECK_LINE_RE.sub("", html).count(DECK_ATTR)
 
 
 def _insert_deck_line(html: str, pres_id: str) -> str:
-    start = html.find(INFO_BOX_OPEN)
-    if start < 0:
-        raise ValueError(f"no {INFO_BOX_OPEN} to hold the deck line")
-    m = INFO_BOX_RE.match(html, start)
-    if not m:
+    main = MAIN_OPEN_RE.search(html)
+    m = PAGE_META_LINE_RE.search(html, main.end()) if main else None
+    if m is None:
         raise ValueError(
-            f"the first {INFO_BOX_OPEN} must end its line, hold no other div, and "
-            "close on a line starting with </div>"
+            f"no {PAGE_META_OPEN} line in <main> to put the deck lines after (it must "
+            "be alone on its line and closed on that line)"
         )
-    return html[: m.end()] + deck_line_html(pres_id) + "\n" + html[m.end():]
+    return html[: m.end()] + deck_line_html(pres_id, m.group(1)) + "\n" + html[m.end():]
 
 
 def stamp_page(html: str, pres_id: str | None) -> str:
     """The page as --stamp writes it: every deck line removed, then, when
-    pres_id is given, one deck line last in the first info box. Raises
-    ValueError when the page holds deck markup that is not a whole deck
-    line, or the info box is not in the shape it can edit."""
+    pres_id is given, the slides line and its preview right after the
+    page-meta line at the top of <main>. Raises ValueError when the page
+    holds deck markup that is not a whole deck line, or has no page-meta
+    line to put them after."""
     loose = loose_deck_markup(html)
     if loose:
         raise ValueError(
-            f"{loose} {DECK_ATTR} mention(s) outside a whole deck line (one <p> "
-            "alone on its line, closed on that line); fix the markup by hand"
+            f"{loose} {DECK_ATTR} mention(s) outside a whole deck line "
+            f"{LINE_SHAPE}; fix the markup by hand"
         )
     if pres_id is not None and not PRES_ID_RE.fullmatch(pres_id):
         raise ValueError(f"{pres_id!r} is not a Google Slides presentation id")
@@ -474,21 +483,21 @@ def _entry_id(entry) -> str | None:
 
 def link_findings(slug: str, html: str, mapping: dict) -> list[str]:
     """Disagreements between a guide page's deck markup and the mapping. A
-    page in the mapping must hold exactly the one deck line --stamp writes,
-    last in its first info box; a page outside it must hold no deck markup.
-    Any Google Slides link outside the deck line is a finding either way."""
+    page in the mapping must hold exactly the two deck lines --stamp writes
+    (the slides line, then its preview), right after the page-meta line in
+    <main>; a page outside it must hold no deck markup. Any Google Slides
+    link outside the deck lines is a finding either way."""
     page = f"howto/{slug}.html"
     findings: list[str] = []
-    lines = DECK_LINE_RE.findall(html)
+    lines = [m.group(0) for m in DECK_LINE_RE.finditer(html)]
     rest = DECK_LINE_RE.sub("", html)
     loose = rest.count(DECK_ATTR)
     if loose:
         findings.append(
-            f"{page}: {loose} {DECK_ATTR} mention(s) outside a whole deck line "
-            "(one <p> alone on its line, closed on that line)"
+            f"{page}: {loose} {DECK_ATTR} mention(s) outside a whole deck line {LINE_SHAPE}"
         )
     if PRESENTATION_RE.search(rest) and not loose:
-        findings.append(f"{page}: links a Google Slides deck outside its deck line")
+        findings.append(f"{page}: links a Google Slides deck outside its deck lines")
     entry = mapping.get(slug)
     if entry is None:
         if lines:
@@ -497,12 +506,12 @@ def link_findings(slug: str, html: str, mapping: dict) -> list[str]:
     pres_id = _entry_id(entry)
     if pres_id is None:
         return findings  # mapping_findings reports the entry itself
-    want = deck_line_html(pres_id)
+    want = [w.strip() for w in deck_line_html(pres_id).split("\n")]
     if not lines and not loose:
         findings.append(f"{page}: {slug!r} is in the mapping but the page has no deck line")
-    elif len(lines) > 1:
-        findings.append(f"{page}: has {len(lines)} deck lines; it must have exactly one")
-    elif lines and lines[0].rstrip() != want:
+    elif len(lines) > len(want):
+        findings.append(f"{page}: has {len(lines)} deck lines; it must have exactly {len(want)}")
+    elif lines and [x.strip() for x in lines] != want:
         findings.append(
             f"{page}: deck line is not the one --stamp writes for mapping id {pres_id!r}"
         )
@@ -510,8 +519,8 @@ def link_findings(slug: str, html: str, mapping: dict) -> list[str]:
         try:
             if _insert_deck_line(rest, pres_id) != html:
                 findings.append(
-                    f"{page}: deck line is not where --stamp puts it (last in the "
-                    "first info box); run --stamp"
+                    f"{page}: deck line is not where --stamp puts it (right after the "
+                    "page-meta line in <main>); run --stamp"
                 )
         except ValueError as e:
             findings.append(f"{page}: {e}")
@@ -1587,9 +1596,12 @@ def _case_section_missing(tmp: Path) -> None:
 ID_A = "1" + "A" * 43
 ID_B = "1" + "B" * 43
 
+META_LINE = '        <p class="page-meta"><time datetime="2026-01-02">Last updated <strong>2026-01-02</strong></time></p>\n'
+INFO_BOX_LINE = '        <div class="info-box--blue">\n'
 INFO_PAGE = (
     "<main>\n"
-    '        <div class="info-box--blue">\n'
+    + META_LINE
+    + INFO_BOX_LINE +
     "            <p><strong>Time:</strong> 1 hour</p>\n"
     '            <p class="u-mt-075"><strong>How this page was checked:</strong> run.</p>\n'
     "        </div>\n"
@@ -1599,12 +1611,6 @@ INFO_PAGE = (
     "        </section>\n"
     "</main>\n"
 )
-INFO_PAGE_BARE = INFO_PAGE.replace(
-    '            <p class="u-mt-075"><strong>How this page was checked:</strong> run.</p>\n',
-    "",
-)
-
-
 def _deck_lines(html: str) -> list[str]:
     return [ln for ln in html.split("\n") if "data-howto-deck" in ln]
 
@@ -1616,41 +1622,6 @@ def _plant(s: str, old: str, new: str) -> str:
     return out
 
 
-def _case_stamp_insert(tmp: Path) -> None:
-    out = stamp_page(INFO_PAGE, ID_A)
-    lines = out.split("\n")
-    assert _deck_lines(out) == [deck_line_html(ID_A)], out
-    assert lines[4] == deck_line_html(ID_A) and lines[5] == "        </div>", out
-
-
-def _case_stamp_no_checked_line(tmp: Path) -> None:
-    out = stamp_page(INFO_PAGE_BARE, ID_A)
-    lines = out.split("\n")
-    assert lines[3] == deck_line_html(ID_A) and lines[4] == "        </div>", out
-
-
-def _case_stamp_idempotent(tmp: Path) -> None:
-    once = stamp_page(INFO_PAGE, ID_A)
-    assert stamp_page(once, ID_A) == once
-
-
-def _case_stamp_new_id(tmp: Path) -> None:
-    out = stamp_page(stamp_page(INFO_PAGE, ID_A), ID_B)
-    assert _deck_lines(out) == [deck_line_html(ID_B)], out
-
-
-def _case_stamp_remove(tmp: Path) -> None:
-    assert stamp_page(stamp_page(INFO_PAGE, ID_A), None) == INFO_PAGE
-
-
-def _case_stamp_no_info_box(tmp: Path) -> None:
-    try:
-        stamp_page("<main><p>none</p></main>", ID_A)
-    except ValueError:
-        return
-    raise AssertionError("expected ValueError")
-
-
 def _stamp_refused(html: str, pres_id: str | None, needle: str) -> None:
     try:
         stamp_page(html, pres_id)
@@ -1660,14 +1631,58 @@ def _stamp_refused(html: str, pres_id: str | None, needle: str) -> None:
     raise AssertionError(f"stamp_page accepted a page it should refuse ({needle})")
 
 
+def _case_stamp_insert(tmp: Path) -> None:
+    """The slides line and the closed preview go right under the page-meta
+    line at the top of <main>, at its indentation, above the info box."""
+    out = stamp_page(INFO_PAGE, ID_A)
+    lines = out.split("\n")
+    slides, preview = deck_line_html(ID_A).split("\n")
+    assert _deck_lines(out) == [slides, preview], out
+    assert lines[1] + "\n" == META_LINE and lines[2:4] == [slides, preview], out
+    assert lines[4] + "\n" == INFO_BOX_LINE, out
+    assert slides.startswith('        <p class="page-meta" data-howto-deck><strong>Slides:</strong> '), slides
+    embed = f"https://docs.google.com/presentation/d/{ID_A}/embed"
+    assert preview.startswith('        <details class="deck-preview" data-howto-deck><summary>'), preview
+    assert f'<iframe data-src="{embed}" title="Preview of this page\'s slides" allowfullscreen>' in preview, preview
+    assert " src=" not in preview, "a closed preview must request nothing from Google"
+    assert " open" not in preview.split(">", 1)[0], "the preview must start closed"
+
+
+def _case_stamp_idempotent(tmp: Path) -> None:
+    once = stamp_page(INFO_PAGE, ID_A)
+    assert stamp_page(once, ID_A) == once
+
+
+def _case_stamp_new_id(tmp: Path) -> None:
+    out = stamp_page(stamp_page(INFO_PAGE, ID_A), ID_B)
+    assert _deck_lines(out) == deck_line_html(ID_B).split("\n"), out
+
+
+def _case_stamp_remove(tmp: Path) -> None:
+    assert stamp_page(stamp_page(INFO_PAGE, ID_A), None) == INFO_PAGE
+
+
+def _case_stamp_no_page_meta(tmp: Path) -> None:
+    _stamp_refused("<main><p>none</p></main>", ID_A, "page-meta")
+    # A page-meta line above <main> is not the one the deck line goes after.
+    above = _plant(INFO_PAGE, "<main>\n" + META_LINE, META_LINE + "<main>\n")
+    _stamp_refused(above, ID_A, "page-meta")
+
+
 def _case_stamp_normal_form(tmp: Path) -> None:
-    """--stamp writes one line, last in the info box, whatever was there."""
+    """--stamp writes one slides line and one preview under the page-meta
+    line, whatever deck lines were on the page and wherever they sat."""
     good = stamp_page(INFO_PAGE, ID_A)
     line = deck_line_html(ID_A) + "\n"
     extra = _plant(good, "</main>\n", line + "</main>\n")
     second = _plant(good, "</main>\n", deck_line_html(ID_B) + "\n</main>\n")
     moved = _plant(_plant(good, line, ""), '        <section id="intro">\n', line + '        <section id="intro">\n')
-    for planted in (extra, second, moved):
+    no_preview = _plant(good, line.split("\n")[1] + "\n", "")
+    in_info_box = _plant(
+        INFO_PAGE, "run.</p>\n",
+        'run.</p>\n            <p class="u-mt-075" data-howto-deck><strong>Slides:</strong> x</p>\n',
+    )
+    for planted in (extra, second, moved, no_preview, in_info_box):
         assert stamp_page(planted, ID_A) == good, planted
         assert stamp_page(planted, None) == INFO_PAGE, planted
 
@@ -1679,20 +1694,24 @@ def _case_stamp_refuses_unclosed_line(tmp: Path) -> None:
     broken = _plant(good, "CC BY-NC 4.0</a>.</p>\n", "CC BY-NC 4.0</a>.\n")
     _stamp_refused(broken, ID_A, "outside a whole deck line")
     _stamp_refused(broken, None, "outside a whole deck line")
+    unclosed_preview = _plant(good, "</noscript></details>\n", "</noscript>\n")
+    _stamp_refused(unclosed_preview, ID_A, "outside a whole deck line")
     inline = _plant(
         INFO_PAGE, '<div class="info-box--blue">\n',
-        '<div class="info-box--blue">' + deck_line_html(ID_A).strip() + "\n",
+        '<div class="info-box--blue">' + deck_line_html(ID_A).split("\n")[0].strip() + "\n",
     )
     _stamp_refused(inline, None, "outside a whole deck line")
     two_on_a_line = _plant(good, ".</p>\n", ".</p>" + deck_line_html(ID_B).strip() + "\n")
     _stamp_refused(two_on_a_line, ID_A, "outside a whole deck line")
 
 
-def _case_stamp_refuses_info_box_shape(tmp: Path) -> None:
-    joined = _plant(INFO_PAGE, "run.</p>\n        </div>\n", "run.</p></div>\n")
-    _stamp_refused(joined, ID_A, "first")
-    nested = _plant(INFO_PAGE, "            <p><strong>Time", "            <div>x</div>\n            <p><strong>Time")
-    _stamp_refused(nested, ID_A, "first")
+def _case_stamp_refuses_page_meta_shape(tmp: Path) -> None:
+    """The page-meta line must be a whole line: one sharing its line with
+    other markup, or left open, is refused rather than guessed at."""
+    joined = _plant(INFO_PAGE, META_LINE + INFO_BOX_LINE, META_LINE.rstrip("\n") + INFO_BOX_LINE.lstrip())
+    _stamp_refused(joined, ID_A, "page-meta")
+    unclosed = _plant(INFO_PAGE, "</time></p>\n", "</time>\n")
+    _stamp_refused(unclosed, ID_A, "page-meta")
     # Control: the same page in the expected shape stamps.
     assert deck_line_html(ID_A) in stamp_page(INFO_PAGE, ID_A)
 
@@ -1725,12 +1744,26 @@ def _case_links_every_line(tmp: Path) -> None:
     m = {"g": {"id": ID_A}}
     assert link_findings("g", good, m) == []
     line = deck_line_html(ID_A) + "\n"
+    slides, preview = deck_line_html(ID_A).split("\n")
     planted = {
-        "duplicate": (_plant(good, "</main>\n", line + "</main>\n"), "2 deck lines"),
-        "second id": (_plant(good, "</main>\n", deck_line_html(ID_B) + "\n</main>\n"), "2 deck lines"),
+        "duplicate": (_plant(good, "</main>\n", line + "</main>\n"), "4 deck lines"),
+        "second id": (_plant(good, "</main>\n", deck_line_html(ID_B) + "\n</main>\n"), "4 deck lines"),
         "moved": (
             _plant(_plant(good, line, ""), '        <section id="intro">\n', line + '        <section id="intro">\n'),
             "not where --stamp puts it",
+        ),
+        "in the info box": (
+            _plant(_plant(good, line, ""), "        </div>\n", line + "        </div>\n"),
+            "not where --stamp puts it",
+        ),
+        "no preview": (_plant(good, preview + "\n", ""), "not the one --stamp writes"),
+        "no slides line": (_plant(good, slides + "\n", ""), "not the one --stamp writes"),
+        "preview first": (
+            _plant(good, slides + "\n" + preview + "\n", preview + "\n" + slides + "\n"),
+            "not the one --stamp writes",
+        ),
+        "preview of another deck": (
+            _plant(good, preview, deck_line_html(ID_B).split("\n")[1]), "not the one --stamp writes",
         ),
         "unclosed": (_plant(good, "CC BY-NC 4.0</a>.</p>\n", "CC BY-NC 4.0</a>.\n"), "outside a whole deck line"),
     }
@@ -1744,7 +1777,7 @@ def _case_links_unmapped_markup(tmp: Path) -> None:
     link anywhere, inline or not."""
     inline = _plant(
         INFO_PAGE, '<div class="info-box--blue">\n',
-        '<div class="info-box--blue">' + deck_line_html(ID_A).strip() + "\n",
+        '<div class="info-box--blue">' + deck_line_html(ID_A).split("\n")[0].strip() + "\n",
     )
     f = link_findings("g", inline, {})
     assert any("outside a whole deck line" in x for x in f), f
@@ -1865,7 +1898,7 @@ def _snapshot(root: Path) -> dict[str, str]:
 def _case_stamp_all_or_nothing(tmp: Path) -> None:
     """One page --stamp cannot stamp stops the run before anything is
     written, and every error is listed, not just the first."""
-    pages = {"aa": "<main><p>no info box</p></main>\n", "bb": INFO_PAGE, "cc": "<main></main>\n"}
+    pages = {"aa": "<main><p>no page-meta line</p></main>\n", "bb": INFO_PAGE, "cc": "<main></main>\n"}
     _tree(tmp, {s: _outline(s) for s in pages}, pages, {s: _entry() for s in pages})
     before = _snapshot(tmp)
     with _rooted(tmp):
@@ -1888,7 +1921,7 @@ def _case_stamp_all_or_nothing(tmp: Path) -> None:
 def _case_record_refusals(tmp: Path) -> None:
     """--record validates its arguments and the pages before it writes, so a
     refusal leaves the mapping and every page untouched."""
-    pages = {"aa": "<main><p>no info box</p></main>\n", "bb": INFO_PAGE}
+    pages = {"aa": "<main><p>no page-meta line</p></main>\n", "bb": INFO_PAGE}
     _tree(tmp, {s: _outline(s) for s in pages}, pages, {})
     before = _snapshot(tmp)
     with _rooted(tmp):
@@ -2276,14 +2309,13 @@ CASES: list = [
     ("section_with_markup", _case_section_with_markup),
     ("section_missing", _case_section_missing),
     ("stamp_insert", _case_stamp_insert),
-    ("stamp_no_checked_line", _case_stamp_no_checked_line),
     ("stamp_idempotent", _case_stamp_idempotent),
     ("stamp_new_id", _case_stamp_new_id),
     ("stamp_remove", _case_stamp_remove),
-    ("stamp_no_info_box", _case_stamp_no_info_box),
+    ("stamp_no_page_meta", _case_stamp_no_page_meta),
     ("stamp_normal_form", _case_stamp_normal_form),
     ("stamp_refuses_unclosed_line", _case_stamp_refuses_unclosed_line),
-    ("stamp_refuses_info_box_shape", _case_stamp_refuses_info_box_shape),
+    ("stamp_refuses_page_meta_shape", _case_stamp_refuses_page_meta_shape),
     ("stamp_refuses_bad_id", _case_stamp_refuses_bad_id),
     ("links_unmapped_line", _case_links_unmapped_line),
     ("links_missing_line", _case_links_missing_line),
