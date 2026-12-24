@@ -1032,7 +1032,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 
 | Script | What it does | Docs |
 |---|---|---|
-| `build_howto_decks.py` | Parses the how-to deck outlines in `tools/decks/`, enforces the deck style limits (`--check` in CI), builds `.pptx` files and stamps each guide's deck links from `tools/decks/published.json`. Rendering lives in `howto_deck_render.py` | [README](tools/DECKS_README.md) |
+| `build_howto_decks.py` | Parses the how-to deck outlines in `tools/decks/`, enforces the deck style limits (`--check` in CI), builds `.pptx` files and stamps each guide's deck links and slide preview from `tools/decks/published.json`. Rendering lives in `howto_deck_render.py` | [README](tools/DECKS_README.md) |
 | `build_breach_decks.py` | The same for the breach kill chain decks in `tools/decks/breaches/`, with each outline gated against its breach page. Rendering lives in `breach_deck_render.py` | [README](tools/DECKS_README.md#breach-kill-chain-decks) |
 | `build_topic_decks.py` | The same for the topic decks in `tools/decks/topics/`, built on the breach deck builder. Rendering lives in `topic_deck_render.py` | [README](tools/DECKS_README.md#topic-outline-format) |
 | `build_beginner_decks.py` | The same for the beginner kill chain decks in `tools/decks/beginner/`, built on the breach deck builder with a beginner page model and gate. Rendering lives in `beginner_deck_render.py` | [README](tools/DECKS_README.md#beginner-kill-chain-decks) |

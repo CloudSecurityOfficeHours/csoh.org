@@ -2,9 +2,10 @@
 
 Each guide in `howto/` can have a slide deck, written as a plain-text outline
 in `tools/decks/`, built into a .pptx, published to Google Slides, and linked
-from the guide's info box. Outlines, the mapping file and build output live
-under `tools/`, which never ships. The published changes are the one line of
-links on each guide page and the deck strip on the guide's card on
+from the top of the guide, under its "Last updated" line. Outlines, the
+mapping file and build output live under `tools/`, which never ships. The
+published changes are the slides line and closed slide preview on each guide
+page and the deck strip on the guide's card on
 `cloud-security-how-to.html` (see [The guides hub](#the-guides-hub)).
 
 ```bash
@@ -92,8 +93,9 @@ A deck that fails either step has no .pptx left in `tools/decks/build/`.
   `tools/decks/published.json`: every key names an outline and a guide page,
   and every entry has exactly `id` (a Google Drive file id), `published` (a
   `YYYY-MM-DD` date) and `outline_sha256`. It compares every `howto/*.html`
-  page with the mapping: a mapped page must hold exactly one deck line, the
-  one `--stamp` writes, last in its first info box; an unmapped page must hold
+  page with the mapping: a mapped page must hold exactly the two deck lines
+  `--stamp` writes (the slides line, then its closed preview panel), right
+  after the page-meta line at the top of `<main>`; an unmapped page must hold
   no deck markup; and no page may link a Google Slides deck anywhere else. It
   compares the guides hub with the mapping the same way. It exits 1 on any
   finding. CI runs it after `--self-test`.
@@ -109,13 +111,15 @@ A deck that fails either step has no .pptx left in `tools/decks/build/`.
 - `--status` lists each guide with whether it has an outline and a published
   deck. A guide without a deck is never blocked.
 - `--stamp` rewrites every guide page and the guides hub from the mapping: it
-  removes every deck line, then writes one deck line last in the first info
-  box of each mapped page, and the deck strip on each mapped guide's hub
-  card. It plans every file before writing any. When a page holds deck markup
-  that is not a whole line (a `<p data-howto-deck>` missing its `</p>`, or
-  written inline after other markup), the info box is not in the shape it can
-  edit, or the mapping has a finding, it lists every problem and writes
-  nothing.
+  removes every deck line, then writes the slides line and its closed
+  preview panel right after the page-meta line at the top of `<main>` of each
+  mapped page, and the deck strip on each mapped guide's hub card. The
+  preview is the panel a topic page carries: its iframe has no `src` until a
+  reader opens it. It plans every file before writing any. When a page holds
+  deck markup that is not a whole line (a `<p data-howto-deck>` missing its
+  `</p>`, or written inline after other markup), has no page-meta line alone
+  on its line in `<main>`, or the mapping has a finding, it lists every
+  problem and writes nothing.
 - `--record` checks that the slug has an outline that parses and the id is a
   Drive file id, writes today's date and the outline's current sha256 into the mapping,
   then stamps every page as `--stamp` does. If any of that fails it writes
