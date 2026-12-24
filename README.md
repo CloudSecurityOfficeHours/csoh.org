@@ -123,7 +123,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 |---|---|
 | 📰 [Cloud Security News](https://csoh.org/news.html) | The 120 most recent articles, refreshed every 3 hours from <!--count:feeds-->63<!--/count--> sources |
 | 🔬 [Threat Research Sources](https://csoh.org/threat-research.html) | Curated directory of vendor research, IOC feeds, advisories (includes a Supply Chain Attacks section) |
-| 🔗 [Breach Kill Chains](https://csoh.org/breach-timeline.html) | <!--count:breaches-->78<!--/count--> real cloud breaches mapped to MITRE ATT&CK |
+| 🔗 [Breach Kill Chains](https://csoh.org/breach-timeline.html) | <!--count:breaches-->79<!--/count--> real cloud breaches mapped to MITRE ATT&CK |
 | 📅 [Year in Review](https://csoh.org/cloud-breach-year-in-review.html) | Annual (and year-to-date) reviews of the cloud/SaaS/supply-chain breaches that defined each period |
 
 ### Careers
@@ -556,7 +556,7 @@ A community-maintained library of **step-by-step cloud breach reconstructions**,
 
 ### Current incidents covered
 
-All <!--count:breaches-->78<!--/count--> reconstructions, one row each. Key Techniques names up to four techniques from that page's own kill chain: a selection, not the whole chain.
+All <!--count:breaches-->79<!--/count--> reconstructions, one row each. Key Techniques names up to four techniques from that page's own kill chain: a selection, not the whole chain.
 
 | Incident | Year | Provider | Key Techniques |
 |---|---|---|---|
@@ -638,6 +638,7 @@ All <!--count:breaches-->78<!--/count--> reconstructions, one row each. Key Tech
 | [PLAID KARTE](https://csoh.org/breaches/plaid-karte.html) | 2026 | SaaS / Customer Experience Platform | T1190, T1212, T1213.006, T1078 |
 | [NemesIIS](https://csoh.org/breaches/nemesiis-iis.html) | 2026 | IIS / ASP.NET / Cloud VMs | T1595.002, T1190, T1059.003, T1552.001 |
 | [Ivanti ITSM / Storm-3429](https://csoh.org/breaches/ivanti-storm-3429.html) | 2026 | Azure | T1199, T1078.004, T1114.002, T1098.001 |
+| [ScyllaDB Cloud](https://csoh.org/breaches/scylladb-cloud.html) | 2026 | AWS / CI/CD / Managed Database | T1190, T1555, T1078.004, T1199 |
 
 The recurring root causes across all of these are synthesized in **[breach-lessons.html](https://csoh.org/breach-lessons.html)**, and the incidents that defined each year are collected in the **[Cloud Breach Year in Review](https://csoh.org/cloud-breach-year-in-review.html)** series ([2021-2022](https://csoh.org/cloud-breach-year-in-review-2021-2022.html), [2023](https://csoh.org/cloud-breach-year-in-review-2023.html), [2024](https://csoh.org/cloud-breach-year-in-review-2024.html), [2025](https://csoh.org/cloud-breach-year-in-review-2025.html), [2026](https://csoh.org/cloud-breach-year-in-review-2026.html)). Every kill chain has a slide deck, to read alone or present, listed on **[breach-kill-chain-decks.html](https://csoh.org/breach-kill-chain-decks.html)**.
 
@@ -747,7 +748,7 @@ csoh.org/
 │
 │  ── Breach kill chains ──
 ├── breach-timeline.html        # Index of breach kill chains (per-breach pages in breaches/)
-├── breach-lessons.html         # Cross-incident synthesis: recurring root causes across the 78 chains
+├── breach-lessons.html         # Cross-incident synthesis: recurring root causes across the 79 chains
 ├── breach-kill-chain-decks.html # Slide decks made from the kill chains (list generated from tools/decks/breaches/published.json)
 ├── cloud-breach-year-in-review.html       # Every-year hub for the reviews below
 ├── cloud-breach-year-in-review-2021-2022.html # 2021-2022 review
@@ -841,7 +842,7 @@ csoh.org/
 ├── google66d489593949bd4c.html # Google Search Console verification token
 │
 │  ── Subdirectory page sets ──
-├── breaches/                   # 78 per-breach kill chain pages (Capital One, SolarWinds, etc.)
+├── breaches/                   # 79 per-breach kill chain pages (Capital One, SolarWinds, etc.)
 │   └── beginner/               # Beginner versions of kill chains (breaches/beginner/): plain language, diagrams, every term defined
 ├── meetings/                   # 126 per-meeting recap pages (split from meetings.html)
 ├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
@@ -1437,7 +1438,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->438<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->439<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
@@ -1448,7 +1449,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->344<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/portfolio/`, and <!--count:meetings-->126<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->345<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/portfolio/`, and <!--count:meetings-->126<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)
