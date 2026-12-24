@@ -331,6 +331,10 @@ class DeckKind:
     # pages' own, so one refusal writes nothing.
     extra_plan: Callable[[dict], tuple[dict[Path, str], list[str]]] | None = None
     extra_findings: Callable[[dict], list[str]] | None = None
+    # (slug, the page without its own deck line) -> the page without the deck
+    # markup extra_findings checks instead, so a page that shows its own deck
+    # and is one of those files too is not reported for the links they hold.
+    extra_markup_dropped: Callable[[str, str], str] | None = None
 
 
 # The callables name functions defined further down; a lambda reads the name
@@ -1347,7 +1351,8 @@ def link_findings(slug: str, html: str, mapping: dict, kind: DeckKind = BREACH) 
             f"{page}: {loose} {kind.deck_attr} mention(s) outside a whole deck line "
             f"{_line_shape(kind)}"
         )
-    if PRESENTATION_RE.search(rest) and not loose:
+    other = kind.extra_markup_dropped(slug, rest) if kind.extra_markup_dropped else rest
+    if PRESENTATION_RE.search(other) and not loose:
         findings.append(f"{page}: links a Google Slides deck outside its deck line")
     entry = mapping.get(slug)
     if entry is None:
