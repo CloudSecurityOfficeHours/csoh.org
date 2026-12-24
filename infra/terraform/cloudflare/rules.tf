@@ -217,10 +217,11 @@ resource "cloudflare_ruleset" "redirects" {
   # Cloudflare rejects the entire ruleset update at 11 with "exceeded the
   # maximum number of rules in the phase http_request_dynamic_redirect: N out
   # of 10 (50001)" - an atomic failure, so you find out at apply, not at plan.
-  # A new redirect goes in a Bulk Redirect list instead (account-scoped, its
-  # own quota); that also needs Account -> Filter Lists + Rulesets on the
-  # token, which the current zone-scoped one does not have. Merge rules that
-  # share a destination (as conc8_root does) before adding one.
+  # A page that moves to a new address goes in the Bulk Redirect list
+  # (cloudflare_list.page_moves, below this ruleset), which is account-scoped
+  # and has its own quota. Use a rule here only for a pattern a list cannot
+  # express, and merge rules that share a destination (as conc8_root does)
+  # before adding one.
 
   # The bare PHP front-controller URLs (/index.php) are handled by conc8_root
   # below: same destination, same parameters, so no separate rule.
@@ -431,6 +432,97 @@ resource "cloudflare_ruleset" "redirects" {
         status_code           = 301
         preserve_query_string = false
         target_url { value = "https://csoh.org/cloud-security-home-lab.html" }
+      }
+    }
+  }
+}
+
+# =============================================================================
+# Page moves - one renamed page per list item (Bulk Redirects)
+# -----------------------------------------------------------------------------
+# The dynamic-redirect ruleset above is at its 10-rule cap, so a page that
+# changes address gets a line in this list instead. Bulk Redirects are a
+# different product with their own quota: on the Free plan, 5 lists, 15 rules
+# and 10,000 URL redirects per ACCOUNT. One list and one rule serve every
+# future rename, so adding a move never needs another rule.
+#
+# Both resources are account-scoped, like the load balancer pool. That is why
+# they take account_id, and why the token needs two ACCOUNT permissions the
+# zone-scoped rulesets above do not: Account Filter Lists (Edit) for the list,
+# and Bulk URL Redirects (Edit) for the rule that reads it. Without them the
+# apply fails on these two resources only.
+#
+# Order at the edge: Single Redirects (the ruleset above) run first, Bulk
+# Redirects later. If both match a request, the single redirect wins, so never
+# list a source here that a rule above already matches.
+#
+# Verify after apply. The first must answer 301 with the new address in
+# `location`, the second 200:
+#   curl -sI https://csoh.org/cloud-breach-year-in-review-2026-h1.html | grep -iE '^(HTTP|location)'
+#   curl -sI https://csoh.org/cloud-breach-year-in-review-2026.html    | head -1
+# =============================================================================
+# A list is a named set of values that rule expressions can test against. Kind
+# "redirect" makes each item a source/target pair.
+resource "cloudflare_list" "page_moves" {
+  account_id = var.account_id
+  # Letters, digits and underscores only: the rule below refers to the list as
+  # $csoh_page_moves, and that reference is an identifier, not a string.
+  name        = "csoh_page_moves"
+  description = "Old page addresses and where each page lives now"
+  kind        = "redirect"
+
+  # The 2026 year review was published at a "-h1" address while the year was
+  # still running. The complete review lives at the address without the suffix.
+  item {
+    value {
+      redirect {
+        # No scheme on the source: Cloudflare then matches http and https alike.
+        # A source cannot carry a query string.
+        source_url = "csoh.org/cloud-breach-year-in-review-2026-h1.html"
+        target_url = "https://csoh.org/cloud-breach-year-in-review-2026.html"
+        # 301 = moved permanently, so search engines transfer the old address's
+        # standing to the new one.
+        status_code = 301
+        # In the v4 provider these four switches are the strings "enabled" and
+        # "disabled", not booleans. All off: match this exact host and path,
+        # and send every visitor to the one target with no query string carried.
+        include_subdomains    = "disabled"
+        subpath_matching      = "disabled"
+        preserve_query_string = "disabled"
+        preserve_path_suffix  = "disabled"
+      }
+    }
+    comment = "2026 year review: provisional address to permanent one"
+  }
+}
+
+# A list does nothing until a rule reads it. This ruleset holds that rule. An
+# account has exactly one root ruleset per phase, so if a Bulk Redirect rule was
+# ever created in the dashboard, import that ruleset before applying; creating
+# a second one is rejected.
+resource "cloudflare_ruleset" "page_moves" {
+  account_id  = var.account_id
+  name        = "csoh-page-moves"
+  description = "301 each address in the csoh_page_moves list to its new page"
+  # "root" is the account-level entry point for a phase (the zone rulesets
+  # above use kind "zone").
+  kind = "root"
+  # The Bulk Redirects phase. Not the same phase as http_request_dynamic_redirect.
+  phase = "http_request_redirect"
+
+  rules {
+    ref         = "page_moves"
+    description = "Redirect any address listed in csoh_page_moves"
+    # full_uri is scheme + host + path + query. "in $name" is list membership.
+    expression = "http.request.full_uri in $csoh_page_moves"
+    action     = "redirect"
+    enabled    = true
+    action_parameters {
+      # from_list looks the request up in the list and uses that item's target.
+      # The key must be the same field the expression tests.
+      from_list {
+        name = cloudflare_list.page_moves.name
+        key  = "http.request.full_uri"
       }
     }
   }

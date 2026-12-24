@@ -200,7 +200,7 @@ The provider reads `CLOUDFLARE_API_TOKEN`, so map it for the run:
 (9109)` failures that look like a broken config rather than a scope problem.
 
 Cloudflare gates each *ruleset phase* behind its own permission group, and this
-stack spans three phases plus DNS, load balancing, zone settings, a Worker, and
+stack spans four phases plus DNS, load balancing, zone settings, a Worker, and
 Zero Trust Access. Miss one group and only the resources it covers fail, so the missing
 permissions surface a couple at a time across several runs. The complete set:
 
@@ -213,6 +213,8 @@ permissions surface a couple at a time across several runs. The complete set:
 | **Zone** → Load Balancers | Edit | `cloudflare_load_balancer` (zone-scoped) |
 | **Zone** → Cache Rules | Edit | the `http_request_cache_settings` ruleset |
 | **Zone** → Dynamic Redirect | Edit | the `http_request_dynamic_redirect` ruleset (www -> apex, legacy paths) |
+| **Account** → Account Filter Lists | Edit | `cloudflare_list.page_moves` (rules.tf: the list of renamed pages) |
+| **Account** → Bulk URL Redirects | Edit | `cloudflare_ruleset.page_moves` (rules.tf: the `http_request_redirect` rule that reads that list) |
 | **Zone** → Transform Rules | Edit | the `http_response_headers_transform` ruleset (the security headers) |
 | **Account** → Workers Scripts | Edit | `cloudflare_workers_script` (qa.tf: the Worker that rewrites the Host header for qa.csoh.org) |
 | **Zone** → Workers Routes | Edit | `cloudflare_workers_route` (qa.tf: binds that Worker to `qa.csoh.org/*`) |

@@ -708,7 +708,7 @@ def cards_per_category() -> dict:
 # (<!--count:review_chains_2026-->). The key is a name, not a slug, so the
 # markers survive a review page being renamed; only the path here changes.
 YEAR_REVIEWS = {
-    "2026": "cloud-breach-year-in-review-2026-h1.html",
+    "2026": "cloud-breach-year-in-review-2026.html",
     "2025": "cloud-breach-year-in-review-2025.html",
     "2024": "cloud-breach-year-in-review-2024.html",
     "2023": "cloud-breach-year-in-review-2023.html",

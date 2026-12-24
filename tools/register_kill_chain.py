@@ -400,9 +400,9 @@ def _fixture(root: Path, chains: list[tuple[str, str, str]]) -> None:
         "<table>\n" + "".join(f'<tr><td><a href="breaches/{s}.html">{s}</a></td><td>row</td></tr>\n' for s in slugs)
         + "</table>\n", encoding="utf-8")
     reviewed = [s for s, y, _ in chains if int(y) >= 2021]
-    (root / "cloud-breach-year-in-review-2026-h1.html").write_text(
+    (root / "cloud-breach-year-in-review-2026.html").write_text(
         "".join(f'<a href="breaches/{s}.html">{s}</a>\n' for s in reviewed), encoding="utf-8")
-    (root / "cloud-breach-year-in-review.html").write_text('<a href="cloud-breach-year-in-review-2026-h1.html">2026</a>\n',
+    (root / "cloud-breach-year-in-review.html").write_text('<a href="cloud-breach-year-in-review-2026.html">2026</a>\n',
                                                           encoding="utf-8")
     (root / "tools" / "decks" / "breaches" / "published.json").write_text(
         json.dumps({s: {"id": "x"} for s in slugs}, indent=2), encoding="utf-8")
@@ -493,11 +493,11 @@ def self_test() -> int:
         f = planted("lessonstr", lambda r: edit(r, "breach-lessons.html",
                                                 '<tr><td><a href="breaches/mid-one.html">', '<tr><td><a href="x.html">'))
         expect(has(f, "mid-one", "table row"), "a missing lessons table row is a finding")
-        f = planted("review", lambda r: edit(r, "cloud-breach-year-in-review-2026-h1.html",
+        f = planted("review", lambda r: edit(r, "cloud-breach-year-in-review-2026.html",
                                              'href="breaches/mid-one.html"', 'href="x.html"'))
         expect(has(f, "mid-one", "year-in-review"), "a 2021+ chain absent from every review is a finding")
         expect(not has(f, "old-one"), "a chain before 2021 needs no review")
-        f = planted("hubonly", lambda r: (edit(r, "cloud-breach-year-in-review-2026-h1.html",
+        f = planted("hubonly", lambda r: (edit(r, "cloud-breach-year-in-review-2026.html",
                                                'href="breaches/mid-one.html"', 'href="x.html"'),
                                           edit(r, "cloud-breach-year-in-review.html", "</a>",
                                                '</a><a href="breaches/mid-one.html">m</a>')))
@@ -507,7 +507,7 @@ def self_test() -> int:
         # (tools/sync_beginner_links.py): those links count, and a timeline
         # card is read by the technical href on its "Technical version" line.
         def beginner_links(r: Path) -> None:
-            for rel in ("breach-lessons.html", "cloud-breach-year-in-review-2026-h1.html"):
+            for rel in ("breach-lessons.html", "cloud-breach-year-in-review-2026.html"):
                 p = r / rel
                 p.write_text(p.read_text(encoding="utf-8").replace('href="breaches/', 'href="breaches/beginner/'),
                              encoding="utf-8")
