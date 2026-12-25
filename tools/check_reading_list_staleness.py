@@ -67,12 +67,16 @@ FALLBACK_FEED_PATHS = (
 )
 
 # Per-URL feed overrides. Keyed by the EXACT href as it appears in the reading
-# list, valued by the feed to read instead. Two cases this solves, both of which
-# auto-discovery gets wrong and re-flags every month:
+# list, valued by the feed to read instead. Three cases this solves. The first
+# two re-flag every month; the third never flags at all, so it has to be looked
+# for:
 #   1. Feed lives at a non-standard path the fallback probe doesn't guess
 #      (wiz.io serves /feed/rss.xml, not /feed/).
 #   2. The page itself is bot-protected (Cloudflare/CDN 403s our User-Agent) so
 #      we never even reach feed discovery - but the feed endpoint is open.
+#   3. The page advertises a feed that is not the card's own (a podcast page
+#      naming its site's news feed). That feed stays fresh after the show
+#      stops, so the card reads as healthy for good.
 # When a URL is overridden we skip the page fetch entirely and read the feed
 # directly. Worst case (the feed 403s too) it shows as "feed unreachable" with
 # this exact URL - strictly more useful than a bare "no feed discovered".
@@ -101,6 +105,10 @@ FEED_OVERRIDES = {
     # cloudsecuritypodcast.tv is a JS-rendered SPA with no feed link in its HTML;
     # this is its audio feed (anchor.fm, links back to the site, author TechRiot.io).
     "https://www.cloudsecuritypodcast.tv/": "https://anchor.fm/s/10fb9928/podcast/rss",
+    # The feed therecord.media/podcast advertises in its <head> is the site's
+    # news feed, which publishes every day whether or not the show does. This
+    # is the Click Here audio feed its Apple Podcasts listing names.
+    "https://therecord.media/podcast": "https://publicfeeds.net/f/8376/clickhere",
     # YouTube intermittently serves a consent/redirect wall to non-browser
     # clients, so the @handle page fetch sporadically yields no <link rel=alternate>
     # ("no feed discovered"). Pin the channel-id Atom feed directly. Every
