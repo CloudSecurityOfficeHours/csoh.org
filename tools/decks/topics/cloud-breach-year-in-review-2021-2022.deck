@@ -1,0 +1,238 @@
+title: 2021-2022 Cloud Breach Review
+page: cloud-breach-year-in-review-2021-2022.html
+as-of: 2026-12-23
+promise: Between 2021 and 2022, the software supply chain and the identity layer both became primary targets.
+
+== Two years that tell one story
+layout: text
+section: top
+Across 2021 and 2022 the industry acquired two capabilities it had largely been managing without:
+- Knowing what is inside its own software
+- Having a second factor that cannot be phished
+notes:
+These two years are treated together because they tell one story. Between them, the software supply chain and the identity layer both became primary targets. The industry also acquired two capabilities it had largely been managing without: knowing what is inside its own software, and having a second factor that cannot be phished.
+
+The review covers seven kill chains from the period. None of them are the largest breaches of the era by record count. All of them are here because they established something that every later year assumes.
+
+== "Are we affected?" had no answer
+layout: text
+section: overview
+In December 2021, leadership asked a simple question about Log4Shell. The answer was "we will have to go and find out", and finding out took weeks.
+notes:
+December 2021 is the closest thing cloud security has to a shared memory. Log4Shell was not the most damaging event of the period by any measurable standard, and most organizations were never confirmed compromised. But it was the one where a simple question from leadership turned out to have no answer.
+
+"Are we affected?" met with "we will have to go and find out". Finding out took weeks of grepping filesystems, scanning images and emailing vendors.
+
+== What the rest of the period showed
+layout: table
+section: overview
+row: Area | Seen in | What it showed
+row: Pipelines and management planes | Codecov, Kaseya | Worth attacking because everyone downstream trusts them
+row: Tenant isolation | ChaosDB | It can fail, and no customer control sits between tenants
+row: Multi-factor authentication | Uber, a real-time relay campaign, Cloudflare | It stopped being a checkbox and became a battleground
+notes:
+The rest of the period established the two structural targets that later years build on. Codecov and Kaseya showed that build pipelines and management planes are worth attacking precisely because everyone downstream trusts them. ChaosDB showed that tenant isolation, the property every multi-tenant cloud service rests on, can fail, and that no customer control sits between one tenant and another.
+
+And 2022 was when multi-factor authentication stopped being a checkbox and became a battleground. There were three distinct outcomes. It was defeated by fatigue at Uber, defeated by real-time relay in a campaign that compromised more than 130 organizations, and, at Cloudflare, not defeated at all.
+
+== The incidents that defined 2021
+layout: table
+section: the-incidents
+row: Incident | When | Root cause
+row: Codecov Bash Uploader | Jan-Apr 2021 | Credential recoverable from a Docker image layer allowed edits to a script everyone curls
+row: Kaseya VSA / REvil | Jul 2021 | Zero-days in an internet-facing RMM server, then ransomware down the agent update channel
+row: ChaosDB / Cosmos DB | Aug 2021 | A notebook feature allowed escape to other tenants' database credentials
+row: Log4Shell (CVE-2021-44228) | Dec 2021 | A logging library evaluated its own input; nobody knew where it was installed
+notes:
+Four of the seven chains fall in 2021. Codecov is dated January to April: a credential recoverable from a Docker image layer allowed edits to a script everyone curls. Kaseya came in July, with zero-days in an internet-facing remote management server and then ransomware sent down the agent update channel.
+
+ChaosDB came in August, when a notebook feature allowed escape to other tenants' database credentials. Log4Shell came in December: a logging library evaluated its own input, and nobody knew where it was installed.
+
+== The incidents that defined 2022
+layout: table
+section: the-incidents
+row: Incident | When | Root cause
+row: Okta / LAPSUS$ | Jan-Mar 2022 | A subcontractor's support engineer, and two months before customers were told
+row: 0ktapus / Twilio | Mar-Aug 2022 | SMS phishing with live one-time codes relayed in real time, across 130+ organizations
+row: Uber | Sep 2022 | Likely purchased credentials, push fatigue, then, by the attacker's account, a hardcoded PAM secret
+notes:
+The other three chains fall in 2022. The Okta and LAPSUS$ incident is dated January to March. Its root cause was a subcontractor's support engineer, and it was two months before customers were told.
+
+The 0ktapus campaign, which reached Twilio, is dated March to August: SMS phishing with live one-time codes relayed in real time, across more than 130 organizations. Uber came in September. The credentials were likely purchased, MFA push fatigue came next, and then, by the attacker's account, a hardcoded secret for the privileged access management system.
+
+== Theme 1: You cannot patch what you cannot find
+layout: text
+section: cannot-find
+Log4Shell was a category error: a logging library evaluated expressions inside the strings it was asked to log. A crafted value in a username field or HTTP header made the server fetch and execute remote code.
+notes:
+Log4Shell earns its place despite not being a breach, because of what it changed rather than what it did. The flaw itself is a category error. A logging library was evaluating expressions inside the strings it was asked to log, so a crafted value in a username field or an HTTP header caused the server to fetch and execute remote code.
+
+== Where teams found Log4j
+layout: list
+section: cannot-find
+item: Inside application servers, monitoring agents, network appliances, build tools and commercial products
+item: In fat JARs
+item: In container images they had not rebuilt in a year
+item: In hardware they could not patch at all
+Log4j was overwhelmingly a transitive dependency: most affected Java packages had it only indirectly.
+notes:
+What made December 2021 memorable is that Log4j was overwhelmingly a transitive dependency. Most affected Java packages had it only indirectly. It arrived bundled inside application servers, monitoring agents, network appliances, build tools and commercial products whose vendors themselves took days or weeks to answer.
+
+Teams found it in fat JARs, in container images they had not rebuilt in a year, and in hardware they could not patch at all.
+
+== Knowing where it ran made the difference
+layout: compare
+section: cannot-find
+col: Already knew where they used it | Coped best | Cloudflare used its asset inventory and code scanning | Cloudflare was patching within hours
+col: Had to go looking | Many others spent weeks | Some never reached certainty
+The struggle to find Log4j moved SBOM adoption from a compliance idea to something security teams actively wanted.
+notes:
+Organizations that already knew where they used Log4j coped best. Cloudflare, using its asset inventory and code scanning, was patching within hours. Many others spent weeks, and some never reached certainty.
+
+That struggle is why SBOM adoption moved from a compliance idea to something security teams actively wanted, and why software composition analysis stopped being optional in mature pipelines.
+
+It is also the period's clearest demonstration of the maintainer-sustainability problem. A library underpinning a vast share of enterprise Java was maintained by a handful of unpaid volunteers, who spent that December fixing it under extraordinary pressure.
+
+== Theme 2: Codecov and the build pipeline
+layout: list
+section: pipeline
+item: Credential recoverable from a Docker image layer gave write access to the Bash Uploader
+item: A single added line exported the CI environment to an attacker server
+item: It ran undetected for two months
+item: One customer's SHA-256 comparison ended it
+Thousands of projects' pipelines downloaded and executed Codecov's Bash Uploader script on every build.
+notes:
+Two 2021 incidents established target classes that recur in later years. Codecov is the ancestor of the modern CI supply-chain attack. A credential recoverable from a Docker image layer gave write access to the Bash Uploader, a script that thousands of projects' pipelines downloaded and executed on every build. The payload was a single added line exporting the CI environment to an attacker server.
+
+It ran undetected for two months and ended only because one customer compared the downloaded file's SHA-256 against the published value. HashiCorp had to rotate the GPG key used to sign its product releases, which is to say a CI-tool compromise reached another vendor's release-signing key.
+
+== Theme 2: Kaseya and the management plane
+layout: stats
+section: pipeline
+stat: <60 | customers directly compromised | Fewer than 60, by Kaseya's count, many of them managed service providers
+stat: <1,500 | downstream businesses affected | Fewer than 1,500, by Kaseya's count
+stat: 800+ | Coop Sweden stores | Most closed, despite no relationship with Kaseya at all
+REvil pushed ransomware through Kaseya VSA's own agent update mechanism, so it arrived as a trusted update.
+notes:
+Kaseya established the management plane as a target. REvil exploited zero-days in internet-facing VSA servers and used the product's own agent update mechanism to push ransomware. The encryptor arrived on victim machines as a trusted update from the company managing their IT.
+
+Kaseya counted fewer than 60 customers directly compromised, many of them managed service providers, and fewer than 1,500 downstream businesses affected. Coop Sweden closed most of its 800-plus stores despite having no relationship with Kaseya at all. The attack was likely timed for the July 4 weekend.
+
+== Theme 3: Tenant isolation is not free
+layout: text
+section: isolation
+ChaosDB is research rather than a breach. Researchers at Wiz (disclosure: the site's author works at Wiz) found a notebook feature in Azure Cosmos DB could be used to retrieve other customers' primary keys. Several thousand Azure customers were exposed.
+notes:
+ChaosDB is research rather than a breach, and it belongs here for the same reason Log4Shell does. Researchers at Wiz (disclosure: the site's author works at Wiz) found that the Jupyter Notebook feature added to Azure Cosmos DB could be used to escalate out of a customer's own notebook container, remove firewall rules, reach the backend, and retrieve the primary keys of other customers' databases.
+
+Several thousand Azure customers were exposed, including many in the Fortune 500.
+
+== No recommended customer control stopped the key theft
+layout: list
+section: isolation
+item: Network restrictions and private endpoints
+item: Least privilege
+item: MFA
+item: Encryption at rest
+None of the controls listed here sit between one tenant's notebook and another tenant's keys. That boundary belongs to the provider. Network isolation could limit where a stolen key was used, but not the theft.
+notes:
+What makes ChaosDB worth documenting is that no customer-side control the industry recommends stopped the key theft. Network restrictions, least privilege, MFA, encryption at rest, private endpoints: none of them sit between one tenant's notebook and another tenant's keys, because that boundary belongs to the provider and customers have no visibility into it.
+
+Network isolation could limit where a stolen key was used, but not the theft itself.
+
+== The lever customers hold is credential lifetime
+layout: text
+section: isolation
+Cosmos DB primary keys are long-lived and rarely rotated. A key obtained during the exposure window kept working until someone changed it.
+notes:
+Microsoft disabled the feature within about 48 hours and notified the customers it found potentially affected, advising them to regenerate their primary keys. The researchers recommended that all Cosmos DB customers do the same.
+
+The lever customers hold is credential lifetime. Cosmos DB primary keys are long-lived and rarely rotated, so a key obtained during the exposure window kept working until someone changed it. That is the transferable control.
+
+== Theme 4: MFA became the battleground
+layout: compare
+section: mfa-battleground
+col: Uber: defeated by fatigue | Contractor's credentials likely purchased | A barrage of push prompts | A message claiming to be from Uber IT
+col: 0ktapus: defeated by relay | SMS messages impersonating IT | Lookalike Okta pages captured credentials and live one-time codes | Codes sent to the attacker at once
+col: Cloudflare: not defeated | Same kind of messages, same actor | Three employees entered credentials | FIDO2 hardware keys were required
+notes:
+2022 produced three distinct answers to the same question, and reading them together is the most useful thing this period offers.
+
+At Uber, an attacker who had likely purchased a contractor's credentials still faced MFA, and defeated it with a barrage of push prompts plus a message claiming to be from Uber IT. Push-approve MFA asks a tired human to make a security decision with one tap, repeatedly, until they make it wrong.
+
+The 0ktapus campaign sent SMS messages impersonating IT to employees at scores of companies. It captured credentials and live one-time codes on convincing lookalike Okta pages and sent them to the attacker at once, most likely for use at the real login inside the code's validity window.
+
+Cloudflare received the same kind of messages, around the same time, from the same actor. The attack failed there.
+
+== What the 0ktapus campaign reached
+layout: stats
+section: mfa-battleground
+stat: 9,931 | compromised user credentials | Counted by Group-IB
+stat: 130+ | compromised organizations | Counted by Group-IB, including Twilio
+stat: ~1,900 | Signal users, through Twilio | Phone number potentially revealed as registered, or SMS verification code revealed, Signal says
+notes:
+Group-IB counted 9,931 compromised user credentials and more than 130 compromised organizations, including Twilio.
+
+Through Twilio, the campaign also reached around 1,900 Signal users. For each of them, Signal says either the phone number was potentially revealed as registered to Signal or the SMS verification code was revealed.
+
+== Why the attack failed at Cloudflare
+layout: text
+section: mfa-battleground
+Three employees entered their credentials into the phishing page, but Cloudflare required FIDO2 hardware keys. A hardware key performs a cryptographic challenge scoped to the origin it was registered against. It will not respond to a lookalike domain.
+notes:
+Three Cloudflare employees entered their credentials into the phishing page. The attack failed anyway, because Cloudflare required FIDO2 hardware security keys. A hardware key performs a cryptographic challenge scoped to the origin it was registered against. It will not respond to a lookalike domain no matter how convincing the page or how cooperative the human.
+
+This is one of the few chains on this site where a control demonstrably held. Cloudflare's account does not claim its people were smarter. They were phished, they fell for it, and the technical control absorbed the failure completely.
+
+== Third-party and fourth-party risk became unavoidable
+layout: text
+section: what-came-next
+The Okta / LAPSUS$ compromise reached customers three relationships away, through Sitel, a customer support subcontractor to their identity provider. With disclosure delayed two months, organizations that might have checked their own logs were never asked to.
+notes:
+The Okta and LAPSUS$ compromise reached customers three relationships away, through Sitel, a subcontractor providing customer support services to their identity provider. The two-month disclosure delay meant the organizations who might have checked their own logs were never asked to.
+
+Both halves of that, the distant supplier and the late notice, recur constantly afterwards.
+
+== What else this period set up
+layout: compare
+section: what-came-next
+col: The build pipeline | Became a permanent target | The mechanism gets more sophisticated every year | A build step still holds every secret in the job
+col: Phishing-resistant MFA | Became the recommendation it still is | Twilio issued FIDO2 hardware keys to all employees | Later years are about what happens after authentication
+notes:
+The build pipeline became a permanent target. Codecov's descendants run through tj-actions, Nx s1ngularity, Shai-Hulud, LiteLLM, Mini Shai-Hulud and Megalodon. The mechanism gets more sophisticated every year while the underlying exposure does not change: a build step is a principal holding every secret in the job.
+
+Phishing-resistant MFA became the recommendation it still is. Twilio's own response was to issue FIDO2 hardware keys to all employees. Every subsequent year on this site contains at least one chain that a hardware key would have broken, and several that it would not, which is why the later years are about what happens after authentication rather than at it.
+
+== Why did some teams answer the Log4Shell question faster?
+layout: question
+section: cannot-find
+Cloudflare was patching within hours. Many others spent weeks, and some never reached certainty. Think about what the organizations that coped best already had in place.
+notes:
+Give people a moment with this one. Ask them how their own organization would find every copy of a library that most packages include only indirectly.
+
+== They already knew where Log4j was
+layout: answer
+section: cannot-find
+Organizations that already knew where they used Log4j coped best. Cloudflare used its asset inventory and code scanning. Many others spent weeks. Log4j was overwhelmingly a transitive dependency: most affected Java packages had it only indirectly.
+notes:
+You cannot patch what you cannot find. Cloudflare, using its asset inventory and code scanning, was patching within hours. Elsewhere Log4j turned up bundled inside products whose vendors themselves took days or weeks to answer.
+
+The struggle to find it is why security teams came to actively want SBOMs, and why software composition analysis stopped being optional in mature pipelines.
+
+== Which second factor survives an employee being phished?
+layout: question
+section: mfa-battleground
+Push prompts, one-time codes and hardware keys were all tested by attackers in 2022. In each case, assume the attacker already has the password.
+notes:
+Ask the room to go through the three factors in turn and say what the attacker would do next. Uber, the 0ktapus campaign and Cloudflare each supply one of the answers.
+
+== The one bound to the real site
+layout: answer
+section: mfa-battleground
+- Push prompts were defeated by fatigue at Uber
+- One-time codes were captured on lookalike pages by 0ktapus
+- FIDO2 hardware keys held at Cloudflare, because they will not respond to a lookalike domain
+notes:
+At Uber, a barrage of push prompts plus a message claiming to be from Uber IT was enough. In the 0ktapus campaign, live one-time codes were captured and sent to the attacker at once, most likely for use at the real login inside the code's validity window.
+
+At Cloudflare, three employees entered their credentials and the attack failed anyway. The hardware key's challenge is scoped to the origin it was registered against, so the technical control absorbed the failure completely.

@@ -144,6 +144,11 @@ EXTRA_PAGES: dict[str, tuple[str, str] | None] = {
     "cloud-security-interview-questions.html": ("img/thumbs/careers.jpg", "Careers graphic"),
     "cloud-security-resume-guide.html": ("img/thumbs/careers.jpg", "Careers graphic"),
     "mentorship.html": ("img/thumbs/careers.jpg", "Careers graphic"),
+    "cloud-breach-year-in-review-2026.html": ("img/thumbs/breach-year-in-review.jpg", "Year in review graphic"),
+    "cloud-breach-year-in-review-2025.html": ("img/thumbs/breach-year-in-review.jpg", "Year in review graphic"),
+    "cloud-breach-year-in-review-2024.html": ("img/thumbs/breach-year-in-review.jpg", "Year in review graphic"),
+    "cloud-breach-year-in-review-2023.html": ("img/thumbs/breach-year-in-review.jpg", "Year in review graphic"),
+    "cloud-breach-year-in-review-2021-2022.html": ("img/thumbs/breach-year-in-review.jpg", "Year in review graphic"),
 }
 # The id of the text before a page's first h2.
 TOP = "top"

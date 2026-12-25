@@ -453,8 +453,8 @@ code change, followed by the pages `EXTRA_PAGES` names.
 
 `EXTRA_PAGES` holds teaching pages with no `topics.html` card that take a deck
 all the same: the careers hub, the career role pages, the Getting Started
-pages in the Careers menu, `breach-lessons.html` and
-`how-csoh-org-is-secured.html`. Each entry gives the
+pages in the Careers menu, `breach-lessons.html`, the five breach
+year-in-review pages and `how-csoh-org-is-secured.html`. Each entry gives the
 `img/thumbs/` tile its cover shows when the page has no hero illustration, or
 `None` when it has one. These pages get the deck line like any topic page. No
 `topics.html` card names them, so they get no strip there; the role pages get
