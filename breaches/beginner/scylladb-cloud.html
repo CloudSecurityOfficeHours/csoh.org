@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A plain-language walk through the December 2026 ScyllaDB Cloud breach: what ScyllaDB says, what the firm it hired reports, and what is still unknown.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="ScyllaDB Cloud 2026, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, ScyllaDB, Scylla Cloud, NebuSec, Jenkins, Jenkins script console, build monitor, SSRF, server-side request forgery, CI/CD credentials, control plane, managed database, security groups, firewall rules, CQL, cross-account role, BYOA, bring your own account, AWS Secrets Manager, GCP service account keys, credential revocation, trust policy, refresh token reuse detection, The Hacker News, Ostorlab, Threadlinqs, Cloud Security Alliance, non-human identity, incident response">
+    <title>ScyllaDB Cloud 2026 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/scylladb-cloud.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/scylladb-cloud.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/scylladb-cloud.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="ScyllaDB Cloud 2026 Breach Explained for Beginners">
+    <meta property="og:description" content="A plain-language walk through the December 2026 ScyllaDB Cloud breach: what ScyllaDB says, what the firm it hired reports, and what is still unknown.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-24">
+    <meta property="article:modified_time" content="2026-12-24">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="ScyllaDB Cloud 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="ScyllaDB">
+    <meta property="article:tag" content="Scylla Cloud">
+    <meta property="article:tag" content="NebuSec">
+    <meta property="article:tag" content="Jenkins">
+    <meta property="article:tag" content="SSRF">
+    <meta property="article:tag" content="control plane">
+    <meta property="article:tag" content="security groups">
+    <meta property="article:tag" content="cross-account role">
+    <meta property="article:tag" content="credential revocation">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/scylladb-cloud.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/scylladb-cloud.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="ScyllaDB Cloud 2026 Breach Explained for Beginners">
+    <meta name="twitter:description" content="A plain-language walk through the December 2026 ScyllaDB Cloud breach: what ScyllaDB says, what the firm it hired reports, and what is still unknown.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/scylladb-cloud.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=53d8e089" as="style"
+        integrity="sha384-2BcM50dOeihVXXemERcBrWXmJZ80XHG86KrcdRwB9O/JvH/6/cj9AjNeV6oKzLSG">
+    <link rel="stylesheet" href="/style.css?v=53d8e089"
+        integrity="sha384-2BcM50dOeihVXXemERcBrWXmJZ80XHG86KrcdRwB9O/JvH/6/cj9AjNeV6oKzLSG">
+    <link rel="stylesheet" href="/breach-timeline.css?v=cc1b28d6" integrity="sha384-xxru8yfSFCB5acEHJ2k2MRbpRNRKYBQis9UH45DNWLsiDrNEWNUivCWy3Qy2DXC9">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "ScyllaDB Cloud 2026: Build System Credentials Stolen → Control Plane Reached → Cluster Firewalls Opened → ScyllaDB Reports Customer Data Read on Some Clusters",
+      "description": "A plain-language walk through the December 2026 ScyllaDB Cloud breach: what ScyllaDB says, what the firm it hired reports, and what is still unknown.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-24",
+      "dateModified": "2026-12-24",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/scylladb-cloud.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/scylladb-cloud.html",
+      "about": {
+        "@type": "Event",
+        "name": "Intrusion into ScyllaDB's build systems, cloud accounts and Scylla Cloud control plane, first access December 16, 2026 by its incident responder's account, incident declared December 18, 2026, post mortem still pending on December 24, 2026",
+        "description": "ScyllaDB says an unauthorized actor entered its development and test environment with stolen credentials, one old, unused access key and others belonging to its build system, collected more secrets, reached part of the Scylla Cloud control plane, read the credentials it keeps for operating clusters and, for some clusters, opened network access from the attacker's own addresses and read data. It declared the incident on December 18, 2026 at about 09:00 UTC after noticing unexpected security group entries in a customer's cloud account, and says it notified 11 customers about a data breach. NebuSec, the incident response firm ScyllaDB engaged, says the entry point was a server-side request forgery flaw, which it calls a zero-day, in an internet-reachable build monitor that sent its Jenkins administrator token to an attacker server; that the attacker decrypted the Jenkins credential store, cloned private repositories and reached the production control plane at 20:47 UTC, about 17 hours after first access; that it opened sessions in customer-owned AWS accounts through cross-account roles; and that it returned on December 19 with credentials that had been removed from Jenkins and were still valid at their issuers, with last confirmed access at 18:52 UTC that day. ScyllaDB's own text does not name the flaw and does not describe a return, and its letter of December 19 listed confirmation of the initial entry point as work to finish. Several counts exist only in NebuSec's animated figure. The attacker is not identified, no customer is named, and the number of clusters read and the volume of data are not disclosed."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "ScyllaDB Cloud 2026",
+          "item": "https://csoh.org/breaches/scylladb-cloud.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/scylladb-cloud.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=1b2c768b" integrity="sha384-Kv8qJrWaqFjPGDhTBI7DiP169dMBReuVSZb2sUt1HeXsZrKuYj5VlXucdc5DWYRD"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../scylladb-cloud.html">ScyllaDB Cloud 2026</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>ScyllaDB Cloud 2026: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="scylladb-cloud-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS / <a class="glossary-link" href="../../glossary.html#term-ci-cd">CI/CD</a> / Managed Database</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="scylladb-cloud.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../scylladb-cloud.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">ScyllaDB Cloud: Build System Credentials Stolen → Control Plane Reached → Cluster Firewalls Opened → ScyllaDB Reports Customer Data Read on Some Clusters</h2>
+    <p class="inc-summary">ScyllaDB runs databases for other companies in a service called ScyllaDB Cloud. On December 18, 2026 it declared a security incident. ScyllaDB says an attacker got in with stolen credentials, some of them from its build system. It says the attacker then reached part of its control plane, the systems that manage its customers' databases. From there, it says, the attacker read stored passwords for several of those databases, opened network access to some databases, and then read data on some of those. ScyllaDB says it notified 11 customers about the data breach. NebuSec, the firm ScyllaDB hired to investigate, reports more. By its account the attack began on December 16, through a flaw in a small tool that faced the internet. It says the attacker came back on December 19 after being shut out. ScyllaDB's own text does not name that tool and does not describe a return. Nobody has said who the attacker is, which customers were affected or how much data left. ScyllaDB has promised a full written account, called a post-mortem, and has set no date for it.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>11 customers</strong> were notified by ScyllaDB about the data breach. That is a count of notices, and Step 5 says what it leaves open</div>
+      <div class="inc-stat"><strong>About 17 hours</strong> from the attacker's first access to ScyllaDB's production control plane, by NebuSec's account. That is not the time to customer data</div>
+      <div class="inc-stat"><strong>About 09:00 UTC, December 18</strong> is when ScyllaDB says it declared the incident. UTC is the world standard time</div>
+      <div class="inc-stat"><strong>Who did it:</strong> not identified. Also not disclosed: how many clusters were read and how much data left</div>
+    </div>
+    <p class="u-mt-075" data-beginner-deck><strong>Slides:</strong> <a href="https://docs.google.com/presentation/d/1BD1YoupiE1D05Kt4aSIe96G5bFGGBIVrEGiHYLVePi0/export/pdf" target="_blank" rel="noopener noreferrer">download the PDF</a> or <a href="https://docs.google.com/presentation/d/1BD1YoupiE1D05Kt4aSIe96G5bFGGBIVrEGiHYLVePi0/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This page tells it in eight steps, made from the technical version's eleven. The first seven follow the attacker and the last is the response. Two parties describe this incident: ScyllaDB, and NebuSec, the firm it hired to investigate. ScyllaDB speaks in a letter from its chief executive, a list of questions and answers called its FAQ, dated updates, and a status page where it posts news about its service. NebuSec speaks in one report. They do not say the same things, so each step says whose account a detail comes from and how sure that party is. Some of NebuSec's numbers appear only in an animated diagram in its report, and this page marks those as coming from NebuSec's diagram. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The comparisons all use one picture: a storage company that looks after units for many customers. The company stands for ScyllaDB, and a unit stands for one customer's database. The head office, which keeps spare keys to customers' units, stands for the control plane. The workshop, where the company builds and repairs things, stands for the build system. An inspector the company calls in stands for NebuSec. Both of those ideas are in the list that follows.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Seven ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🗄️</span>Managed database</p>
+        <p class="primer-def">A database is software that stores records so that programs can look them up. With a managed database, another company runs it for you in the cloud. ScyllaDB does this in a service called ScyllaDB Cloud. Each customer gets a group of database servers called a cluster, which ScyllaDB operates on Amazon Web Services (AWS) or Google Cloud. A cluster sits in a cloud account, which is a separate rented space at one of those two companies. The account is either ScyllaDB's or one the customer owns.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-managed-database">managed database</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎛️</span>Control plane</p>
+        <p class="primer-def">The systems a service uses to manage everything it runs, as opposed to the things being run. ScyllaDB's control plane manages and monitors every customer's cluster. In this story it held the passwords ScyllaDB keeps for operating those clusters, and it could change who is allowed to connect to them.</p>
+        <p class="primer-aka">Another name for a control plane is the management plane. Glossary: <a class="glossary-link" href="../../glossary.html#term-management-plane">management plane</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The secret values that prove who is asking: a password for a person, a key or a token for a program. The person or program a credential belongs to is called an identity. A system cannot tell a stolen copy from the real owner, so whoever holds a working credential gets that identity's access. Nearly every step of this story is the attacker using a credential that belonged to something else.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏗️</span>Build system</p>
+        <p class="primer-def">The automated machinery that turns a company's code into finished software and installs it. To do that work it holds credentials for many other systems. ScyllaDB's build system ran on a product called Jenkins, and ScyllaDB says the incident started there.</p>
+        <p class="primer-aka">Security people call this <a class="glossary-link" href="../../glossary.html#term-ci-cd">CI/CD</a>, short for continuous integration and continuous delivery.</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧪</span>Production and non-production</p>
+        <p class="primer-def">Production is the live service that real customers use. Non-production is everything used to build and test, kept apart from it. ScyllaDB says the attacker entered its development and test environment first, and found a path into production from there.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-production-environment">production environment</a>, <a class="glossary-link" href="../../glossary.html#term-non-production-environment">non-production environment</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🛡️</span>Firewall rule</p>
+        <p class="primer-def">A firewall is a filter that decides which network traffic gets through, and its rules say who may connect. Each ScyllaDB cluster accepts connections only from approved addresses. So a stolen database password is not enough to reach a cluster: the attacker also needs a rule that lets it in.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-firewall">firewall</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔎</span>Incident response firm</p>
+        <p class="primer-def">A company hired to investigate a break-in and help end it. ScyllaDB hired one called NebuSec on December 18. Much of this story is NebuSec's account and not ScyllaDB's own, and one link in it is NebuSec's best judgement and not a finding.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-incident-response">incident response</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Each one matches the step with the same number below, and Step 8, the response, has no arrow. Everything inside the dashed box is run by ScyllaDB. That includes every cluster, even the ones that sit in a cloud account a customer owns. The attacker starts outside the box, on the internet, and most of the route drawn here is NebuSec's account.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the ScyllaDB Cloud attack</title>
+        <desc id="pl-map-desc">By NebuSec's account, an attacker on the internet tricks ScyllaDB's build monitor into sending out its Jenkins token, reads the credentials stored in Jenkins, and uses them in ScyllaDB's non-production accounts. NebuSec thinks it most likely that a production key was then found in a stored file. NebuSec says the attacker enters the control plane, which is part of production, with a production key. There the attacker reads stored cluster passwords and adds firewall rules that let it reach some customers' clusters, where ScyllaDB says data was read on some. NebuSec says the attacker also entered AWS accounts that customers own, and later came back on December 19.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside ScyllaDB</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Systems ScyllaDB runs</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">not identified</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Build monitor</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">shows build status</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Jenkins</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">stores credentials</text>
+
+        <rect class="pl-n" x="222" y="338" width="130" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Build and test</text>
+        <text class="pl-t pl-t--soft" x="287" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">non-production</text>
+
+        <rect class="pl-n pl-n--key" x="400" y="338" width="130" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Control plane</text>
+        <text class="pl-t pl-t--soft" x="465" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">in production</text>
+
+        <rect class="pl-n pl-n--data" x="372" y="470" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Clusters</text>
+        <text class="pl-t pl-t--soft" x="452" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">customers' databases</text>
+
+        <rect class="pl-n" x="12" y="470" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Customers' own</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">AWS accounts</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M287 270 L287 333" marker-end="url(#pl-ah)"/>
+          <path d="M320 338 L320 304 L465 304 L465 333" marker-end="url(#pl-ah)"/>
+          <path d="M465 406 L465 465" marker-end="url(#pl-ah)"/>
+          <path d="M430 406 L430 438 L84 438 L84 465" marker-end="url(#pl-ah)"/>
+          <path d="M156 120 L227 120" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="312" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="174.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="287" cy="290" r="11" fill="#dc2626"/><text class="pl-badge-n" x="287" y="294.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="392" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="392" y="308.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="465" cy="436" r="11" fill="#dc2626"/><text class="pl-badge-n" x="465" y="440.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="270" cy="438" r="11" fill="#dc2626"/><text class="pl-badge-n" x="270" y="442.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="191" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="124.5" fill="#fff">7</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>NebuSec says the attacker tricks the build monitor, a small tool that faces the internet, into sending out its Jenkins token. ScyllaDB's own text describes stolen credentials, one old, unused access key and others from its build system, and a flaw it does not name.</li>
+          <li>By NebuSec's account, the token opens Jenkins, and the attacker reads every credential stored there.</li>
+          <li>Those credentials work in ScyllaDB's non-production accounts. ScyllaDB says the attacker gave itself administrator rights there.</li>
+          <li>NebuSec says the attacker enters the control plane, which is part of production, with a production key. It thinks the key was most likely found in a stored file. In the control plane the attacker reads stored passwords of customer clusters.</li>
+          <li>Using the control plane's access, the attacker adds firewall rules that let its own servers reach some clusters. ScyllaDB says it then read data on some of them.</li>
+          <li>NebuSec says the attacker also entered AWS accounts that customers own. No source says what it did there.</li>
+          <li>NebuSec reports a later return. On December 19, after being shut out, the attacker used the build monitor's flaw again, along with credentials that still worked.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: Getting In</div>
+    <div class="kc-step step-r" data-tech-steps="01">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">NebuSec reports that a small build tool was tricked into sending its Jenkins token to the attacker</div>
+        </div>
+        <p class="step-desc">NebuSec's report names the way in. ScyllaDB had a small internal tool for viewing the status of builds in Jenkins, which NebuSec calls the build monitor. NebuSec says it could be reached from the internet, and one part of it answered without checking who was asking. That part had a flaw. A request is a message one program sends to another, and anyone could tell this tool where to send one. The tool attached its Jenkins administrator token to that request. NebuSec says the attacker used the flaw to have the token sent to a server the attacker controlled.</p>
+        <p class="step-desc">NebuSec calls the flaw a zero-day, a flaw that is used before a fix exists. It has published no product name, no version and no public catalogue number for it. NebuSec's diagram dates this stage to December 16, from 03:36 to 05:33 UTC, and ScyllaDB gives no time for the entry. The build monitor stayed open to the trick for days. NebuSec lists it being used again on December 19. ScyllaDB cut the machine it ran on off from the network on December 20. The fixed version runs only on ScyllaDB's internal network.</p>
+        <p class="step-desc">ScyllaDB's own words about the entry are different and less specific. Its FAQ says the attacker entered its development and test environment with stolen credentials: "one old, unused access key" and others that belonged to its build system. Its letter says the attacker "managed to use a flaw" and does not say which. That letter, of December 19, listed confirming the entry point as work still to finish. ScyllaDB has since added updates above the letter that link NebuSec's report. But nothing ScyllaDB itself has written names the build monitor or says the entry point is confirmed.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The storage company has an enquiry window on the outside wall of its workshop, where anyone passing can ask how a job is going. The clerk at the window carries a master key to the workshop and never asks who is asking. The company's inspector says a stranger asked the clerk to post an answer to an address the stranger picked. The clerk posted it with the master key inside.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>By NebuSec's account, the build monitor held an administrator credential, faced the internet and answered without checking who was asking. It attached the credential to a request sent wherever the person asking chose.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ssrf">SSRF</a> (server-side request forgery):</dt> <dd>getting a server to send a request to an address the attacker chose. NebuSec says the build monitor's flaw was of this kind, and ScyllaDB's own text does not use the term.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-zero-day">Zero-day</a>:</dt> <dd>a flaw that attackers use before a fix exists. The label here is NebuSec's.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial Access</a>, by NebuSec's Account</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">T1595.002 Active Scanning: Vulnerability Scanning</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 2: Emptying the Key Store</div>
+    <div class="kc-step step-o" data-tech-steps="02">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">NebuSec says the attacker used that token to read every credential stored in Jenkins, then copied ScyllaDB's private code</div>
+        </div>
+        <p class="step-desc">By NebuSec's account, one token was enough to take everything Jenkins held. Jenkins keeps its stored credentials scrambled, and it has to be able to unscramble them to use them in builds. It also has a console where an administrator can run scripts, which are small programs. NebuSec says the attacker ran scripts there that unscrambled the stored credentials in bulk.</p>
+        <p class="step-desc">The store was broad. NebuSec says it held credentials for cloud accounts, source code, servers and signing keys, and its diagram adds that every credential in Jenkins is treated as exposed. No source reports a signing key being misused. ScyllaDB says it scanned its published release files and found none changed during the incident window.</p>
+        <p class="step-desc">Source code went next. NebuSec's text says the attacker copied private code repositories from GitHub, a site that hosts code, in bulk. NebuSec's diagram counts 262 repositories. That number is in the diagram only, and ScyllaDB gives no count. ScyllaDB's FAQ asks whether source code or other internal data was accessed. Its answer is that ScyllaDB's internal development and test environment and its production configuration, the settings of its live service, were accessed.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The master key opens the key cabinet in the workshop. The inspector says the stranger copied every key hanging there, among them keys to other buildings and to the company's official stamp. Then the stranger photocopied the company's plans.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The sign-in that one small tool used had administrator rights in Jenkins, and one store held the credentials for every build job.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-code-repository">Code repository</a>:</dt> <dd>a store of a project's code and the history of its changes. NebuSec's diagram puts the number copied at 262.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-signing-key">Signing key</a>:</dt> <dd>a secret key that marks software as coming from its maker. ScyllaDB plans to replace its package signing key as a precaution.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential Access</a></strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/" target="_blank" rel="noopener">T1555 Credentials from Password Stores</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">T1059 Command and Scripting Interpreter</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">T1213.003 Data from Information Repositories: Code Repositories</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆️ Step 3: Working Toward Production</div>
+    <div class="kc-step step-y" data-tech-steps="03">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker worked through ScyllaDB's non-production accounts and, ScyllaDB says, gave itself administrator rights</div>
+        </div>
+        <p class="step-desc">On this stage the two accounts agree in outline. NebuSec says the attacker worked through ScyllaDB's separate lab, sandbox and data accounts. These are non-production cloud accounts, and a sandbox is a space for trying things out. ScyllaDB says that in its development and test environment the attacker collected more secrets, gave itself administrator rights and found a path into production. NebuSec lists what was read there: stored secrets, and sign-in tokens that belonged to employees.</p>
+        <p class="step-desc">The wall between non-production and production held for a time. NebuSec's diagram says the attacker tried its identities against production that evening, and that all 24 attempts were denied. The technical page describes this as identities from non-production being refused by production. The count is in the diagram only, and no source says whether the refusals raised an alert.</p>
+        <p class="step-desc">The attacker also tried outside services that ScyllaDB uses, among them its customer support platform and its single sign-on provider. NebuSec says those sign-in attempts failed, and counts 724 failed single sign-on attempts from one address. One check did more than refuse. NebuSec says that on the evening of December 16 the single sign-on provider's check for reused tokens cancelled the stolen employee tokens. Such a check acts when a token that has already been used is presented again. The technical page takes that as a sign that someone presented the stolen tokens, and notes that NebuSec does not say so. No source says whether anyone at ScyllaDB saw it happen.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The copied keys open the company's practice buildings, which are kept apart from its head office. There the stranger adds its own name to the managers' list and collects more keys. The inspector's diagram shows it trying the head office door 24 times and being refused each time.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Credentials from the Jenkins store worked in the non-production accounts, and identities there could raise their own rights.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>gaining more rights than you were given. ScyllaDB says the attacker gave itself administrator rights.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-sso">Single sign-on</a> (SSO):</dt> <dd>one sign-in that opens many applications. NebuSec says every attempt the attacker made at ScyllaDB's single sign-on provider failed.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Privilege Escalation</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">T1098.003 Account Manipulation: Additional Cloud Roles</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/006/" target="_blank" rel="noopener">T1555.006 Credentials from Password Stores: Cloud Secrets Management Stores</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 Steal Application Access Token</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1110/003/" target="_blank" rel="noopener">T1110.003 Brute Force: Password Spraying</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🗝 Step 4: Reaching Production</div>
+    <div class="kc-step step-p" data-tech-steps="04 05">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">NebuSec says the attacker entered the control plane with a production key, which it thinks was most likely found in a stored file</div>
+        </div>
+        <p class="step-desc">This is where the attacker crossed from non-production into production, and one link here is an assessment and not a finding. NebuSec's diagram says the attacker "most likely" took a production access key from deployment configuration, the settings used to install software, kept in file storage. It marks that as high confidence. The diagram says ScyllaDB confirmed three things: the key was there, the attacker's identity could read it, and the key was in use soon after. A log is a record a system keeps of what happened. No log recorded who read files in that storage that day, so the diagram says the read itself cannot be shown directly.</p>
+        <p class="step-desc">What the key was used for is stated plainly. NebuSec's text says the attacker reached the production control plane at 20:47 UTC using a production access key. NebuSec puts that about 17 hours after the attacker's first access, and its diagram gives the date as December 16.</p>
+        <p class="step-desc">In the control plane the attacker read secrets. NebuSec says they included the stored database passwords of customer clusters. ScyllaDB's own list is the database passwords it stores, the credentials it uses to act in cloud accounts, and the key used with its login provider. ScyllaDB says the passwords were for "several clusters", and neither party gives a number. ScyllaDB adds that a stolen password does not open a cluster by itself, because the attacker also needed a network path to it.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A head office key lay in a delivery folder, in a storeroom the stranger could already open. No camera covered that storeroom that day, so nobody can show the stranger picking the key up. The inspector thinks it most likely that the stranger took it from there. What is on record is the key being used at head office soon after, where the stranger read the spare key entries for several customers' units.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>If NebuSec's assessment is right, a production credential sat in a file that a non-production identity could read. Once inside, that one key could read the store holding the credentials ScyllaDB keeps for operating customer clusters.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-secrets-manager">Secrets manager</a>:</dt> <dd>a managed store for passwords and keys. NebuSec lists the customer clusters' database passwords as kept in one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Credential Access, Assessed</strong> and <strong>Production Control Plane</strong>. The first two codes are the technical page's own choice for the assessed step, and NebuSec gives none for it. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 Data from Cloud Storage</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/006/" target="_blank" rel="noopener">T1555.006 Credentials from Password Stores: Cloud Secrets Management Stores</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🧱 Step 5: Opening the Clusters</div>
+    <div class="kc-step step-c" data-tech-steps="06 07">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker added firewall rules that let its own servers reach some clusters, and ScyllaDB says it then read data on some of them</div>
+        </div>
+        <p class="step-desc">Both parties describe this move, and here they agree. Clusters accept connections only from approved addresses, so the attacker had to open a path to each cluster it wanted. It added firewall rules that let in only its own servers. NebuSec's diagram counts 62 rules on 44 security groups, the name AWS gives its firewalls. That is not a count of clusters or of customers. ScyllaDB says that for the vast majority of clusters no path was opened. It adds that for some customers the rules were changed and no access followed.</p>
+        <p class="step-desc">Everything known about customer data comes from ScyllaDB's own review, and NebuSec's report says so. A table is one set of records in a database. ScyllaDB says that on a small number of clusters it saw patterns of reading that fit tables being copied out or searched. For a small number, it says, network measurements show that data left the cluster. For the rest it says it has no evidence of either. It says it has seen no evidence of customer data being changed, deleted or encrypted.</p>
+        <p class="step-desc">ScyllaDB says it notified 11 customers about the data breach. That is a count of customers notified. Its sentence leaves open whether all 11 had data read, or whether 11 had network access opened and only some of them had data read. No source gives the number of clusters read, the kind of data in them or the amount that left. No customer has been named.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A spare key is not enough, because each unit has a gate list and the guard admits only the names on it. Using head office's authority, the stranger adds its own name to the gate lists of some units. The company later finds signs that a small number of those units were gone through, and that copies of things were taken out of a small number.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The control plane's credentials could change the firewall of the clusters it manages. A valid database password and an open network path are all that a database program needs to connect.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-security-group">Security group</a>:</dt> <dd>the name AWS gives a firewall around a cloud resource. The rules the attacker added were security group rules.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out to somewhere the attacker controls. NebuSec's diagram labels the clusters "Possible exfiltration".</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cloudtrail">Audit log</a>:</dt> <dd>the record a cloud keeps of who changed what, and when. NebuSec's diagram says every one of the rule changes is in it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Defense Impairment</strong> and <strong>Collection, by ScyllaDB's Findings</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1686/001/" target="_blank" rel="noopener">T1686.001 Disable or Modify System Firewall: Cloud Firewall</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">T1213.006 Data from Information Repositories: Databases</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">🔗 Step 6: Customer Accounts, New Keys</div>
+    <div class="kc-step step-r" data-tech-steps="08 09">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">NebuSec says the attacker also entered AWS accounts that customers own, and made identities and keys of its own</div>
+        </div>
+        <p class="step-desc">Some customers have ScyllaDB run their cluster inside a cloud account the customer owns. To work there, the service uses a role in the customer's account: a set of permissions that the service is trusted to take on. NebuSec says the attacker opened sessions, which are spells of signed-in access, in customer-owned AWS accounts through those roles. That is all NebuSec says about it. No source gives the number of accounts entered or says what the attacker did inside them. ScyllaDB gives customers a list of things to look for in their accounts, and does not say that any of them was found.</p>
+        <p class="step-desc">NebuSec also lists changes the attacker made to identities, most of them with no date and no account named. The attacker gave its own identities administrator rights and rewrote the rules on who may use certain roles. It created a user that NebuSec calls a backdoor. It also created 36 keys for Google Cloud <a class="glossary-link" href="../../glossary.html#term-service-account">service accounts</a>, the identities that programs use. NebuSec's diagram places those keys on December 19, during the return in Step 7.</p>
+        <p class="step-desc">On what is left behind, NebuSec reports two checks. It found no hidden way back in on the Jenkins machine or in a saved copy of the build monitor's disk. On December 21 it confirmed that the backdoor user's only key is inactive and that the user is blocked from every action. NebuSec's diagram says all 36 keys were disabled within 17 minutes.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Some customers keep their unit on their own land, and the company holds a staff pass to go there. The inspector says the stranger used that pass to walk onto some customers' land, and nobody has said what it did there. The inspector also lists spare keys the stranger cut and a made-up employee it added to the staff list.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The customer's role trusts the service, and the attacker held what the service uses to take on that role. The identities the attacker held were also allowed to change identities, their own included.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-iam-role">IAM role</a>:</dt> <dd>on AWS, an identity with a set of permissions and no password, which a trusted party takes on for a limited time. The service uses one in each customer-owned AWS account.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>what an attacker sets up so that its access survives a cleanup. NebuSec found none on the Jenkins machine or in the build monitor's disk copy.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-backdoor">Backdoor</a>:</dt> <dd>a hidden way in that skips the normal checks. NebuSec uses the word for a user the attacker created.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page these steps are <strong>Customer-Owned AWS Accounts, by NebuSec's Account</strong> and <strong><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>, by NebuSec's List</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">T1199 Trusted Relationship</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">T1098.001 Account Manipulation: Additional Cloud Credentials</a> <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">T1098.003 Account Manipulation: Additional Cloud Roles</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1136/003/" target="_blank" rel="noopener">T1136.003 Create Account: Cloud Account</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/006/" target="_blank" rel="noopener">T1098.006 Account Manipulation: Additional Container Cluster Roles</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">↩️ Step 7: Coming Back</div>
+    <div class="kc-step step-p" data-tech-steps="10">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">NebuSec reports that the attacker came back on December 19 with credentials that had been deleted from Jenkins and still worked</div>
+        </div>
+        <p class="step-desc">ScyllaDB first shut the attacker out on December 18, and part of that work was removing the stolen credentials from Jenkins. NebuSec says the attacker returned on December 19 with other stolen credentials. They had been removed from Jenkins but were still valid at their issuers, the services that had issued them. Only NebuSec reports this return. ScyllaDB's one sentence about attacker activity that day says it found traces of a bot, an automated program, trying to get into the system.</p>
+        <p class="step-desc">The sources do not name the credentials. NebuSec lists what the returning attacker did: it used the build monitor's flaw again, started AWS sessions and created the Google Cloud keys from Step 6. The technical version records no explanation of why the tool could still be reached, or of what using it again gained. NebuSec's diagram also shows the attacker tampering with test code repositories. Its report lists a malicious pull request, and says such changes were stopped or reverted before any release. Neither company has reported customer data or customer accounts being touched during the return.</p>
+        <p class="step-desc">ScyllaDB shut the attacker out a second time the same day. NebuSec says ScyllaDB locked the rules on who may use the affected AWS roles, and that this refused every later attempt to start a session. ScyllaDB also disabled the keys the attacker had made. The last attacker access NebuSec could confirm in the logs it reviewed was at 18:52 UTC on December 19.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>After the break-in the company empties the key cabinet in its workshop. But the copies the stranger made still fit their locks, because nobody has yet asked the locksmiths to change those locks. The next day, the inspector says, the stranger is back with the copies.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Deleting a credential from the system that stored it does not cancel it at the service that issued it. Until the issuer cancels it, a stolen copy keeps working.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing a credential with a new one and cancelling the old one where it was issued. Deleting a stored copy does neither.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-supply-chain">Supply-chain attack</a>:</dt> <dd>changing software where it is made, so that the change reaches everyone who installs it. NebuSec lists the code tampering as an attempt at one.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pull-request">Pull request</a>:</dt> <dd>a proposed change to code that others review before it is accepted. NebuSec says the attacker made a malicious one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>The Return on December 19, Reported by NebuSec Only</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 Supply Chain Compromise: Compromise Software Supply Chain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛠 Step 8: Finding and Fixing It</div>
+    <div class="kc-step step-g" data-tech-steps="11">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">ScyllaDB noticed the firewall rules, declared an incident on December 18, shut the attacker out twice and replaced credentials across the service</div>
+        </div>
+        <p class="step-desc">The firewall rules gave the attack away. ScyllaDB says it noticed firewall entries it did not expect in a customer's cloud account, investigated, and declared the incident on December 18 at about 09:00 UTC. That is about 53 hours after the first access in NebuSec's diagram. The technical page worked that gap out itself, by joining one party's start time to the other's declaration time. NebuSec's text says ScyllaDB removed every attacker rule from its production AWS account 21 minutes after it began to shut the attacker out.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">December 2026, as the two parties date it</p>
+          <ol class="days" role="list">
+            <li><strong>Dec 16</strong><span>First access, in NebuSec's diagram</span></li>
+            <li class="days-gap"><strong>About 53 hours</strong><span>Before the incident is declared</span></li>
+            <li><strong>Dec 18</strong><span>ScyllaDB declares the incident</span></li>
+            <li><strong>Dec 19</strong><span>The return NebuSec reports</span></li>
+            <li><strong>Dec 21</strong><span>Status page marked resolved</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">ScyllaDB then replaced credentials across the service. Its letter says it rotated the control plane's keys and secrets, signed every user out, reset all user passwords and took its build server offline. NebuSec adds that through December 20 ScyllaDB revoked and rotated credentials at their issuers, and replaced the database servers on every cluster whose firewall had been changed. ScyllaDB says it notified the Israeli National Cyber Directorate and the FBI. Its status page marked the incident resolved on December 21.</p>
+        <p class="step-desc">Much is still unknown. Asked who is responsible, ScyllaDB answers "We don't know." No source says which customers were affected, how many clusters were read, how many customer-owned accounts were entered or how much data left. NebuSec's findings stop at December 21, and its diagram labels the last stage as still open. ScyllaDB has promised a post-mortem and has given no date for it.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The company spots names it does not recognize on a customer's gate list and raises the alarm. It strikes the names off and changes its locks, and after the stranger's return it has the locksmiths cancel the copied keys. It writes to its customers and promises a full report.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-post-mortem">Post-mortem</a>:</dt> <dd>a written account of an incident, produced after it is over. ScyllaDB's is still to come.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. This one has not been identified, and no source reports a claim of responsibility, a demand for payment or a leak.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Response</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Protect small internal tools that hold credentials.</strong> This is the first of NebuSec's four takeaways. Its list has four parts. Every part of a tool checks who is asking. The tool may send requests only to approved places. No credential is attached to an address supplied by whoever is asking. Management access is kept off the internet.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Limit what the build system can reach.</strong> NebuSec's second takeaway is that one Jenkins administrator token exposed credentials for cloud accounts, source code, servers and signing keys. Its advice is to keep tool accounts out of administrator roles, move credentials into a central secrets manager and separate them by purpose.</div>
+        <div class="def-item"><span class="def-step">Steps 3 and 5</span><strong>Alert on the warning signs the attack left before anyone noticed.</strong> Three things were recorded before ScyllaDB declared the incident. NebuSec says stolen tokens were cancelled for reuse. Its diagram shows 24 refused attempts on production, and says the firewall rule changes went into the audit log. No source says which of these raised an alert. The technical page's own suggestion is to alert a person about each.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Keep production keys out of stored files, and record who reads that storage.</strong> For this stage the technical page cites NebuSec's general advice on build credentials: move them to a central secrets manager and separate them by purpose. Its own suggestion is to search stored deployment files for long-lived keys. A log of file reads would have shown whether the key was read from there. It is the one hole NebuSec names in ScyllaDB's records, and NebuSec advises other teams to keep such a log.</div>
+        <div class="def-item"><span class="def-step">Step 7</span><strong>Cancel a stolen credential at the service that issued it.</strong> NebuSec's third takeaway is the reason there was a second wave: removing a credential from Jenkins removed one copy. Its advice is to revoke each credential with its issuer. The technical page adds a suggestion of its own, a list made before any incident of every credential the build system holds and who issued each one.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 6</span><strong>Cleanup for a ScyllaDB Cloud customer: change every database password and remove what you did not create.</strong> ScyllaDB tells customers to change the password of every database user they own. Customers are also told to remove database users and permissions they did not create, and allowed addresses they do not recognize. A customer whose cluster runs in its own cloud account is asked to review what the ScyllaDB role did there. NebuSec says a direct message from ScyllaDB takes precedence over this general guidance.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same story in eleven steps, which this page groups into eight. It has the details this page leaves out: the clock times NebuSec's diagram gives for each stage, the attacker's internet addresses, and the log searches that look for them. It has the full lists of what was read and of what the attacker created. It also has the review windows each company gives customers who host clusters in their own accounts, the four points where ScyllaDB's account and NebuSec's differ, and its own technical slide deck.</p>
+      <p><a href="../scylladb-cloud.html">Read the technical kill chain for ScyllaDB Cloud 2026</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.scylladb.com/2026/12/19/scylla-cloud-security-incident/" target="_blank" rel="noopener">ScyllaDB: A Letter from Dor Laor on the Scylla Cloud Security Incident (letter of December 19, 2026; FAQ; updates of December 20, 21 and 22; read December 24)</a>
+        <a class="src-link" href="https://status.cloud.scylladb.com/incidents/8fs1nfq141x0" target="_blank" rel="noopener">ScyllaDB status page: Security Incident (first post December 18, 2026, 10:51 UTC; resolved December 21, 18:08 UTC)</a>
+        <a class="src-link" href="https://nebusec.ai/research/scylladb-security-incident/" target="_blank" rel="noopener">NebuSec: Investigating the ScyllaDB Cloud Security Incident: CI Credential Theft and Control-Plane Access (December 22, 2026; findings as of December 21, 14:15 UTC; NebuSec was engaged by ScyllaDB)</a>
+        <a class="src-link" href="https://nebusec.ai/_astro/attack-path.B_MdDdRz.mp4" target="_blank" rel="noopener">NebuSec: Figure 1 of the report, the animated attack path (the only source for the clock times of each stage and for the counts 262, 62, 44, 24, 35 minutes and 17 minutes; if this file link stops working, the figure is in the report linked above)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/scylla-attacker-got-back-in-using.html" target="_blank" rel="noopener">The Hacker News: Scylla Attacker Got Back In Using Stolen Credentials ScyllaDB Had Already Deleted From Jenkins (December 23, 2026)</a>
+        <a class="src-link" href="https://www.securityweek.com/scylladb-cloud-breach-exposes-customer-data-and-source-code/" target="_blank" rel="noopener">SecurityWeek: ScyllaDB Cloud Breach Exposes Customer Data and Source Code (December 24, 2026)</a>
+        <a class="src-link" href="https://blog.ostorlab.co/scylla-cloud-breach-jenkins-credentials.html" target="_blank" rel="noopener">Ostorlab: Scylla Cloud Breach: Jenkins Credentials to Customer Data (December 23, 2026)</a>
+        <a class="src-link" href="https://brandefense.io/security-news/scylla-cloud-breach-ci-credentials-customer-clusters/" target="_blank" rel="noopener">Brandefense: Scylla Cloud Breach: How CI Credentials Reached Customer Clusters (December 23, 2026)</a>
+        <a class="src-link" href="https://intel.threadlinqs.com/threat/TL-2026-9012" target="_blank" rel="noopener">Threadlinqs: Scylla Cloud Breach: CI Credential Theft, Control-Plane Access and Customer Cluster Data Reads, TL-2026-9012 (December 24, 2026; by its own note, drafted by AI from cited public sources; one of nine detection rules is public)</a>
+        <a class="src-link" href="https://labs.cloudsecurityalliance.org/research/ciso-daily-briefing-20261223" target="_blank" rel="noopener">Cloud Security Alliance: CISO Daily Briefing (December 23, 2026)</a>
+        <a class="src-link" href="https://dev.to/database-engineering/what-can-your-database-vendors-control-plane-reach-371l" target="_blank" rel="noopener">DEV Community, Database Engineering: What Can Your Database Vendor's Control Plane Reach? (posted December 22; commentary, used only for its questions about control plane authority)</a>
+        <a class="src-link" href="https://www.scylladb.com/blog/" target="_blank" rel="noopener">ScyllaDB blog (its feed was read December 24, 2026 for anything newer; nothing found)</a>
+        <a class="src-link" href="https://status.cloud.scylladb.com/" target="_blank" rel="noopener">ScyllaDB Cloud status page, front page (read December 24, 2026 for anything newer; nothing found)</a>
+        <a class="src-link" href="https://nebusec.ai/research/" target="_blank" rel="noopener">NebuSec research index (read December 24, 2026 for anything newer; nothing found)</a>
+        <a class="src-link" href="https://cloud.docs.scylladb.com/stable/security/concepts.html" target="_blank" rel="noopener">ScyllaDB documentation: ScyllaDB Cloud Security Concepts (product documentation, read December 24, 2026; background, not incident evidence)</a>
+        <a class="src-link" href="https://cloud.docs.scylladb.com/stable/cloud-setup/byoa-aws.html" target="_blank" rel="noopener">ScyllaDB documentation: Deploy ScyllaDB to Your Own Cloud Account, AWS (product documentation, read December 24, 2026; background, not incident evidence)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">MITRE T1595.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/" target="_blank" rel="noopener">MITRE T1555</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">MITRE T1059</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">MITRE T1213.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">MITRE T1098.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/006/" target="_blank" rel="noopener">MITRE T1555.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">MITRE T1528</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1110/003/" target="_blank" rel="noopener">MITRE T1110.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">MITRE T1530</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1686/001/" target="_blank" rel="noopener">MITRE T1686.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">MITRE T1213.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">MITRE T1199</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">MITRE T1098.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1136/003/" target="_blank" rel="noopener">MITRE T1136.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/006/" target="_blank" rel="noopener">MITRE T1098.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">MITRE T1195.002</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../scylladb-cloud.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

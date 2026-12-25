@@ -59,7 +59,7 @@ infra/terraform/ aws/  azure/  gcp/  cloudflare/
 | **OIDC** (OpenID Connect) | A way for an automation job to prove which repository and workflow it is, so a cloud provider can give it a credential that lasts minutes. It is why no cloud password or key is stored in this repository. | [Glossary: OIDC](https://csoh.org/glossary.html#term-oidc) |
 | **Generator** | A script that writes part of a page from one definition: the menu, a count, a search index. You edit the definition and run the script. You do not edit what it wrote. | [CLAUDE.md, Generated content](CLAUDE.md#generated-content) |
 | **Gate** | A check that only reads files, and fails a pull request when it finds a problem. | [DEVELOPMENT.md, Automated Checks](DEVELOPMENT.md#automated-checks-run-by-ci-on-your-pr) |
-| **Count marker** | A pair of HTML comments around a number, written `<!--count:breaches-->77<!--/count-->`, so that a script can keep the number true. The comments are invisible on the rendered page. | [tools/SYNC_COUNTS_README.md](tools/SYNC_COUNTS_README.md) |
+| **Count marker** | A pair of HTML comments around a number, written `<!--count:breaches-->79<!--/count-->`, so that a script can keep the number true. The comments are invisible on the rendered page. | [tools/SYNC_COUNTS_README.md](tools/SYNC_COUNTS_README.md) |
 | **Stamp** | A value a script writes into many pages at once, such as the SRI fingerprint and the `?v=` version on every stylesheet link. | [tools/UPDATE_SRI_README.md](tools/UPDATE_SRI_README.md) |
 | **Housekeeping commit** | A commit that automation makes on `main` after a change is merged, to record what the generators produced (new preview images, refreshed sitemap dates). These commits are marked so that they do not start another deploy. | [DEVELOPMENT.md, The deploy pipeline](DEVELOPMENT.md#the-deploy-pipeline-end-to-end) |
 
@@ -99,7 +99,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 - **Platform topics:** `containers.html`, `kubernetes.html`, `serverless.html`, `service-mesh-security.html`, `ci-cd.html`, `landing-zones.html`
 - **Security domains:** `iam.html`, `cloud-logging.html`, `working-a-finding.html`, `non-human-identity.html`, `human-risk.html`, `zero-trust.html`, `network-security.html`, `data-security.html`, `vulnerability-management.html`, `api-security.html`, `saas-security.html`, `backup-dr.html`, `threat-modeling.html`
 - **Detection, response and offense:** `cloud-soc.html`, `detection-engineering.html`, `incident-response.html`, `cloud-pentesting.html`, `threat-research.html`, `ctfs.html`
-- **Breach kill chains:** `breach-timeline.html` (the index), `breach-lessons.html`, `breach-kill-chain-decks.html`, `cloud-breach-year-in-review.html`, `cloud-breach-year-in-review-2021-2022.html`, `cloud-breach-year-in-review-2023.html`, `cloud-breach-year-in-review-2024.html`, `cloud-breach-year-in-review-2025.html`, `cloud-breach-year-in-review-2026-h1.html`, `kevin-mitnick.html`
+- **Breach kill chains:** `breach-timeline.html` (the index), `breach-lessons.html`, `breach-kill-chain-decks.html`, `cloud-breach-year-in-review.html`, `cloud-breach-year-in-review-2021-2022.html`, `cloud-breach-year-in-review-2023.html`, `cloud-breach-year-in-review-2024.html`, `cloud-breach-year-in-review-2025.html`, `cloud-breach-year-in-review-2026.html`, `kevin-mitnick.html`
 - **Governance and AI:** `grc.html`, `compliance-frameworks.html`, `ai-learning.html`, `ai-ml-security.html`, `mcp-security.html`
 - **Per-cloud hubs:** `aws-security.html`, `azure-security.html`, `gcp-security.html`, `cloud-security-comparison.html`
 - **Careers:** `cloud-security-careers.html`, `learning-path.html`, `breaking-into-cloud-security.html`, `what-breaking-into-cloud-security-really-takes.html`, `cloud-security-degree-programs.html`, `cloud-security-certifications.html`, `cloud-security-home-lab.html`, `cloud-security-how-to.html`, `cloud-security-interview-questions.html`, `cloud-security-resume-guide.html`, `cloud-security-reading-list.html`, `cloud-security-portfolio-projects.html`
@@ -114,7 +114,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 
 | Directory | What it holds |
 |---|---|
-| `breaches/` | <!--count:breaches-->77<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
+| `breaches/` | <!--count:breaches-->79<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
 | `breaches/beginner/` | Beginner versions of the kill chains, one per chain, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
 | `meetings/` | <!--count:meetings-->126<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
 | `howto/` | <!--count:howto_guides-->25<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |

@@ -60,7 +60,7 @@ PAGES = [
     "breach-lessons.html",
     "ci-cd.html",
     "cloud-breach-year-in-review-2025.html",
-    "cloud-breach-year-in-review-2026-h1.html",
+    "cloud-breach-year-in-review-2026.html",
     "cloud-deployment.html",
     "cloud-pentesting.html",
     "cloud-security-appsec-engineer.html",

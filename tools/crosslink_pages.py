@@ -166,7 +166,7 @@ TARGET_PAGES = [
     "cloud-breach-year-in-review-2023.html",
     "cloud-breach-year-in-review-2024.html",
     "cloud-breach-year-in-review-2025.html",
-    "cloud-breach-year-in-review-2026-h1.html",
+    "cloud-breach-year-in-review-2026.html",
     "cloud-security-degree-programs.html",
     "cloud-security-home-lab.html",
     "cloud-security-how-to.html",
