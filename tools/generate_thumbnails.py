@@ -155,6 +155,7 @@ THUMBS = [
     # card (EXTRA_PAGES in tools/build_topic_decks.py).
     ("how-csoh-org-is-secured",    "shield-keyhole",  "#4ade80", "This site"),
     ("breach-lessons",             "links",           "#fb7185", "Lessons"),
+    ("breach-year-in-review",      "scroll",          "#fb923c", "Year in review"),
 
     # cloud-security-careers.html: the role cards, in page order. Accents
     # differ from each card's neighbours in the two-column grid.

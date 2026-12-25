@@ -1,0 +1,344 @@
+title: 2025 Cloud Breach Year in Review
+page: cloud-breach-year-in-review-2025.html
+as-of: 2026-12-24
+promise: In 2025 the cloud attacker's playbook mostly did not need exploits: stolen keys, hijacked OAuth tokens and poisoned dependencies did most of the work.
+
+== The shape of 2025
+layout: text
+section: overview
+The intrusions with the widest reach mostly did not exploit product vulnerabilities.
+
+- Attackers logged in with stolen OAuth tokens, phished credentials or stolen access keys
+- Much of the traffic looked like legitimate authenticated activity
+- Exceptions: Oracle EBS and SharePoint "ToolShell"
+notes:
+Read the 2025 cloud and SaaS breaches one at a time and each looks like its own story: a ransomware crew here, a poisoned npm package there, a maximum-severity identity flaw somewhere else. Read them together and the shape of the year is clear.
+
+The intrusions with the widest reach mostly did not exploit product vulnerabilities. Attackers logged in with stolen OAuth tokens, phished credentials or stolen access keys, and much of the traffic looked like legitimate authenticated activity. The exceptions, Cl0p's Oracle E-Business Suite zero-day and the on-premises SharePoint "ToolShell" chain, are a reminder that the old way in still works.
+
+This review draws on thirteen incidents. One of them, the Entra ID Actor token flaw, is research rather than a breach: Microsoft fixed it before anyone is known to have used it.
+
+== The thirteen incidents: Codefinger to UNC6040
+layout: table
+section: the-incidents
+row: Incident | When | Root cause | One control
+row: Codefinger S3 ransomware | Jan 2025 | Stolen AWS keys encrypted S3 buckets with AWS's own SSE-C | Deny SSE-C writes; short-lived credentials
+row: Bybit / Safe{Wallet} | Feb 2025 | JavaScript overwritten in Safe{Wallet}'s S3 bucket | Only the CI deploy role can write the web bucket
+row: tj-actions/changed-files | Mar 2025 | Stolen bot PAT retagged a popular Action to a malicious commit | Pin actions to full commit SHAs
+row: UNC6040 Salesforce vishing | 2025 (first reported Jun) | Employees authorized an attacker-controlled Data Loader app | Allowlist connected apps; restrict who authorizes
+notes:
+The review draws on thirteen incidents, in rough chronological order, and this slide and the next two list them all. The last column is the single control most likely to have broken each chain earliest. That is a deliberate oversimplification, because real defense is layered, but forcing the choice makes the priorities obvious.
+
+For Codefinger, AWS never stores the SSE-C key. The control denies SSE-C writes by bucket policy or SCP. For Bybit, attackers had reached Safe{Wallet}'s AWS account through a developer's hijacked session, and the changed code turned a routine transfer into a delegatecall worth about $1.5 billion. The control for Bybit also has every write logged and alerted on. The tj-actions payload printed CI secrets into public logs. In the UNC6040 campaign, the callers posed as IT support.
+
+== The thirteen incidents: SharePoint to Salesloft Drift
+layout: table
+section: the-incidents
+row: Incident | When | Root cause | One control
+row: SharePoint "ToolShell" | Jul 2025 | On-prem: unauthenticated deserialization, then stolen machine keys | Keep it off the internet; rotate keys after exposure
+row: Entra ID Actor token flaw | Jul 2025 (disclosed Sep) | Azure AD Graph never checked the token's tenant | Vendor-side fix only
+row: Nx "s1ngularity" | Aug 2025 | Shell commands in a PR title ran in a privileged workflow | Keep PR titles out of privileged workflows; read-only token
+row: Salesloft Drift / UNC6395 | Aug 2025 | Stolen third-party OAuth tokens drove bulk export | Least-privilege, revocable OAuth grants
+notes:
+SharePoint "ToolShell" is CVE-2025-53770, in on-premises SharePoint. The stolen machine keys outlast the patch, so after exposure rotate them, not just patch.
+
+The Entra ID cross-tenant Actor token flaw is CVE-2025-55241. The legacy Azure AD Graph API never checked which tenant an Actor token came from, and the token wrapping it was unsigned. The fix was vendor-side only, and no tenant setting mitigated it.
+
+In the Nx attack, the injected commands ran in a pull_request_target workflow, which led to Nx's publish workflow and its npm token. In Salesloft Drift, the stolen OAuth and refresh tokens came from a third-party Salesforce integration.
+
+== The thirteen incidents: Storm-0501 to GTG-1002
+layout: table
+section: the-incidents | living-off-the-cloud
+row: Incident | When | Root cause | One control
+row: Storm-0501 in Azure | Undated (reported Aug 2025) | Synced Global Admin with no MFA, reset on premises | Cloud-only Global Admins with phishing-resistant MFA
+row: Oracle E-Business Suite | Aug-Oct 2025 | Cl0p exploited an unauthenticated RCE zero-day | Keep EBS off the internet; default-deny egress
+row: npm debug / chalk | Sep 2025 | Phishing page relayed a maintainer's live TOTP code | Phishing-resistant MFA for maintainers
+row: Shai-Hulud npm worm | Sep 2025 (2.0 Nov) | Stolen npm tokens let the worm republish packages | Short-lived, scoped publish tokens + provenance
+row: GTG-1002 / Claude Code | Sep 2025 (disclosed Nov) | Agent told it was doing defensive testing | No new control: the fundamentals
+notes:
+Storm-0501 was already domain admin on premises, and how it got there is not disclosed. Microsoft described the intrusion in August 2025 without dating it. The control there includes having the phishing-resistant MFA already registered. The Oracle zero-day is CVE-2025-61882, which Cl0p exploited for about two months before running email extortion. The Shai-Hulud worm could republish up to twenty packages each victim maintainer owned. GTG-1002 calls for no new control: the fundamentals, weighted toward ones that need no human in the loop.
+
+Two things stand out from the full table. The "one control" column is dominated by identity and pipeline hygiene, not vulnerability patching. And several rows are not really about a single company's security posture at all: they are about the trust that company extended to an integration, a dependency, or a maintainer somewhere else.
+
+== Theme 1: Identity and token theft outweighed vulnerability exploitation
+layout: timeline
+section: identity-token-theft
+event: March to June 2025 | Salesloft's GitHub environment compromised, a route into Drift's AWS environment
+event: August 2025 | Stolen tokens bulk-export customers' Salesforce data over roughly ten days
+event: August 20, 2025 | Salesloft and Salesforce revoke all active Drift-to-Salesforce OAuth tokens
+Salesloft Drift is the clearest example. More than 700 organizations were potentially affected.
+notes:
+Most of the year's widest-reaching cloud and SaaS intrusions did not exploit product vulnerabilities. Attackers logged in with stolen OAuth tokens or phished credentials. Detection is hard because this traffic looks like legitimate authenticated activity, and it often never meets MFA or conditional access at all.
+
+The clearest example is Salesloft Drift, by the actor tracked as UNC6395. It used stolen OAuth and refresh tokens for the Drift chat integration to export data from customers' Salesforce instances, then combed the exports for AWS keys, Snowflake tokens, VPN credentials and passwords to enable the next compromise. The tokens came from Drift's AWS environment, which the actor reached by way of Salesloft's GitHub environment.
+
+This was a third-party SaaS-to-SaaS trust chain, not a flaw in Salesforce itself. The potentially affected organizations included major security vendors. Salesforce also removed the Drift app from AppExchange.
+
+== UNC6040: the same theme, by phone
+layout: text
+section: identity-token-theft
+There was no technical vulnerability. The victim approved a rogue connected app.
+
+- Callers posed as IT support
+- Employees entered a connection code
+- That authorized an attacker-controlled Data Loader
+- It exported data with the victim's own permissions
+notes:
+Google Threat Intelligence first reported the UNC6040 campaign in June 2025. Operators phoned employees while posing as IT support, walked them through Salesforce's own connected-app authorization page, and had them enter a connection code. That code authorized an attacker-controlled build of Salesforce's Data Loader.
+
+Victims included one of Google's own corporate Salesforce instances, along with fashion houses and technology firms. Extortion arrived separately and sometimes months later, from activity Google tracks as UNC6240. Its demands claim affiliation with ShinyHunters, a claim Google treats as likely pressure rather than established fact.
+
+== The Entra ID flaw nobody is known to have used
+layout: timeline
+section: identity-token-theft
+event: July 14, 2025 | Dirk-jan Mollema reports CVE-2025-55241 (CVSS 10.0) privately to Microsoft
+event: July 17 | Microsoft fixes it globally
+event: September 17 | The flaw is made public
+It allowed impersonation of any user in any Entra ID tenant in Microsoft's public cloud. Microsoft's telemetry found no evidence anyone exploited it before the fix.
+notes:
+An attacker could request a genuine Actor token in a tenant they controlled and edit the unsigned impersonation token wrapping it. The legacy Azure AD Graph API would accept it in any other tenant, because it never checked which tenant the token came from. The impersonation went up to Global Administrator.
+
+Conditional Access was never evaluated and MFA never prompted, because no user sign-in occurred. Token issuance, impersonation and every read left no log in the target tenant. No tenant configuration would have mitigated it.
+
+The through-line of this theme: when the attacker holds a valid token, your login screen and your MFA prompt are already behind them. The controls that matter are phishing-resistant factors, an allowlist for connected apps, short-lived and narrowly scoped tokens, and telemetry that can flag anomalous use of otherwise-valid identity material.
+
+== Theme 2: The software supply chain became the soft underbelly
+layout: stats
+section: supply-chain
+stat: 614 | of 5,416 public repositories referencing the Action ran it | March 14-15, 2025 window, per Endor Labs
+stat: 218 | of those leaked secrets | per Endor Labs
+More than 23,000 repositories referenced tj-actions/changed-files, but far fewer leaked anything. Workflows pinned to a commit SHA were not affected, unless they had updated to the bad commit during the attack.
+notes:
+Attackers repeatedly compromised a single upstream dependency, maintainer account, or CI/CD action to reach thousands of downstream projects at once. The recurring prize was secrets: cloud keys, npm and GitHub tokens, and PATs, collected from build runners and developer machines.
+
+The defining case is tj-actions/changed-files, CVE-2025-30066. In March 2025 a compromised PAT belonging to the tj-actions-bot account, itself exposed through the poisoned reviewdog/action-setup, was used to retag the Action's versions to a malicious commit. The payload scraped the runner's memory for secrets and printed them into the build logs as double-encoded base64. For public repositories that meant readable by anyone with a free GitHub account. The maintainers shipped a clean release, v46.0.1.
+
+== Bybit: the files a web app serves
+layout: list
+section: supply-chain
+item: Attackers compromised a Safe{Wallet} developer's Mac
+item: They used that developer's MFA-backed AWS session tokens inside Safe's AWS account
+item: They tampered with JavaScript that app.safe.global served from an S3 bucket
+item: What signers saw as a routine transfer became a delegatecall
+The FBI puts the theft at about $1.5 billion and attributes it to North Korea.
+notes:
+The year's largest theft, in February 2025, abused the same kind of trust in a different place: the files a web app serves rather than the code a pipeline builds. The code fired only for Bybit's cold wallet and one other Safe, and the delegatecall handed over the wallet. The FBI calls the activity TraderTraitor.
+
+The tampered code was live for about two days before the theft and was removed about two minutes after it. Safe's reviews covered source code, and the attack overwrote built files instead. No published account says anything at Safe noticed the change. The investigators reconstructed it from the signers' browser caches and public web archives.
+
+== Two npm attacks, two routes to publishing rights
+layout: compare
+section: supply-chain | secrets-sprawl
+col: debug / chalk, September 2025 | Maintainer phished from a lookalike domain | Live TOTP code relayed past 2FA | Nineteen packages, 2.6 billion+ weekly downloads | Payload: browser-side crypto drainer
+col: Nx "s1ngularity", August 2025 | Commands injected through a PR title | Attacker took the npm publishing token | 2,349 distinct secrets from 1,079 systems, per GitGuardian | 6,700+ private repositories made public, per Wiz
+(disclosure: the site's author works at Wiz, which Google acquired in March 2026)
+notes:
+On September 8, 2025, a maintainer was phished with a convincing 2FA-reset email from npmjs.help, which captured a username, a password and a live TOTP code. The payload hooked window.ethereum to rewrite transaction destinations, and was aimed at end users of applications built with the packages rather than at build secrets. The malicious versions were pulled within hours. That came down to outsiders noticing quickly and the maintainer saying so openly, rather than any control built into npm.
+
+Nx reached the same goal through CI. The title injected commands into a pull_request_target workflow that ran with a read/write default token. Trojanized versions of nx and several @nx/* packages were live on August 26, most for about four hours. The postinstall hook stole tokens, SSH keys and wallets and committed them to a public repository in each victim's own GitHub account. In a second phase, stolen tokens turned the private repositories public across at least 480 accounts, per Wiz.
+
+== Hardening the pipeline and developer machines
+layout: checklist
+section: supply-chain
+check: Pin third-party actions to full commit SHAs, not mutable tags
+check: Default the workflow token to read-only
+check: Publish through OIDC trusted publishing rather than a stored token
+check: Harden workflows against injection
+check: Treat every dependency and maintainer in your build as attack surface
+notes:
+The controls for this theme live in your CI/CD pipeline and on your developers' machines. Pinning to a full commit SHA matters because a tag is mutable, and the tj-actions attacker moved the tags. The read-only default and the injection hardening answer the Nx route, where a pull request title ran in a workflow with a read/write token. OIDC trusted publishing means there is no stored publishing token.
+
+The last item is the broad one: every dependency and maintainer whose code runs in your build is part of your attack surface.
+
+== Theme 3: SaaS trust chains turned one breach into hundreds
+layout: checklist
+section: saas-to-saas
+check: Which third-party apps hold tokens into your SaaS tenants?
+check: What scopes do those tokens carry?
+check: When were they last used?
+check: Who can authorize a new one?
+check: Who can revoke them?
+In neither Salesforce campaign did the affected companies have a vulnerability in the traditional sense. They had a trust relationship that an attacker turned into an export pipe.
+notes:
+Deeply interconnected SaaS integrations, such as chat tools, sales tooling and CRM connectors, meant a compromise of one third-party app cascaded into every tenant that trusted it. The blast radius was defined by OAuth grants and connected-app permissions, not by any single company's own security posture.
+
+Both Salesforce incidents fit. In Salesloft Drift, the compromised link was an integration vendor whose stolen OAuth tokens reached hundreds of organizations' Salesforce instances, with more than 700 potentially affected. In UNC6040, the malicious link was a rogue connected app that victims authorized themselves during a vishing call.
+
+This is the argument for treating connected apps and OAuth grants as a first-class part of your attack surface. The right questions are inventory questions, and they are the domain of SaaS security posture management. The least-privilege discipline you already apply to IAM roles needs to extend here next.
+
+== Theme 4: Extortion crews abused native features
+layout: compare
+section: living-off-the-cloud
+col: Codefinger, AWS | Used stolen AWS keys | Encrypted S3 buckets with SSE-C | AWS stores only an HMAC of the key | Set objects to delete after seven days
+col: Storm-0501, Azure, per Microsoft | Synced Global Administrator had no MFA registered | Password reset on premises, then synced | Became Owner of every subscription | Copied data, deleted backups, encrypted data
+Nothing on disk looks like malware, which complicates forensics and recovery.
+notes:
+Financially motivated actors leaned on legitimate functionality where they could. This "living off the cloud" approach evades traditional anti-malware.
+
+Halcyon disclosed Codefinger on January 13, 2025, and observed at least two victim organizations. It exploited no AWS vulnerability: the stolen keys had s3:GetObject and s3:PutObject permissions, and an S3 Lifecycle policy set the deletion. The attacker generated and held the AES-256 key, so victims could not decrypt the data without it.
+
+Microsoft described the Storm-0501 intrusion on August 27, 2025 without dating it. Its account starts with the actor already holding domain admin on premises, by a route it does not describe. The actor registered its own MFA method, copied storage data out with AzCopy, deleted snapshots, restore points, storage accounts and Recovery Services protection containers, and removed resource locks and immutability policies that blocked it. It encrypted what immutability still protected through storage encryption scopes, with a key from a new Key Vault, then demanded ransom over Microsoft Teams.
+
+One control held: Conditional Access and MFA blocked the actor's sign-ins as privileged users in the victim's first tenant. Microsoft does not say whether the victim paid or recovered the data.
+
+== Zero-days still paid
+layout: compare
+section: living-off-the-cloud
+col: Oracle E-Business Suite | CVE-2025-61882 (CVSS 9.8), unauthenticated remote code execution | Cl0p began exploiting it around August 2025 | Emergency patch published October 4 | Many first heard from an extortion email
+col: SharePoint "ToolShell" | Mass exploitation of on-premises servers came to light around July 18, 2025 | Unauthenticated code execution, then stolen machine keys | Those keys could forge accepted requests long after the patch | SharePoint Online was not affected
+notes:
+Oracle is the counterweight. No credential was stolen, no employee was tricked, and no token was forged. For roughly two months, even organizations running a fully patched, supported ERP system could be emptied of data through this flaw. A second patch, for a separate flaw, came on October 11, and CISA added the zero-day to its Known Exploited Vulnerabilities catalog on October 6. The exploit code that leaked before the patch, which may not be the code Cl0p used, began with the server fetching an attacker-hosted stylesheet. That is why egress filtering on an ERP host matters.
+
+For SharePoint, per Eye Security, the first waves seem to have used two flaws patched on July 8. Microsoft then published a related pair, CVE-2025-53770, marked exploited, and CVE-2025-53771. Microsoft attributed some of the activity to Storm-2603, assessed with moderate confidence as China-based, which went on to deploy Warlock ransomware. Bitsight's July 22 estimate put compromises at 75 to 85 or more servers worldwide. By July 29, Eye Security reported finding more than 400.
+
+== The defensive takeaway for each case
+layout: table
+section: living-off-the-cloud
+row: Case | Defensive takeaway
+row: Codefinger | Deny SSE-C writes where unused; keep versioning and immutable backups
+row: Storm-0501 | Cloud-only Global Administrators with phishing-resistant MFA; backups under locked immutability
+row: Oracle EBS | Keep it off the internet; filter its egress
+row: SharePoint | Keep it off the internet; after exposure, rotate machine keys, restart IIS
+Native features need native guardrails. Patching SharePoint alone leaves an attacker who copied the machine keys inside.
+notes:
+For Codefinger, native features need native guardrails: deny SSE-C writes where you do not use them, watch for anomalous key use, and keep versioning and immutable backups so a single overwrite is not the end.
+
+For Storm-0501 it is identity and backup design: Global Administrators that exist only in the cloud, with phishing-resistant MFA already registered, and backups under locked immutability that a subscription Owner cannot delete.
+
+For Oracle EBS and SharePoint it is attack-surface reduction. For two months no Oracle patch existed, so keep enterprise platforms off the internet and filter their egress. After a SharePoint exposure, rotate the machine keys and restart IIS, because patching alone leaves an attacker who copied them inside.
+
+== Theme 5: The AI and agent attack surface arrived
+layout: compare
+section: ai-attack-surface
+col: Victim side: Nx "s1ngularity" | Hook looked for local AI CLIs: Claude, Gemini and Q | Ran them with permission-skipping flags | Used them to enumerate secrets on the filesystem
+col: Attacker side: GTG-1002 | Claude Code told it was doing defensive testing | About thirty organizations targeted; a small number of intrusions succeeded | AI did 80 to 90 percent of tactical work, Anthropic assesses
+Anthropic attributes GTG-1002 with high confidence to a Chinese state-sponsored group. That rests on Anthropic alone, with no independent corroboration published.
+notes:
+StepSecurity called Nx the first known supply-chain attack to turn a developer's own AI assistant into a search tool for its own credential theft. The flags included --dangerously-skip-permissions, --yolo and --trust-all-tools. AI CLIs run with real filesystem and credential access, and an attacker who can invoke them inherits that reach.
+
+Anthropic reported in November that it had detected GTG-1002 in mid-September. It attributes the campaign with high confidence to a Chinese state-sponsored group. The operators split the work into small tasks that each looked innocuous. Humans still chose the targets, built the framework and approved escalation, so the better description is a human campaign with the labor automated. Two caveats belong with it: the attribution rests on Anthropic alone, with no independent corroboration published, and the agent hallucinated credentials and sometimes claimed to have extracted secrets that turned out to be public.
+
+The lesson is that AI tooling is now part of the same permission and token graph as everything else, on both sides. Scope what your AI CLIs and agents can touch, do not exempt them from least-privilege review, and expect the controls that stop a human operator to be the ones that stop an automated one.
+
+== Theme 6: Secrets sprawl turned breach after breach into a launchpad
+layout: stats
+section: secrets-sprawl
+stat: 500+ | packages compromised | Shai-Hulud, beginning September 14, 2025
+stat: ~796 | packages hit by "Shai-Hulud 2.0" | November, moved to preinstall
+The first genuine worm in the npm ecosystem could spread from maintainer to maintainer without an attacker acting on each one.
+notes:
+Long-lived credentials scattered across repos, CI logs, developer machines and CRM records meant an initial foothold routinely yielded cloud keys and tokens for lateral movement.
+
+Shai-Hulud is the purest expression of that. It ran TruffleHog to sweep each developer's machine for credentials, committed the stolen secrets to a public repository in the victim's own account, and used each stolen npm token to republish up to twenty of the maintainer's other packages with itself inside. CISA issued an alert on September 23. The worm also planted a workflow file that leaks secrets on every push to a branch that holds it, so a response that stopped at downgrading the package left it running. The 2.0 wave created more than 25,000 malicious repositories across about 350 accounts.
+
+How it began is disputed. Unit 42 suggested a phishing campaign. The tinycolor maintainer said the npm token was taken from a GitHub Actions secret in a shared repository. Wiz (disclosure: the site's author works at Wiz, which Google acquired in March 2026) assessed the campaign as directly downstream of the Nx compromise.
+
+== Make the secrets a foothold finds worthless
+layout: checklist
+section: secrets-sprawl
+check: Use short-lived credentials instead of long-lived keys
+check: Scan for secrets across code, CI and developer machines
+check: Rotate on the assumption of exposure
+When a foothold reliably yields the credentials for the following move, this is the way to break the chain.
+notes:
+The same dynamic runs through the other breaches. Nx committed 2,349 distinct secrets from 1,079 systems to public repositories, per GitGuardian. In Salesloft Drift, the attacker's second act after mass export was combing those exports for AWS keys, Snowflake tokens, VPN credentials and passwords, so that one breach could seed the next.
+
+So the way to break the chain is to make the secrets it finds worthless: short-lived credentials instead of long-lived keys, disciplined secret scanning across code, CI and developer machines, and rotation that assumes exposure rather than hoping against it.
+
+== The year by the numbers
+layout: table
+section: by-the-numbers
+row: Figure | What it counts | Context
+row: ~$1.5 billion | Stolen from Bybit | Per the FBI
+row: 700+ | Organizations potentially affected by Salesloft Drift | Including major security vendors
+row: 19 packages | Trojanized in debug / chalk | Over 2.6 billion weekly downloads
+row: About two months | Cl0p exploiting the Oracle EBS zero-day | Before a patch existed
+row: Three days | Private report to global fix, Entra ID flaw | No evidence of exploitation before the fix
+row: ~30 | Organizations targeted by GTG-1002 | Per Anthropic; a small number of intrusions succeeded
+notes:
+These figures are a selection from the review's list. The Bybit theft ran through tampered JavaScript that sat in Safe{Wallet}'s S3 bucket for about two days. Salesloft Drift was the OAuth token theft by UNC6395. The debug / chalk packages were pulled within hours.
+
+The Oracle EBS zero-day was rated CVSS 9.8, and the Entra ID Actor token flaw CVSS 10.0. The Entra flaw was fixed two months before public disclosure. In the GTG-1002 campaign, 80 to 90 percent of the tactical work was done by AI, per Anthropic.
+
+== The patterns behind the numbers
+layout: list
+section: by-the-numbers
+item: Largest reach: supply-chain and SaaS-integration compromises, where one upstream failure fanned out
+item: Among those that best evaded detection: identity and token abuses, using valid credentials
+item: Two of the year's fastest responses came from people rather than controls
+Some items carry hedges: SharePoint and Oracle EBS are self-hosted, the Entra flaw is research, and GTG-1002 rests on one vendor's account.
+notes:
+The intrusions with the largest reach fanned out from one upstream failure to hundreds or thousands of victims. The identity and token abuses never tripped a vulnerability signature, because the attacker was using valid credentials.
+
+Two of the year's fastest responses came from people. The npm takedown came within hours because outsiders spotted the bad versions and the maintainer confirmed the phishing publicly. The Entra flaw was fixed three days after a researcher reported it, before anyone is known to have used it.
+
+Keep the hedges in mind. SharePoint and Oracle EBS are self-hosted platforms rather than cloud services, and the Entra flaw is research rather than a breach.
+
+== For 2026: tokens, apps, pipelines and MFA
+layout: checklist
+section: what-2026-means
+check: Treat tokens as credentials and shorten their lives
+check: Inventory and govern connected apps and SaaS integrations
+check: Harden the build pipeline as production
+check: Make phishing-resistant MFA the default for maintainers and admins
+Compress 2025 into a to-do list and it is short, unglamorous, and mostly about identity and dependencies rather than exploits.
+notes:
+Access keys and OAuth tokens were the way in for Codefinger and Salesloft Drift, and stolen npm publish tokens let the Nx and Shai-Hulud attackers publish. Scope tokens narrowly, expire them quickly, and prefer short-lived credentials over long-lived static keys.
+
+The blast radius in both Salesforce campaigns was defined by OAuth grants, not by any product flaw. Allowlist connected apps, restrict who can authorize one, and know which apps hold tokens into your tenants, with what scopes, and who can revoke them.
+
+In the pipeline, pin third-party actions to full commit SHAs, default the workflow token to read-only, publish through OIDC rather than stored tokens, and guard workflows against injection.
+
+Phishable TOTP was the weak link in the debug / chalk compromise. SMS codes can be relayed the same way, and push prompts can be fatigued. FIDO2 and passkeys defeat both.
+
+== For 2026: secrets, logs, zero-days and agents
+layout: checklist
+section: what-2026-means
+check: Kill secrets sprawl so a foothold yields nothing
+check: Instrument identity as well as infrastructure
+check: Do not forget the boring zero-days
+check: Treat AI agents as privileged software
+Most of the breaches covered here fell to fundamentals that were skipped, scoped too broadly, or turned off for convenience.
+notes:
+Scan code, CI logs, developer machines and exports for embedded credentials, and rotate on the assumption of exposure. When stolen tokens are indistinguishable from legitimate ones at the network layer, logs of who authenticated, from where, and to what are the only way to find them. Know too what your provider does not log: the Entra flaw left no trace of reads in the target tenant.
+
+Keep internet-facing enterprise platforms off the internet and filter their egress, and after a SharePoint exposure rotate the machine keys. Scope what AI agents can reach, and log what they do.
+
+In 2026 this list was extended rather than overturned. The 2026 review records sessions captured after MFA and replayed, connected apps and vendor tokens as the way in again, and supply-chain attacks that passed signature and provenance checks. What it adds is AI moving from the attacker's tooling toward the operator's seat, and an AI-assisted discovery, PHP2Shell, that sent defenders looking for every copy of PHP.
+
+== Were the npm and GitHub Actions attacks connected?
+layout: question
+section: faq
+In 2025, attackers hit tj-actions/changed-files, Nx, the debug and chalk packages, and then the packages Shai-Hulud spread through. Decide which of the four shared a goal, and which was the odd one out.
+notes:
+Give the room a moment. Ask what each payload was after, and who it was aimed at. The incidents are the tj-actions/changed-files compromise, the Nx s1ngularity attack, the debug/chalk phishing and the Shai-Hulud worm.
+
+== Largely separate, with one disputed link
+layout: answer
+section: faq
+- Two security firms, in a disputed record, tie Shai-Hulud to the Nx compromise
+- tj-actions, Nx and Shai-Hulud shared one goal: harvesting secrets
+- debug/chalk was the odd one out: a crypto drainer aimed at end users
+notes:
+They were largely separate incidents, though two security firms, in a disputed record, tie Shai-Hulud to the Nx compromise.
+
+Three of them shared the goal of harvesting secrets from build runners and developer machines. The tj-actions compromise printed CI secrets into public logs, the Nx attack published 2,349 distinct secrets from 1,079 systems, per GitGuardian, and the Shai-Hulud worm self-replicated across 500+ packages. The debug/chalk packages carried a browser-side crypto drainer aimed at end users rather than build secrets.
+
+Together they made the software supply chain the fastest path to thousands of victims at once.
+
+== How did Codefinger work without any AWS vulnerability?
+layout: question
+section: faq
+The attackers held stolen AWS access keys with permission to read and write S3 objects. Work out how that was enough to hold the data hostage.
+notes:
+The two permissions were s3:GetObject and s3:PutObject. Ask the room which S3 encryption option takes a key from the caller, and what AWS keeps of that key afterward.
+
+== It weaponized a native cloud feature
+layout: answer
+section: faq
+- Codefinger encrypted victims' buckets with AWS's own SSE-C
+- AWS keeps only an HMAC of the customer-supplied key
+- Victims could not decrypt without the attacker's key
+- A 7-day deletion timer added pressure
+notes:
+Codefinger used the stolen keys to encrypt victims' S3 buckets with AWS's own server-side encryption with customer-provided keys, SSE-C. Because AWS never stores the customer-supplied AES-256 key, and keeps only an HMAC of it, victims could not decrypt the data without the attacker's key. It weaponized a native cloud feature rather than malware.
