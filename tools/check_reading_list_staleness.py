@@ -109,6 +109,12 @@ FEED_OVERRIDES = {
     # news feed, which publishes every day whether or not the show does. This
     # is the Click Here audio feed its Apple Podcasts listing names.
     "https://therecord.media/podcast": "https://publicfeeds.net/f/8376/clickhere",
+    # The StepSecurity blog links its feed from a "Subscribe to Feed" button in
+    # the page body and advertises nothing in its <head>.
+    "https://www.stepsecurity.io/blog": "https://www.stepsecurity.io/blog/rss.xml",
+    # The Crying Out Cloud page on wiz.io advertises no feed. This is the audio
+    # feed its Apple Podcasts listing names; the feed links back to the page.
+    "https://www.wiz.io/crying-out-cloud": "https://anchor.fm/s/de20e7a0/podcast/rss",
     # YouTube intermittently serves a consent/redirect wall to non-browser
     # clients, so the @handle page fetch sporadically yields no <link rel=alternate>
     # ("no feed discovered"). Pin the channel-id Atom feed directly. Every
