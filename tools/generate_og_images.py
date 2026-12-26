@@ -289,7 +289,7 @@ PAGES = [
      "From the Sessions"),
     ("what-breaking-into-cloud-security-really-takes.html",
      "What Breaking Into Cloud Security Really Takes",
-     "Thirty Friday sessions on certifications, degrees, referrals, and the job market, from the people already doing the job.",
+     "Thirty-three Friday sessions on certifications, degrees, referrals, and the job market, from the people already doing the job.",
      "From the Sessions"),
     ("breaking-into-cloud-security.html",
      "How to Break Into Cloud Security",
