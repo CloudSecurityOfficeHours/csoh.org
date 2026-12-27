@@ -91,6 +91,12 @@ COUNT_EXCEPTIONS = {
     # next news run; the exception stays so the same figure is not "fixed" if
     # it comes back.
     ("news.html", "27"): "a scored-vendor count inside a news blurb, not the CSOH vendor landscape",
+    # "Unit 42 recaps its five most popular Insights blogs" is Palo Alto's
+    # research team, not a CSOH meeting-recap inventory. The regex sees
+    # "42 recaps" and would otherwise report news.html against the live
+    # recap count. The card is replaced on the next news run; the exception
+    # stays so the same vendor name is not "fixed" if it comes back.
+    ("news.html", "42"): "Unit 42 recaps its Insights blogs, not a CSOH meeting-recap count",
 }
 
 # Glossary entries nothing links to are usually a signal, but these are the
@@ -382,6 +388,13 @@ def check_counts(path: Path, text: str, disp: dict) -> list[Finding]:
         num, plus, subject = m.group(1), m.group(2), m.group(3).lower()
         if (rel(path), num) in COUNT_EXCEPTIONS:
             continue
+        # "Unit 42 recaps ..." is a vendor name. COUNT_EXCEPTIONS covers the
+        # current news.html card; this also skips the same phrase if it lands
+        # on another page, without hiding a real "42 recaps" inventory claim.
+        if num == "42" and subject == "recaps":
+            prefix = strip_code(text)[max(0, m.start() - 5):m.start()]
+            if prefix.endswith("Unit "):
+                continue
         key = count_key(path, subject)
         truth = disp.get(key) if key else None
         if not truth:

@@ -80,8 +80,9 @@ falsehood. So these are reported, never resynced.
 
 `COUNT_EXCEPTIONS` records numbers that look like inventory claims and are not -
 RSA's ~600 exhibitors on `conferences.html`, the README's per-section subtotal,
-a market statistic quoted in a recap, and a news card that scores someone
-else's vendors.
+a market statistic quoted in a recap, a news card that scores someone
+else's vendors, and a Unit 42 news blurb whose recap verb follows that
+vendor name, not a meeting-recap count.
 Same idea as `UNREACHABLE` in `check_glossary_coverage.py`: a silently skipped
 false positive gets rediscovered by the next reader, while one listed with a
 reason is an argument you can disagree with. Add to it rather than widening a
