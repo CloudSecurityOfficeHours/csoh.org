@@ -193,6 +193,13 @@ def validate_sources(repo: Path, dates: list[str]) -> list[tuple[str, str]]:
     return errors
 
 
+def print_lines(lines: list[str]) -> None:
+    """One item per line, and nothing at all for an empty list. A caller in a
+    shell tests the output for emptiness, and a lone newline is not empty."""
+    for line in lines:
+        print(line)
+
+
 def downstream_commands(pages: list[str], og: bool) -> list[list[str]]:
     """Each step as a script path, relative to the repo, and its arguments."""
     steps = DOWNSTREAM + ([OG_STEP] if og else [])
@@ -381,6 +388,19 @@ def run_self_test() -> int:
     check(all((REPO_ROOT / c[0]).is_file() for c in with_og),
           "downstream: every step names a script that exists")
 
+    import contextlib
+    import io
+
+    def printed(lines: list[str]) -> str:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            print_lines(lines)
+        return out.getvalue()
+
+    check(printed([]) == "",
+          "output: an empty list prints nothing, so a caller's 'is it empty' test is true")
+    check(printed(["a", "b"]) == "a\nb\n", "control: a list prints one item per line")
+
     check(parse_dates(["2026-01-09", "2026-01-02"]) == ["2026-01-02", "2026-01-09"],
           "dates: arguments are checked and put in order")
     check(raises(lambda: parse_dates(["../../etc/passwd"])) and raises(lambda: parse_dates(["2026-13-45"])),
@@ -434,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.downstream is not None:
             page_dates(args.downstream)
             return run_downstream(args.downstream, args.og)
-        if args.carry_over:
+        if args.carry_over is not None:
             for iso in carry_over(REPO_ROOT, args.carry_over):
                 print(f"carried over meetings/src/{iso}.md from {args.carry_over}")
             return 0
@@ -443,10 +463,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"removed meetings/src/{iso}.md: its recap has merged")
             return 0
         if args.edit_links:
-            print("\n".join(edit_links(REPO_ROOT, args.base, args.repo, args.branch)))
+            print_lines(edit_links(REPO_ROOT, args.base, args.repo, args.branch))
             return 0
         if args.list_pages:
-            print("\n".join(list_pages(REPO_ROOT, args.base)))
+            print_lines(list_pages(REPO_ROOT, args.base))
             return 0
         dates = parse_dates(args.dates) if args.dates else under_review(REPO_ROOT, args.base)
         return rebuild(dates, args.og)

@@ -52,7 +52,9 @@ Run it with Python 3.13 or later: `add_meeting.py` regenerates `recaps.xml` with
 
 A recap is under review while its page is absent from the base ref, `origin/main` unless `--base` names another. With no dates the tool rebuilds only those.
 
-Once a recap has merged, its page is the text of record. It collects hand edits, topic links and recording links, and a rebuild from an old source file would undo them. So merged recaps are left alone, and their source files are deleted by `--prune`. If the base ref does not exist in the checkout the tool stops instead of treating every recap as unmerged; run `git fetch origin main` first.
+Once a recap has merged, its page is the text of record. It collects hand edits, topic links and recording links, and a rebuild from an old source file would undo them. So merged recaps are left alone, and their source files are deleted by `--prune`, which the weekly publish workflow runs whenever it publishes a recap. Until then a merged recap's source stays in `meetings/src/` and does nothing.
+
+The tool reads the base ref as the checkout has it. If the ref does not exist the tool stops instead of treating every recap as unmerged, and if it is out of date a recap that merged since looks unmerged and is rebuilt from its source. Run `git fetch origin main` first.
 
 Naming a date rebuilds that recap whether or not it has merged. Do that only for a recap you intend to re-render from its source.
 

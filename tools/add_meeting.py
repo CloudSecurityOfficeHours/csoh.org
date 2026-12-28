@@ -461,6 +461,14 @@ def _source_self_test() -> int:
     check("example.com" not in render_source(scrubbed, "H") and "one attendee" in render_source(scrubbed, "H"),
           "source: an email address in the note is not written to the source file")
 
+    with contextlib.redirect_stdout(io.StringIO()):
+        in_heading = parse_markdown_note(
+            "# CSOH 2000-01-07\n\n## Quick recap\n\nReal recap.\n\n"
+            "### jane.doe@example.com on IAM &amp; SCPs\n\nReal topic.\n")
+    check(in_heading["topics"] == [("one attendee on IAM & SCPs", "Real topic.")]
+          and "example.com" not in render_source(in_heading, default_headline(in_heading)),
+          "source: an email address or entity in a topic heading is cleaned like one in the text")
+
     file_meta = note.format(meta="Headline: From the file\nTags: AI\n", body="Real topic.")
     parsed = parse_markdown_note(file_meta)
     check(resolve_headline_and_tags(parsed, file_meta, None, []) == ("From the file", ["AI"]),
@@ -715,7 +723,9 @@ def parse_markdown_note(raw: str) -> dict:
         if m:
             if current_heading is not None:
                 sections.append((current_heading, current_body))
-            current_heading = m.group(2).strip()
+            # Cleaned like the text under it: a heading is recap text too,
+            # and it is copied to the page, the card and the source file.
+            current_heading = clean_text(m.group(2))
             current_body = []
         else:
             if current_heading is not None and ln:
@@ -750,8 +760,9 @@ def parse_markdown_note(raw: str) -> dict:
 
 SOURCE_HINT = (
     "<!-- Saving this file rebuilds the recap page, its card on meetings.html, the feed\n"
-    "     and the social card. Keep the \"## Quick recap\" heading. The page title keeps\n"
-    "     the first 52 characters of the headline. Tags are separated by commas. -->"
+    "     and the social card. Keep the \"## Quick recap\" heading. Each section is\n"
+    "     published as one paragraph of plain text. The page title keeps up to 52\n"
+    "     characters of the headline. Tags are separated by commas. -->"
 )
 _SOURCE_META_RE = re.compile(r"^(Headline|Tags):\s*(.*)$", re.IGNORECASE)
 

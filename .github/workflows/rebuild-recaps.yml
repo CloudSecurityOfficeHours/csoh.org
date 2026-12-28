@@ -62,12 +62,14 @@ permissions:
 # The same group as publish-recaps.yml. Both write the publish-meeting-recaps
 # branch, and the publish run replaces it outright, so they take turns. Two
 # quick edits also queue instead of racing. A group holds one waiting run: a
-# third arrival replaces the one already waiting, which is fine here because
-# every run rebuilds from the branch as it is when the run starts.
+# third arrival replaces the one already waiting, which is fine between two
+# rebuilds because every run rebuilds from the branch as it is when it starts.
+#
+# The lock is set on the job, below, and not here. A lock at this level is
+# taken before the job's `if:` is read, so a run this workflow is about to
+# skip (a push by the csoh-ci App) would still take the waiting place, and
+# could push out a publish run waiting there.
 # -----------------------------------------------------------------------------
-concurrency:
-  group: publish-recaps
-  cancel-in-progress: false
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps
@@ -81,6 +83,10 @@ jobs:
     if: >-
       github.ref == 'refs/heads/publish-meeting-recaps' &&
       github.actor != 'csoh-github-ci[bot]'
+    # See §3 for why the lock is here.
+    concurrency:
+      group: publish-recaps
+      cancel-in-progress: false
     # Pinned to the same image as publish-recaps.yml and update-counts.yml. All
     # three render OG cards from tools/og/template.html, whose system font
     # stacks resolve differently on a different image. Move them together.
@@ -139,9 +145,14 @@ jobs:
         id: pages
         run: |
           set -euo pipefail
-          PAGES="$(python3 tools/rebuild_recaps.py --list-pages | tr '\n' ' ')"
-          echo "pages=$PAGES" >> "$GITHUB_OUTPUT"
-          echo "Rebuilt: ${PAGES:-none}"
+          LIST="$(python3 tools/rebuild_recaps.py --list-pages)"
+          COUNT="$(printf '%s' "$LIST" | grep -c . || true)"
+          PAGES="$(printf '%s' "$LIST" | tr '\n' ' ')"
+          {
+            echo "count=$COUNT"
+            echo "pages=$PAGES"
+          } >> "$GITHUB_OUTPUT"
+          echo "Rebuilt $COUNT: ${PAGES:-none}"
 
       # The social card shows the headline, so it is redrawn too. This needs a
       # headless browser, the heaviest and most brittle dependency here.
@@ -150,9 +161,13 @@ jobs:
       # shows the old headline is a cosmetic problem; losing the rebuilt text
       # over a Chromium hiccup would not be. The failure is recorded in the run
       # and the commit step reports it.
+      #
+      # Gated on the count, and the script checks the list again before the
+      # call: the generator reads `--pages` with no values as every recap, and
+      # would redraw every card on the site.
       - name: Regenerate OG cards for the rebuilt recaps
         id: og
-        if: steps.pages.outputs.pages != ''
+        if: steps.pages.outputs.count != '0'
         continue-on-error: true
         env:
           PAGES: ${{ steps.pages.outputs.pages }}
@@ -166,6 +181,10 @@ jobs:
           # One argv entry per page. Reading into an array splits on IFS only,
           # with no pathname expansion.
           IFS=' ' read -r -a PAGE_ARGS <<< "$PAGES"
+          if [ "${#PAGE_ARGS[@]}" -eq 0 ]; then
+            echo "No recap pages to draw cards for."
+            exit 0
+          fi
           python3 tools/generate_meeting_og_images.py --pages "${PAGE_ARGS[@]}"
 
       # Push the result to the pull request branch.

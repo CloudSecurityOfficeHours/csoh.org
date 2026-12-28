@@ -298,6 +298,23 @@ def _plan_self_test() -> int:
     check(not writes_source("2026-01-02", published, set()),
           "control: replacing a published recap that has no source file writes none")
 
+    import tempfile
+
+    good = "# CSOH {d}\n\nHeadline: H\nTags: AI\n\n## Quick recap\n\nReal recap.\n\n## IAM\n\nReal topic.\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "meetings" / "src"
+        src.mkdir(parents=True)
+        (src / "2026-01-09.md").write_text(good.format(d="2026-01-09"), encoding="utf-8")
+        check(source_problem(Path(tmp), "2026-01-09") is None,
+              "control: a source file that reads as its own date has no problem")
+        (src / "2026-01-09.md").write_text(good.format(d="2026-01-02"), encoding="utf-8")
+        problem = source_problem(Path(tmp), "2026-01-09")
+        check(problem is not None and "2026-01-02" in problem,
+              "source: a file whose title names another date is refused, not published over that date")
+        (src / "2026-01-09.md").write_text("# CSOH 2026-01-09\n\n## IAM\n\nNo recap.\n", encoding="utf-8")
+        check(source_problem(Path(tmp), "2026-01-09") is not None,
+              "source: a file with no Quick recap section is refused")
+
     # The guard reads a reused source file whole, so the lines add_meeting.py
     # puts around the recap must trip no rule, and the recap's own text must
     # still trip the rule it would in Zoom's markdown.
@@ -656,6 +673,16 @@ def writes_source(date: str, on_page: set[str], sources: set[str]) -> bool:
     return date not in on_page or date in sources
 
 
+def source_problem(repo: Path, date: str) -> str | None:
+    """Why meetings/src/<date>.md cannot be published as that date, or None.
+
+    The same test rebuild_recaps.py applies before it writes anything.
+    add_meeting.py publishes a note under the date in its title, so a source
+    whose title names another date would replace that date's recap."""
+    errors = rebuild_recaps.validate_sources(repo, [date])
+    return errors[0][1] if errors else None
+
+
 def run_add_meeting(md_path: Path, tags: list[str], write_source: bool = False) -> int:
     cmd = [sys.executable, str(Path(__file__).parent / "add_meeting.py"), str(md_path)]
     for t in tags:
@@ -769,6 +796,14 @@ def main() -> int:
             # (the file carries its own tags), but the chatter guard still
             # reads it, so the warning stays until the recap is rewritten.
             src = rebuild_recaps.source_dir(REPO_ROOT) / f"{date}.md"
+            problem = source_problem(REPO_ROOT, date)
+            if problem:
+                # The reason is the parser's own fixed wording, or names two
+                # dates; it carries none of the file's text.
+                failures.append((date, f"meetings/src/{date}.md: {problem}"))
+                print(f"  [fail] {date}  meetings/src/{date}.md cannot be published: {problem}",
+                      file=sys.stderr)
+                continue
             chatter = chatter_findings(src.read_text(encoding="utf-8"))
             if chatter:
                 print(f"  [review {date}] recap narrates the call itself "
