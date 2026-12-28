@@ -527,6 +527,12 @@ def _template_self_test() -> int:
     except re.error as exc:
         check(False, f"recap page: backslashes in recap text raise {exc}")
 
+    quoted = 'Insurers & "AI slides"'
+    page = render_full_page({**meeting, "topics": [(quoted, "body")]}, quoted, "", "")
+    og_title = re.search(r'<meta property="og:title" content="([^"]*)">', page)
+    check(bool(og_title) and og_title.group(1).endswith("Insurers &amp; &quot;AI slides&quot;"),
+          "recap page: a quote in the headline is escaped once in the social title")
+
     real = MEETINGS_HTML
     with tempfile.TemporaryDirectory(prefix="add_meeting-") as tmp:
         MEETINGS_HTML = Path(tmp) / "meetings.html"
@@ -888,7 +894,6 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     human = human_date(iso)
     body = render_article_body(meeting, headline)
     meta_desc = truncate(meeting["recap"], 155)
-    headline_safe = headline.replace('"', "&quot;")
     headline_clean = headline[:90]
 
     pager_parts = []
@@ -945,7 +950,7 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     )
     out = re.sub(
         r'<meta property="og:title" content="[^"]*">',
-        lambda mm: f'<meta property="og:title" content="{human} CSOH Recap - {h.escape(headline_safe[:80], quote=True)}">',
+        lambda mm: f'<meta property="og:title" content="{human} CSOH Recap - {h.escape(headline[:80], quote=True)}">',
         out, count=1,
     )
     out = re.sub(
