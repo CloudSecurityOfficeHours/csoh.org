@@ -149,7 +149,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 
 | Path | What it is |
 |---|---|
-| `tools/` | The Python scripts. [tools/README.md](tools/README.md) lists every one. `tools/decks/` holds the slide deck outlines. |
+| `tools/` | The Python scripts. [tools/README.md](tools/README.md) lists every one. `tools/decks/` holds the slide deck outlines. `tools/site_editor/` holds the local site editor that `edit_site.py` starts ([guide](tools/EDIT_SITE_README.md)). |
 | `update_news.py`, `update_sri.py` | Two scripts kept at the repo root: the news aggregator and the SRI stamper. |
 | `.github/workflows/` | <!--count:workflows-->23<!--/count--> GitHub Actions workflows, each commented line by line, and [the QA pipeline guide](.github/workflows/QA_PIPELINE_README.md). |
 | `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/dependabot.yml`, `.github/CODEOWNERS` | Issue forms, the pull request template, dependency updates and review ownership. |

@@ -40,6 +40,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `submit_news_source.py` | Interactive news-source (RSS/Atom feed) submission | [README](SUBMIT_NEWS_SOURCE_README.md) |
 | `submit_ctf.py` | Interactive cloud-CTF submission for `ctfs.html` | [README](SUBMIT_CTF_README.md) |
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](ADD_MEETING_README.md) |
+| `edit_site.py` | A local editor for the site's words. Serves a worktree of the site on 127.0.0.1 with an Edit button: click text in the browser, change it, and save it into the page file. Saved edits collect locally, the repo's gates run after each save, and Push opens one pull request for all of them. Its code is in `tools/site_editor/` | [README](EDIT_SITE_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](BACKFILL_ZOOM_SUMMARIES_README.md) |
 | `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |

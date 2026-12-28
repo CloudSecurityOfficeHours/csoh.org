@@ -72,3 +72,12 @@ def test_real_gates_pass_on_a_clean_checkout():
         return
     failing = [f'{r.id}: {r.output[-200:]}' for r in run_gates(REPO) if not r.ok and not r.warn_only]
     assert not failing, failing
+
+
+def test_mirror_gates_carry_their_fixers():
+    # A renamed card leaves its deck strip and its page's list for search engines out of step.
+    # Each of these has a tool that repairs it, so the panel must offer it.
+    fix = {g.id: g.fix for g in GATES}
+    for kind in ('howto', 'breach', 'topic', 'beginner'):
+        assert fix[f'{kind}-decks'] == [f'tools/build_{kind}_decks.py', '--stamp'], kind
+    assert fix['counts'] == ['tools/sync_counts.py']

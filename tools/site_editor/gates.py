@@ -49,7 +49,9 @@ class GateResult:
     was_failing: bool         # already failing before any edit, so not caused by one
 
 
-_OUTLINE = "A slide deck quotes the old wording. The output names the outline line to change in tools/decks/."
+_OUTLINE = ("A slide deck is out of step with its page. The fixer rewrites the deck links on the pages, which is all "
+            "a renamed card needs. A finding that names a .deck file means the deck quotes the old wording: "
+            "that outline line in tools/decks/ has to change too, and the fixer does not do that.")
 _STALE = "A published deck no longer matches its page and needs re-publishing."
 
 
@@ -70,10 +72,14 @@ GATES: list[Gate] = [
     _sync("sync_recap_videos.py", "Recap recording links", "Recording links on recaps come from presentations.html."),
     _sync("sync_latest_recap.py", "Latest recap link", "The latest recap link on sessions.html is out of step."),
     _sync("sync_glossary_usage.py", "Glossary \"used on\" lists", "The lists of pages using each glossary term are out of step."),
-    Gate("howto-decks", "How-to slide deck outlines", ["tools/build_howto_decks.py", "--check"], None, _OUTLINE),
-    Gate("breach-decks", "Breach slide deck outlines", ["tools/build_breach_decks.py", "--check"], None, _OUTLINE),
-    Gate("topic-decks", "Topic slide deck outlines", ["tools/build_topic_decks.py", "--check"], None, _OUTLINE),
-    Gate("beginner-decks", "Beginner slide deck outlines", ["tools/build_beginner_decks.py", "--check"], None, _OUTLINE),
+    Gate("howto-decks", "How-to slide decks", ["tools/build_howto_decks.py", "--check"],
+         ["tools/build_howto_decks.py", "--stamp"], _OUTLINE),
+    Gate("breach-decks", "Breach slide decks", ["tools/build_breach_decks.py", "--check"],
+         ["tools/build_breach_decks.py", "--stamp"], _OUTLINE),
+    Gate("topic-decks", "Topic slide decks", ["tools/build_topic_decks.py", "--check"],
+         ["tools/build_topic_decks.py", "--stamp"], _OUTLINE),
+    Gate("beginner-decks", "Beginner slide decks", ["tools/build_beginner_decks.py", "--check"],
+         ["tools/build_beginner_decks.py", "--stamp"], _OUTLINE),
     _sync("sync_breach_deck_index.py", "Breach deck index", "The deck index is built from the deck records and page titles."),
     _sync("sync_breach_timeline_index.py", "Breach timeline index", "The timeline's index is built from its cards."),
     _sync("sync_page_finder.py", "Find-on-this-page boxes", "The find-on-this-page boxes are out of step.", fixable=False),
@@ -82,8 +88,9 @@ GATES: list[Gate] = [
     Gate("kill-chains", "Breach page registration", ["tools/register_kill_chain.py", "--check"],
          ["tools/register_kill_chain.py", "--fix"],
          "A breach card's name changed, and the timeline's list or a page's previous and next links still use the old one."),
-    Gate("counts", "Counts", ["tools/sync_counts.py", "--check"], None,
-         "A count on the site differs from what tools/sync_counts.py derives."),
+    Gate("counts", "Counts and resource lists", ["tools/sync_counts.py", "--check"], ["tools/sync_counts.py"],
+         "A count, or a resource page's list of card names for search engines, differs from what "
+         "tools/sync_counts.py derives from the pages."),
     Gate("docs", "Writing rules", ["tools/check_docs_consistency.py", "--check"], None,
          "The text breaks a writing rule, most often a dash."),
     Gate("csp", "Content security policy", ["tools/check_csp.py"], None,
