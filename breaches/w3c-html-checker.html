@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="W3C says an attacker used a flaw in its public HTML checker to run commands, then moved for 32 hours on found SSH keys and passwords and copied password hashes.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="W3C / Nu HTML Checker 2026, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2026, W3C, World Wide Web Consortium, Nu HTML Checker, vnu, vnu-jar, vnu.war, HTML validator, CVE-2026-161211, GHSA-h42g-x9f9-rgvr, remote code execution, Schematron, XSLT, Saxon, SSH keys, lateral movement, configuration management, backup credentials, password hashes, access token alert, network segmentation, secrets manager, Phoenix Security, Corgea, Cloud Security Alliance, incident response">
+    <title>W3C / Nu HTML Checker 2026 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/w3c-html-checker.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/w3c-html-checker.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/w3c-html-checker.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="W3C / Nu HTML Checker 2026 Breach Kill Chain">
+    <meta property="og:description" content="W3C says an attacker used a flaw in its public Nu HTML Checker on December 19, 2026 to run commands on the servers hosting it, then moved to other internal systems over the next 32 hours with SSH keys and system passwords found along the way. The attacker copied the directory that stores W3C account credentials, with passwords in hashed form, and copied or read a number of staff and board mailboxes. An alert about an access token W3C had not created led to the discovery on December 20. W3C found a second, smaller intrusion on December 26 and has not said whether the two are linked. The checker flaw, CVE-2026-161211, affects versions before 26.12.22 when the checker runs as a web service.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-28">
+    <meta property="article:modified_time" content="2026-12-28">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="W3C / Nu HTML Checker 2026">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2026">
+    <meta property="article:tag" content="W3C">
+    <meta property="article:tag" content="Nu HTML Checker">
+    <meta property="article:tag" content="CVE-2026-161211">
+    <meta property="article:tag" content="remote code execution">
+    <meta property="article:tag" content="lateral movement">
+    <meta property="article:tag" content="network segmentation">
+    <meta property="og:url" content="https://csoh.org/breaches/w3c-html-checker.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/w3c-html-checker.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="W3C / Nu HTML Checker 2026 Breach Kill Chain">
+    <meta name="twitter:description" content="W3C says an attacker used a flaw in its public Nu HTML Checker on December 19, 2026 to run commands on the servers hosting it, then moved to other internal systems over the next 32 hours with SSH keys and system passwords found along the way. The attacker copied the directory that stores W3C account credentials, with passwords in hashed form, and copied or read a number of staff and board mailboxes. An alert about an access token W3C had not created led to the discovery on December 20. W3C found a second, smaller intrusion on December 26 and has not said whether the two are linked. The checker flaw, CVE-2026-161211, affects versions before 26.12.22 when the checker runs as a web service.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/w3c-html-checker.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=1572f2b7" integrity="sha384-+Zn/Em6KkIPJNqfX1VQal45Y4CAKyniwK0OJ6yTAB3AVJQhupZhZidMP4V0bdYgp"></script>
+    <link rel="preload" href="/style.css?v=12b7ed94" as="style"
+        integrity="sha384-y4qipptcvevfFIEnmBDsl8LDUUhlRUcNt3xXxAbObx49hnfRbhZvrdjgfCLZTYIE">
+    <link rel="stylesheet" href="/style.css?v=12b7ed94"
+        integrity="sha384-y4qipptcvevfFIEnmBDsl8LDUUhlRUcNt3xXxAbObx49hnfRbhZvrdjgfCLZTYIE">
+    <link rel="stylesheet" href="/breach-timeline.css?v=cc1b28d6" integrity="sha384-xxru8yfSFCB5acEHJ2k2MRbpRNRKYBQis9UH45DNWLsiDrNEWNUivCWy3Qy2DXC9">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "W3C / Nu HTML Checker - Public HTML Checker Exploited → SSH Keys and Passwords Found → 32 Hours Across Internal Systems → Password Hashes Copied, Mailboxes Copied or Read",
+  "description": "W3C says an attacker used a flaw in its public HTML checker to run commands, then moved for 32 hours on found SSH keys and passwords and copied password hashes.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2026-12-28",
+  "dateModified": "2026-12-28",
+  "mainEntityOfPage": "https://csoh.org/breaches/w3c-html-checker.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Intrusion into W3C's internal infrastructure through its public Nu HTML Checker, December 19 and 20, 2026, with a second, smaller intrusion discovered December 26, 2026",
+    "description": "W3C says an attacker used a flaw in its public Nu HTML Checker on December 19, 2026 to run commands on the servers hosting it, then moved to other internal systems over the next 32 hours with SSH keys and system passwords found along the way. The attacker copied the directory that stores W3C account credentials, with passwords in hashed form, and copied or read a number of staff and board mailboxes. An alert about an access token W3C had not created led to the discovery on December 20. W3C found a second, smaller intrusion on December 26 and has not said whether the two are linked. The checker flaw, CVE-2026-161211, affects versions before 26.12.22 when the checker runs as a web service. W3C has not said who the attacker is, how many accounts, mailboxes or records were affected, or what request was sent to the checker. Its investigation was still open on December 28, 2026."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "World Wide Web Consortium (W3C)"
+    },
+    {
+      "@type": "Organization",
+      "name": "Phoenix Security"
+    },
+    {
+      "@type": "Organization",
+      "name": "Corgea"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cloud Security Alliance"
+    },
+    {
+      "@type": "Thing",
+      "name": "Nu HTML Checker (vnu)"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2026-161211"
+    },
+    {
+      "@type": "Thing",
+      "name": "GHSA-h42g-x9f9-rgvr"
+    },
+    {
+      "@type": "Thing",
+      "name": "Schematron"
+    },
+    {
+      "@type": "Thing",
+      "name": "Saxon"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "W3C / Nu HTML Checker 2026",
+      "item": "https://csoh.org/breaches/w3c-html-checker.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=96b641fe" integrity="sha384-PpT0dPVC/tIGeJ0FYo3gHT0X6AGPQyOLxnQrVmyz5ixEf7X0fljGqCD+vWCnY938"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">W3C / Nu HTML Checker 2026</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>W3C / Nu HTML Checker 2026</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+        <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="w3c-html-checker">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2026</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">Open Source / Public Web Service</span>
+    </div>
+    <h2 class="inc-title">W3C / Nu HTML Checker - Public HTML Checker Exploited &rarr; SSH Keys and Passwords Found &rarr; 32 Hours Across Internal Systems &rarr; Password Hashes Copied, Mailboxes Copied or Read</h2>
+    <p class="inc-summary">The World Wide Web Consortium (W3C) publishes web standards and runs a public service, offline since this incident, that checks HTML pages for errors. The software behind that service is the Nu HTML Checker, also called vnu, an open source program that other organizations run themselves. W3C says that on December 19, 2026 an attacker used a vulnerability in it "to run commands on the servers hosting that service". Then, "over the next 32 hours, they moved to other internal systems", using "SSH keys and system passwords they found along the way, including credentials our configuration and backup systems rely on". By W3C's account this gave the attacker read access to many of its servers, its configuration management system and its source code repositories.</p>
+    <p class="inc-summary">The attacker copied the directory that stores W3C account credentials, in which passwords are held as hashes. A number of staff and board mailboxes were copied or read, and the attacker searched the stolen mail for payment, banking and cryptocurrency terms, "which suggests a financial motive" in W3C's reading. On December 20 an alert about an access token that W3C had not created led to the discovery. W3C cut off access the same day and says it saw no attacker activity after 16:40 UTC. It says it has verified that its specifications and published documents were not changed. On December 26 it discovered what it calls "a secondary intrusion of smaller scope and impact" and switched off more services.</p>
+    <p class="inc-summary"><strong>Four caveats belong next to the headline.</strong> First, W3C names the vulnerability by linking to the maintainers' advisory, and has not published the request the attacker sent. The advisory explains how the flaw works. This page keeps the two apart: the mechanism in step 01 is the advisory's, and the commands in step 02 are W3C's account of what happened to it. Second, there are no counts. W3C has not said how many accounts, hashes, mailboxes, records or servers were involved, or which algorithm protects the hashes. Third, W3C treats everything the attacker could read as exposed, which is wider than what it says was copied. Fourth, the investigation is open. W3C promises a fuller report, has not named the attacker, and has not said whether the December 26 intrusion is linked to the first.</p>
+    <p class="inc-summary"><strong>If you run this checker as a web service, upgrade it to 26.12.22 or later and treat the old server as possibly compromised.</strong> That is the maintainers' advice for any instance that untrusted clients could reach, together with rotating every credential the checker's user could read. The command-line checker "isn't affected by itself", in the advisory's words, because its schema option takes schemas from the person running it. A build job that calls the command with fixed schemas needs the version bump and no incident response, by Phoenix Security's reading. A wrapper that passes untrusted schema URLs to the command line, or to the <code>SimpleDocumentValidator</code> class, is affected the same way as the web service. The flaw had no CVE ID until December 28, when it became CVE-2026-161211, so a dependency scan that came back clean before then should be run again.</p>
+    <p class="inc-summary"><strong>What this page rests on.</strong> The account of the intrusion comes from W3C's blog post of December 21, since updated with a link to the advisory and with the December 26 intrusion, and its status page. The account of the flaw comes from the maintainers' advisory and fix commits. Phoenix Security and Corgea published their own analyses of the code, and a Cloud Security Alliance (CSA) research note draws on W3C, the advisory and Phoenix. All were read on December 28, 2026. No source says where W3C's servers run, so this page does not claim that a cloud account was involved. The chain is here because the checker is distributed as a container image that teams run in their own clouds, and because the way it spread, from one public service to credentials with wide access, is a common one in cloud accounts too.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>32 hours</strong> is how long the attacker moved to other internal systems after the first commands, by W3C's account; W3C gives no start time and does not call this the time to detection</div>
+      <div class="inc-stat"><strong>December 20, 16:40 UTC</strong> is the last attacker activity W3C has seen from the first intrusion</div>
+      <div class="inc-stat"><strong>December 26, 2026</strong> is when W3C discovered a second, smaller intrusion; it has not said how it happened or whether it is linked</div>
+      <div class="inc-stat"><strong>9.8</strong> is the CVSS 3.1 score the maintainers gave the checker flaw</div>
+      <div class="inc-stat"><strong>26.12.22</strong> is the first fixed version, published on December 22, after the attack on W3C</div>
+      <div class="inc-stat"><strong>883,238</strong> is the number of npm downloads of <code>vnu-jar</code> from November 22 to December 21, 2026, by Phoenix Security's count; Phoenix reads most of that as command-line use, so it does not measure exposed services</div>
+      <div class="inc-stat"><strong>Not disclosed</strong> are the number of accounts, hashes, mailboxes, records and servers affected, the hash algorithm, where the keys and passwords were stored, and the request sent to the checker</div>
+      <div class="inc-stat"><strong>Threat actor:</strong> not named. W3C infers a financial motive from the mail searches</div>
+    </div>
+    <a class="pm-link" href="https://www.w3.org/blog/2026/security-incident-of-19-20-december-2026/" target="_blank" rel="noopener">📄 W3C: Security incident of 19-20 December 2026 (December 21, 2026; updated with the December 26 intrusion) ↗</a>
+    <a class="pm-link" href="https://status.w3.org/incidents/rldclvrkyfxb" target="_blank" rel="noopener">📄 W3C status page: System intrusion (opened December 22, 2026; read December 28) ↗</a>
+    <a class="pm-link" href="https://github.com/validator/validator/security/advisories/GHSA-h42g-x9f9-rgvr" target="_blank" rel="noopener">📄 Nu HTML Checker maintainers: Remote code execution in the checker service through request-supplied schemas, GHSA-h42g-x9f9-rgvr (December 22, 2026) ↗</a>
+    <a class="pm-link" href="https://phoenix.security/nu-html-checker-rce-ghsa-h42g-x9f9-rgvr/" target="_blank" rel="noopener">📄 Phoenix Security: Nu Html Checker RCE (GHSA-h42g-x9f9-rgvr): One Schema URL Runs Commands on the Validator Host (December 23, 2026) ↗</a>
+    <a class="pm-link" href="https://corgea.com/research/nu-html-checker-vnu-schematron-rce-w3c-breach-december-2026" target="_blank" rel="noopener">📄 Corgea: Nu HTML Checker RCE was used to breach W3C (updated December 23, 2026) ↗</a>
+  </div>
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Initial Access: A Validator That Let the Request Choose the Rules</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker entered through a flaw in the public HTML checker; the advisory says a request could name its own schema, and one kind of schema runs as code</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">W3C's statement of the entry point is one sentence: "The attacker got in through a vulnerability in one of our public web services, the Nu HTML Checker". It links to the maintainers' advisory for the vulnerability. Everything in the rest of this step describes the flaw as the advisory, the fix commit and two independent analyses explain it. W3C has not said which parameter was used or what was sent.</p>
+        <p class="step-desc">A checker compares a document with a schema, a file of rules. The web service took the schema's address from two request parameters, <code>schema</code> and <code>preset</code>. The advisory says they "took arbitrary schema URLs, <code>data:</code> URLs included, and the checker fetched and compiled any schema named that way". A <code>data:</code> URL carries its content inside itself, so an attacker would not need to host a file anywhere. The fix commit names the function at fault: <code>resolveSchema()</code> "fetched and compiled every schema URL it didn't have preloaded".</p>
+        <p class="step-desc">Most schema formats only describe structure. Schematron is different, because its rules are XPath expressions. The checker compiled a Schematron schema to XSLT, a language for transforming XML, and ran the result on the copy of Saxon 9.1 bundled with it. That version "has reflexive Java extension functions enabled", the advisory says, "so XPath expressions in the schema could call any Java method, <code>java.lang.Runtime.exec()</code> included". One request with no login could therefore run a command as the user the checker ran as. The same schema could also read local files through the function <code>unparsed-text()</code>. The leaked exploit in this site's <a href="oracle-ebs-cl0p.html">Oracle E-Business Suite / Cl0p</a> chain ended in the same Java call, also by way of an XSL stylesheet.</p>
+        <p class="step-desc">The behaviour was old. Phoenix Security found a commit from July 30, 2012 that already counted externally supplied Schematron schemas. No fixed release existed when W3C was attacked. The last vulnerable npm release, 26.12.17, was published on December 17, and 26.12.22 followed on December 22 at 09:44 UTC. The three fix commits carry times of 12:30 to 13:15 UTC on December 20, which is before the last attacker activity W3C saw that day. Git times do not show when a commit became public. Phoenix calls a visible fix without a release for about 44 hours "possible but unproven".</p>
+        <div class="step-code">
+          <span class="hl">Flaw:</span> CVE-2026-161211, GHSA-h42g-x9f9-rgvr; CWE-73 and CWE-94; CVSS 3.1 score 9.8<br>
+          <span class="hl">Affected, commands and file reads:</span> versions before 26.12.22 run as a web service: <code>nu.validator.servlet.Main</code>, <code>vnu.war</code> or the Docker image<br>
+          <span class="hl">Affected, file reads only:</span> a service built on the Maven artifact <code>nu.validator:validator</code> with the Saxon-HE version it declares, which refuses the Java calls; with Saxon-PE or Saxon-EE the Java calls work too<br>
+          <span class="hl">Not affected by itself:</span> the command line, <code>vnu</code> or <code>java -jar vnu.jar</code><br>
+          <span class="hl">Affected the same way as the service:</span> anything that hands untrusted schema URLs to the command line or to <code>SimpleDocumentValidator</code><br>
+          <span class="hl">Container defaults:</span> <code>BIND_ADDRESS=0.0.0.0</code>, port 8888 and no <code>USER</code> line, so the checker runs as root inside the container unless the operator changes it (Phoenix; the Dockerfile at tag 26.12.22 still reads this way)<br>
+          <span class="hl">What W3C was running, and how:</span> not disclosed<br>
+          <span class="hl">Why it worked:</span> the service loaded a schema it had never vetted because a request asked for it, and compiled that schema with an engine that can call Java<br>
+          <span class="hl">Defend:</span> upgrade to 26.12.22, which refuses any schema not loaded at startup, drops Schematron support and no longer ships Saxon
+        </div>
+        <div class="step-tags"><span class="stag">CVE-2026-161211</span><span class="stag">Request-Supplied Schema</span><span class="stag">Schematron to XSLT</span><span class="stag">Saxon 9.1</span><span class="stag">No Fixed Release Yet</span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Execution: Commands on the Servers Behind the Validator</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On December 19 the attacker ran commands on the servers hosting the checker; W3C has not said which commands or as which user</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">T1059 - Command and Scripting Interpreter</a>
+        </div>
+        <p class="step-desc">W3C writes: "On 19 December they used it to run commands on the servers hosting that service." The plural is W3C's. It gives no time of day, no number of servers, and no detail of the commands, the user account they ran as or any tool that was brought in.</p>
+        <p class="step-desc">On a server like this one, a command started by the checker is unusual enough to detect. Phoenix "found no code in the service source that starts processes", and Corgea says that "The checker never needs to spawn a shell". A shell, <code>curl</code> or <code>wget</code> whose parent is the checker's Java process is a strong sign of exploitation. Where <code>vnu.war</code> is deployed, this page suggests watching the children of the servlet container's own Java process, which no source spells out. In the project's container image a <code>wget</code> every 30 seconds is the health check its Dockerfile sets, so judge a <code>wget</code> there by its parent process. No source says whether W3C had process monitoring on these servers. The alert it credits with the discovery came later and from somewhere else (step 07).</p>
+        <p class="step-desc">Access logs are a weaker signal. The checker's own form sends <code>schema</code> and <code>preset</code> in the body of a POST request, and most access logs do not record bodies. The checker's own output helps: Phoenix says it logs each HTTP or HTTPS address it fetches, including schemas sent by POST, though <code>data:</code> URLs do not appear there.</p>
+        <p class="step-desc">Command and Scripting Interpreter is this page's mapping. It is the closest technique for commands run through an exploited service, and W3C has not published anything that would narrow it to one interpreter.</p>
+        <div class="step-code">
+          <span class="hl">When:</span> December 19, 2026; no time given<br>
+          <span class="hl">Where:</span> "the servers hosting that service" (W3C)<br>
+          <span class="hl">Commands, user account and tooling:</span> not disclosed<br>
+          <span class="hl">Attacker addresses and file hashes:</span> not published<br>
+          <span class="hl">Process signal:</span> any child process of <code>nu.validator.servlet.Main</code>, or, by this page's suggestion, of the servlet container that hosts <code>vnu.war</code><br>
+          <span class="hl">Checker log line:</span> <code>nu.validator.xml.PrudentHttpEntityResolver - &lt;url&gt;</code> for each HTTP or HTTPS address fetched (Phoenix)<br>
+          <span class="hl">Why it worked:</span> the flaw gives command execution as the checker's own user, with no login<br>
+          <span class="hl">Defend:</span> run the checker as an unprivileged user in an isolated container, and alert when its Java process starts any other program
+        </div>
+        <div class="step-tags"><span class="stag">Commands on Hosting Servers</span><span class="stag">December 19</span><span class="stag">Commands Not Published</span><span class="stag">Child Process Signal</span><span class="stag">T1059</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Credential Access: SSH Keys and System Passwords Found Along the Way</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker found SSH keys and system passwords while moving, among them credentials that the configuration and backup systems rely on</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">T1552 - Unsecured Credentials</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">T1552.004 - Unsecured Credentials: Private Keys</a>
+        </div>
+        <p class="step-desc">W3C's sentence is: "They used SSH keys and system passwords they found along the way, including credentials our configuration and backup systems rely on." The words "along the way" matter. W3C does not say that the first keys were on the validator servers, although Corgea's analysis puts them there. It does not say where any key or password was stored, whether the keys had passphrases, or how many there were.</p>
+        <p class="step-desc">The kind of credential explains the reach. A configuration management system has to log in to the machines it configures, and a backup system has to read what it backs up. CSA's note makes the general point: such credentials "tend to be powerful by design, since they need to read or write across a fleet". Whoever holds one inherits that reach. W3C's plans after the incident fit the reading, because they include hardening both systems and moving secrets into a dedicated secrets manager.</p>
+        <p class="step-desc">Unsecured Credentials is Phoenix Security's mapping. The Private Keys sub-technique is this page's addition for the SSH keys, since ATT&amp;CK describes it as searching compromised systems for key files. No source says whether the attacker searched for them by hand or with a tool.</p>
+        <div class="step-code">
+          <span class="hl">Found:</span> SSH keys and system passwords (W3C)<br>
+          <span class="hl">Included:</span> credentials W3C's configuration and backup systems rely on<br>
+          <span class="hl">Where they were stored, and on which hosts:</span> not disclosed<br>
+          <span class="hl">Number and age:</span> not disclosed; W3C says "some long-standing credentials gave broad access"<br>
+          <span class="hl">Why it worked:</span> long-lived credentials with wide access were readable from systems the attacker had reached<br>
+          <span class="hl">Watch for:</span> reads of <code>.ssh</code>, <code>.env</code>, cloud credential files or <code>/proc</code> by the checker's user (Phoenix)<br>
+          <span class="hl">Defend:</span> keep no secrets on a host that processes internet content, hold fleet credentials in a secrets manager, and give them short lifetimes
+        </div>
+        <div class="step-tags"><span class="stag">SSH Keys</span><span class="stag">System Passwords</span><span class="stag">Configuration and Backup Credentials</span><span class="stag">Locations Not Disclosed</span><span class="stag">T1552</span><span class="stag">T1552.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🧭 Lateral Movement: From One Public Service to Many Internal Servers</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Over the next 32 hours the attacker used those credentials to reach other internal systems, gaining read access to many servers, configuration management and source code</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/004/" target="_blank" rel="noopener">T1021.004 - Remote Services: SSH</a>
+        </div>
+        <p class="step-desc">From the validator servers, W3C says, "over the next 32 hours, they moved to other internal systems". The result was "read access to many of our servers, our configuration management system and our source code repositories". From here on the attacker was using real credentials, and no source reports a second exploit.</p>
+        <p class="step-desc">The network allowed it. W3C's own finding is the most useful sentence in its post: "The attack spread because a single compromised public service could reach too much of our internal network, and because some long-standing credentials gave broad access." Those are two separate failures. Isolation would have left a stolen key with nowhere to be used from that host. Narrow credentials would have limited what an open path was worth.</p>
+        <p class="step-desc">Read access was not the whole of it. W3C says it locked "the accounts they took over" and that, after reviewing recent changes to its source code and configuration, "none of the attacker's changes remain". This page reads that sentence as meaning the attacker made changes of some kind. W3C does not say so outright or describe any, and it says separately that its specifications and published documents were not altered.</p>
+        <p class="step-desc">The 32 hours should be quoted with care. W3C gives it as the time spent moving after the first commands. CSO Online describes the incident as "live for over 32 hours before it was detected", which W3C does not say. W3C gives no time of day for the first command, for the alert or for the cutoff.</p>
+        <p class="step-desc">Phoenix Security maps both techniques. Remote Services: SSH rests on W3C's statement that SSH keys were used. No source describes individual logins.</p>
+        <div class="step-code">
+          <span class="hl">Duration:</span> "over the next 32 hours" (W3C)<br>
+          <span class="hl">Reached, with read access:</span> "many of our servers, our configuration management system and our source code repositories"<br>
+          <span class="hl">Accounts taken over:</span> some, later locked; number not disclosed<br>
+          <span class="hl">Changes made by the attacker:</span> none described; "none of the attacker's changes remain"<br>
+          <span class="hl">Specifications and published documents:</span> verified as not changed (W3C)<br>
+          <span class="hl">Why it worked:</span> a public service could reach too much of the internal network, and long-standing credentials gave broad access (W3C)<br>
+          <span class="hl">Defend:</span> put services that process internet content in a segment with no route to configuration management, backup or identity systems, and alert on SSH sessions that start from them
+        </div>
+        <div class="step-tags"><span class="stag">32 Hours</span><span class="stag">Stolen SSH Keys Used</span><span class="stag">Configuration Management Reached</span><span class="stag">Flat Internal Access</span><span class="stag">T1078</span><span class="stag">T1021.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📥 Collection: The Account Directory Copied, Records and Source Code Exposed</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker copied the directory that stores W3C account credentials; W3C also treats internal databases, documents, support tickets and source code as exposed</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/" target="_blank" rel="noopener">T1213 - Data from Information Repositories</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">T1213.003 - Data from Information Repositories: Code Repositories</a>
+        </div>
+        <p class="step-desc">W3C separates what was copied from what could have been read. On account credentials it is definite: "The attacker copied the directory that stores W3C account credentials. Passwords are not stored in plain text, but hashes can be attacked offline." For the rest it applies a rule: "We treat everything the attacker could read as exposed."</p>
+        <p class="step-desc">Under that rule it lists internal databases, "including member and participant records", internal documents and support tickets, "including some Member-only and Board documents", source code and configuration from internal repositories, and "the credentials that enable secure communications between our servers". Its status page also says the unauthorized access included "our internal database data". This page reports these as exposed and does not say they were all taken.</p>
+        <p class="step-desc">The hashes are the part that reaches people outside W3C. Anyone holding them can guess passwords without touching W3C's systems, and resetting a W3C password does nothing for another site where the same password was used. How hard the guessing is depends on the hashing algorithm, which W3C has not named. It has reset all W3C account passwords and tells people to change any other account that shared one.</p>
+        <p class="step-desc">Data from Information Repositories is Phoenix Security's mapping, and the Code Repositories sub-technique is this page's, for the source code. W3C does not say whether "directory" means a directory service such as LDAP or a folder of files, so this page maps no credential dumping technique to the hashes.</p>
+        <div class="step-code">
+          <span class="hl">Copied:</span> the directory that stores W3C account credentials, passwords hashed<br>
+          <span class="hl">Exposed by W3C's rule:</span> member and participant records, documents, support tickets, source code, configuration, server-to-server credentials<br>
+          <span class="hl">Hash algorithm, number of accounts, number of records:</span> not disclosed<br>
+          <span class="hl">Misuse:</span> "We have no evidence so far that this information has been misused." W3C writes this about the exposed information; it is an absence of evidence, and the investigation is open<br>
+          <span class="hl">Why it worked:</span> the credentials from step 03 could already read these systems<br>
+          <span class="hl">Defend:</span> limit which hosts and accounts can read the credential store in bulk, and alert on a full copy of it
+        </div>
+        <div class="step-tags"><span class="stag">Password Hashes Copied</span><span class="stag">Member Records Exposed</span><span class="stag">Source Code Exposed</span><span class="stag">Counts Not Disclosed</span><span class="stag">T1213</span><span class="stag">T1213.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">✉️ Collection: Staff and Board Mail Searched for Money Terms</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A number of staff and board mailboxes were copied or read, and the attacker searched the stolen mail for payment, banking and cryptocurrency terms</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1114/" target="_blank" rel="noopener">T1114 - Email Collection</a>
+        </div>
+        <p class="step-desc">W3C says "a number of staff and board mailboxes were copied or read" and does not give the number. What the attacker did with the mail is the only published clue to intent: "The attacker searched through the stolen mail for payment, banking and cryptocurrency terms, which suggests a financial motive." The inference is W3C's own. It adds that some of the messages "relate to invoices and bank transfers, as normal business mail does", and that it has no evidence so far of misuse and none that the attacker sent email from W3C systems.</p>
+        <p class="step-desc">Stolen business mail is useful for payment fraud because it holds real threads, names and invoices. W3C's advice to its contacts follows from that. It asks them to confirm any request to change bank details or pay urgently through a channel they already trust, and warns that phishing messages "may quote real W3C conversations". No source reports such a message having been sent.</p>
+        <p class="step-desc">Email Collection is Phoenix Security's mapping. This page stays at the parent technique, because W3C does not say whether the mail was taken from files on a server or through a mail service.</p>
+        <div class="step-code">
+          <span class="hl">Mailboxes:</span> "a number of staff and board mailboxes"; no count<br>
+          <span class="hl">Copied or read:</span> W3C uses both words and does not say which applies to which mailbox<br>
+          <span class="hl">Search terms:</span> payment, banking and cryptocurrency terms; the list is not published<br>
+          <span class="hl">Motive:</span> "suggests a financial motive" (W3C)<br>
+          <span class="hl">Mail sent by the attacker:</span> no evidence of any (W3C)<br>
+          <span class="hl">Why it worked:</span> mail was within reach of the access gained in step 04; W3C gives no further detail<br>
+          <span class="hl">Defend:</span> keep mail storage unreachable from public service hosts and from fleet credentials, alert on bulk mailbox reads, and verify payment changes by voice
+        </div>
+        <div class="step-tags"><span class="stag">Staff and Board Mailboxes</span><span class="stag">Payment and Banking Searches</span><span class="stag">Financial Motive Suggested</span><span class="stag">No Misuse Seen So Far</span><span class="stag">T1114</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🚨 Detection and Containment: An Access Token Nobody at W3C Had Created</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On December 20 an alert about an unknown access token led W3C to the intrusion; it cut off access the same day and began replacing every credential</div>
+        </div>
+        <p class="step-desc">Detection came from one alert: "On 20 December an alert about an access token we had not created led us to discovering the intrusion." W3C does not say which system the token was for, who or what created it, or what raised the alert. The obvious reading is that the attacker created it, and W3C does say it revoked "every SSH key, access token and session the attacker used". It does not join the two statements, so this page maps no ATT&amp;CK technique here. If the attacker did create the token, Account Manipulation would be the place to look.</p>
+        <p class="step-desc">Containment was the same day. W3C shut down the affected services, revoked the stolen keys and tokens and blocked the attacker's addresses. It says it has seen no attacker activity since 16:40 UTC on December 20. In a list that gives no dates, it says it also locked the accounts that had been taken over, started "replacing every credential our systems use, from database passwords to TLS certificates, starting with the most sensitive", cleaned or rebuilt the affected servers, and checked the others for anything the attacker left behind.</p>
+        <p class="step-desc">The HTML validator went offline, and W3C suspended the CSS Validator, Internationalization Checker, Feed validator, RDF Validator and Link Checker as a precaution. The HTML validator stays offline until the flaw is fixed and "the service runs in a more isolated environment". W3C published its account on December 21, one day after discovery and one day before the checker's maintainers published their advisory and the fixed release. The status page opened its incident on December 22 at 13:12 UTC.</p>
+        <p class="step-desc">The alert that worked was about a credential, and W3C mentions none from the servers themselves. Faster alerting is on its own list of next steps: it plans to "add alerting so that unusual activity is caught within minutes, not hours".</p>
+        <div class="step-code">
+          <span class="hl">Signal:</span> "an access token we had not created"; system and creator not disclosed<br>
+          <span class="hl">Discovered and contained:</span> December 20, 2026; no time of day given<br>
+          <span class="hl">Last attacker activity seen:</span> December 20, 16:40 UTC<br>
+          <span class="hl">Reset:</span> all W3C account passwords, as a precaution<br>
+          <span class="hl">Offline:</span> the HTML validator and five other checking services; "Validation Services" still read as under maintenance on December 28<br>
+          <span class="hl">Fixed release:</span> 26.12.22 on December 22; npm at 09:44 UTC, advisory at 10:54 UTC<br>
+          <span class="hl">CVE:</span> CVE-2026-161211, published December 28 at 21:11 UTC; not in CISA's Known Exploited Vulnerabilities catalog version 2026.12.28, which was released at 18:50 UTC, before the CVE record was published, so its absence there means little<br>
+          <span class="hl">Defend:</span> alert whenever a token, key or account is created outside your own process, and page a person for it
+        </div>
+        <div class="step-tags"><span class="stag">Access Token Alert</span><span class="stag">Contained December 20</span><span class="stag">All Passwords Reset</span><span class="stag">Six Validators Offline</span><span class="stag">No Technique Mapped</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔁 After Containment: A Second, Smaller Intrusion on December 26</div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On December 26 W3C discovered another intrusion, of smaller scope, and disabled more public services; it has not said how it happened or whether it is linked</div>
+        </div>
+        <p class="step-desc">The Updates section of W3C's post has one entry: "On 26 December 2026 we discovered a secondary intrusion of smaller scope and impact, and have temporarily disabled more of our public services including publication tools (automated publication, spec generator, and the pubrules checker), community maintained tools on labs.w3.org, and our htmldiff service. We expect to reopen access to these tools in early January."</p>
+        <p class="step-desc">That is all that is public. W3C does not say how the second intrusion happened, when it began, what was reached or whether the same attacker was behind it. "Secondary" is W3C's word, and this page does not read it as a statement that the two are connected. The first intrusion's last-seen time of December 20 at 16:40 UTC stands beside this entry in the same post, so it should be read as the end of the first intrusion only.</p>
+        <p class="step-desc">The services W3C switched off are other public tools. After the first intrusion W3C had already named the general problem, that a public service could reach too much of the internal network. No source says that any of the tools disabled on December 26 was the way in.</p>
+        <p class="step-desc">As of December 28 the status page still showed the incident as being monitored, with validation services and TR publication, the service that publishes W3C's technical reports, marked as under maintenance. W3C says it will publish a fuller report once the investigation is complete.</p>
+        <div class="step-code">
+          <span class="hl">Discovered:</span> December 26, 2026<br>
+          <span class="hl">Scope:</span> "smaller scope and impact" (W3C)<br>
+          <span class="hl">Method, actor, start time and data reached:</span> not disclosed<br>
+          <span class="hl">Link to the first intrusion:</span> not stated<br>
+          <span class="hl">Disabled:</span> automated publication, spec generator, pubrules checker, community tools on labs.w3.org, htmldiff<br>
+          <span class="hl">Expected back:</span> "early January"<br>
+          <span class="hl">Status on December 28:</span> monitoring; validation services and TR publication under maintenance<br>
+          <span class="hl">Defend:</span> after a breach through one public tool, review every other public tool that runs in the same network before returning any of them to service (this page's suggestion)
+        </div>
+        <div class="step-tags"><span class="stag">Second Intrusion</span><span class="stag">Smaller Scope</span><span class="stag">Link Not Stated</span><span class="stag">Publication Tools Disabled</span><span class="stag">No Technique Mapped</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Upgrade every checker that runs as a web service to 26.12.22 or later, and confirm the running version.</strong> The fixed service accepts only the schemas it loads at startup and answers any other address with "Only built-in schemas are supported." The fix covers <code>vnu-jar</code> on npm, <code>nu.validator:validator</code> on Maven Central, <code>vnu.jar</code>, <code>vnu.war</code> and the container image. Corgea warns that the versioned container tags are all old, so a pinned tag is a vulnerable checker. Phoenix says to pull again and check the jar's version inside the image: read <code>Implementation-Version</code> in its manifest.</div>
+        <div class="def-item"><strong>Treat a checker that untrusted clients could reach as possibly compromised.</strong> The maintainers say so directly, and tell operators to "rotate every credential the checker's user could read". Phoenix and CSA agree on the order for the host: preserve logs and a disk image first, then rebuild from a clean image. Phoenix adds a step W3C's case shows the need for: follow each exposed key to the hosts it opens and check those as well. Upgrading alone does nothing about a key that has already been read.</div>
+        <div class="def-item"><strong>Hunt from December 19, and earlier if your logs allow.</strong> Look for <code>schema</code> or <code>preset</code> values that are not in the presets file, above all ones that start with <code>data:</code> or point to a host you do not know. The value is a space-separated list, so check every address in it. A clean access log is not a clearance, because POST bodies are rarely logged. Then look for child processes of the checker's Java process (for <code>vnu.war</code>, this page suggests the servlet container's), reads of <code>.ssh</code> and other credential files by its user, and new SSH sessions or access tokens that originate from the host. W3C has published no addresses, hashes or tool names to match against. Corgea reports that a working exploit has been public since December 22, so activity after that date may come from anyone.</div>
+        <div class="def-item"><strong>If you cannot upgrade today, take the service away from untrusted clients or filter it.</strong> The maintainers' workaround is a reverse proxy that rejects every request whose <code>schema</code> or <code>preset</code> is non-empty and is not exactly one of the values in the presets file. It "has to cover POST bodies as well as query strings", because the checker's form sends both as <code>multipart/form-data</code>. A filter reduces exposure and does nothing for a host that is already compromised.</div>
+        <div class="def-item"><strong>If you only run the checker from the command line or in CI, check for wrappers, then upgrade anyway.</strong> The command line is not affected by itself, because the person running it chooses the schema. You are exposed if a job starts the checker as a service on a shared runner, or if a script passes a schema address from someone else to <code>--schema</code> or to <code>SimpleDocumentValidator</code>. One change to plan for is that 26.12.22 no longer accepts Schematron schemas on the command line, so a team that uses its own needs a separate Schematron processor. Phoenix also found that <code>html5validator</code> 0.4.2 on PyPI carries an old <code>vnu.jar</code> inside it. It runs the command line, so it is not exposed by itself, and a package scanner will not see the jar.</div>
+        <div class="def-item"><strong>Run any service that parses internet content where it can reach nothing that matters.</strong> The checker fetches arbitrary addresses by design, so the maintainers say "it shouldn't be able to reach internal services at all". The first item on W3C's own list of plans is to "isolate services that process content from the internet from the rest of our infrastructure". Phoenix and CSA give the same settings: bind to loopback behind a proxy, run as a non-root user with no secrets on disk, and deny outbound traffic to internal networks and cloud metadata addresses. The same applies to PDF converters, link previewers, image processors and linters. In a cloud account, this page would add that the workload should have no instance role or service account beyond what it needs, because command execution on the host inherits whatever that identity can do.</div>
+        <div class="def-item"><strong>Treat configuration management and backup credentials as your most sensitive secrets.</strong> They have to reach many machines, so one of them can turn a single server into the whole fleet. W3C plans to harden both systems, move secrets into a dedicated secrets manager and strengthen administrator access. This page's suggestions for the same goal are SSH certificates that expire in hours in place of standing keys, separate credentials for each group of servers, and backup systems that pull from hosts so that no host holds a credential for the backups. W3C has not said which of these it lacked.</div>
+        <div class="def-item"><strong>Alert when a credential is created that your own process did not create.</strong> That is the control that caught this intrusion. Build the same alert for access tokens, SSH keys and new accounts in your source control, cloud accounts and identity provider, and send it to a person at weekends too: December 19 and 20, 2026 were a Saturday and a Sunday. Pair it with an alert on any SSH session that starts from a public service host, which would point at step 04 and not only at what came after it.</div>
+        <div class="def-item"><strong>Inventory by component as well as by CVE.</strong> W3C was attacked on December 19, the advisory came out on December 22, and the CVE ID on December 28. Phoenix ran <code>npm audit</code> against the vulnerable 26.12.17 on December 22 and again on December 23, and "Both runs reported 0 vulnerabilities." GitHub's advisory database and OSV have carried the flaw since December 28. Rescan anything that came back clean before then. When read on December 28, GitHub's entry for the Maven artifact named no patched version, so a Maven alert may show no fix. 26.12.22 is on Maven Central and is the fix. Do not confuse it with CVE-2025-15104, an earlier and separate request forgery flaw in the same project: a closed ticket for that one says nothing about this one.</div>
+        <div class="def-item"><strong>If you have a W3C account, change the password anywhere you reused it.</strong> W3C has reset every account password, and new ones are set through its account recovery page. The copied hashes can still be attacked offline, so any other account with the same password is at risk. Confirm by voice, or through another channel you already trust, any message that appears to come from W3C and asks for an urgent payment or new bank details.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.w3.org/blog/2026/security-incident-of-19-20-december-2026/" target="_blank" rel="noopener">W3C: Security incident of 19-20 December 2026 (December 21, 2026; updated with the December 26 intrusion; read December 28)</a>
+        <a class="src-link" href="https://status.w3.org/incidents/rldclvrkyfxb" target="_blank" rel="noopener">W3C status page: System intrusion (opened December 22, 2026; latest entry read December 28, 04:46 UTC)</a>
+        <a class="src-link" href="https://github.com/validator/validator/security/advisories/GHSA-h42g-x9f9-rgvr" target="_blank" rel="noopener">Nu HTML Checker maintainers: GHSA-h42g-x9f9-rgvr, Remote code execution in the checker service through request-supplied schemas (December 22, 2026; updated December 28)</a>
+        <a class="src-link" href="https://github.com/validator/validator/commit/cf8fa88594121556003c3cd852aab6e014b925c1" target="_blank" rel="noopener">Nu HTML Checker: fix commit cf8fa88, Refuse schemas from request-supplied URLs (December 20, 2026)</a>
+        <a class="src-link" href="https://github.com/validator/validator/commit/d604c23c94a5430b094d41c2497657cb58ce3671" target="_blank" rel="noopener">Nu HTML Checker: fix commit d604c23, Drop Schematron support from the bundled jing (December 20, 2026)</a>
+        <a class="src-link" href="https://github.com/validator/validator/commit/f180e4c48fecf49e4d19f5d87a5f93d16fc4abba" target="_blank" rel="noopener">Nu HTML Checker: fix commit f180e4c, Drop Saxon from the vnu build (December 20, 2026)</a>
+        <a class="src-link" href="https://github.com/validator/validator/releases/tag/26.12.22" target="_blank" rel="noopener">Nu HTML Checker: tag 26.12.22, the first fixed version (December 22, 2026)</a>
+        <a class="src-link" href="https://github.com/validator/validator/blob/26.12.22/Dockerfile" target="_blank" rel="noopener">Nu HTML Checker: Dockerfile at tag 26.12.22 (container defaults)</a>
+        <a class="src-link" href="https://registry.npmjs.org/vnu-jar" target="_blank" rel="noopener">npm registry: vnu-jar release times (read December 28, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities catalog (version 2026.12.28, released before the CVE record was published; it does not list this flaw)</a>
+        <a class="src-link" href="https://www.cve.org/CVERecord?id=CVE-2026-161211" target="_blank" rel="noopener">CVE Program: CVE-2026-161211 (published December 28, 2026)</a>
+        <a class="src-link" href="https://github.com/advisories/GHSA-h42g-x9f9-rgvr" target="_blank" rel="noopener">GitHub Advisory Database: GHSA-h42g-x9f9-rgvr (published there December 28, 2026)</a>
+        <a class="src-link" href="https://osv.dev/vulnerability/GHSA-h42g-x9f9-rgvr" target="_blank" rel="noopener">OSV: GHSA-h42g-x9f9-rgvr (published December 28, 2026)</a>
+        <a class="src-link" href="https://www.cve.org/CVERecord?id=CVE-2025-15104" target="_blank" rel="noopener">CVE Program: CVE-2025-15104 (the earlier, separate request forgery flaw)</a>
+        <a class="src-link" href="https://phoenix.security/nu-html-checker-rce-ghsa-h42g-x9f9-rgvr/" target="_blank" rel="noopener">Phoenix Security: Nu Html Checker RCE (GHSA-h42g-x9f9-rgvr): One Schema URL Runs Commands on the Validator Host (December 23, 2026)</a>
+        <a class="src-link" href="https://corgea.com/research/nu-html-checker-vnu-schematron-rce-w3c-breach-december-2026" target="_blank" rel="noopener">Corgea: Nu HTML Checker RCE was used to breach W3C (updated December 23, 2026)</a>
+        <a class="src-link" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-nu-html-checker-rce-w3c-breach-20261223-cs/" target="_blank" rel="noopener">Cloud Security Alliance: Nu HTML Checker RCE: The W3C Breach and Self-Hosted Validators (December 23, 2026)</a>
+        <a class="src-link" href="https://thehackernews.com/2026/12/hacker-breaches-w3c-via-critical-html.html" target="_blank" rel="noopener">The Hacker News: Hacker Breaches W3C via Critical HTML Validator Flaw, Steals Account Password Hashes (December 22, 2026)</a>
+        <a class="src-link" href="https://www.csoonline.com/article/4264889/w3cs-html-checker-checked-hackers-into-its-internal-network.html" target="_blank" rel="noopener">CSO Online: W3C's HTML checker checked hackers into its internal network (December 23, 2026)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/w3c-resets-all-account-passwords-after-hackers-breach-its-systems/" target="_blank" rel="noopener">BleepingComputer: W3C resets all account passwords after hackers breach its systems (December 23, 2026)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">MITRE T1059</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">MITRE T1552</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">MITRE T1552.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1021/004/" target="_blank" rel="noopener">MITRE T1021.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/" target="_blank" rel="noopener">MITRE T1213</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">MITRE T1213.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1114/" target="_blank" rel="noopener">MITRE T1114</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../containers.html">Container security</a>
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../zero-trust.html">Zero trust</a>
+    <a class="src-link" href="../iam.html">IAM &amp; cloud identity</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=61330b3b" integrity="sha384-s9rGApUxk8OnLszM1NxK7K4sKtaRjBwwOcTcBFH+fCR8zZqBTyh2cLFz7Bk9Zht0"
+        defer></script>
+    <script src="/page-finder.js?v=b02ed14f" defer integrity="sha384-O+J52AbDP4C0rASlEngrO1bBS8xOeLjngdXSYuYk6sqcr3Q/U2Zw3G2mCJW6Lb8U"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
