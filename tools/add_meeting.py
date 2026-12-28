@@ -57,6 +57,11 @@ MEETINGS_HTML = REPO_ROOT / "meetings.html"
 MEETINGS_DIR = REPO_ROOT / "meetings"
 SITEMAP_XML = REPO_ROOT / "sitemap.xml"
 SEARCH_INDEX = REPO_ROOT / "meetings-search-index.json"
+# One Markdown file per recap that is still under review. It is the place to
+# edit a recap's headline, tags and text: tools/rebuild_recaps.py renders
+# every generated copy from it. site-publish.filter drops *.md, so the
+# directory is never published.
+SOURCE_DIR = MEETINGS_DIR / "src"
 
 TITLE_RE = re.compile(r"CSOH\s+(\d{4}-\d{2}-\d{2})", re.IGNORECASE)
 ENTITY_FIXES = [
@@ -346,7 +351,8 @@ def run_self_test() -> int:
         return 1
     print(f"✓ roster guard: {len(ROSTER_CASES)} cases correct "
           f"({n_cut} cut, {len(ROSTER_CASES) - n_cut} benign controls)")
-    return _section_and_email_self_test() or _jsonld_self_test() or _template_self_test()
+    return (_section_and_email_self_test() or _jsonld_self_test() or _template_self_test()
+            or _source_self_test())
 
 
 def _section_and_email_self_test() -> int:
@@ -403,6 +409,106 @@ def _section_and_email_self_test() -> int:
     return 0
 
 
+def _source_self_test() -> int:
+    """The source file of a recap reads back as the recap it was written from."""
+    import contextlib
+    import io
+
+    failures = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            failures.append(what)
+
+    meeting = {
+        "date": "2000-01-07",
+        "recap": 'The group compared "least privilege" in AWS & Azure.',
+        "topics": [("IAM <roles> & policies", "Ann walked through SCPs."),
+                   ("Quick recap", "A topic may reuse the recap's own heading.")],
+        "tags": ["AI", "Supply Chain"],
+    }
+    headline = 'Tom & "Jerry" <b>'
+    text = render_source(meeting, headline)
+    back = parse_markdown_note(text)
+    check((back["date"], back["recap"], back["topics"])
+          == (meeting["date"], meeting["recap"], meeting["topics"]),
+          "source: date, recap and topics read back as written")
+    check(parse_source_meta(text) == (headline, ["AI", "Supply Chain"]),
+          "source: a headline holding <, & and quotes, and the tags, read back as written")
+    back["tags"] = parse_source_meta(text)[1]
+    check(render_source(back, parse_source_meta(text)[0]) == text,
+          "source: writing the file again from what was read changes nothing")
+    crlf = text.replace("\n", "\r\n")
+    check(parse_markdown_note(crlf)["topics"] == meeting["topics"] and parse_source_meta(crlf)[0] == headline,
+          "source: CRLF line endings read the same as LF")
+
+    note = "# CSOH 2000-01-07\n{meta}\n## Quick recap\n\nReal recap.\n\n## IAM\n\n{body}\n"
+    check(parse_source_meta(note.format(meta="Headline:\nTags:\n", body="Real topic.")) == (None, None),
+          "source: an empty Headline or Tags line counts as absent")
+    check(parse_source_meta(note.format(meta="", body="Real topic.")) == (None, None),
+          "source: a note with neither line has neither")
+    check(parse_source_meta(note.format(meta="headline:  Spaced out  \nTags: AI,, ai , AI,Community\n",
+                                        body="Real topic.")) == ("Spaced out", ["AI", "ai", "Community"]),
+          "source: labels match in any case, values are trimmed, repeated tags are dropped in order")
+    stray = note.format(meta="", body="Headline: not meta")
+    check(parse_source_meta(stray) == (None, None)
+          and parse_markdown_note(stray)["topics"] == [("IAM", "Headline: not meta")],
+          "control: a topic paragraph that starts with 'Headline:' stays topic text")
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        scrubbed = parse_markdown_note(note.format(meta="", body="Ask jane.doe@example.com for the slides."))
+    check("example.com" not in render_source(scrubbed, "H") and "one attendee" in render_source(scrubbed, "H"),
+          "source: an email address in the note is not written to the source file")
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        in_heading = parse_markdown_note(
+            "# CSOH 2000-01-07\n\n## Quick recap\n\nReal recap.\n\n"
+            "### jane.doe@example.com on IAM &amp; SCPs\n\nReal topic.\n")
+    check(in_heading["topics"] == [("one attendee on IAM & SCPs", "Real topic.")]
+          and "example.com" not in render_source(in_heading, default_headline(in_heading)),
+          "source: an email address or entity in a topic heading is cleaned like one in the text")
+
+    file_meta = note.format(meta="Headline: From the file\nTags: AI\n", body="Real topic.")
+    parsed = parse_markdown_note(file_meta)
+    check(resolve_headline_and_tags(parsed, file_meta, None, []) == ("From the file", ["AI"]),
+          "source: the file's headline and tags apply when the command line gives none")
+    check(resolve_headline_and_tags(parsed, file_meta, "From the flag", ["Community"])
+          == ("From the flag", ["Community"]),
+          "source: --headline and --tag win over the file")
+    bare = note.format(meta="", body="Real topic.")
+    check(resolve_headline_and_tags(parse_markdown_note(bare), bare, None, []) == ("IAM", []),
+          "control: with neither, the headline is the first topic heading and there are no tags")
+    check(source_path("2000-01-07") == SOURCE_DIR / "2000-01-07.md" and SOURCE_DIR == MEETINGS_DIR / "src",
+          "source: the file is meetings/src/<date>.md")
+
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        md = Path(tmp) / "2000-01-07.md"
+        md.write_text(note.format(meta="", body="The fix was to escape <div> and <p> in the template."),
+                      encoding="utf-8")
+        try:
+            topics = parse_note(md)["topics"]
+        except ValueError:
+            topics = None
+        check(topics == [("IAM", "The fix was to escape <div> and <p> in the template.")],
+              "source: a Markdown note that mentions HTML tags is still read as Markdown")
+        html_note = Path(tmp) / "note.html"
+        html_note.write_text("<h1>CSOH 2000-01-07</h1><h2>Quick recap</h2><div>Real recap.</div>"
+                             "<h2>IAM</h2><div>Real topic.</div>", encoding="utf-8")
+        check(parse_note(html_note)["topics"] == [("IAM", "Real topic.")],
+              "control: an Apple Notes HTML export is still read as HTML")
+
+    print()
+    if failures:
+        for f in failures:
+            print(f"  FAIL: {f}", file=sys.stderr)
+        return 1
+    print("✓ recap source file")
+    return 0
+
+
 def _template_self_test() -> int:
     """Recap text holding backslashes goes onto the page as written."""
     import tempfile
@@ -428,6 +534,12 @@ def _template_self_test() -> int:
               "recap page: a title with backslashes is written as it stands")
     except re.error as exc:
         check(False, f"recap page: backslashes in recap text raise {exc}")
+
+    quoted = 'Insurers & "AI slides"'
+    page = render_full_page({**meeting, "topics": [(quoted, "body")]}, quoted, "", "")
+    og_title = re.search(r'<meta property="og:title" content="([^"]*)">', page)
+    check(bool(og_title) and og_title.group(1).endswith("Insurers &amp; &quot;AI slides&quot;"),
+          "recap page: a quote in the headline is escaped once in the social title")
 
     real = MEETINGS_HTML
     with tempfile.TemporaryDirectory(prefix="add_meeting-") as tmp:
@@ -611,7 +723,9 @@ def parse_markdown_note(raw: str) -> dict:
         if m:
             if current_heading is not None:
                 sections.append((current_heading, current_body))
-            current_heading = m.group(2).strip()
+            # Cleaned like the text under it: a heading is recap text too,
+            # and it is copied to the page, the card and the source file.
+            current_heading = clean_text(m.group(2))
             current_body = []
         else:
             if current_heading is not None and ln:
@@ -644,9 +758,76 @@ def parse_markdown_note(raw: str) -> dict:
     return {"date": date_iso, "recap": recap, "topics": topics}
 
 
+SOURCE_HINT = (
+    "<!-- Saving this file rebuilds the recap page, its card on meetings.html, the feed\n"
+    "     and the social card. Keep the \"## Quick recap\" heading. Each section is\n"
+    "     published as one paragraph of plain text. The page title keeps up to 52\n"
+    "     characters of the headline. Tags are separated by commas. -->"
+)
+_SOURCE_META_RE = re.compile(r"^(Headline|Tags):\s*(.*)$", re.IGNORECASE)
+
+
+def source_path(iso: str) -> Path:
+    return SOURCE_DIR / f"{iso}.md"
+
+
+def parse_source_meta(raw: str) -> tuple[str | None, list[str] | None]:
+    """Read `Headline:` and `Tags:` from the lines under the `# CSOH <date>`
+    heading. Only those lines count: the same words further down are recap
+    text. An empty value reads as absent, so the caller falls back to its
+    default."""
+    headline: str | None = None
+    tags: list[str] | None = None
+    in_title = False
+    for ln in (line.strip() for line in raw.splitlines()):
+        heading = re.match(r"^#{1,3}\s+(.*)$", ln)
+        if heading:
+            if in_title:
+                break
+            in_title = bool(TITLE_RE.search(heading.group(1)))
+            continue
+        m = _SOURCE_META_RE.match(ln) if in_title else None
+        if not m:
+            continue
+        value = clean_text(m.group(2))
+        if m.group(1).lower() == "headline":
+            headline = value or None
+        else:
+            tags = list(dict.fromkeys(t.strip() for t in value.split(",") if t.strip())) or None
+    return headline, tags
+
+
+def render_source(meeting: dict, headline: str) -> str:
+    """The recap as its source file. Written from the parsed meeting, so it
+    holds what the page holds and nothing the guards removed."""
+    parts = [
+        f"# CSOH {meeting['date']}",
+        f"Headline: {headline}\nTags: {', '.join(meeting.get('tags') or [])}".rstrip(" "),
+        SOURCE_HINT,
+        f"## Quick recap\n\n{meeting['recap']}",
+    ]
+    parts += [f"## {heading}\n\n{body}" for heading, body in meeting["topics"]]
+    return "\n\n".join(parts) + "\n"
+
+
+def resolve_headline_and_tags(
+    meeting: dict, raw: str, cli_headline: str | None, cli_tags: list[str]
+) -> tuple[str, list[str]]:
+    """The command line wins, then the note's own Headline and Tags lines,
+    then the first topic heading and no tags."""
+    file_headline, file_tags = parse_source_meta(raw)
+    tags = [t.strip() for t in cli_tags if t.strip()] or file_tags or []
+    headline = ((cli_headline or "").strip() or file_headline or default_headline(meeting)).strip()
+    return headline, tags
+
+
 def parse_note(path: Path) -> dict:
     raw = path.read_text(encoding="utf-8")
-    looks_like_html = "<" in raw and re.search(r"<(div|h1|h2|p|br)\b", raw, re.IGNORECASE)
+    # A note whose first line is a Markdown heading is Markdown, whatever its
+    # text mentions: a recap about escaping <div> is not an HTML export.
+    starts_as_markdown = raw.lstrip().startswith("#")
+    looks_like_html = (not starts_as_markdown and "<" in raw
+                       and re.search(r"<(div|h1|h2|p|br)\b", raw, re.IGNORECASE))
     parser = parse_html_note if looks_like_html else parse_markdown_note
     return parser(raw)
 
@@ -724,7 +905,6 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     human = human_date(iso)
     body = render_article_body(meeting, headline)
     meta_desc = truncate(meeting["recap"], 155)
-    headline_safe = headline.replace('"', "&quot;")
     headline_clean = headline[:90]
 
     pager_parts = []
@@ -781,7 +961,7 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
     )
     out = re.sub(
         r'<meta property="og:title" content="[^"]*">',
-        lambda mm: f'<meta property="og:title" content="{human} CSOH Recap - {h.escape(headline_safe[:80], quote=True)}">',
+        lambda mm: f'<meta property="og:title" content="{human} CSOH Recap - {h.escape(headline[:80], quote=True)}">',
         out, count=1,
     )
     out = re.sub(
@@ -1191,6 +1371,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Topical tag to attach (repeatable). Example: --tag AI --tag Conferences",
     )
     parser.add_argument(
+        "--write-source",
+        action="store_true",
+        help="Also write the recap to meetings/src/<date>.md, the file a reviewer "
+             "edits. A Headline or Tags line in the note applies unless "
+             "--headline or --tag is given.",
+    )
+    parser.add_argument(
         "--meetings-file",
         type=Path,
         default=MEETINGS_HTML,
@@ -1213,10 +1400,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error parsing note: {exc}", file=sys.stderr)
         return 1
 
-    meeting["tags"] = [t.strip() for t in args.tag if t.strip()]
-    headline = (args.headline or default_headline(meeting)).strip()
+    headline, meeting["tags"] = resolve_headline_and_tags(
+        meeting, args.note.read_text(encoding="utf-8"), args.headline, args.tag)
 
     iso = meeting["date"]
+    if args.write_source:
+        # Written before the page, from the parsed note, so the file a
+        # reviewer opens holds exactly the text the page is rendered from.
+        SOURCE_DIR.mkdir(exist_ok=True)
+        source_path(iso).write_text(render_source(meeting, headline), encoding="utf-8")
+        print(f"Wrote {source_path(iso).relative_to(REPO_ROOT)}")
     # Wire the pager to the meeting's actual chronological neighbors, so a
     # back-filled recap can be inserted anywhere in the timeline (not only
     # appended as the newest).

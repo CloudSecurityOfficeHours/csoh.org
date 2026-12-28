@@ -15,6 +15,14 @@
 # BACKFILL_ZOOM_SUMMARIES_README.md); the judgement is not. This workflow's
 # real product is a PR that is 90% done and needs a human for the last 10%.
 #
+# WHERE THE HUMAN EDITS. Each new recap has a source file,
+# meetings/src/YYYY-MM-DD.md, holding its headline, tags and text. The PR body
+# links to GitHub's editor for it. A push that changes one starts
+# rebuild-recaps.yml, which regenerates every other file in the PR from it, so
+# nobody has to find the headline in nine generated files. Sources of recaps
+# that have merged are deleted by the next run that publishes something: after
+# the merge the page is the text of record.
+#
 # SELF-HEALING. backfill_zoom_summaries.py publishes EVERY unpublished Friday
 # it finds, not just last week's. A failed or skipped run therefore costs
 # nothing permanent: the next Saturday catches up on both weeks. That is why a
@@ -138,12 +146,44 @@ jobs:
           find meetings -maxdepth 1 -name '*.html' | sort > /tmp/recaps-before.txt
           echo "Recaps on disk before this run: $(wc -l < /tmp/recaps-before.txt)"
 
+      # A recap PR left open from an earlier run may hold source files a
+      # reviewer has edited. This run starts from main and replaces that
+      # branch, so copy those files in first: the backfill publishes a date
+      # from its source file when it has one, and the reviewer's text is kept
+      # instead of being fetched from Zoom again.
+      #
+      # Only people with write access can push to that branch, and the tool
+      # copies only files named for a date, for recaps main does not publish.
+      #
+      # `ls-remote --exit-code` returns 2 when the branch does not exist, which
+      # is the normal state after a merge. Any other failure stops the run:
+      # carrying on would rebuild the PR without the edits and look fine.
+      - name: Carry over edited recap sources
+        run: |
+          set -uo pipefail
+          rc=0
+          git ls-remote --exit-code --heads origin publish-meeting-recaps > /dev/null || rc=$?
+          if [ "$rc" -eq 2 ]; then
+            echo "No recap branch is open; nothing to carry over."
+            exit 0
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::Could not look up the publish-meeting-recaps branch (git exited $rc)"
+            exit "$rc"
+          fi
+          set -e
+          git fetch --quiet origin \
+            '+refs/heads/publish-meeting-recaps:refs/remotes/origin/publish-meeting-recaps'
+          python3 tools/rebuild_recaps.py --carry-over origin/publish-meeting-recaps
+
       # The main event. Reads Zoom's AI Companion summaries, selects the Friday
       # 07:00 PT sessions, strips the noise (per-attendee action items with
       # private tasks.zoom.us links, music/AI-gave-up sections), and shells out
-      # to add_meeting.py for each date. add_meeting.py writes the recap page,
-      # patches the pager, updates meetings.html + sitemap.xml + the meetings
-      # search index, and regenerates recaps.xml.
+      # to add_meeting.py for each date. add_meeting.py writes the recap page
+      # and its source file, patches the pager, updates meetings.html +
+      # sitemap.xml + the meetings search index, and regenerates recaps.xml.
+      # A date whose source file was carried over above is published from that
+      # file and is not fetched.
       #
       # The Zoom credentials are Server-to-Server OAuth. backfill's load_dotenv
       # helper reads .env when present and never overrides an already-set
@@ -222,31 +262,56 @@ jobs:
               echo "review<<${delim}"
               echo "> [!WARNING]"
               echo "> **Rewrite before merging.** These recaps describe the call itself rather"
-              echo "> than the discussion. Edit the staged markdown and re-run \`add_meeting.py\`."
+              echo "> than the discussion. Rewrite each one through its edit link below."
               echo ">"
               sed 's/^/> /' /tmp/recap-review.md
               echo "${delim}"
             } >> "$GITHUB_OUTPUT"
           fi
+          # One link per new recap to GitHub's editor for its source file. The
+          # tool builds each line from the recap's date and nothing else, so
+          # this too carries none of Zoom's text into the PR body. The whole
+          # section is one output, so a run with no source files adds nothing.
+          # A failure here costs the links, not the PR: the recaps are already
+          # written, and the source files are in the diff either way.
+          links="$(python3 tools/rebuild_recaps.py --edit-links)" || {
+            echo "::warning::Could not build the edit links; open meetings/src/ in the PR instead."
+            links=""
+          }
+          if [ -n "$links" ]; then
+            delim="EDIT_$(openssl rand -hex 12)"
+            {
+              echo "edit<<${delim}"
+              echo "### Edit a recap"
+              echo
+              echo "Each link opens that recap's source file in GitHub's editor. Change the"
+              echo "\`Headline:\` line, the tags or the text and commit to this branch. The"
+              echo "Rebuild Meeting Recaps workflow then regenerates every other file in this"
+              echo "pull request from it and pushes one commit, usually within a few minutes."
+              echo
+              echo "$links"
+              echo "${delim}"
+            } >> "$GITHUB_OUTPUT"
+          fi
 
-      # Rebuild the meetings search index from the RENDERED pages. add_meeting
-      # already inserted a record per new recap, but it builds that record from
-      # the parsed source note; rebuilding here keeps the index in step with
-      # what is actually on the page. inject_session_blocks scores against this
-      # index, so it has to run first. (See ADD_MEETING_README.md.)
-      - name: Rebuild meetings search index
-        if: steps.new.outputs.count != '0'
-        run: python3 tools/build_meetings_search_index.py
-
-      # Wrap cloud-security keywords in each new recap with links to the
-      # matching topic pages, capped at 3 per recap.
+      # Everything generated from the new recaps besides their own pages:
+      # the meetings search index (rebuilt from the rendered pages, because the
+      # two injectors score against it), the topic links inside each new
+      # recap, the "From the Friday sessions" blocks on topic pages, the counts,
+      # and the glossary usage lists that validate-html gates on.
+      #
+      # tools/rebuild_recaps.py holds the list and its order. rebuild-recaps.yml
+      # runs the same list after a reviewer edits a recap, so the two cannot
+      # drift apart.
+      #
       # The page list is passed through the environment rather than
       # interpolated straight into the command text. The values originate from
       # Zoom meeting dates, so they are external input, and `${{ }}` inside a
       # `run:` is substituted before bash ever sees it. Going via env keeps the
       # data out of the script body. (add_meeting.py constrains filenames to
-      # meetings/YYYY-MM-DD.html, so this is belt and braces.)
-      - name: Inject topic links into new recaps
+      # meetings/YYYY-MM-DD.html, and the tool refuses any other path, so this
+      # is belt and braces.)
+      - name: Refresh everything downstream of the new recaps
         if: steps.new.outputs.count != '0'
         env:
           PAGES: ${{ steps.new.outputs.pages }}
@@ -259,26 +324,20 @@ jobs:
           # what the note above is actually asking for. (It also silences
           # SC2086 honestly, rather than by suppressing it.)
           IFS=' ' read -r -a PAGE_ARGS <<< "$PAGES"
-          python3 tools/inject_meeting_topic_links.py --pages "${PAGE_ARGS[@]}"
+          python3 tools/rebuild_recaps.py --downstream "${PAGE_ARGS[@]}"
 
-      # The reverse direction: refresh the "From the Friday sessions" block on
-      # every topic page, so a new recap displaces the oldest entry on any
-      # topic it covers. Idempotent, and rewrites the block wholesale.
-      - name: Refresh From the Friday sessions blocks
+      # A source file is for a recap under review. Once its page is on main
+      # the page collects hand edits, topic links and recording links, and a
+      # rebuild from the old source would undo them, so the source goes.
+      # Only when this run publishes something: otherwise the deletion alone
+      # would open a PR in a week with no session. A failure is a warning: the
+      # leftover file is tidied by a later run, and losing the PR over it would
+      # not be.
+      - name: Remove the sources of merged recaps
         if: steps.new.outputs.count != '0'
-        run: python3 tools/inject_session_blocks.py
-
-      # Meeting counts appear in prose, JSON-LD and OG subtitles.
-      - name: Sync counts
-        if: steps.new.outputs.count != '0'
-        run: python3 tools/sync_counts.py
-
-      # The glossary's "Used on N pages" lists name every page that links a
-      # term, labelled with its heading, and validate-html gates on them. Run
-      # after every step above that rewrites pages, so the PR passes that gate.
-      - name: Refresh glossary usage lists
-        if: steps.new.outputs.count != '0'
-        run: python3 tools/sync_glossary_usage.py
+        run: |
+          python3 tools/rebuild_recaps.py --prune \
+            || echo "::warning::Could not remove the sources of merged recaps."
 
       # Per-recap 1200x630 OG cards. This needs a headless browser, which is by
       # far the heaviest and most brittle dependency in this workflow.
@@ -302,8 +361,8 @@ jobs:
           # holds the push token.
           pip install 'playwright==1.59.0'
           playwright install --with-deps chromium
-          # Split on IFS without glob-expanding - see the note on the topic
-          # links step above.
+          # Split on IFS without glob-expanding: see the note on the
+          # downstream step above.
           IFS=' ' read -r -a PAGE_ARGS <<< "$PAGES"
           python3 tools/generate_meeting_og_images.py --pages "${PAGE_ARGS[@]}"
 
@@ -341,6 +400,8 @@ jobs:
 
             ${{ steps.new.outputs.review }}
 
+            ${{ steps.new.outputs.edit }}
+
             **New recaps:** ${{ steps.new.outputs.count }}
             ${{ steps.new.outputs.pages }}
 
@@ -355,10 +416,10 @@ jobs:
             This PR is intentionally **not** auto-merged. Zoom's summaries need
             a human pass before they are published:
 
-            - [ ] **Headline.** Without one, `add_meeting.py` uses the first
-                  topic heading, which is often generic ("Cloud Security Office
-                  Hours Meeting"). The page title truncates at 52 characters, so
-                  write something short and specific.
+            - [ ] **Headline.** It starts as Zoom's first topic heading, which
+                  is often generic ("Cloud Security Office Hours Meeting"). The
+                  page title truncates at 52 characters, so write something
+                  short and specific on the `Headline:` line.
             - [ ] **Names.** Zoom mis-hears guest speakers and companies. Verify
                   any guest or vendor name against a public source.
             - [ ] **Sensitive claims.** Summaries state contested things as
@@ -367,10 +428,10 @@ jobs:
             - [ ] **Off-topic content.** The strippers catch the known shapes;
                   skim for anything new.
 
-            To fix any of the above, edit the staged markdown and re-run
-            `add_meeting.py` locally rather than patching the HTML, so the meta
-            tags, JSON-LD and index card stay consistent. See
-            `tools/BACKFILL_ZOOM_SUMMARIES_README.md`.
+            To fix any of the above, use the edit link at the top rather than
+            patching the HTML, so the meta tags, JSON-LD, index card, feed and
+            social card stay consistent. The rebuild overwrites hand edits to
+            the generated files. See `tools/REBUILD_RECAPS_README.md`.
           branch: publish-meeting-recaps
           delete-branch: true
           labels: automated, content

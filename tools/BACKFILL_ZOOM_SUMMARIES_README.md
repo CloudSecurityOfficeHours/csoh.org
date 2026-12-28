@@ -23,11 +23,22 @@ checklist" section below is why: the mechanical cleanup is automated, the
 judgement is not. The PR body carries that checklist so it travels with the
 work.
 
+Each new recap also gets a source file, `meetings/src/YYYY-MM-DD.md`, and the
+PR body links to it. That file is where a recap under review is edited: change
+the headline, tags or text there and the page and everything generated from it
+are rebuilt. See [REBUILD_RECAPS_README.md](REBUILD_RECAPS_README.md).
+
 Two behaviours of this script that the workflow depends on, and that you should
 preserve if you change it:
 
 - **It publishes every unpublished Friday, not just the most recent one.** That
   makes a missed run self-healing, so the workflow needs no retry logic.
+- **A date that has a source file is published from that file.** The workflow
+  copies the source files of an open recap PR into the checkout before this
+  script runs. For those dates the script skips the Zoom fetch and the tag
+  inference and runs `add_meeting.py` on the file, so a reviewer's edits
+  survive the next run. The chatter guard still reads the file.
+  `--replace-existing` means "regenerate from Zoom" and reuses no source file.
 - **Exit 2 means "published what it could".** Zoom's history contains at least
   one permanently-empty `summary_content` record (2024-09-13), so a completely
   healthy run still reports one failure and returns 2. The workflow treats 0 and
@@ -90,7 +101,7 @@ For each selected date, the script:
 1. Fetches the full summary content from Zoom (`summary_overview`, `summary_details`, formatted `summary_content` markdown).
 2. Infers 1-4 topical tags by matching the overview + topic headings against the keywords in `TAG_RULES`, as whole words, for the existing tag vocabulary (AI, Supply Chain, Vulnerabilities, Conferences, Governance, Guest Speaker, Community, etc.).
 3. Prepends `# CSOH YYYY-MM-DD` so `add_meeting.py` can parse it.
-4. Runs `add_meeting.py --tag …` for each inferred tag.
+4. Runs `add_meeting.py --tag … --write-source` with each inferred tag, which also writes the recap's source file.
 5. Each new meeting lands in the list, the table of contents picks it up, and the filter-bar month/tag facets auto-populate on next page load.
 
 ## What gets stripped before publishing
@@ -128,9 +139,12 @@ recap that looks finished.
 labels. The recap still publishes; the run prints a `[review YYYY-MM-DD]` line, and
 with `--review-notes` the date and labels go into a warning at the top of the
 publish PR. The PR names labels only and never quotes Zoom's text. Rewrite a
-flagged recap from its staged markdown and re-run `add_meeting.py`.
+flagged recap in its source file, `meetings/src/YYYY-MM-DD.md`, and let
+[`rebuild_recaps.py`](REBUILD_RECAPS_README.md) render it.
 
-Staged markdown is at `/tmp/csoh-backfill/csoh-YYYY-MM-DD.md`. The script creates
+Zoom's text is staged at `/tmp/csoh-backfill/csoh-YYYY-MM-DD.md` on its way to
+`add_meeting.py`. That copy is the input before the email and roster guards, so
+it is not the file to edit and it never leaves the machine. The script creates
 that directory readable by you alone (mode 0700) and writes each file with mode
 0600. If anything else is at that path (a symlink, a file, a directory owned by
 another user) the run stops before staging anything: remove it and run again.
@@ -147,7 +161,8 @@ The strippers handle structure. These need a human:
 - **Headline.** Without `--headline`, `add_meeting.py` uses the first topic
   heading, which is often generic ("Cloud Security Office Hours Meeting"). The
   page `<title>` budget truncates the headline at 52 characters at a word
-  boundary, so write a short, specific one and re-run to replace the page.
+  boundary, so write a short, specific one on the `Headline:` line of the
+  source file.
 - **Names.** Zoom's transcription mis-hears guest speakers and companies
   (observed: "Tumeric" for Tumeryk, "Rohit Velia" for Rohit Valia). Verify any
   guest speaker or vendor name against a public source before publishing.

@@ -116,7 +116,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 |---|---|
 | `breaches/` | <!--count:breaches-->79<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
 | `breaches/beginner/` | Beginner versions of the kill chains, one per chain, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
-| `meetings/` | <!--count:meetings-->126<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
+| `meetings/` | <!--count:meetings-->126<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. A recap still in its pull request also has a source file, `meetings/src/YYYY-MM-DD.md`, which is where it is edited: `tools/rebuild_recaps.py` renders the page and everything generated from it. Markdown is not published. |
 | `howto/` | <!--count:howto_guides-->25<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |
 | `homelab/` | Command-line home lab walk-throughs. `cloud-security-home-lab.html` is the overview. |
@@ -151,7 +151,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 |---|---|
 | `tools/` | The Python scripts. [tools/README.md](tools/README.md) lists every one. `tools/decks/` holds the slide deck outlines. |
 | `update_news.py`, `update_sri.py` | Two scripts kept at the repo root: the news aggregator and the SRI stamper. |
-| `.github/workflows/` | <!--count:workflows-->23<!--/count--> GitHub Actions workflows, each commented line by line, and [the QA pipeline guide](.github/workflows/QA_PIPELINE_README.md). |
+| `.github/workflows/` | <!--count:workflows-->24<!--/count--> GitHub Actions workflows, each commented line by line, and [the QA pipeline guide](.github/workflows/QA_PIPELINE_README.md). |
 | `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/dependabot.yml`, `.github/CODEOWNERS` | Issue forms, the pull request template, dependency updates and review ownership. |
 | `Dockerfile`, `docker-compose.yml`, `nginx.conf`, `nginx-security-headers.conf`, `.dockerignore` | The Google Cloud origin: an nginx container. `docker compose up --build` runs the same container on your machine. |
 | `infra/` | Terraform for AWS, Azure, Google Cloud and Cloudflare, with [infra/README.md](infra/README.md) and the runbooks beside it. |

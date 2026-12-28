@@ -914,7 +914,7 @@ csoh.org/
 ├── update_news.py              # News aggregation script (63 RSS feeds, runs every 3 hours)
 ├── update_sri.py               # Updates SRI hashes & cache-bust params across HTML files
 │
-├── .github/workflows/          # 23 CI/CD workflows (see "How Automation Works" below)
+├── .github/workflows/          # 24 CI/CD workflows (see "How Automation Works" below)
 │
 ├── seo-audits/                 # SEO audit reports + SCORECARD.md (excluded from deploy filters)
 ├── preview-mapping.json        # Metadata for resource previews
@@ -976,6 +976,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](tools/ADD_MEETING_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](tools/FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](tools/BACKFILL_ZOOM_SUMMARIES_README.md) |
+| `rebuild_recaps.py` | Rebuilds a recap under review, and everything generated from it, from its source file `meetings/src/YYYY-MM-DD.md`; also carries sources between runs of the publish workflow and prunes the sources of merged recaps | [README](tools/REBUILD_RECAPS_README.md) |
 | `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
 
 **Generators that stamp pages (run after content changes)**
@@ -1144,6 +1145,7 @@ Meeting recaps are one page each under `meetings/`, with a card on `meetings.htm
 
 - **One recap from a saved note:** `python3 tools/add_meeting.py path/to/note` writes the recap page `meetings/YYYY-MM-DD.html` and adds its card to `meetings.html`. The note can be an Apple Notes HTML export, Markdown or plain text. When the note has to be written from the recording, `python3 tools/fetch_zoom_transcript.py` pulls the VTT transcript from the Zoom cloud recording. See [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) and [tools/FETCH_ZOOM_TRANSCRIPT_README.md](tools/FETCH_ZOOM_TRANSCRIPT_README.md).
 - **Bulk backfill from Zoom AI Companion summaries:** `python3 tools/backfill_zoom_summaries.py` imports every AI Companion summary on the account in one pass. See [tools/BACKFILL_ZOOM_SUMMARIES_README.md](tools/BACKFILL_ZOOM_SUMMARIES_README.md).
+- **Editing a recap that is still in its pull request:** each new recap has a source file, `meetings/src/YYYY-MM-DD.md`, holding its headline, tags, quick recap and topics. The pull request links to it. Edit that file and save: `rebuild-recaps.yml` renders the page, the card, the feed, the search index and the social card from it and pushes one commit to the pull request. Locally, `python3 tools/rebuild_recaps.py` does the same. Do not edit the generated HTML. See [tools/REBUILD_RECAPS_README.md](tools/REBUILD_RECAPS_README.md).
 
 The two Zoom tools require Zoom Server-to-Server OAuth credentials in a local `.env` (the variable names are in the READMEs linked above).
 
@@ -1178,7 +1180,7 @@ The homepage opens with three doors and the next-session strip. There is no reso
 
 This site uses **GitHub Actions workflows** to automate all major site updates. Every workflow file is commented line by line. They double as the teaching material behind [github-actions.html](https://csoh.org/github-actions.html), so read them if you want the full story.
 
-The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `weekly-docs-review` (rotating accuracy review, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->23<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
+The table below covers 18 of the <!--count:workflows-->24<!--/count-->. The six not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `rebuild-recaps` (re-renders that PR when a recap's source file is edited), `weekly-docs-review` (rotating accuracy review, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->24<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
 
 **Content automation (writes to the site)**
 
