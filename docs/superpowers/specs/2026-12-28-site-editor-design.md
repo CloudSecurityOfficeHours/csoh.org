@@ -116,8 +116,9 @@ that generator's `--check` straight after the save.
 
 - A floating Edit button. While it is on, hovering editable text outlines
   it, hovering locked text shows a padlock and the reason, and a plain
-  click edits instead of following a link. Option-click passes the click
-  through to the page (follow a link, open a `<details>`).
+  click edits instead of following a link. Cmd-click passes the click
+  through to the page (open a link in a new tab, open a `<details>`).
+  Option-click is not used because browsers treat it as a download.
 - A click wraps that one text node in an editable element
   (`contenteditable="plaintext-only"`). Only the run being edited and runs
   with unsaved changes are wrapped, so the page's layout is not disturbed.
