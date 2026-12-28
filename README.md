@@ -976,6 +976,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](tools/ADD_MEETING_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](tools/FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](tools/BACKFILL_ZOOM_SUMMARIES_README.md) |
+| `rebuild_recaps.py` | Rebuilds a recap under review, and everything generated from it, from its source file `meetings/src/YYYY-MM-DD.md`; also carries sources between runs of the publish workflow and prunes the sources of merged recaps | [README](tools/REBUILD_RECAPS_README.md) |
 | `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
 
 **Generators that stamp pages (run after content changes)**
@@ -1144,6 +1145,7 @@ Meeting recaps are one page each under `meetings/`, with a card on `meetings.htm
 
 - **One recap from a saved note:** `python3 tools/add_meeting.py path/to/note` writes the recap page `meetings/YYYY-MM-DD.html` and adds its card to `meetings.html`. The note can be an Apple Notes HTML export, Markdown or plain text. When the note has to be written from the recording, `python3 tools/fetch_zoom_transcript.py` pulls the VTT transcript from the Zoom cloud recording. See [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) and [tools/FETCH_ZOOM_TRANSCRIPT_README.md](tools/FETCH_ZOOM_TRANSCRIPT_README.md).
 - **Bulk backfill from Zoom AI Companion summaries:** `python3 tools/backfill_zoom_summaries.py` imports every AI Companion summary on the account in one pass. See [tools/BACKFILL_ZOOM_SUMMARIES_README.md](tools/BACKFILL_ZOOM_SUMMARIES_README.md).
+- **Editing a recap that is still in its pull request:** each new recap has a source file, `meetings/src/YYYY-MM-DD.md`, holding its headline, tags, quick recap and topics. The pull request links to it. Edit that file and save: `rebuild-recaps.yml` renders the page, the card, the feed, the search index and the social card from it and pushes one commit to the pull request. Locally, `python3 tools/rebuild_recaps.py` does the same. Do not edit the generated HTML. See [tools/REBUILD_RECAPS_README.md](tools/REBUILD_RECAPS_README.md).
 
 The two Zoom tools require Zoom Server-to-Server OAuth credentials in a local `.env` (the variable names are in the READMEs linked above).
 
