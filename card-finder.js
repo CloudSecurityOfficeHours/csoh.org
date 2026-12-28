@@ -4,10 +4,10 @@
 // (`script-src 'self'`) blocks inline <script>.
 //
 // The field ships with .is-hidden and is revealed here, so a reader without
-// scripts never sees a box that cannot work. The index is plain in-page links
+// scripts never sees a box that cannot work. The index is plain links
 // and works either way.
 //
-// No per-page code: the cards are the targets of the index links,
+// No per-page code: data-finder-card on each index entry holds its card's id,
 // data-finder-text names the parts of a card that are searched, anything
 // inside [data-finder-skip] is left out, and data-finder-noun(s) word the
 // status line.
@@ -66,8 +66,8 @@
         };
 
         const entries = [];
-        index.querySelectorAll('a[href^="#"]').forEach(link => {
-            const card = document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1)));
+        index.querySelectorAll('[data-finder-card]').forEach(item => {
+            const card = document.getElementById(item.dataset.finderCard);
             if (!card) return;
             const text = Array.from(card.querySelectorAll(textSelector))
                 .filter(n => !n.closest('[data-finder-skip]'))
@@ -76,7 +76,7 @@
             const filterText = filterSelector
                 ? Array.from(card.querySelectorAll(filterSelector)).map(searchedText).join(' ')
                 : '';
-            entries.push({ card, item: link.closest('li'), text: ' ' + fold(text) + ' ',
+            entries.push({ card, item, text: ' ' + fold(text) + ' ',
                 filterText: ' ' + fold(filterText) + ' ' });
         });
         if (!entries.length) return;
@@ -102,7 +102,7 @@
                         ? e.text.includes(' ' + t + ' ') || tagged(e, synonyms[t])
                         : e.text.includes(t));
                 e.card.classList.toggle('is-hidden', !match);
-                if (e.item) e.item.classList.toggle('is-hidden', !match);
+                e.item.classList.toggle('is-hidden', !match);
                 if (match) shown++;
             });
             groups.forEach(g => g.classList.toggle('is-hidden', !g.querySelector('li:not(.is-hidden)')));

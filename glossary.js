@@ -110,3 +110,84 @@
     if (countEl) countEl.textContent = String(totalTerms);
     refresh();
 })();
+
+// "Used on N pages" lists. The page carries only each closed disclosure; the
+// lists come from glossary-usage.json (tools/sync_glossary_usage.py), fetched
+// once, when the first one is opened.
+(function () {
+    const PAGE_RE = /^[a-z0-9_-]+(\/[a-z0-9_-]+)*\.html$/i;
+    let loading = null;
+
+    function load() {
+        if (!loading) {
+            loading = fetch('/glossary-usage.json', { credentials: 'omit' })
+                .then(r => {
+                    if (!r.ok) throw new Error('glossary-usage.json: HTTP ' + r.status);
+                    return r.json();
+                })
+                .catch(err => {
+                    // Forget the failure so that reopening a list tries again.
+                    loading = null;
+                    throw err;
+                });
+        }
+        return loading;
+    }
+
+    function build(data, term) {
+        const list = document.createElement('div');
+        list.className = 'term-usage-list';
+        const pages = (data.terms[term] || []).map(i => data.pages[i])
+            .filter(page => page && PAGE_RE.test(page[1]));
+        data.groups.forEach((name, group) => {
+            const mine = pages.filter(page => page[0] === group);
+            if (!mine.length) return;
+            const heading = document.createElement('p');
+            heading.className = 'term-usage-group';
+            heading.textContent = name + ' (' + mine.length + ')';
+            const ul = document.createElement('ul');
+            mine.forEach(page => {
+                const a = document.createElement('a');
+                a.href = '/' + page[1];
+                a.textContent = page[2];
+                const li = document.createElement('li');
+                li.appendChild(a);
+                ul.appendChild(li);
+            });
+            list.append(heading, ul);
+        });
+        return list;
+    }
+
+    function fill(details) {
+        const dd = details.parentElement;
+        let dt = dd.previousElementSibling;
+        while (dt && dt.tagName !== 'DT') dt = dt.previousElementSibling;
+        if (!dt || details.querySelector('.term-usage-list')) return;
+        let status = details.querySelector('.term-usage-status');
+        if (!status) {
+            status = document.createElement('p');
+            status.className = 'term-usage-status';
+            status.setAttribute('role', 'status');
+            details.appendChild(status);
+        }
+        status.textContent = 'Loading the list.';
+        load().then(data => {
+            // Closing and reopening while the file loads calls this twice.
+            if (details.querySelector('.term-usage-list')) return;
+            const list = build(data, dt.id);
+            status.remove();
+            details.appendChild(list);
+        }).catch(() => {
+            status.textContent = 'The list did not load. Close and reopen it to try again.';
+        });
+    }
+
+    document.querySelectorAll('.term-usage details').forEach(details => {
+        details.addEventListener('toggle', () => {
+            if (details.open) fill(details);
+        });
+        // Opened before this script ran.
+        if (details.open) fill(details);
+    });
+})();

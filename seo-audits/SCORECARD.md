@@ -120,6 +120,10 @@ Track audit scores over time. Add a new row each time `/seo-audit` is run. Lower
 | 2026-12-21 | **93** | 100 | 67 | 100 | 100 | 100 | 0 | 33 | [report](2026-12-21.md) |
 | 2026-12-21 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-12-21-auto-1.md) |
 | 2026-12-21 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-12-21-auto-2.md) |
+| 2026-12-28 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-12-28.md) |
+| 2026-12-28 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report](2026-12-28-auto-1.md) |
+| 2026-12-28 | **99** | 100 | 100 | 97 | 99 | 100 | 0 | 9 | [report v2](2026-12-28-auto-2.md) |
+| 2026-12-28 | **100** | 100 | 100 | 100 | 100 | 100 | 0 | 0 | [report v3](2026-12-28-auto-3.md) |
 
 ## PageSpeed Insights - homepage (https://csoh.org/)
 
@@ -184,6 +188,7 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 | 2026-12-15 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.78s · CLS 0.002 · TBT 0ms · FCP 0.78s |
 | 2026-12-21 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.78s · CLS 0.000 · TBT 0ms · FCP 0.78s |
 | 2026-12-21 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.84s · CLS 0.001 · TBT 0ms · FCP 0.84s |
+| 2026-12-28 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.82s · CLS 0.000 · TBT 0ms · FCP 0.82s |
 
 ## How to use
 
@@ -196,6 +201,7 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 
 **Off-cycle / qualitative runs**:
 
+- The [weekly SEO review](../docs/weekly-seo-review.md) reads a few pages in depth and saves `seo-audits/YYYY-MM-DD-review.md`. It adds no scorecard row.
 - Run `/seo-audit csoh.org` (the SearchFit skill) when you want qualitative depth beyond what the deterministic script checks - internal-linking strategy, content depth, AI visibility, topical clustering. Save the report as `seo-audits/YYYY-MM-DD.md` and append a row to the Internal table manually.
 - Both workflows expose `workflow_dispatch` - trigger a fresh run any time from the Actions tab without waiting for Monday.
 
@@ -204,5 +210,7 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 - **Google Search Console** - impressions, clicks, average position, CTR (set up email alerts for coverage/index drops)
 - **CrUX / Core Web Vitals** - real-user LCP, INP, CLS (the lab scores above are synthetic; CrUX appears in PSI's "Discover what your real users are experiencing" panel once enough traffic accumulates)
 - **Bing Webmaster Tools** - secondary search source
+
+The report link's label (`report`, `report v2`, `report v3`) names the scoring method. Compare scores only within a label.
 
 The scores in this scorecard measure on-site/codebase health. Search Console measures actual ranking outcomes. Both matter.

@@ -277,6 +277,7 @@ Every workflow has its own header banner. If you just want to know "what runs wh
 | [`site-update-deploy.yml`](.github/workflows/site-update-deploy.yml) | push to `main` on site files | Chained housekeeping commits: SRI hashes, URL safety, normalization, sitemap, OG previews | N/A (commits directly) |
 | [`update-counts.yml`](.github/workflows/update-counts.yml) | Mon 07:30 | Recomputes every site count (JSON-LD `numberOfItems`, OG-card subtitles) from the real cards and refreshes the count share-cards | N/A (commits directly) |
 | [`publish-recaps.yml`](.github/workflows/publish-recaps.yml) | Sat 15:00 | Pulls the week's Zoom summary and opens a PR adding the meeting recap under `meetings/` | No. A human merges |
+| [`rebuild-recaps.yml`](.github/workflows/rebuild-recaps.yml) | push to `publish-meeting-recaps` that changes `meetings/src/*.md` | Re-renders the recap pull request from an edited source file (`tools/rebuild_recaps.py`) and pushes one commit to that branch | N/A (commits to the pull request branch) |
 
 **Deploy and promotion**
 
@@ -449,7 +450,7 @@ Content that arrives on a timer is documented beside the tool that fetches it:
 
 ## SEO Conventions
 
-The site is written to be found by people searching for cloud security topics, and the conventions below keep it that way. `tools/run_seo_audit.py` checks the mechanical ones every week (title and description length, canonical, a single `<h1>`, the social card). The rest are checked by review, so follow them when adding pages or editing existing ones.
+The site is written to be found by people searching for cloud security topics, and the conventions below keep it that way. `tools/run_seo_audit.py` checks the mechanical ones every week (title and description, canonical, heading order, the social card, JSON-LD validity, page weight, sitemap agreement). The rest are checked by review, so follow them when adding pages or editing existing ones.
 
 ### Page metadata
 

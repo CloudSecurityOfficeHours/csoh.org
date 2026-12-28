@@ -40,8 +40,10 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `submit_news_source.py` | Interactive news-source (RSS/Atom feed) submission | [README](SUBMIT_NEWS_SOURCE_README.md) |
 | `submit_ctf.py` | Interactive cloud-CTF submission for `ctfs.html` | [README](SUBMIT_CTF_README.md) |
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](ADD_MEETING_README.md) |
+| `edit_site.py` | A local editor for the site's words. Serves a worktree of the site on 127.0.0.1 with an Edit button: click text in the browser, change it, and save it into the page file. Saved edits collect locally, the repo's gates run after each save, and Push opens one pull request for all of them. Its code is in `tools/site_editor/` | [README](EDIT_SITE_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](BACKFILL_ZOOM_SUMMARIES_README.md) |
+| `rebuild_recaps.py` | Rebuilds a recap under review, and everything generated from it, from its source file `meetings/src/YYYY-MM-DD.md`; also carries sources between runs of the publish workflow and prunes the sources of merged recaps | [README](REBUILD_RECAPS_README.md) |
 | `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
 
 ### Generators that stamp pages (run after content changes)
@@ -57,6 +59,8 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `breach_industries.py` | The industries a kill chain can be tagged with, their synonyms, and the exact "Industries hit" line on a card | docstring |
 | `register_kill_chain.py` | Writes the timeline ItemList, breach pagers and sitemap entries from the card order, and checks every kill chain is registered everywhere | docstring |
 | `check_card_finder_js.py` | Runs `card-finder.js` in a browser against a fixture page; run by hand after changing the search script | docstring |
+| `build_deck_notes.py` | Builds each published breach, beginner and topic deck's PDF with speaker notes under `slides/`; `--check` fails when one is missing or made from an earlier version of its deck | [`DECKS_README.md`](DECKS_README.md#pdfs-with-speaker-notes) |
+| `deck_notes.py` | Where each deck's notes PDF is and whether it is current; imported by the deck tools to write its link | docstring |
 | `sync_breach_deck_index.py` | Renders the deck index, search field and cards on `breach-kill-chain-decks.html` from the published breach decks | docstring |
 | `sync_beginner_links.py` | Points the breach hub pages (timeline, lessons, threat research, deck page, year-in-review pages) at each kill chain's beginner version, and adds the "Technical version" line to its timeline card | docstring |
 | `sync_page_finder.py` | Stamps the "Find on this page" field into the contents box of the long guides it lists and above every kill chain | docstring |

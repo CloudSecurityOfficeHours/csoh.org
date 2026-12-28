@@ -56,6 +56,8 @@ TRACKING_PARAMS = {
     'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
     'utm_id', 'utm_source_platform', 'utm_creative_format',
     'utm_marketing_tactic',
+    # Google Workspace help pages append a per-visit id on in-product links
+    'visit_id',
     # Click IDs
     'fbclid', 'gclid', 'msclkid', 'dclid', 'twclid', 'li_fat_id',
     # Google's newer pair, used where gclid is unavailable (iOS/consent mode)
@@ -1010,6 +1012,12 @@ def self_test():
         resolver=stand_in({}, []))
     check(repl == {"http://old.example/a?utm_source=x&id=7": "https://old.example/a?id=7"},
           "control: tracking parameters are stripped and http is upgraded with no redirect involved")
+    repl, _ = build_replacement_map(
+        ["https://knowledge.workspace.google.com/admin/security/about-the-security-center?visit_id=1&id=7"],
+        resolver=stand_in({}, []))
+    check(repl == {"https://knowledge.workspace.google.com/admin/security/about-the-security-center?visit_id=1&id=7":
+                   "https://knowledge.workspace.google.com/admin/security/about-the-security-center?id=7"},
+          "visit_id is stripped and a real query parameter is kept")
 
     print("self-test:", "FAILED" if failed else "all cases handled")
     return 1 if failed else 0

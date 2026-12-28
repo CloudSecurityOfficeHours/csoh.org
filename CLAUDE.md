@@ -112,9 +112,9 @@ deploy.
 | JSON | all of the above, plus `tools/site-publish.filter` and `nginx.conf` |
 | Anything under `/.well-known/` | nothing extra, but verify against production (see below) |
 
-`site-publish.filter` and `nginx.conf` both block `*.json` except five named
+`site-publish.filter` and `nginx.conf` both block `*.json` except six named
 files (`manifest`, `preview-mapping`, `meetings-search-index`, `search-index`,
-`resources-index`).
+`resources-index`, `glossary-usage`).
 Neither exists on localhost, so a missing entry passes every local check and
 every CI gate, and fails only in production. The tell is mixed status codes:
 404 from S3/Azure (never staged) and 403 from GCP (in the image, refused by
@@ -148,21 +148,20 @@ say so rather than implying nginx checked it.
 ### A new page subdirectory has to be registered in several places
 
 `tools/sync_chrome.py` (`active_href_for()`: which nav item its pages
-highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) · `.lychee.toml` ·
+highlight) · `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
 (`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md` and the
 project tree in `README.md` (`check_readme_coverage.py` fails without either).
 The search, cross-link and sitemap entries
 are judgement calls: `homelab/` and `portfolio/` are search-indexed as `guide`
-but deliberately excluded from glossary cross-linking. The SEO audit averages
-over what it audits, so an unregistered directory never lowers the score.
+but deliberately excluded from glossary cross-linking.
 
 A tool that keeps its own list of page directories passes a new directory
 without reading it. Tools that mean "every page" call `site_pages()` in
 `tools/site_pages.py` instead, which asks git for every `.html` file outside
 `tools/`. `sync_chrome.py`, `check_csp.py`, `check_svg_dimensions.py`,
 `check_all_site_urls.py`, `sync_counts.py`, `sync_glossary_usage.py`,
-`sync_attack_maps.py` and `wrap_img_webp.py` do; when you touch a tool that still globs directories by
+`sync_attack_maps.py`, `run_seo_audit.py` and `wrap_img_webp.py` do; when you touch a tool that still globs directories by
 name, move it over.
 
 ---
@@ -492,13 +491,15 @@ never hand-edit the output.
 | Next-session date and `Event` markup | `tools/sync_next_session.py` | none, runs as a fixer |
 | Recap recording links + `VideoObject` | `tools/sync_recap_videos.py` | `--check` in `validate-html.yml` |
 | "Latest recap" link on sessions.html (`data-latest-recap`) | `tools/sync_latest_recap.py`, run by `add_meeting.py` | `--check` in `validate-html.yml` |
-| Glossary "Used on N pages" lists (`<dd class="term-usage">`) | `tools/sync_glossary_usage.py`, after `crosslink_pages.py` | `--check` in `validate-html.yml` |
+| A recap still in its pull request: the page, its meetings.html card, the feed, the index record, the session blocks | `tools/rebuild_recaps.py`, from `meetings/src/<date>.md` (edit that file, never the HTML); `rebuild-recaps.yml` runs it when the file is pushed to the recap PR branch | none: once the recap merges the page is the text of record, and the next weekly run that publishes a recap deletes the source |
+| Glossary "Used on N pages" lists (`<dd class="term-usage">`, and `glossary-usage.json`, which `glossary.js` reads when one is opened) | `tools/sync_glossary_usage.py`, after `crosslink_pages.py` | `--check` in `validate-html.yml` |
 | How-to deck links and slide preview (`data-howto-deck`) on howto/ pages, and the deck strip and slide preview on their cloud-security-how-to.html cards (`data-howto-hub-deck`) | `tools/build_howto_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
 | Breach deck links (`data-breach-deck`) on breaches/ pages, and the deck strip and slide preview on their breach-timeline.html cards (`data-breach-hub-deck`) | `tools/build_breach_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
 | Topic deck links and slide preview (`data-topic-deck`) on topic pages (topics.html cards plus `EXTRA_PAGES` in the tool), and the same strip on their topics.html cards and on the role cards of cloud-security-careers.html (`data-topic-hub-deck`) | `tools/build_topic_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
 | Beginner deck links (`data-beginner-deck`) on breaches/beginner/ pages; a published beginner deck leads its chain's breach-timeline.html strip (`data-breach-hub-deck`), which both deck tools write through `timeline_plan` | `tools/build_beginner_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
-| Search field and kill chain index on breach-timeline.html (between `breach-index` markers) | `tools/sync_breach_timeline_index.py`, after adding or renaming a timeline card | `--check` in `validate-html.yml` |
-| Deck index, search field and cards on breach-kill-chain-decks.html (between `breach-decks` markers) | `tools/sync_breach_deck_index.py`, after every `build_breach_decks.py --record`, every `build_beginner_decks.py --record` and every new beginner page | `--check` in `validate-html.yml` |
+| Each breach, beginner and topic deck's PDF with speaker notes (`slides/`, `tools/decks/notes.json`) | `tools/build_deck_notes.py --build`, after every `--record` of those decks and before `--stamp` | `--check` in `validate-html.yml` |
+| Search field and kill chain index on breach-timeline.html (between `breach-index` markers); each entry opens the kill chain's beginner page, with a "Technical" link beside it | `tools/sync_breach_timeline_index.py`, after adding or renaming a timeline card or adding a beginner page | `--check` in `validate-html.yml` |
+| Deck index, search field and cards on breach-kill-chain-decks.html (between `breach-decks` markers); its index entries open the kill chain pages, as the timeline's do | `tools/sync_breach_deck_index.py`, after every `build_breach_decks.py --record`, every `build_beginner_decks.py --record` and every new beginner page | `--check` in `validate-html.yml` |
 | Where kill chain links on the breach hub pages point (timeline cards, breach-lessons.html, threat-research.html, the deck page outside its markers, the year-in-review pages): the beginner version wherever one exists, and the timeline card's "Technical version" line. An `<a>` with `data-technical` always opens the technical page | `tools/sync_beginner_links.py`, after adding a beginner page or a hub link | `--check` in `validate-html.yml` |
 | "Find on this page" field, and its script tag: in the On this page box on the pages in its `PAGES` list, and above the chain on every breaches/ page | `tools/sync_page_finder.py`, then `update_sri.py` | `--check` in `validate-html.yml` |
 | Attack map on each technical breach page that has a beginner version (between `attack-map` markers), copied from the beginner page | `tools/sync_attack_maps.py`, after editing a beginner map | `--check` in `validate-html.yml` |
@@ -517,7 +518,7 @@ Counts written into prose or docs go inside a marker so `sync_counts.py` owns
 them. The comment is invisible in rendered HTML and in GitHub Markdown:
 
 ```html
-Access <!--count:resources_floor-->880+<!--/count--> curated resources.
+Access <!--count:resources_floor-->890+<!--/count--> curated resources.
 ```
 
 Docs: `tools/SYNC_CHROME_README.md`, `tools/SYNC_COUNTS_README.md`,

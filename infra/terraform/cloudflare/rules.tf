@@ -173,16 +173,23 @@ resource "cloudflare_ruleset" "redirects" {
   # computed from the request (hence "dynamic"), e.g. preserving the path.
   phase = "http_request_dynamic_redirect"
 
-  # --- www.* -> apex (strip the www. label, preserve path + query) ---
+  # --- www.* and mta-sts.* -> apex (preserve path + query) ---
   # Rules are evaluated top-to-bottom; a redirect is "terminating" (it ends
   # processing and replies immediately), so order matters.
   rules {
     ref         = "www_to_apex"
-    description = "www.csoh.org/* -> csoh.org/*"
-    # Match only requests whose Host header is exactly www.csoh.org. In this
+    description = "www.csoh.org/* and mta-sts.csoh.org/* (except /.well-known/) -> csoh.org/*"
+    # Match requests whose Host header is exactly www.csoh.org. In this
     # expression language "eq" means equals; the \" are escaped double-quotes
     # because the whole expression is itself a double-quoted string.
-    expression = "http.host eq \"www.csoh.org\""
+    #
+    # mta-sts.csoh.org serves the whole site, because it points at the same
+    # load balancer (dns_mail.tf), so search engines index its pages as copies.
+    # Redirect everything there EXCEPT /.well-known/: mail servers read the
+    # MTA-STS policy from that path, and RFC 8461 section 3.3 forbids them to
+    # follow a redirect. Drop the exception and the policy stops existing, with
+    # no error on our side. It shares this rule because the phase is full.
+    expression = "http.host eq \"www.csoh.org\" or (http.host eq \"mta-sts.csoh.org\" and not starts_with(http.request.uri.path, \"/.well-known/\"))"
     action     = "redirect"
     enabled    = true
     action_parameters {

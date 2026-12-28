@@ -1,83 +1,92 @@
 # 🔍 Deterministic SEO Audit
 
-Mechanical structural SEO audit that mirrors the checks the `/seo-audit` skill does, across every indexable HTML page in the repo. Writes a per-day Markdown report under `seo-audits/` and appends a row to `seo-audits/SCORECARD.md`'s Internal SEO audit table. Cheap, repeatable, and free - no LLM/API needed.
+Structural SEO audit of every indexable page, plus `robots.txt`, `sitemap.xml`, `manifest.json` and `feed.xml`. Writes a dated Markdown report under `seo-audits/` and appends a row to the Internal SEO audit table in `seo-audits/SCORECARD.md`. No API and no LLM.
 
-Pairs with `check_pagespeed.py` (synthetic-lab side via Google PSI). Together they keep both halves of SCORECARD.md current.
-
-## Why
-
-The `/seo-audit` skill is great for qualitative judgment but it costs Claude calls and has variance run-to-run. This script handles the deterministic baseline - title length, meta description length, canonical, OG / Twitter completeness, single H1, robots meta, JSON-LD presence, image alt coverage, `<html lang>` - so the human-driven audits can focus on strategy (internal linking, topical authority, AI visibility) rather than re-checking the structural floor.
+It covers what a script can decide. Whether a page answers what people search for is the job of the [weekly SEO review](../docs/weekly-seo-review.md), and speed on a real connection is measured by [`check_pagespeed.py`](CHECK_PAGESPEED_README.md).
 
 ## What it checks
 
-Per page:
+**Critical**
 
-- **Critical** (each drops the relevant category score by 5):
-  - `<title>` present and non-empty
-  - `<meta name="description">` present and non-empty
-  - `<link rel="canonical">` present AND matches the expected URL for the file
-  - exactly one `<h1>` (zero or multiple both fail)
-  - `<meta property="og:image">` present
+- `<title>`, meta description, `og:image` or canonical missing
+- canonical that is not the page's own URL
+- any number of `<h1>` tags other than one
+- JSON-LD that does not parse
+- no responsive viewport meta
+- `noindex` on a page not listed in `NOINDEX_OK`
+- a sitemap entry that is not an indexable page
+- `robots.txt` that blocks the whole site for any crawler, or does not name the sitemap
+- `robots.txt`, `sitemap.xml`, `manifest.json` or `feed.xml` missing, or not parsing
 
-- **Warning** (each drops the score by 1):
-  - title length outside 30-65 chars
-  - meta description outside 100-165 chars
-  - `og:image` points at the generic `banner.png` fallback (not a per-page card)
-  - missing `<meta name="robots">`
-  - missing any of `twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`
-  - `<html>` missing `lang` attribute
+**Warning**
 
-- **Opportunity** (informational, doesn't gate):
-  - no JSON-LD schema present
-  - > 5% of `<img>` tags missing or empty `alt`
+- title outside 30 to 65 characters, or description outside 100 to 165
+- a title or description shared with another page
+- `og:image` that is the generic `banner.png`
+- any missing Open Graph or Twitter Card tag, or missing robots meta
+- a heading level skipped on the way down (H1 to H3)
+- images with no `width`/`height`, unless their class is in `SIZED_BY_CSS`
+- images after the first three that are not lazy-loaded
+- a render-blocking script in `<head>`
+- HTML over 1 MB before compression, half of the [2 MB Googlebot reads](https://developers.google.com/search/blog/2026/03/crawler-blog-post)
+- generic alt text such as "Preview", or no `lang` on `<html>`
+- a page no other page links to, or one missing from the sitemap, unless it is in `UNLINKED_OK`
 
-Categories scored: Technical SEO, On-Page SEO, Content & Structure. Performance (95) and Mobile/A11y (96) are static placeholders - the real movement on those comes from `check_pagespeed.py` (synthetic lab) and Google Search Console CrUX (real users).
+**Opportunity** (reported, not scored)
+
+- no JSON-LD
+- more than 5% of images with missing or empty alt
+
+The exceptions are constants at the top of [`run_seo_audit.py`](run_seo_audit.py), each with its reason.
+
+## How it scores
+
+Each check takes points from its category according to the share of pages affected:
+
+    points lost = maximum x sqrt(pages affected / pages audited)
+
+The maximum is 60 for a critical check and 20 for a warning. The square root keeps a problem on a few pages visible while a site-wide one stops at the maximum. Scores round down, so 100 means nothing was found.
+
+Performance and Mobile & Accessibility are each the lower of this audit's own score and the latest mobile PageSpeed score. PageSpeed loads the home page only, so it can lower those scores but cannot vouch for the other pages. The report gives the date of the PageSpeed run and says so when it is stale.
+
+**Changing the checks or the scoring?** Change `METHOD_LABEL` too. It becomes the link text in the scorecard, and a run is only compared with rows that carry the same label, so a stricter audit does not open a false regression issue.
+
+## Self-test
+
+Every run first plants one defect per check in a small synthetic site and exits 2 if any check stays silent, or if the clean site is reported. A new check needs a new row in `plants`.
 
 ## Usage
 
 ```bash
-# Default: audit every indexable page (counted at runtime), write report + scorecard row
+# Write the report and the scorecard row
 python3 tools/run_seo_audit.py
 
-# Print results, don't write
+# Print results, write nothing
 python3 tools/run_seo_audit.py --dry-run
 
-# Just emit the markdown scorecard row (useful in CI summaries)
+# Just emit the markdown scorecard row
 python3 tools/run_seo_audit.py --quiet
+
+# Planted cases only
+python3 tools/run_seo_audit.py --self-test
 ```
 
 Exit codes:
 
-- `0` - score held or improved vs the previous Internal audit row
-- `1` - score dropped by 2 or more points vs previous (a 1-point drop is tolerated; `REGRESSION_THRESHOLD = 2`)
-- `2` - script error
+- `0`: no regression, or no earlier row with the same label
+- `1`: the overall score dropped by 2 or more points, or critical issues rose
+- `2`: the self-test failed, or the arguments were invalid
 
 ## Pages covered
 
-- All top-level `*.html` (excluding `403.html`, `404.html`, the Google site-verification stub, `chat-resources.html` which is noindexed, and `search.html` which is a utility page)
-- All `breaches/*.html`
-- All `portfolio/*.html`
-- All `meetings/*.html` (the weekly recaps)
-- All `homelab/*.html`
-- All `howto/*.html`
+Every page from `site_pages()` in [`site_pages.py`](site_pages.py), so a new directory is covered the day it appears. Google's verification stub is left out, and the pages in `NOINDEX_OK` are read for links but not scored.
 
-The script discovers the page set at runtime, so the total grows as the site
-does - it is not a fixed number.
+## When it runs
 
-**Adding a new subdirectory of pages?** Add it to `AUDITED_SUBDIRS` in
-[`run_seo_audit.py`](run_seo_audit.py) or it is silently never audited. Because
-the score is an average over the pages that *were* audited, a missing directory
-does not dent the number - so nothing flags the omission. (`homelab/` and
-`portfolio/` are search-indexed but deliberately **not** glossary-cross-linked;
-that exclusion is independent of this audit list.)
-
-## When to run
-
-- Locally: any time you suspect you might have changed something that affects structural SEO - title trims, schema additions, OG card swaps.
-- Automated: the `.github/workflows/run-seo-audit.yml` workflow runs it every Monday at 14:15 UTC, opens a PR with the new SCORECARD row, and files a tracking issue if the overall score dropped.
+`.github/workflows/run-seo-audit.yml` runs it every Monday at 14:15 UTC, opens a PR with the report and the scorecard row, and files an issue on a regression. Run it with `--dry-run` locally after changing titles, schema, headings or social cards.
 
 ## Requirements
 
 - [Python version and how tools are run](README.md#running-the-tools)
 - Standard library only
-- Run from the repo root.
+- Run from the repo root, inside a git checkout.

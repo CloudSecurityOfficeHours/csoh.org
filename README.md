@@ -190,7 +190,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 #### Archive
 | Resource | What it covers |
 |---|---|
-| 📝 [Meeting Recaps](https://csoh.org/meetings.html) | <!--count:meetings-->126<!--/count--> weekly session recaps, searchable |
+| 📝 [Meeting Recaps](https://csoh.org/meetings.html) | <!--count:meetings-->127<!--/count--> weekly session recaps, searchable |
 | 🎬 [Presentations](https://csoh.org/presentations.html) | Archive of recorded talks with topic tags and direct video links |
 | 💬 [Chat Resources](https://csoh.org/chat-resources.html) | <!--count:chat_links_floor-->560+<!--/count--> community-shared URLs from live sessions, security-validated |
 
@@ -200,7 +200,7 @@ Cross-cutting entry points that sit outside the topic menus (everything else liv
 
 | Resource | What it is |
 |---|---|
-| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->880+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
+| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->890+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
 | 🔍 [Site-wide Search](https://csoh.org/search.html) | MiniSearch full-text index across every page, with section-anchor results and synonym expansion |
 
 ## 🎓 Getting Started
@@ -403,7 +403,7 @@ Version-control fundamentals (branching, commits, pull requests, and history hyg
 The site's own security model as a worked example: the strict CSP and the rest of the security-header set, SRI on every shared asset, analytics without tracking, the dependency and build supply chain, keyless OIDC deploys with no long-lived cloud credentials, the CI security gates, and how to verify each claim yourself. It is the fourth "Behind the Scenes" page, the security counterpart to the deploy, Actions, and Terraform explainers.
 
 ### 📚 Resources ([`resources.html`](https://csoh.org/resources.html))
-Comprehensive catalog of **<!--count:resources_floor-->880+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
+Comprehensive catalog of **<!--count:resources_floor-->890+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
 
 #### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->90+<!--/count--> entries)
 - **CloudGoat**: Open-source, AWS vulnerable environments by Rhino Security Labs
@@ -422,7 +422,7 @@ Comprehensive catalog of **<!--count:resources_floor-->880+<!--/count--> cloud s
 - **Pwned Labs**: Realistic penetration testing scenarios
 - ...and the rest of the section
 
-#### 🛡️ Security Tools & Platforms (<!--count:cat_tools_floor-->130+<!--/count--> entries)
+#### 🛡️ Security Tools & Platforms (<!--count:cat_tools_floor-->140+<!--/count--> entries)
 - **CNAPP (Cloud Native Application Protection)**: Runtime protection tools
 - **CSPM (Cloud Security Posture Management)**: Configuration & compliance scanning
 - **KSPM (Kubernetes Security Posture Management)**: K8s-specific security
@@ -508,7 +508,7 @@ Archive of past Zoom session presentations:
 
 ### 📝 Meeting Recaps ([`meetings.html`](https://csoh.org/meetings.html))
 Topic-by-topic recaps of weekly sessions since March 2024:
-- **<!--count:meetings-->126<!--/count--> meeting recaps** with per-topic summaries and speaker notes
+- **<!--count:meetings-->127<!--/count--> meeting recaps** with per-topic summaries and speaker notes
 - Searchable, filterable by tag (AWS, Azure, AI, supply chain, conferences, etc.)
 - **Speaker filter**: auto-detects recurring community members across recaps and surfaces a one-click filter row (Shawn, Neil, Jay, Matt, etc.) with appearance counts
 - Auto-ingested from Zoom AI Companion summaries or VTT transcripts via `tools/add_meeting.py`
@@ -800,7 +800,7 @@ csoh.org/
 ├── mentorship.html             # Community mentorship program
 ├── conferences.html            # Security & hacker conferences directory with pros/cons
 ├── presentations.html          # Archive of recorded presentations
-├── meetings.html               # Weekly meeting recaps (126 entries, topic-by-topic)
+├── meetings.html               # Weekly meeting recaps (127 entries, topic-by-topic)
 ├── chat-resources.html         # Community-shared URLs from Zoom sessions
 ├── what-practitioners-think.html # Hub for the session-digest series below
 ├── what-practitioners-think-about-ai-security.html
@@ -844,7 +844,7 @@ csoh.org/
 │  ── Subdirectory page sets ──
 ├── breaches/                   # 79 per-breach kill chain pages (Capital One, SolarWinds, etc.)
 │   └── beginner/               # Beginner versions of kill chains (breaches/beginner/): plain language, diagrams, every term defined
-├── meetings/                   # 126 per-meeting recap pages (split from meetings.html)
+├── meetings/                   # 127 per-meeting recap pages (split from meetings.html)
 ├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
 ├── homelab/                    # Deep command-line home-lab walkthroughs
 ├── howto/                      # 25 how-to guides: policy, query and SIEM detection languages
@@ -874,12 +874,14 @@ csoh.org/
 ├── search-index.json           # Site-wide search index (auto-generated at deploy time)
 ├── search-synonyms.json        # Acronym ↔ expansion map fed into the search index
 ├── meetings-search-index.json  # Search index for meeting recaps (auto-generated)
+├── glossary-usage.json         # The glossary's "Used on N pages" lists, read by glossary.js (auto-generated)
 ├── resources-index.json        # One compact row per resource card, read by resources-hub.js (auto-generated)
 ├── vendor/                     # Self-hosted third-party JS (SRI-pinned, first-party origin)
 │   ├── README.md               # What each file is, and the local patches applied to it
 │   ├── minisearch-7.1.2.min.js # Search library used by search-init.js
 │   └── goatcounter-count.js    # Cookieless page-view counter loader
 ├── fonts/                      # Self-hosted web fonts (see fonts/README.md)
+├── slides/                     # Slide deck PDFs with speaker notes (built by tools/build_deck_notes.py)
 │
 │  ── Feeds & machine-readable files ──
 ├── feed.xml                    # News RSS feed (auto-generated by update_news.py)
@@ -914,7 +916,7 @@ csoh.org/
 ├── update_news.py              # News aggregation script (63 RSS feeds, runs every 3 hours)
 ├── update_sri.py               # Updates SRI hashes & cache-bust params across HTML files
 │
-├── .github/workflows/          # 23 CI/CD workflows (see "How Automation Works" below)
+├── .github/workflows/          # 24 CI/CD workflows (see "How Automation Works" below)
 │
 ├── seo-audits/                 # SEO audit reports + SCORECARD.md (excluded from deploy filters)
 ├── preview-mapping.json        # Metadata for resource previews
@@ -945,7 +947,7 @@ csoh.org/
 │       ├── azure/              # Blob static-website origin, federated identity
 │       └── cloudflare/         # Edge: zone, rules, active/active load balancer + health checks
 │
-├── docs/                       # EDITORIAL_STANDARDS.md (the writing standard), agent-lessons.md (rules for agent sessions),
+├── docs/                       # EDITORIAL_STANDARDS.md (the writing standard), agent-lessons.md (rules for agent sessions), weekly-seo-review.md (the weekly review procedure),
 │                               #   superpowers/ (plans and specs from past build-outs)
 ├── CLAUDE.md                   # Repo gotchas for humans and agents working here
 ├── AGENTS.md                   # Short pointer: read and follow CLAUDE.md
@@ -974,8 +976,10 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `submit_news_source.py` | Interactive news-source (RSS/Atom feed) submission | [README](tools/SUBMIT_NEWS_SOURCE_README.md) |
 | `submit_ctf.py` | Interactive cloud-CTF submission for `ctfs.html` | [README](tools/SUBMIT_CTF_README.md) |
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](tools/ADD_MEETING_README.md) |
+| `edit_site.py` | A local editor for the site's words. Serves a worktree of the site on 127.0.0.1 with an Edit button: click text in the browser, change it, and save it into the page file. Saved edits collect locally, the repo's gates run after each save, and Push opens one pull request for all of them. Its code is in `tools/site_editor/` | [README](tools/EDIT_SITE_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](tools/FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](tools/BACKFILL_ZOOM_SUMMARIES_README.md) |
+| `rebuild_recaps.py` | Rebuilds a recap under review, and everything generated from it, from its source file `meetings/src/YYYY-MM-DD.md`; also carries sources between runs of the publish workflow and prunes the sources of merged recaps | [README](tools/REBUILD_RECAPS_README.md) |
 | `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
 
 **Generators that stamp pages (run after content changes)**
@@ -991,6 +995,8 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `breach_industries.py` | The industries a kill chain can be tagged with, their synonyms, and the exact "Industries hit" line on a card | docstring |
 | `register_kill_chain.py` | Writes the timeline ItemList, breach pagers and sitemap entries from the card order, and checks every kill chain is registered everywhere | docstring |
 | `check_card_finder_js.py` | Runs `card-finder.js` in a browser against a fixture page; run by hand after changing the search script | docstring |
+| `build_deck_notes.py` | Builds each published breach, beginner and topic deck's PDF with speaker notes under `slides/`; `--check` fails when one is missing or made from an earlier version of its deck | [`DECKS_README.md`](tools/DECKS_README.md#pdfs-with-speaker-notes) |
+| `deck_notes.py` | Where each deck's notes PDF is and whether it is current; imported by the deck tools to write its link | docstring |
 | `sync_breach_deck_index.py` | Renders the deck index, search field and cards on `breach-kill-chain-decks.html` from the published breach decks | docstring |
 | `sync_beginner_links.py` | Points the breach hub pages (timeline, lessons, threat research, deck page, year-in-review pages) at each kill chain's beginner version, and adds the "Technical version" line to its timeline card | docstring |
 | `sync_page_finder.py` | Stamps the "Find on this page" field into the contents box of the long guides it lists and above every kill chain | docstring |
@@ -1144,6 +1150,7 @@ Meeting recaps are one page each under `meetings/`, with a card on `meetings.htm
 
 - **One recap from a saved note:** `python3 tools/add_meeting.py path/to/note` writes the recap page `meetings/YYYY-MM-DD.html` and adds its card to `meetings.html`. The note can be an Apple Notes HTML export, Markdown or plain text. When the note has to be written from the recording, `python3 tools/fetch_zoom_transcript.py` pulls the VTT transcript from the Zoom cloud recording. See [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) and [tools/FETCH_ZOOM_TRANSCRIPT_README.md](tools/FETCH_ZOOM_TRANSCRIPT_README.md).
 - **Bulk backfill from Zoom AI Companion summaries:** `python3 tools/backfill_zoom_summaries.py` imports every AI Companion summary on the account in one pass. See [tools/BACKFILL_ZOOM_SUMMARIES_README.md](tools/BACKFILL_ZOOM_SUMMARIES_README.md).
+- **Editing a recap that is still in its pull request:** each new recap has a source file, `meetings/src/YYYY-MM-DD.md`, holding its headline, tags, quick recap and topics. The pull request links to it. Edit that file and save: `rebuild-recaps.yml` renders the page, the card, the feed, the search index and the social card from it and pushes one commit to the pull request. Locally, `python3 tools/rebuild_recaps.py` does the same. Do not edit the generated HTML. See [tools/REBUILD_RECAPS_README.md](tools/REBUILD_RECAPS_README.md).
 
 The two Zoom tools require Zoom Server-to-Server OAuth credentials in a local `.env` (the variable names are in the READMEs linked above).
 
@@ -1178,7 +1185,7 @@ The homepage opens with three doors and the next-session strip. There is no reso
 
 This site uses **GitHub Actions workflows** to automate all major site updates. Every workflow file is commented line by line. They double as the teaching material behind [github-actions.html](https://csoh.org/github-actions.html), so read them if you want the full story.
 
-The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `weekly-docs-review` (rotating accuracy review, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->23<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
+The table below covers 18 of the <!--count:workflows-->24<!--/count-->. The six not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `rebuild-recaps` (re-renders that PR when a recap's source file is edited), `weekly-docs-review` (rotating accuracy review, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->24<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
 
 **Content automation (writes to the site)**
 
@@ -1230,7 +1237,7 @@ The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five
   change waits for the next unrelated commit.
 - `style.css`, `search.css`, `breach-timeline.css`, `noscript.css`, `countdown.css`
 - `main.js`, `theme.js`, `chat-resources.js`, `meetings.js`, `glossary.js`, `card-finder.js`, `page-finder.js`, `404.js`, `resources-hub.js`, `search-init.js`, `countdown.js`
-- `resources-index.json`, `vendor/**`, `fonts/**`, `chat-screenshots/**`, `img/**`
+- `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, `slides/**`, `chat-screenshots/**`, `img/**`
 - `update_sri.py`, `csoh.ics`, `tools/sync_next_session.py`
 - Manual trigger via the GitHub Actions tab
 
@@ -1295,7 +1302,7 @@ Builds the site from one commit, then publishes it active/active to three cloud 
 
 **Triggers on pushes to `main` when these files change:** everything that is
 published, plus what the build reads:
-- The pages and assets `site-update-deploy.yml` watches (`**.html`, CSS, JS, `resources-index.json`, `vendor/**`, `fonts/**`, images, screenshots, `csoh.ics`)
+- The pages and assets `site-update-deploy.yml` watches (`**.html`, CSS, JS, `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, images, screenshots, `csoh.ics`)
 - `feed.xml`, `recaps.xml`, `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json`, `security.txt`, `.well-known/**`
 - `meetings-search-index.json`, `preview-mapping.json`, `email-screenshots/**`, and `search-synonyms.json` (a build *input* to the search index and not a published file, but an edit to it still has to reach production)
 - The five images that live at the repo root and not under `img/`: `favicon.png`, `banner.png`, `banner.webp`, `apple-touch-icon.png`, `apple-touch-icon-precomposed.png`. `img/**` does not reach them, so they are listed by name
@@ -1378,9 +1385,9 @@ Runs `tools/check_pagespeed.py` against `https://csoh.org/`, mobile + desktop in
 
 **`run-seo-audit.yml`, Mondays 14:15 UTC**
 
-Runs `tools/run_seo_audit.py`, a deterministic structural SEO audit across every indexable HTML page (top-level + `breaches/` + `breaches/beginner/` + `portfolio/` + `meetings/` + `homelab/` + `howto/`; the script counts them at runtime via `AUDITED_SUBDIRS`). Mirrors the mechanical checks the `/seo-audit` skill does: canonical, title 30-65 chars, meta description 100-165 chars, og:image ≠ banner.png, full Twitter Card, single H1, robots meta, JSON-LD presence, image alt coverage, `<html lang>`. Writes a per-day report under `seo-audits/YYYY-MM-DD.md` and appends a row to the Internal SEO audit table. Stdlib-only, no API costs, no LLM calls.
+Runs `tools/run_seo_audit.py`, a deterministic structural SEO audit across every indexable HTML page, plus `robots.txt`, `sitemap.xml`, `manifest.json` and `feed.xml`. It checks titles and descriptions (length and duplicates), canonical, social cards, heading order, JSON-LD validity, image dimensions and lazy loading, page weight, unlinked pages, and sitemap agreement. Writes a per-day report under `seo-audits/YYYY-MM-DD.md` and appends a row to the Internal SEO audit table. Stdlib-only, no API costs, no LLM calls.
 
-For qualitative depth (internal-linking strategy, content depth, AI visibility, topical authority) that the deterministic script can't reason about, invoke `/seo-audit` from Claude Code manually and add a row off-cycle.
+What the script can't judge (search intent, content depth, internal-linking strategy) is covered by the [weekly SEO review](docs/weekly-seo-review.md), which reads a few pages in depth each week.
 
 **Full docs:** [tools/CHECK_PAGESPEED_README.md](tools/CHECK_PAGESPEED_README.md), [tools/RUN_SEO_AUDIT_README.md](tools/RUN_SEO_AUDIT_README.md).
 
@@ -1438,7 +1445,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->440<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->441<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
@@ -1449,7 +1456,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->345<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/portfolio/`, and <!--count:meetings-->126<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->346<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)

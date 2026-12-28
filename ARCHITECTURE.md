@@ -116,7 +116,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 |---|---|
 | `breaches/` | <!--count:breaches-->79<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
 | `breaches/beginner/` | Beginner versions of the kill chains, one per chain, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
-| `meetings/` | <!--count:meetings-->126<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. |
+| `meetings/` | <!--count:meetings-->127<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. A recap still in its pull request also has a source file, `meetings/src/YYYY-MM-DD.md`, which is where it is edited: `tools/rebuild_recaps.py` renders the page and everything generated from it. Markdown is not published. |
 | `howto/` | <!--count:howto_guides-->25<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |
 | `homelab/` | Command-line home lab walk-throughs. `cloud-security-home-lab.html` is the overview. |
@@ -129,6 +129,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 | `main.js`, `theme.js` | Shared behaviour (search, filters, tooltips, code-block buttons), and the small script every page loads first, which applies a stored theme and honours Do Not Track and Global Privacy Control. |
 | `chat-resources.js`, `meetings.js`, `glossary.js`, `card-finder.js`, `page-finder.js`, `resources-hub.js`, `search-init.js`, `404.js`, `countdown.js` | Scripts used by one page or one family of pages. |
 | `search.css`, `breach-timeline.css`, `countdown.css`, `noscript.css` | Page-specific styles. `noscript.css` is loaded only when JavaScript is off. |
+| `slides/` | Each breach, beginner and topic deck's PDF with speaker notes, built by `tools/build_deck_notes.py`. The slides-only PDF is Google's own export and is not stored here. |
 | `fonts/`, `vendor/` | Self-hosted fonts and third-party scripts. Each has a README. `vendor/goatcounter-count.js` carries local changes, so read `vendor/README.md` before replacing it. |
 | `img/`, `chat-screenshots/`, `email-screenshots/` | Images. `img/og/` holds social cards, `img/previews/` resource previews, `img/thumbs/` card tiles, `img/news-banners/` news source banners. |
 | `favicon.png`, `banner.png`, `banner.webp`, `apple-touch-icon.png`, `apple-touch-icon-precomposed.png` | The images kept at the repo root. |
@@ -142,6 +143,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 | `feed.xml`, `recaps.xml` | The news feed (written by `update_news.py`) and the recap feed (written by `tools/generate_recaps_rss.py`). |
 | `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json` | Files for crawlers, language models and browsers. |
 | `search-index.json`, `meetings-search-index.json`, `resources-index.json` | Generated search indexes. The deploy rebuilds them, so do not edit them. |
+| `glossary-usage.json` | The glossary's "Used on N pages" lists, written by `tools/sync_glossary_usage.py`. Commit it with `glossary.html`. |
 | `search-synonyms.json`, `preview-mapping.json` | Inputs: acronym expansions for search, and which preview image belongs to which resource URL. |
 | `csoh.ics`, `security.txt`, `.well-known/` | The recurring session as a calendar file, and the security contact at its two standard addresses. |
 
@@ -149,9 +151,9 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 
 | Path | What it is |
 |---|---|
-| `tools/` | The Python scripts. [tools/README.md](tools/README.md) lists every one. `tools/decks/` holds the slide deck outlines. |
+| `tools/` | The Python scripts. [tools/README.md](tools/README.md) lists every one. `tools/decks/` holds the slide deck outlines. `tools/site_editor/` holds the local site editor that `edit_site.py` starts ([guide](tools/EDIT_SITE_README.md)). |
 | `update_news.py`, `update_sri.py` | Two scripts kept at the repo root: the news aggregator and the SRI stamper. |
-| `.github/workflows/` | <!--count:workflows-->23<!--/count--> GitHub Actions workflows, each commented line by line, and [the QA pipeline guide](.github/workflows/QA_PIPELINE_README.md). |
+| `.github/workflows/` | <!--count:workflows-->24<!--/count--> GitHub Actions workflows, each commented line by line, and [the QA pipeline guide](.github/workflows/QA_PIPELINE_README.md). |
 | `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/dependabot.yml`, `.github/CODEOWNERS` | Issue forms, the pull request template, dependency updates and review ownership. |
 | `Dockerfile`, `docker-compose.yml`, `nginx.conf`, `nginx-security-headers.conf`, `.dockerignore` | The Google Cloud origin: an nginx container. `docker compose up --build` runs the same container on your machine. |
 | `infra/` | Terraform for AWS, Azure, Google Cloud and Cloudflare, with [infra/README.md](infra/README.md) and the runbooks beside it. |
@@ -169,7 +171,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Choosing a way to contribute, and the pull request basics. |
 | [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md), [CONTRIBUTING_CTFS.md](CONTRIBUTING_CTFS.md), [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md) | Adding a resource, a CTF, or a breach kill chain. |
 | [CLAUDE.md](CLAUDE.md) | The rules that fail silently, with reasons and checks. Written for coding agents and useful to any maintainer. [AGENTS.md](AGENTS.md) points to it. |
-| [docs/EDITORIAL_STANDARDS.md](docs/EDITORIAL_STANDARDS.md), [docs/agent-lessons.md](docs/agent-lessons.md) | The writing standard, and working rules for agent sessions. |
+| [docs/EDITORIAL_STANDARDS.md](docs/EDITORIAL_STANDARDS.md), [docs/agent-lessons.md](docs/agent-lessons.md), [docs/weekly-seo-review.md](docs/weekly-seo-review.md) | The writing standard, working rules for agent sessions, and the weekly SEO review procedure. |
 | [SECURITY.md](SECURITY.md) | The security model, and how to report a vulnerability. |
 | [tools/README.md](tools/README.md) and the `tools/*_README.md` files | What each script does and how to run it. |
 | [infra/README.md](infra/README.md) | The cloud infrastructure, its cost and its runbooks. |

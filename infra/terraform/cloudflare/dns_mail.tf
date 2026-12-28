@@ -189,13 +189,12 @@ resource "cloudflare_record" "dmarc" {
 #     WILDCARD (SANs *.csoh.org and csoh.org), so mta-sts.csoh.org is covered
 #     the moment the record exists. No new issuance, and therefore nothing to
 #     change in dns_caa.tf.
-#   - The www -> apex redirect in rules.tf does NOT catch this hostname. Its
-#     expression is an exact match, `http.host eq "www.csoh.org"`, not a suffix
-#     or wildcard test, so mta-sts.csoh.org is unaffected. Worth stating
-#     because a redirect here would be a silent breakage: senders would fetch
-#     the policy, follow the 301, and RFC 8461 section 3.3 requires them to
-#     REFUSE a policy fetch that redirects. The policy would simply stop
-#     existing, with no error anywhere on our side.
+#   - The www_to_apex redirect in rules.tf sends this hostname's pages to the
+#     apex, so search engines do not index a second copy of the site, and it
+#     leaves /.well-known/ alone. Keep that exception. A redirect there would
+#     be a silent breakage: RFC 8461 section 3.3 requires senders to REFUSE a
+#     policy fetch that redirects. The policy would simply stop existing, with
+#     no error anywhere on our side.
 #
 # Because the policy file rides the site deploy and the records below ride
 # Terraform, the two halves land at different times. Order matters: apply the

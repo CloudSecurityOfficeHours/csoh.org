@@ -181,6 +181,34 @@ new ID; the guide page is the stable address, and its links are rewritten from
 the mapping. Delete the superseded copy only on the owner's OK. PDFs already
 passed around cannot be recalled.
 
+## PDFs with speaker notes
+
+A reader downloads a breach, beginner or topic deck as slides only or with its
+speaker notes. The slides-only PDF is Google's export of the public deck.
+Google gives its notes layout no address, so `build_deck_notes.py` makes the
+other one: a portrait page per slide, the slide above its notes, both as text.
+It is published at `slides/<breaches|beginner|topics>/`. How-to decks have
+none, because the only note on each slide is a link to its guide section.
+
+After `--record`, for a new deck or a changed one:
+
+```bash
+python3 tools/build_deck_notes.py --build   # every PDF that is missing or out of date
+```
+
+then run that deck tool's `--stamp` (and `sync_breach_deck_index.py` for a
+breach or beginner deck), and commit the PDF and `tools/decks/notes.json` with
+the mapping. The links look a deck's PDF up by presentation id, so until it is
+built a deck with a new id offers its slides alone.
+
+- It reads the published deck, not the outline, so share and record the deck
+  first. It needs `pypdf`, `python-pptx` and Playwright's Chromium.
+- Each PDF is checked as it is built: every page must hold its slide's text,
+  its notes and the links of both. Notes shrink from 11.5 to 9 pt to fit under
+  the slide, and a build whose notes still do not fit fails by slide number.
+- `--check` compares hashes only. It fails for a deck with no PDF, a PDF made
+  from an earlier version of its deck, and a PDF no published deck owns.
+
 ## What Google Slides does to an uploaded deck
 
 A deck is built as a .pptx and converted by Google Slides on upload. These are the conversion behaviours the renderers and the publishing steps depend on:
@@ -421,8 +449,8 @@ Each public folder should hold exactly the decks in its `published.json`.
 each, between its `<!--breach-decks:start-->` and `<!--breach-decks:end-->`
 markers. Above the cards sits a card finder (`tools/card_finder.py`,
 `card-finder.js`, shared with `breach-timeline.html`): a search field and an
-index of the decks grouped by incident year, each entry linking its card. The
-field ships hidden and the script reveals it and filters the index and the
+index of the decks grouped by incident year. Each entry opens the kill chain's
+beginner page, with a "Technical" link beside it, not the card. The field ships hidden and the script reveals it and filters the index and the
 cards together, so without scripts the index still works and no dead search
 box shows. `tools/sync_breach_deck_index.py` renders all of it from
 `published.json`, each deck's outline (title, promise, as-of date, and the
