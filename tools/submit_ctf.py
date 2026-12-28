@@ -38,7 +38,7 @@ SECTIONS = {
     '4': ('kubernetes-ctfs', 'Kubernetes CTFs'),
     '5': ('multi-cloud-ctfs', 'Multi-Cloud CTFs'),
     '6': ('specialty-ctfs', 'AI, Secrets, and CI/CD CTFs'),
-    '7': ('wiz-standalone', 'Wiz Standalone Challenges (always-available)'),
+    '7': ('wiz-standalone', 'Standalone Wiz CTFs (always-available)'),
 }
 
 # Tags grouped for selection

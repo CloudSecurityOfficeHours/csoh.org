@@ -58,7 +58,7 @@ Step 4: Tooltip Description (Optional)
 Tooltip: From Semperis. Deploys a vulnerable Entra ID environment via PowerShell + Node.js UI.
 
 Step 5: Section Placement
-  1. Wiz Standalone Challenges (always-available)
+  1. Standalone Wiz CTFs (always-available)
   2. AWS CTFs
   3. Azure CTFs
   4. GCP CTFs
