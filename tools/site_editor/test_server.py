@@ -256,3 +256,18 @@ def test_a_dropped_connection_prints_nothing():
         sock.close()
         time.sleep(0.3)
     assert err.getvalue() == '', err.getvalue()[-300:]
+
+
+def test_discard_restores_a_changed_file_that_is_not_a_page():
+    # A fixer can change the sitemap or a README. Those appear in the change list, so they must be discardable too.
+    s = start()
+    css = s.work / 'style.css'
+    before = css.read_bytes()
+    css.write_bytes(before + b'/* fixer */\n')
+    assert s.post('/__edit__/api/discard', {'page': 'style.css'}).status == 200
+    assert css.read_bytes() == before
+    assert s.post('/__edit__/api/discard', {'page': 'style.css'}).status == 404      # nothing to discard now
+    (s.work / 'notes.txt').write_text('mine')
+    assert s.post('/__edit__/api/discard', {'page': 'notes.txt'}).status == 404
+    assert s.post('/__edit__/api/discard', {'page': '../origin.git/HEAD'}).status == 404
+    assert (s.work / 'notes.txt').read_text() == 'mine'

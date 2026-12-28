@@ -41,6 +41,9 @@ VOID_TAGS = frozenset({
 # is ignored and the element stays open, so it is pushed like any start tag.
 FOREIGN_ROOTS = frozenset({"svg", "math"})
 
+# A browser drops one newline that comes straight after these start tags.
+NEWLINE_DROPPERS = frozenset({"pre", "listing"})
+
 
 @dataclass
 class Run:
@@ -49,6 +52,7 @@ class Run:
     start: int
     end: int
     lock: int | None = None  # index into PageMap.locks when a tool owns this text
+    skip: int = 0            # leading characters the served comment goes after (see annotate)
 
 
 @dataclass
@@ -108,6 +112,8 @@ class _Mapper(HTMLParser):
         self.skip_depth = 0
         self.body_open = False
         self.run_start: int | None = None
+        self.after_pre = False       # the last token was a <pre> start tag
+        self.run_after_pre = False
         self.last_off = 0
         self.pm = PageMap(source=source)
         self.tracker = None  # set by build_map; says whether a tool owns the current position
@@ -136,9 +142,12 @@ class _Mapper(HTMLParser):
     def _text(self, off: int) -> None:
         if self.run_start is None:
             self.run_start = off
+            self.run_after_pre = self.after_pre
+        self.after_pre = False
 
     def close_run(self, off: int) -> None:
         start, self.run_start = self.run_start, None
+        self.after_pre = False
         if start is None or not self.body_open or self.skip_depth:
             return
         if not self.src[start:off].strip(WS):
@@ -149,7 +158,10 @@ class _Mapper(HTMLParser):
             if reason not in self.pm.locks:
                 self.pm.locks.append(reason)
             lock = self.pm.locks.index(reason)
-        self.pm.runs.append(Run(len(self.pm.runs), start, off, lock))
+        skip = 0
+        if self.run_after_pre:
+            skip = 2 if self.src.startswith("\r\n", start) else 1 if self.src.startswith("\n", start) else 0
+        self.pm.runs.append(Run(len(self.pm.runs), start, off, lock, skip))
 
     # -- the open-element stack -------------------------------------------
 
@@ -183,6 +195,7 @@ class _Mapper(HTMLParser):
                 self.tracker.on_end(tag)
         if stays_open:
             self._push(tag)
+        self.after_pre = tag in NEWLINE_DROPPERS
 
     def handle_starttag(self, tag, attrs):
         self._start(tag, attrs, False)
@@ -264,14 +277,17 @@ def annotate(pm: PageMap) -> str:
     """The page as served: an HTML comment naming each run, placed just before it.
 
     A comment matches no CSS selector and is not part of any element's text,
-    so the annotated page lays out exactly as the file does.
+    so the annotated page lays out exactly as the file does. The one place
+    its position matters is straight after <pre>: the browser drops a newline
+    there only when nothing comes between, so the comment goes after it.
     """
     out, pos = [], 0
     for r in pm.runs:
-        out.append(pm.source[pos:r.start])
+        at = r.start + r.skip
+        out.append(pm.source[pos:at])
         lock = "" if r.lock is None else f":L{r.lock}"
         out.append(f"<!--ed:{r.n}:{text_hash(decode(pm.source[r.start:r.end]))}{lock}-->")
-        pos = r.start
+        pos = at
     out.append(pm.source[pos:])
     return "".join(out)
 

@@ -141,3 +141,13 @@ def test_every_site_page_maps():
             bad.append(f'{p.name}: {pm.why}')
     assert not bad, bad[:5]
     assert runs > 100000, runs
+
+
+def test_comment_goes_after_the_newline_a_pre_drops():
+    # A browser drops a newline only when it comes straight after <pre>. A comment between the two
+    # would keep the newline and add a blank first line, so the comment goes after it.
+    src = '<body><pre>\nline one</pre><pre>no newline</pre><p>\nnot pre</p></body>'
+    out = annotate(build_map(src, 'a.html'))
+    assert re.fullmatch(r'<body><pre>\n<!--ed:0:[0-9a-f]{8}-->line one</pre><pre><!--ed:1:[0-9a-f]{8}-->no newline</pre>'
+                        r'<p><!--ed:2:[0-9a-f]{8}-->\nnot pre</p></body>', out), out
+    assert MARK.sub('', out) == src

@@ -159,7 +159,7 @@ class Editor:
             unpushed = 0
         return {
             "branch": self.repo.git("branch", "--show-current"),
-            "changes": [self.repo.pairs(f) for f in self.repo.changed_files()],
+            "changes": [{**self.repo.pairs(f), "is_page": is_page(f)} for f in self.repo.changed_files()],
             "gates": self.gate_state,
             "can_undo": bool(self.undo),
             "can_push": self.can_push,
@@ -201,10 +201,13 @@ class Editor:
         return {"ok": True, "page": rel}
 
     def discard(self, body: dict) -> dict:
-        self.page_path(body.get("page"))
+        rel = body.get("page")
         with self.lock:
-            self.repo.discard(body["page"])
-            self.undo = [u for u in self.undo if u[0] != body["page"]]
+            # Anything in the change list can be discarded: a fixer may have changed a file that is not a page.
+            if not isinstance(rel, str) or rel not in self.repo.changed_files():
+                raise ApiError(404, "That file has no saved changes.")
+            self.repo.discard(rel)
+            self.undo = [u for u in self.undo if u[0] != rel]
             self.start_gates()
         return {"ok": True}
 
