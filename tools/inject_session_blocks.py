@@ -183,7 +183,7 @@ SECURITY_CONTEXT = re.compile(
 
 CARD_RE = re.compile(
     r'<article class="section meeting-card" id="meeting-(?P<date>\d{4}-\d{2}-\d{2})">'
-    r'.*?<h2><time datetime="[^"]*">(?P<human>[^<]*)</time>\s*-\s*(?P<headline>[^<]*)</h2>'
+    r'.*?<h2><time datetime="[^"]*">(?P<human>[^<]*)</time>\s*(?P<headline>[^<]*)</h2>'
     r'.*?<p class="meeting-card-summary">(?P<summary>.*?)</p>',
     re.DOTALL,
 )

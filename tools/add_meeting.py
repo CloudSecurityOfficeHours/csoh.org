@@ -1117,7 +1117,7 @@ def render_card(meeting: dict, headline: str) -> str:
     return (
         f'        <article class="section meeting-card" id="meeting-{iso}">\n'
         f'            <a class="meeting-card-link" href="meetings/{iso}.html">\n'
-        f'                <h2><time datetime="{iso}">{h.escape(human)}</time> - {h.escape(headline)}</h2>\n'
+        f'                <h2><time datetime="{iso}">{h.escape(human)}</time> {h.escape(headline)}</h2>\n'
         f'                <p class="meeting-card-summary">{h.escape(teaser)}</p>\n'
         f'                <div class="resource-tags meeting-tags">{tags_html}</div>\n'
         f'                <span class="meeting-card-cta">Read recap →</span>\n'
