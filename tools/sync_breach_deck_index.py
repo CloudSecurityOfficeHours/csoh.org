@@ -23,7 +23,9 @@ the page; otherwise it opens the technical page. The finder offers a button for 
 industry the listed decks carry (tools/breach_industries.py). Cards follow the timeline's order, newest incident
 first, so the list reads like the hub it comes from. Above the cards sits a
 card finder (tools/card_finder.py, card-finder.js): a search field and an
-index of the decks by incident year, each entry linking its card. The slide
+index of the decks by incident year. An index entry opens the kill chain, not
+its card: the beginner version with a "Technical" link beside it, or the
+technical page when the chain has no beginner version. The slide
 count and as-of tags carry data-finder-skip, because every card has them and
 a search for this year's number would otherwise match every deck.
 
@@ -348,12 +350,14 @@ def render_index(decks: list[Deck]) -> list[str]:
     """The card finder: a search field, a button per industry the listed
     decks carry, and the decks by incident year."""
     return render_finder(
-        [Entry(f"deck-{d.slug}", d.title, d.year) for d in decks],
+        [Entry(f"deck-{d.slug}", d.title, d.year,
+               f"breaches/beginner/{d.slug}.html" if d.beginner else f"breaches/{d.slug}.html",
+               f"breaches/{d.slug}.html" if d.beginner else "") for d in decks],
         input_id="deckSearch",
         id_prefix="deck-index",
         label="Search the decks",
         placeholder="Search by company, actor, platform or industry",
-        index_label="Deck index",
+        index_label="Kill chain index",
         noun="deck",
         nouns="decks",
         text_selector="h3, p, .tag",
@@ -526,9 +530,11 @@ def self_test() -> int:
         expect('<span class="tag no-glossary">AWS &amp; aaa · Cloud</span>' in first,
                "the platform comes from the timeline, unescaped once and escaped once")
         nav = first[first.index('<div class="card-finder-index"'):first.index('<div class="resource-grid">')]
-        expect(nav.index('href="#deck-bbb"') < nav.index('href="#deck-aaa"'),
+        expect(nav.index('data-finder-card="deck-bbb"') < nav.index('data-finder-card="deck-aaa"'),
                "the index follows the timeline order")
-        expect('<a href="#deck-aaa">A &amp; &lt;B&gt;</a>' in nav, "index titles are escaped")
+        expect('<li data-finder-card="deck-aaa"><a href="breaches/aaa.html">A &amp; &lt;B&gt;</a></li>' in nav,
+               "with no beginner page an index entry has one link, to the technical page; titles are escaped")
+        expect('href="#' not in nav, "no index entry links a card on the page")
         expect('id="deck-index-2026-and-earlier"' in nav and 'aria-labelledby="deck-index-2026-and-earlier"' in nav,
                "index groups are labelled and carry the deck prefix")
         expect(first.index('class="card-finder"') < first.index('<div class="resource-grid">'),
@@ -562,6 +568,10 @@ def self_test() -> int:
         expect(sync(root, check=True) == 1 and sync(root, check=False) == 0, "a beginner page is picked up")
         page = (root / PAGE).read_text(encoding="utf-8")
         card_b, card_a = page[page.index('id="deck-bbb"'):page.index('id="deck-aaa"')], page[page.index('id="deck-aaa"'):]
+        expect('<li data-finder-card="deck-aaa"><a href="breaches/beginner/aaa.html">AAA</a> '
+               '<a class="card-finder-alt" href="breaches/aaa.html" data-technical '
+               'aria-label="Technical version: AAA">Technical</a></li>' in page,
+               "an index entry opens the beginner page, with the technical page beside it")
         expect('<a class="card-action" href="breaches/beginner/aaa.html">Read the kill chain</a>' in card_a
                and '<a class="card-action" href="breaches/aaa.html" data-technical>Technical version</a>' in card_a,
                "a chain with a beginner page opens it, with the technical page beside it")
