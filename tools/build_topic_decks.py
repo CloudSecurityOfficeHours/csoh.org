@@ -107,6 +107,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import build_breach_decks as bbd  # noqa: E402
+from deck_notes import notes_link  # noqa: E402
 from build_breach_decks import OutlineError, _capture, _plant, _raises, _rooted, _run_cases  # noqa: E402
 from build_howto_decks import is_contiguous_run, preview_html  # noqa: E402
 
@@ -831,7 +832,8 @@ def _strip_html(c: _HubCard, pres_id: str) -> str:
     title = c.name.replace('"', "&quot;")
     return (
         f'{i}    <p class="deck-actions" {HUB_DECK_ATTR}><strong>Slides:</strong> '
-        f'<a href="{base}/export/pdf" {ext}>PDF</a> <a href="{base}/copy" {ext}>Editable copy</a></p>\n'
+        f'<a href="{base}/export/pdf" {ext}>PDF</a>{notes_link(pres_id, "PDF with notes", " ")} '
+        f'<a href="{base}/copy" {ext}>Editable copy</a></p>\n'
         f'{i}    {preview_html(pres_id, HUB_DECK_ATTR, f"Preview of the {title} slides")}\n'
     )
 

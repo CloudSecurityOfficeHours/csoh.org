@@ -93,6 +93,7 @@ from urllib.parse import urldefrag, urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from deck_notes import notes_link  # noqa: E402
 from build_howto_decks import (  # noqa: E402
     EM_DASH,
     EN_DASH,
@@ -355,6 +356,7 @@ BREACH_HUB = CardHub(
     noun="kill chain",
     short_name=lambda name: name.split(" - ", 1)[0],
     lead_label="Technical slides (PDF)",
+    lead_notes_label="Technical slides with notes (PDF)",
     lead_word="beginner",
 )
 
@@ -1259,9 +1261,12 @@ def deck_line_html(pres_id: str, indent: str = PM_INDENT, kind: DeckKind = BREAC
     base = f"https://docs.google.com/presentation/d/{pres_id}"
     ext = 'target="_blank" rel="noopener noreferrer"'
     licence = "https://creativecommons.org/licenses/by-nc/4.0/"
+    with_notes = notes_link(pres_id, "with speaker notes")
+    pdf = (f'download the PDF (<a href="{base}/export/pdf" {ext}>slides only</a> or {with_notes})' if with_notes
+           else f'<a href="{base}/export/pdf" {ext}>download the PDF</a>')
     return (
         f'{indent}<p class="{kind.deck_line_class}" {kind.deck_attr}><strong>Slides:</strong> '
-        f'<a href="{base}/export/pdf" {ext}>download the PDF</a> or '
+        f"{pdf} or "
         f'<a href="{base}/copy" {ext}>make your own editable copy</a> '
         "(copying needs a Google account). The slides are licensed "
         f'<a href="{licence}" {ext}>CC BY-NC 4.0</a>.</p>'

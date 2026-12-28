@@ -129,6 +129,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 | `main.js`, `theme.js` | Shared behaviour (search, filters, tooltips, code-block buttons), and the small script every page loads first, which applies a stored theme and honours Do Not Track and Global Privacy Control. |
 | `chat-resources.js`, `meetings.js`, `glossary.js`, `card-finder.js`, `page-finder.js`, `resources-hub.js`, `search-init.js`, `404.js`, `countdown.js` | Scripts used by one page or one family of pages. |
 | `search.css`, `breach-timeline.css`, `countdown.css`, `noscript.css` | Page-specific styles. `noscript.css` is loaded only when JavaScript is off. |
+| `slides/` | Each breach, beginner and topic deck's PDF with speaker notes, built by `tools/build_deck_notes.py`. The slides-only PDF is Google's own export and is not stored here. |
 | `fonts/`, `vendor/` | Self-hosted fonts and third-party scripts. Each has a README. `vendor/goatcounter-count.js` carries local changes, so read `vendor/README.md` before replacing it. |
 | `img/`, `chat-screenshots/`, `email-screenshots/` | Images. `img/og/` holds social cards, `img/previews/` resource previews, `img/thumbs/` card tiles, `img/news-banners/` news source banners. |
 | `favicon.png`, `banner.png`, `banner.webp`, `apple-touch-icon.png`, `apple-touch-icon-precomposed.png` | The images kept at the repo root. |
