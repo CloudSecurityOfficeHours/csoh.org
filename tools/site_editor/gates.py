@@ -35,6 +35,7 @@ class Gate:
     fix: list[str] | None
     help: str
     warn_only: bool = False   # reported, but never blocks Push
+    must_pass: bool = False   # blocks Push with no way past: the finding must not reach a public pull request
 
 
 @dataclass
@@ -47,6 +48,7 @@ class GateResult:
     help: str
     warn_only: bool
     was_failing: bool         # already failing before any edit, so not caused by one
+    must_pass: bool = False
 
 
 _OUTLINE = ("A slide deck is out of step with its page. The fixer rewrites the deck links on the pages, which is all "
@@ -93,6 +95,9 @@ GATES: list[Gate] = [
          "tools/sync_counts.py derives from the pages."),
     Gate("docs", "Writing rules", ["tools/check_docs_consistency.py", "--check"], None,
          "The text breaks a writing rule, most often a dash."),
+    Gate("private-invites", "Private meeting links", ["tools/check_private_invites.py", "--check"], None,
+         "A page holds a private invite link, such as a meeting link with its passcode. A pull request is "
+         "public, so take the link out before pushing.", must_pass=True),
     Gate("csp", "Content security policy", ["tools/check_csp.py"], None,
          "A page holds something production's security policy would block."),
     Gate("jsonld", "Structured data", ["tools/check_jsonld.py"], None, "A page's structured data is not valid."),
@@ -132,7 +137,7 @@ def run_gates(root: Path, gates: list[Gate] | None = None, baseline: dict[str, b
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         outcomes = list(pool.map(lambda g: _run(root, g.check, timeout), gates))
     return [GateResult(g.id, g.label, ok, out, g.fix is not None, g.help, g.warn_only,
-                       was_failing=baseline.get(g.id, True) is False)
+                       was_failing=baseline.get(g.id, True) is False, must_pass=g.must_pass)
             for g, (ok, out) in zip(gates, outcomes)]
 
 

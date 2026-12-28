@@ -8,8 +8,10 @@ and create one.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -90,8 +92,20 @@ else:
 '''
 
 
+_made: list[Path] = []
+
+
+def _remove_made() -> None:
+    for path in _made:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def tmp() -> Path:
-    return Path(tempfile.mkdtemp(prefix="site-editor-test-")).resolve()
+    """A scratch folder that is removed when the test run ends."""
+    if not _made:
+        atexit.register(_remove_made)
+    _made.append(Path(tempfile.mkdtemp(prefix="site-editor-test-")).resolve())
+    return _made[-1]
 
 
 def git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:

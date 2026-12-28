@@ -151,3 +151,21 @@ def test_comment_goes_after_the_newline_a_pre_drops():
     assert re.fullmatch(r'<body><pre>\n<!--ed:0:[0-9a-f]{8}-->line one</pre><pre><!--ed:1:[0-9a-f]{8}-->no newline</pre>'
                         r'<p><!--ed:2:[0-9a-f]{8}-->\nnot pre</p></body>', out), out
     assert MARK.sub('', out) == src
+
+
+def test_a_page_the_parser_cannot_place_is_read_only():
+    # Planted: the parser reports positions the map cannot trust. The map must notice by itself.
+    import site_editor.srcmap as m
+    real = m._Mapper.getpos
+    try:
+        m._Mapper.getpos = lambda self: (1, 0)
+        pm = build_map('<p>one</p>\n<p>two</p>\n', 'a.html')
+    finally:
+        m._Mapper.getpos = real
+    assert not pm.ok and pm.runs == [] and pm.why
+    assert annotate(pm) == '<p>one</p>\n<p>two</p>\n'
+    try:
+        apply_edits(pm, [{'n': 0, 'old': 'one', 'new': 'x'}])
+        raise AssertionError('no EditError')
+    except EditError as e:
+        assert e.code == 'read-only'

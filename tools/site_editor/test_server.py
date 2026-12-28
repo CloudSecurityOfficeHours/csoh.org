@@ -307,3 +307,108 @@ def test_an_unexpected_error_reaches_the_page_and_the_terminal():
     assert r.status == 500 and 'boom' in r.json['error'], (r.status, r.text)
     assert lines[-1] == 'push: failed (RuntimeError: boom)', lines
     assert s.state()['changes'], 'the server must keep answering after an error'
+
+
+def _raw(port, *chunks, wait=0.6):
+    """Send each chunk on one connection, reading what comes back after each. Returns (bytes, closed_by_server)."""
+    import socket
+    sock = socket.create_connection(('127.0.0.1', port))
+    sock.settimeout(wait)
+    out, closed = b'', False
+    for chunk in chunks:
+        try:
+            sock.sendall(chunk)
+        except OSError:
+            closed = True
+            break
+        try:
+            while True:
+                got = sock.recv(65536)
+                if not got:
+                    closed = True
+                    break
+                out += got
+        except TimeoutError:
+            pass
+        except OSError:
+            closed = True
+        if closed:
+            break
+    sock.close()
+    return out, closed
+
+
+def test_an_unread_body_is_never_parsed_as_the_next_request():
+    # A refused POST whose body is left in the socket would be read as a new request, with whatever
+    # Host, Origin and token the body carries. The connection must close instead.
+    s = start()
+    token = s.editor.token
+    own = f'127.0.0.1:{s.port}'
+    before = (s.work / 'about.html').read_bytes()
+    save = json.dumps(s.save_body('about.html', 'About us', 'Owned')).encode()
+    smuggled = [
+        f'GET /about.html HTTP/1.1\r\nHost: {own}\r\n\r\n'.encode(),
+        (f'POST /__edit__/api/save HTTP/1.1\r\nHost: {own}\r\nOrigin: http://{own}\r\nX-Site-Editor-Token: {token}\r\n'
+         f'Content-Type: application/json\r\nContent-Length: {len(save)}\r\n\r\n').encode() + save,
+    ]
+    heads = [
+        'POST /__edit__/api/save HTTP/1.1\r\nHost: evil.example\r\nContent-Type: application/json\r\nContent-Length: 2100000\r\n\r\n',
+        f'POST /__edit__/api/save HTTP/1.1\r\nHost: {own}\r\nContent-Length: abc\r\n\r\n',
+        f'POST /__edit__/api/save HTTP/1.1\r\nHost: {own}\r\nContent-Length: 5\r\nContent-Length: 0\r\n\r\n',
+        f'POST /__edit__/api/save HTTP/1.1\r\nHost: {own}\r\nTransfer-Encoding: chunked\r\n\r\n',
+        f'GET /nope HTTP/1.1\r\nHost: {own}\r\nContent-Length: 400\r\n\r\n',
+    ]
+    for head in heads:
+        for inner in smuggled:
+            out, closed = _raw(s.port, head.encode(), inner)
+            assert out[:9] == b'HTTP/1.1 ' and out[9:10] == b'4', (head, out[:40])
+            assert closed and out.count(b'HTTP/1.1 ') == 1 and token.encode() not in out, (head, out[:80])
+    assert (s.work / 'about.html').read_bytes() == before
+    # Control: a well-formed request with a body it declares is still answered.
+    assert s.post('/__edit__/api/save', s.save_body('about.html', 'About us', 'About the group')).status == 200
+
+
+def test_a_request_with_two_host_headers_is_refused():
+    s = start()
+    for hosts in (f'Host: 127.0.0.1:{s.port}\r\nHost: evil.example', f'Host: evil.example\r\nHost: 127.0.0.1:{s.port}'):
+        out, _ = _raw(s.port, f'GET /about.html HTTP/1.1\r\n{hosts}\r\n\r\n'.encode())
+        assert out.startswith(b'HTTP/1.1 403') and s.editor.token.encode() not in out, out[:60]
+
+
+def test_pages_cannot_be_framed_by_another_site():
+    # A page on another origin could frame the editor and steer clicks onto Push.
+    s = start()
+    conn = http.client.HTTPConnection('127.0.0.1', s.port, timeout=30)
+    for path in ('/about.html', '/style.css', '/__edit__/editor.js', '/nope'):
+        conn.request('GET', path, headers={'Host': f'127.0.0.1:{s.port}'})
+        r = conn.getresponse()
+        r.read()
+        assert r.getheader('Content-Security-Policy') == "frame-ancestors 'self'" and r.getheader('X-Frame-Options') == 'SAMEORIGIN', path
+    conn.close()
+
+
+def test_malformed_requests_get_an_answer_not_a_dropped_connection():
+    s = start()
+    good = s.save_body('about.html', 'About us', 'About the group')
+    assert s.post('/__edit__/api/save', {**good, 'edits': ['not an object']}).status == 400
+    assert s.post('/__edit__/api/save', {**good, 'edits': [{'n': 'x', 'old': 1, 'new': None}]}).status == 400
+    assert 'About us' in (s.work / 'about.html').read_text()
+
+
+def test_a_token_header_that_is_not_ascii_is_refused_not_a_crash():
+    s = start()
+    out, _ = _raw(s.port, (f'GET /__edit__/api/state HTTP/1.1\r\nHost: 127.0.0.1:{s.port}\r\nX-Site-Editor-Token: caf\u00e9\r\n\r\n').encode('latin-1'))
+    assert out.startswith(b'HTTP/1.1 403'), out[:60]
+
+
+def test_a_check_that_must_pass_cannot_be_forced():
+    # Some findings must never reach a public pull request, whatever the person clicks.
+    s = start()
+    s.wait_gates()
+    (s.t / 'fail.py').write_text('import sys\nprint("private link found")\nsys.exit(1)\n')
+    s.editor.gates = [Gate('private-invites', 'Private links', [str(s.t / 'fail.py')], None, 'h', must_pass=True)]
+    s.post('/__edit__/api/save', s.save_body('about.html', 'About us', 'About the group'))
+    for force in (False, True):
+        r = s.post('/__edit__/api/push', {'force': force})
+        assert r.status == 409 and r.json['forceable'] is False, (force, r.status, r.text)
+    assert not (s.t / 'gh.log').exists() or 'pr create' not in (s.t / 'gh.log').read_text()

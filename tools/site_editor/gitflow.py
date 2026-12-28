@@ -55,7 +55,8 @@ class Repo:
     def __init__(self, root: Path, env: dict[str, str] | None = None) -> None:
         self.root = Path(root)
         self.env = dict(os.environ if env is None else env)
-        self.env.update(GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0")
+        # GIT_OPTIONAL_LOCKS=0: reading the change list must never hold index.lock while Push adds and commits.
+        self.env.update(GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
 
     # -- running git and gh ------------------------------------------------
 
@@ -144,7 +145,7 @@ class Repo:
         for path, xy in sorted(self._status().items()):
             if path in PIPELINE_FILES:
                 problems.append(f"{path} is rebuilt on main by the pipeline and must not be in a pull request.")
-            elif xy.strip() != "M":
+            elif set(xy.strip()) != {"M"}:      # "M", or "MM" for a page staged by a commit that failed and then saved again
                 problems.append(f"{path} was added, deleted or renamed. The editor only changes text.")
             elif path == "sitemap.xml":
                 if any(REMOVED_LASTMOD.match(ln) for ln in self._try("diff", "HEAD", "-U0", "--", path).stdout.splitlines()):
@@ -270,6 +271,10 @@ class Repo:
             self._rebase("--onto", "origin/main", merged)
         else:
             self._rebase("origin/main")
+        if self._try("diff", "--quiet", "origin/main", "HEAD").returncode == 0:
+            # The local commits undo each other. The files already equal main, so moving the branch there loses nothing.
+            self.git("checkout", "-q", "-B", BRANCH, "origin/main")
+            raise GitError("Nothing to push. The saved changes cancel each other out.")
         remote = self.git("ls-remote", "--heads", "origin", BRANCH).split()
         if remote:
             # The branch is left over from an earlier pull request. Replace it, but only if it is still what was just read.

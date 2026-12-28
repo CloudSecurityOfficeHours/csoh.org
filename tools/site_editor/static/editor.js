@@ -504,7 +504,7 @@
         link.rel = 'noopener';
         box.append(link);
       }
-      if (pushResult.gates && !pushing) box.append(button('Open the pull request anyway', 'small', () => doPush(true)));
+      if (pushResult.gates && pushResult.forceable !== false && !pushing) box.append(button('Open the pull request anyway', 'small', () => doPush(true)));
       body.append(box);
     }
   }
@@ -517,7 +517,7 @@
     const res = await api('push', {force});
     pushing = false;
     if (res.ok) pushResult = {text: res.created ? 'Pull request opened:' : 'Added to the open pull request:', url: res.url};
-    else pushResult = {text: res.error || `Push failed (the editor answered ${res.status}). The terminal says why.`, gates: res.gates};
+    else pushResult = {text: res.error || `Push failed (the editor answered ${res.status}). The terminal says why.`, gates: res.gates, forceable: res.forceable};
     drawPanel();
     refresh();
   }

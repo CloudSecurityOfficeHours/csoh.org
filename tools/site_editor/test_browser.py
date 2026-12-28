@@ -384,3 +384,16 @@ def test_browser_push_shows_progress_at_once_and_cannot_be_pressed_twice():
     b.page.unroute('**/__edit__/api/state')
     panel.get_by_text('https://example.test/pr/1').wait_for(timeout=20000)
     assert (b.site.t / 'gh.log').read_text().count('pr create') == 1
+
+
+def test_browser_push_offers_no_way_past_a_check_that_must_pass():
+    b = _open_panel_with_one_saved_edit()
+    (b.site.t / 'fail.py').write_text('import sys\nsys.exit(1)\n')
+    panel = b.page.locator('#csoh-editor-host .panel')
+    b.site.editor.gates = [Gate('soft', 'Soft check', [str(b.site.t / 'fail.py')], None, 'h')]
+    panel.locator('.push').click()
+    panel.get_by_text('Open the pull request anyway').wait_for(timeout=10000)    # control: an ordinary check can be passed
+    b.site.editor.gates = [Gate('hard', 'Hard check', [str(b.site.t / 'fail.py')], None, 'h', must_pass=True)]
+    panel.locator('.push').click()
+    panel.get_by_text('has to pass').wait_for(timeout=10000)
+    assert panel.get_by_text('Open the pull request anyway').count() == 0

@@ -213,3 +213,68 @@ def test_push_refuses_any_other_branch():
     assert BRANCH in refused(Repo(work, env).push)
     assert git(work, 'rev-list', '--count', 'origin/main..HEAD') == '0'
     assert not (t / 'gh.log').exists()
+
+
+def test_push_after_a_failed_commit_and_another_save():
+    # A commit that fails leaves the page staged. A later save to it then shows as staged and changed ("MM"),
+    # which is still only a text change and must push.
+    t = tmp()
+    work, env = make_site(t)
+    repo = Repo(work, env)
+    p = work / 'about.html'
+    p.write_text(p.read_text().replace('About us', 'About the group'))
+    git(work, 'add', '--', 'about.html', env=env)
+    p.write_text(p.read_text().replace('Contact', 'Reach us'))
+    assert git(work, 'status', '--porcelain', env=env).startswith('MM about.html')
+    assert repo.hygiene_problems() == []
+    assert repo.push()['created']
+    assert 'Reach us' in git(work, 'show', 'HEAD:about.html', env=env) and 'About the group' in git(work, 'show', 'HEAD:about.html', env=env)
+
+
+def test_push_with_commits_that_cancel_out_says_so():
+    # Save, a failed push, then undo and push again: the branch has commits and no difference from main.
+    t = tmp()
+    work, env = make_site(t)
+    repo = Repo(work, env)
+    p = work / 'about.html'
+    before = p.read_text()
+    p.write_text(before.replace('About us', 'About the group'))
+    (t / 'gh-fail').write_text('')
+    try:
+        repo.push()
+        raise AssertionError('no GitError')
+    except GitError:
+        pass
+    (t / 'gh-fail').unlink()
+    p.write_text(before)
+    try:
+        repo.push()
+        raise AssertionError('no GitError')
+    except GitError as e:
+        assert 'Nothing to push' in str(e), str(e)
+
+
+def test_start_keeps_a_commit_that_was_never_pushed():
+    # A failed push leaves a local commit and a clean tree. Moving the branch to main at the next start would drop it.
+    t = tmp()
+    work, env = make_site(t)
+    repo = Repo(work, env)
+    p = work / 'about.html'
+    p.write_text(p.read_text().replace('About us', 'About the group'))
+    (t / 'gh-fail').write_text('')
+    try:
+        repo.push()
+    except GitError:
+        pass
+    (t / 'gh-fail').unlink()
+    assert repo.changed_files() == [] and repo.unpushed_commits() == 1
+    assert 'waiting to be pushed' in repo.sync_to_main()
+    assert 'About the group' in git(work, 'show', 'HEAD:about.html', env=env)
+
+
+def test_reading_the_change_list_never_takes_the_index_lock():
+    # The page polls the change list while Push runs git add and git commit. A status that takes
+    # index.lock would make that commit fail now and then.
+    t = tmp()
+    work, env = make_site(t)
+    assert Repo(work, env).env['GIT_OPTIONAL_LOCKS'] == '0'

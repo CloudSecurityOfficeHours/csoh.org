@@ -81,3 +81,9 @@ def test_mirror_gates_carry_their_fixers():
     for kind in ('howto', 'breach', 'topic', 'beginner'):
         assert fix[f'{kind}-decks'] == [f'tools/build_{kind}_decks.py', '--stamp'], kind
     assert fix['counts'] == ['tools/sync_counts.py']
+
+
+def test_private_invite_check_is_a_gate():
+    # Opening a pull request is publication. A private meeting link must be caught before that, not by CI after.
+    g = {g.id: g for g in GATES}['private-invites']
+    assert g.check == ['tools/check_private_invites.py', '--check'] and not g.warn_only and g.must_pass

@@ -171,7 +171,9 @@ class Editor:
     def save(self, body: dict) -> dict:
         path = self.page_path(body.get("page"))
         edits = body.get("edits")
-        if not isinstance(edits, list):
+        if not isinstance(edits, list) or not all(
+                isinstance(e, dict) and isinstance(e.get("n"), int) and isinstance(e.get("old"), str)
+                and isinstance(e.get("new"), str) for e in edits):
             raise ApiError(400, "The save was not understood.")
         with self.lock:
             data = path.read_bytes()
@@ -237,8 +239,12 @@ class Editor:
             self.gate_state = {"status": "running", "results": self.gate_state["results"]}
             results = self._run_gates(self.generation) or []
             blocking = [dataclasses.asdict(r) for r in results if not r.ok and not r.warn_only and not r.was_failing]
+            must = [g["label"] for g in blocking if g["must_pass"]]
+            if must:
+                raise ApiError(409, f"This has to pass before a pull request is opened: {', '.join(must)}.",
+                               gates=blocking, forceable=False)
             if blocking and not body.get("force"):
-                raise ApiError(409, "Some checks fail with these edits.", gates=blocking)
+                raise ApiError(409, "Some checks fail with these edits.", gates=blocking, forceable=True)
             try:
                 out = self.repo.push()
             except GitError as e:
@@ -266,6 +272,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        # No other site may show these pages in a frame and steer clicks onto the editor's buttons.
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        if status >= 400:
+            # A refused request may have left its body unread. Closing stops that body being read as a new request.
+            self.send_header("Connection", "close")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -283,16 +295,34 @@ class Handler(BaseHTTPRequestHandler):
         return f"127.0.0.1:{port}", f"localhost:{port}"
 
     def _host_ok(self) -> bool:
-        return self.headers.get("Host", "") in self._own_hosts()
+        hosts = self.headers.get_all("Host") or []
+        return len(hosts) == 1 and hosts[0] in self._own_hosts()
 
     def _token_ok(self) -> bool:
-        return secrets.compare_digest(self.headers.get("X-Site-Editor-Token", ""), self.editor.token)
+        try:
+            return secrets.compare_digest(self.headers.get("X-Site-Editor-Token", ""), self.editor.token)
+        except TypeError:       # a header that is not ASCII
+            return False
+
+    def _body_length(self) -> int | None:
+        """The declared length of the request body, or None when it cannot be trusted or is too long."""
+        lengths = self.headers.get_all("Content-Length") or []
+        if self.headers.get("Transfer-Encoding") is not None or len(lengths) > 1:
+            return None
+        if not lengths:
+            return 0
+        value = lengths[0].strip()
+        if not (value.isascii() and value.isdigit()) or int(value) > MAX_BODY:
+            return None
+        return int(value)
 
     # -- GET ---------------------------------------------------------------
 
     def do_GET(self) -> None:
         if not self._host_ok():
             return self._refuse(403, "This server answers only at its own local address.")
+        if self._body_length() != 0:
+            return self._refuse(400, "This request carries a body, which a page request never does.")
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         if path.startswith("/__edit__/"):
             name = path[len("/__edit__/"):]
@@ -321,8 +351,11 @@ class Handler(BaseHTTPRequestHandler):
     # -- POST --------------------------------------------------------------
 
     def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if 0 < length <= MAX_BODY else b""
+        length = self._body_length()
+        if length is None:
+            self.editor.log("refused a request whose length could not be trusted")
+            return self._refuse(400, "The request's length is missing, unclear or too long.")
+        raw = self.rfile.read(length)
         own_origins = tuple(f"http://{h}" for h in self._own_hosts())
         path = urllib.parse.urlsplit(self.path).path
         name = path[len(API):] if path.startswith(API) else ""

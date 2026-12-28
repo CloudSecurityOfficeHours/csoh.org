@@ -12,6 +12,8 @@ python3 tools/edit_site.py
 
 That opens `http://127.0.0.1:8765/` in your browser and prints three lines: the address, the folder being edited, and where the edit branch stands. Press Ctrl+C in the terminal to stop it. Saved edits stay where they are.
 
+While it runs, the terminal prints one line for each save, undo, discard, fixer run and push, with how it ended. If a button seems to do nothing, that line says whether the request arrived.
+
 | Option | What it does |
 |---|---|
 | `--no-open` | Start without opening the browser |
@@ -20,7 +22,7 @@ That opens `http://127.0.0.1:8765/` in your browser and prints three lines: the 
 | `--here` | Edit the checkout you are standing in. Push is turned off in this mode |
 | `--self-test [FILTER]` | Run the tests. Add `--browser` to include the ones that drive a browser |
 
-It needs `git` and `gh` on the PATH, and `gh` signed in, for Push. Viewing, editing and saving work without either `gh` or a network connection.
+It needs `git` and `gh` on the PATH, and `gh` signed in, for Push. The first start needs the network once, to fetch `main` and create the edit worktree. After that, viewing, editing and saving work without `gh` or a network connection.
 
 ## Where edits are kept
 
@@ -53,7 +55,7 @@ While Edit is on, a click on a link or button edits its text. Hold Cmd (Ctrl on 
 
 ### What can be edited
 
-Any run of text that sits in a page file between two tags: headings, paragraphs, list items, table cells, link text, button labels, captions, code samples.
+Any run of text that sits in a page file between two tags: headings, paragraphs, list items, table cells, link text, button labels, captions, and code samples that no script redraws.
 
 ### What cannot
 
@@ -67,7 +69,8 @@ Any run of text that sits in a page file between two tags: headings, paragraphs,
 | The "Find on this page" boxes | Written by `sync_page_finder.py` |
 | The attack map on a technical breach page | Copied from the beginner page. Edit it there |
 | "Technical version" lines and the previous and next links on breach pages | Written by `sync_beginner_links.py` and `register_kill_chain.py` |
-| Everything on `news.html` | Rebuilt every week from the feeds |
+| Everything on `news.html` | Rebuilt from the feeds several times a day |
+| Code samples that a script colours after the page loads, as on the how-to guides | What is on screen is the script's redrawn copy, which the editor cannot match to the file. Ask for these in a session |
 | Text a script puts on the page, and anything from another site | It is not in the page file |
 | The page title in the browser tab, descriptions for search engines, image descriptions, tooltips | They are not visible text between tags. Ask for these in a session |
 
@@ -115,15 +118,14 @@ Many checks fail because a second copy of the text you changed is now out of ste
 | Slide decks (how-to, breach, topic, beginner) | A card's title changed, or a deck quotes wording that changed | Run fixer. A finding that still names a `.deck` file needs that outline line changed in `tools/decks/`, which is a job for a session |
 | Code block labels | A code sample with a hand-set language label changed | Needs its entry in `stamp_code_langs.py` updated, in a session |
 | Writing rules | A dash, or another style rule | Change the text |
+| Private meeting links | A page holds a private invite link, such as a meeting link with its passcode | Take the link out. This check has no way past it, because a pull request is public |
 | Published decks (a warning, never blocks) | A published slide deck now differs from its page | Tell whoever publishes the decks |
-
-These outcomes come from a sweep that changed every editable run on 19 representative pages and ran every check. No check failed in a way that pointed to generated text the lock table had missed.
 
 ## Push
 
 **Push: open a pull request** does these in order:
 
-1. Runs the checks again and waits for them. If a check fails that passed before your edits, it stops and shows which. **Open the pull request anyway** is there for when you want the pull request up regardless; its checks on GitHub will then fail the same way.
+1. Runs the checks again and waits for them. If a check fails that passed before your edits, it stops and shows which. **Open the pull request anyway** is there for when you want the pull request up regardless; its checks on GitHub will then fail the same way. The private meeting links check is the exception: it has to pass.
 2. Refuses if the saved changes include something a pull request must not carry: a file the pipeline rebuilds on `main`, a changed `?v=` or `integrity=` stamp, a file that is not a page, or an added, deleted or renamed file.
 3. Makes one commit of everything saved.
 4. If a pull request from `site-edits` is open, pushes to it. The new commit joins that pull request.
@@ -142,6 +144,8 @@ The editor never pushes to `main` and never merges anything.
 - It listens on `127.0.0.1` only, so nothing outside this computer can reach it.
 - It answers only requests addressed to its own local address, so a web page that points its own name at `127.0.0.1` gets nothing.
 - Saving, undoing, discarding, running a fixer and pushing all need a random token made at start-up. The token is written into the pages the editor serves, which no other site can read.
+- A request it refuses ends its connection, and a request whose length is missing, repeated or too long is refused, so nothing sent after a refused request is read as a new one.
+- Its pages cannot be shown in a frame by another site.
 - It serves only files that git tracks. An untracked `.env` in the folder is not reachable.
 - It writes only to tracked `.html` pages outside `tools/`. Fixers are the repository's own tools and write what they always write.
 - The pages you see carry one comment in front of each run of text, and the editor's script tag. Neither is ever written to a file.
