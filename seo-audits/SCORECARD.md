@@ -199,6 +199,7 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 
 **Off-cycle / qualitative runs**:
 
+- The [weekly SEO review](../docs/weekly-seo-review.md) reads a few pages in depth and saves `seo-audits/YYYY-MM-DD-review.md`. It adds no scorecard row.
 - Run `/seo-audit csoh.org` (the SearchFit skill) when you want qualitative depth beyond what the deterministic script checks - internal-linking strategy, content depth, AI visibility, topical clustering. Save the report as `seo-audits/YYYY-MM-DD.md` and append a row to the Internal table manually.
 - Both workflows expose `workflow_dispatch` - trigger a fresh run any time from the Actions tab without waiting for Monday.
 
@@ -207,5 +208,7 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 - **Google Search Console** - impressions, clicks, average position, CTR (set up email alerts for coverage/index drops)
 - **CrUX / Core Web Vitals** - real-user LCP, INP, CLS (the lab scores above are synthetic; CrUX appears in PSI's "Discover what your real users are experiencing" panel once enough traffic accumulates)
 - **Bing Webmaster Tools** - secondary search source
+
+A report link labeled `report v2` was scored by a stricter method than the plain `report` rows above it, so compare scores only within a label.
 
 The scores in this scorecard measure on-site/codebase health. Search Console measures actual ranking outcomes. Both matter.
