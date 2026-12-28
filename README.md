@@ -975,6 +975,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `submit_news_source.py` | Interactive news-source (RSS/Atom feed) submission | [README](tools/SUBMIT_NEWS_SOURCE_README.md) |
 | `submit_ctf.py` | Interactive cloud-CTF submission for `ctfs.html` | [README](tools/SUBMIT_CTF_README.md) |
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](tools/ADD_MEETING_README.md) |
+| `edit_site.py` | A local editor for the site's words. Serves a worktree of the site on 127.0.0.1 with an Edit button: click text in the browser, change it, and save it into the page file. Saved edits collect locally, the repo's gates run after each save, and Push opens one pull request for all of them. Its code is in `tools/site_editor/` | [README](tools/EDIT_SITE_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](tools/FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](tools/BACKFILL_ZOOM_SUMMARIES_README.md) |
 | `rebuild_recaps.py` | Rebuilds a recap under review, and everything generated from it, from its source file `meetings/src/YYYY-MM-DD.md`; also carries sources between runs of the publish workflow and prunes the sources of merged recaps | [README](tools/REBUILD_RECAPS_README.md) |
