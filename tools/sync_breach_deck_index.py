@@ -492,8 +492,8 @@ Notes.
 
 ID_BEG = "1" + "B" * 43
 ID_BEG2 = "1" + "C" * 43
-ID_A = "1ExOZRRQkI7J50ZcIsKXauhiBhmZU_5Sw4M8mL9Gbtgg"
-ID_B = "1Aty73b-UmRXItQ-dC51cEAYf56ZvseqmrfUzMNpwP3c"
+ID_A = "1" + "A" * 43
+ID_B = "1" + "D" * 43
 
 
 def self_test() -> int:
