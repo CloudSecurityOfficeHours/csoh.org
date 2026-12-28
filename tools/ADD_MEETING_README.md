@@ -78,6 +78,7 @@ Body paragraph.
 
 - `--headline "Short headline"`: the short headline shown on the card and in the page's `<h2>`. The default is the first topic heading.
 - `--tag "Foo"` - topical tag for the filter bar (repeatable). Example: `--tag AI --tag Conferences --tag "Supply Chain"`. A month tag (`YYYY-MM`) is always added automatically from the meeting date.
+- `--write-source`: also write the recap to `meetings/src/YYYY-MM-DD.md`. That file is where a recap under review is edited; see [The source file](#the-source-file).
 - `--meetings-file path/to/meetings.html`: accepted, but it has no effect. The script always reads and writes the `meetings.html` at the repo root, so do not rely on this flag to test against a copy.
 - `--self-test`: runs the planted cases for the attendee-roster guard and exits. It needs no note path and publishes nothing.
 
@@ -88,6 +89,34 @@ Tags appear as filter buttons on `meetings.html`. Keep them short, Title Case, a
 `AI`, `Anniversary`, `Community`, `Conferences`, `Education`, `GitHub Actions`, `Governance`, `Guest Speaker`, `Industry News`, `Insider Threats`, `Passwords`, `SBOM`, `Supply Chain`, `Vulnerabilities`.
 
 Add new ones sparingly - each one creates a new filter button.
+
+## The source file
+
+With `--write-source` the script writes the recap it parsed to `meetings/src/YYYY-MM-DD.md`:
+
+```
+# CSOH 2026-04-24
+
+Headline: Short headline for the card and the page
+Tags: AI, Supply Chain
+
+## Quick recap
+
+One paragraph.
+
+## Topic heading one
+
+One paragraph.
+```
+
+The file is written after the cleanup in [What the script removes or escapes](#what-the-script-removes-or-escapes), so it holds the text the page holds. It is itself a valid note: run `add_meeting.py` on it and the page is rendered from it again.
+
+- `Headline:` and `Tags:` are read only from the lines under the `# CSOH` heading. The same words lower down are recap text.
+- `--headline` and `--tag` on the command line win over the file. With neither, the headline is the first topic heading and the recap has no topical tags.
+- An empty `Headline:` or `Tags:` line counts as absent.
+- A note whose first line is a Markdown heading is read as Markdown even when its text mentions HTML tags.
+
+The weekly publish workflow writes one for each new recap, and [`rebuild_recaps.py`](REBUILD_RECAPS_README.md) rebuilds a recap and everything downstream of it from an edited file. Markdown is not published (`tools/site-publish.filter` drops `*.md`).
 
 ## Expected structure
 

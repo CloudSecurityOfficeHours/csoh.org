@@ -277,6 +277,7 @@ Every workflow has its own header banner. If you just want to know "what runs wh
 | [`site-update-deploy.yml`](.github/workflows/site-update-deploy.yml) | push to `main` on site files | Chained housekeeping commits: SRI hashes, URL safety, normalization, sitemap, OG previews | N/A (commits directly) |
 | [`update-counts.yml`](.github/workflows/update-counts.yml) | Mon 07:30 | Recomputes every site count (JSON-LD `numberOfItems`, OG-card subtitles) from the real cards and refreshes the count share-cards | N/A (commits directly) |
 | [`publish-recaps.yml`](.github/workflows/publish-recaps.yml) | Sat 15:00 | Pulls the week's Zoom summary and opens a PR adding the meeting recap under `meetings/` | No. A human merges |
+| [`rebuild-recaps.yml`](.github/workflows/rebuild-recaps.yml) | push to `publish-meeting-recaps` that changes `meetings/src/*.md` | Re-renders the recap pull request from an edited source file (`tools/rebuild_recaps.py`) and pushes one commit to that branch | N/A (commits to the pull request branch) |
 
 **Deploy and promotion**
 

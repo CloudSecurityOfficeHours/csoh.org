@@ -42,6 +42,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](ADD_MEETING_README.md) |
 | `fetch_zoom_transcript.py` | Pull a VTT transcript from a Zoom cloud recording (Server-to-Server OAuth) | [README](FETCH_ZOOM_TRANSCRIPT_README.md) |
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](BACKFILL_ZOOM_SUMMARIES_README.md) |
+| `rebuild_recaps.py` | Rebuilds a recap under review, and everything generated from it, from its source file `meetings/src/YYYY-MM-DD.md`; also carries sources between runs of the publish workflow and prunes the sources of merged recaps | [README](REBUILD_RECAPS_README.md) |
 | `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
 
 ### Generators that stamp pages (run after content changes)

@@ -49,6 +49,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch_zoom_transcript as z  # noqa: E402
+import rebuild_recaps  # noqa: E402
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -270,10 +271,75 @@ def _chatter_self_test() -> int:
     return 0
 
 
+def _plan_self_test() -> int:
+    """Which dates a run publishes, and which it takes from a source file."""
+    failures = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            failures.append(what)
+
+    zoom = {"2026-01-02", "2026-01-09", "2026-01-16"}
+    published = {"2026-01-02"}
+    check(plan_dates(zoom, published, set(), False) == [("2026-01-16", False), ("2026-01-09", False)],
+          "plan: unpublished Zoom dates are fetched, newest first")
+    check(plan_dates(zoom, published, {"2026-01-09"}, False) == [("2026-01-16", False), ("2026-01-09", True)],
+          "plan: an unpublished date with a source file is taken from the file")
+    check(plan_dates(zoom, published, {"2026-01-23"}, False)[0] == ("2026-01-23", True),
+          "plan: a source file is published even when Zoom lists no summary for its date")
+    check(plan_dates(zoom, published, {"2026-01-02"}, False) == [("2026-01-16", False), ("2026-01-09", False)],
+          "control: a published date is skipped, source file or not")
+    check(plan_dates(zoom, published, {"2026-01-09", "2026-01-23"}, True)
+          == [("2026-01-16", False), ("2026-01-09", False), ("2026-01-02", False)],
+          "plan: --replace-existing fetches every Zoom date and reuses no source file")
+    check(writes_source("2026-01-09", published, set()) and writes_source("2026-01-02", published, {"2026-01-02"}),
+          "source: written for a new recap, and rewritten where one exists")
+    check(not writes_source("2026-01-02", published, set()),
+          "control: replacing a published recap that has no source file writes none")
+
+    import tempfile
+
+    good = "# CSOH {d}\n\nHeadline: H\nTags: AI\n\n## Quick recap\n\nReal recap.\n\n## IAM\n\nReal topic.\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "meetings" / "src"
+        src.mkdir(parents=True)
+        (src / "2026-01-09.md").write_text(good.format(d="2026-01-09"), encoding="utf-8")
+        check(source_problem(Path(tmp), "2026-01-09") is None,
+              "control: a source file that reads as its own date has no problem")
+        (src / "2026-01-09.md").write_text(good.format(d="2026-01-02"), encoding="utf-8")
+        problem = source_problem(Path(tmp), "2026-01-09")
+        check(problem is not None and "2026-01-02" in problem,
+              "source: a file whose title names another date is refused, not published over that date")
+        (src / "2026-01-09.md").write_text("# CSOH 2026-01-09\n\n## IAM\n\nNo recap.\n", encoding="utf-8")
+        check(source_problem(Path(tmp), "2026-01-09") is not None,
+              "source: a file with no Quick recap section is refused")
+
+    # The guard reads a reused source file whole, so the lines add_meeting.py
+    # puts around the recap must trip no rule, and the recap's own text must
+    # still trip the rule it would in Zoom's markdown.
+    render = rebuild_recaps.add_meeting.render_source
+    clean = {"date": "2000-01-07", "recap": "The group compared SCPs and permission boundaries.",
+             "topics": [("IAM", "Ann walked through a deny-by-default policy.")], "tags": ["AI"]}
+    check(chatter_findings(render(clean, "IAM guardrails")) == [],
+          "control: a source file with clean recap text is not flagged")
+    flagged_text = next(text for _, text, wanted in CHATTER_CASES if wanted)
+    check(chatter_findings(render({**clean, "recap": flagged_text}, "IAM guardrails")) != [],
+          "source: chatter in a reused source file is still flagged")
+
+    print()
+    if failures:
+        for f in failures:
+            print(f"  FAIL: {f}", file=sys.stderr)
+        return 1
+    print("✓ run plan: fetched dates, reused source files, when a source is written")
+    return 0
+
+
 def run_self_test() -> int:
     """Run every planted-case suite. Each runs even if an earlier one fails, so
     one broken suite cannot hide the state of the other."""
-    results = [_tag_self_test(), _chatter_self_test()]
+    results = [_tag_self_test(), _chatter_self_test(), _plan_self_test()]
     return 1 if any(results) else 0
 
 
@@ -584,10 +650,45 @@ def already_on_page() -> set[str]:
     return set(re.findall(r'id="meeting-(\d{4}-\d{2}-\d{2})"', txt))
 
 
-def run_add_meeting(md_path: Path, tags: list[str]) -> int:
+def plan_dates(
+    candidates: set[str], on_page: set[str], sources: set[str], replace_existing: bool
+) -> list[tuple[str, bool]]:
+    """(date, take it from its source file) for each date this run publishes,
+    newest first.
+
+    A recap under review has a source file, meetings/src/<date>.md, that a
+    reviewer may have edited. Such a date is published from that file and
+    Zoom is not asked for it again, so the edits survive a later run. A
+    source file counts even when Zoom lists no summary for its date.
+    --replace-existing means "regenerate from Zoom", so it reuses none."""
+    if replace_existing:
+        return [(d, False) for d in sorted(candidates, reverse=True)]
+    return [(d, d in sources) for d in sorted((candidates | sources) - on_page, reverse=True)]
+
+
+def writes_source(date: str, on_page: set[str], sources: set[str]) -> bool:
+    """A new recap gets a source file, and an existing one is kept in step
+    with the page. A published recap with no source file gets none: its page
+    is the text of record."""
+    return date not in on_page or date in sources
+
+
+def source_problem(repo: Path, date: str) -> str | None:
+    """Why meetings/src/<date>.md cannot be published as that date, or None.
+
+    The same test rebuild_recaps.py applies before it writes anything.
+    add_meeting.py publishes a note under the date in its title, so a source
+    whose title names another date would replace that date's recap."""
+    errors = rebuild_recaps.validate_sources(repo, [date])
+    return errors[0][1] if errors else None
+
+
+def run_add_meeting(md_path: Path, tags: list[str], write_source: bool = False) -> int:
     cmd = [sys.executable, str(Path(__file__).parent / "add_meeting.py"), str(md_path)]
     for t in tags:
         cmd += ["--tag", t]
+    if write_source:
+        cmd.append("--write-source")
     return subprocess.call(cmd)
 
 
@@ -663,20 +764,19 @@ def main() -> int:
     print(f"  {len(candidates_by_date)} unique Fridays.", file=sys.stderr)
 
     existing = already_on_page()
-    if args.replace_existing:
-        candidate_dates = sorted(candidates_by_date.keys(), reverse=True)
-    else:
-        candidate_dates = sorted([d for d in candidates_by_date if d not in existing], reverse=True)
-    print(f"  {len(candidate_dates)} to publish (skip={'no' if args.replace_existing else 'yes'}).", file=sys.stderr)
+    sources = set(rebuild_recaps.source_dates(REPO_ROOT))
+    planned = plan_dates(set(candidates_by_date), existing, sources, args.replace_existing)
+    print(f"  {len(planned)} to publish (skip={'no' if args.replace_existing else 'yes'}).", file=sys.stderr)
 
-    if args.limit and args.limit < len(candidate_dates):
-        candidate_dates = candidate_dates[:args.limit]
-        print(f"  limited to first {len(candidate_dates)}.", file=sys.stderr)
+    if args.limit and args.limit < len(planned):
+        planned = planned[:args.limit]
+        print(f"  limited to first {len(planned)}.", file=sys.stderr)
 
     # add_meeting.py inserts each new article at the TOP of the list, so to end
     # up with newest-first order we need to publish OLDEST first - the newest
     # date lands on top last.
-    todo_dates = list(reversed(candidate_dates))
+    todo_dates = [d for d, _ in reversed(planned)]
+    from_source = {d for d, reuse in planned if reuse}
 
     if not todo_dates:
         print("Nothing to do.", file=sys.stderr)
@@ -691,6 +791,37 @@ def main() -> int:
     failures: list[tuple[str, str]] = []
 
     for date in todo_dates:
+        if date in from_source:
+            # A reviewer's file, not Zoom's text: no fetch, no tag inference
+            # (the file carries its own tags), but the chatter guard still
+            # reads it, so the warning stays until the recap is rewritten.
+            src = rebuild_recaps.source_dir(REPO_ROOT) / f"{date}.md"
+            problem = source_problem(REPO_ROOT, date)
+            if problem:
+                # The reason is the parser's own fixed wording, or names two
+                # dates; it carries none of the file's text.
+                failures.append((date, f"meetings/src/{date}.md: {problem}"))
+                print(f"  [fail] {date}  meetings/src/{date}.md cannot be published: {problem}",
+                      file=sys.stderr)
+                continue
+            chatter = chatter_findings(src.read_text(encoding="utf-8"))
+            if chatter:
+                print(f"  [review {date}] recap narrates the call itself "
+                      f"({'; '.join(chatter)}); rewrite it before merging", file=sys.stderr)
+            if args.dry_run:
+                print(f"  [dry] {date}  from meetings/src/{date}.md")
+                continue
+            rc = run_add_meeting(src, [], write_source=True)
+            if rc == 0:
+                successes += 1
+                print(f"  [ok ] {date}  from meetings/src/{date}.md")
+                if chatter:
+                    review_notes.append(f"`meetings/{date}.html`: {'; '.join(chatter)}")
+            else:
+                failures.append((date, f"add_meeting rc={rc}"))
+                print(f"  [fail] {date}  add_meeting exited {rc}", file=sys.stderr)
+            continue
+
         # Try each candidate on this date (longest duration first) until one has
         # non-empty content - Zoom often produces short fragment summaries when
         # a recording was stopped/restarted.
@@ -741,7 +872,7 @@ def main() -> int:
             print(f"  [dry] {date}  tags={tags}  md={md_path.name}")
             continue
 
-        rc = run_add_meeting(md_path, tags)
+        rc = run_add_meeting(md_path, tags, write_source=writes_source(date, existing, sources))
         if rc == 0:
             successes += 1
             print(f"  [ok ] {date}  tags={tags}")

@@ -376,6 +376,7 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 | `update-news.yml`, `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
 | `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
 | `normalize-urls.yml`, `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
+| `rebuild-recaps.yml` | `csoh-ci` App | n/a | no: one commit to the `publish-meeting-recaps` pull request branch, which a human reviews and merges |
 | `weekly-docs-review.yml` | `csoh-ci` App for the mechanical fixes; the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` for the model job; `issues: write` for the tracking issue | n/a | PR that a human reviews and merges |
 | `security-impact-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the review job; `pull-requests: write` in the separate comment job | n/a | no |
 | `deploy.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` for OIDC, in the three publish jobs only) | keyless OIDC under `environment: production` (GCP WIF, AWS IAM role, Azure federated credential), plus the stored Cloudflare purge token | no |
