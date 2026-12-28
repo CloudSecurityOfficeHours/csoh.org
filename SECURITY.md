@@ -198,6 +198,7 @@ fails validation. The MTA-STS policy file lives in the same directory.
 - `manifest.json`, PWA "Add to Home Screen" metadata
 - `meetings-search-index.json`, the meetings.html full-text search index (`meetings.js`)
 - `search-index.json`, the site-wide search index, lazy-loaded by `search-init.js`
+- `glossary-usage.json`, the glossary's "Used on N pages" lists (`glossary.js`)
 - `resources-index.json`, the resources hub's search index and `#card-` link forwarding (`resources-hub.js`)
 
 Both lists have to name a file. If the filter does not, the file is never

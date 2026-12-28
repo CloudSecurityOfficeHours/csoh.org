@@ -142,6 +142,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 | `feed.xml`, `recaps.xml` | The news feed (written by `update_news.py`) and the recap feed (written by `tools/generate_recaps_rss.py`). |
 | `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json` | Files for crawlers, language models and browsers. |
 | `search-index.json`, `meetings-search-index.json`, `resources-index.json` | Generated search indexes. The deploy rebuilds them, so do not edit them. |
+| `glossary-usage.json` | The glossary's "Used on N pages" lists, written by `tools/sync_glossary_usage.py`. Commit it with `glossary.html`. |
 | `search-synonyms.json`, `preview-mapping.json` | Inputs: acronym expansions for search, and which preview image belongs to which resource URL. |
 | `csoh.ics`, `security.txt`, `.well-known/` | The recurring session as a calendar file, and the security contact at its two standard addresses. |
 

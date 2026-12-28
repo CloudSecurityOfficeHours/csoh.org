@@ -210,6 +210,6 @@ Each cell is `Performance / Accessibility / Best Practices / SEO` (out of 100). 
 - **CrUX / Core Web Vitals** - real-user LCP, INP, CLS (the lab scores above are synthetic; CrUX appears in PSI's "Discover what your real users are experiencing" panel once enough traffic accumulates)
 - **Bing Webmaster Tools** - secondary search source
 
-A report link labeled `report v2` was scored by a stricter method than the plain `report` rows above it, so compare scores only within a label.
+The report link's label (`report`, `report v2`, `report v3`) names the scoring method. Compare scores only within a label.
 
 The scores in this scorecard measure on-site/codebase health. Search Console measures actual ranking outcomes. Both matter.

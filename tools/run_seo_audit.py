@@ -64,7 +64,9 @@ SIZED_BY_CSS = {"resource-preview"}
 
 TITLE_RANGE = (30, 65)
 DESC_RANGE = (100, 165)
-MAX_HTML_BYTES = 500_000
+# Googlebot reads only the first 2 MB of a page. Warn at half of that, while
+# there is still time to act.
+MAX_HTML_BYTES = 1_000_000
 # The first few images can be above the fold, where lazy loading delays LCP.
 EAGER_IMAGES_OK = 3
 GENERIC_ALTS = {"preview", "image", "img", "photo", "picture", "screenshot", "thumbnail"}
@@ -78,7 +80,7 @@ MAX_DEDUCTION = {"critical": 60, "warning": 20, "opportunity": 0}
 # The report link text names the scoring method. Rows are only compared with
 # rows that carry the same label, so a change of method is never reported as a
 # regression. Change it whenever the checks or the scoring change.
-METHOD_LABEL = "report v2"
+METHOD_LABEL = "report v3"
 
 REGRESSION_THRESHOLD = 2
 

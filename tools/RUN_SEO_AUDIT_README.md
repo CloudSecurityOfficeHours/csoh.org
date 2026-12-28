@@ -28,7 +28,7 @@ It covers what a script can decide. Whether a page answers what people search fo
 - images with no `width`/`height`, unless their class is in `SIZED_BY_CSS`
 - images after the first three that are not lazy-loaded
 - a render-blocking script in `<head>`
-- HTML over 500 KB before compression
+- HTML over 1 MB before compression, half of the [2 MB Googlebot reads](https://developers.google.com/search/blog/2026/03/crawler-blog-post)
 - generic alt text such as "Preview", or no `lang` on `<html>`
 - a page no other page links to, or one missing from the sitemap, unless it is in `UNLINKED_OK`
 

@@ -112,9 +112,9 @@ deploy.
 | JSON | all of the above, plus `tools/site-publish.filter` and `nginx.conf` |
 | Anything under `/.well-known/` | nothing extra, but verify against production (see below) |
 
-`site-publish.filter` and `nginx.conf` both block `*.json` except five named
+`site-publish.filter` and `nginx.conf` both block `*.json` except six named
 files (`manifest`, `preview-mapping`, `meetings-search-index`, `search-index`,
-`resources-index`).
+`resources-index`, `glossary-usage`).
 Neither exists on localhost, so a missing entry passes every local check and
 every CI gate, and fails only in production. The tell is mixed status codes:
 404 from S3/Azure (never staged) and 403 from GCP (in the image, refused by
@@ -491,7 +491,7 @@ never hand-edit the output.
 | Next-session date and `Event` markup | `tools/sync_next_session.py` | none, runs as a fixer |
 | Recap recording links + `VideoObject` | `tools/sync_recap_videos.py` | `--check` in `validate-html.yml` |
 | "Latest recap" link on sessions.html (`data-latest-recap`) | `tools/sync_latest_recap.py`, run by `add_meeting.py` | `--check` in `validate-html.yml` |
-| Glossary "Used on N pages" lists (`<dd class="term-usage">`) | `tools/sync_glossary_usage.py`, after `crosslink_pages.py` | `--check` in `validate-html.yml` |
+| Glossary "Used on N pages" lists (`<dd class="term-usage">`, and `glossary-usage.json`, which `glossary.js` reads when one is opened) | `tools/sync_glossary_usage.py`, after `crosslink_pages.py` | `--check` in `validate-html.yml` |
 | How-to deck links and slide preview (`data-howto-deck`) on howto/ pages, and the deck strip and slide preview on their cloud-security-how-to.html cards (`data-howto-hub-deck`) | `tools/build_howto_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
 | Breach deck links (`data-breach-deck`) on breaches/ pages, and the deck strip and slide preview on their breach-timeline.html cards (`data-breach-hub-deck`) | `tools/build_breach_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
 | Topic deck links and slide preview (`data-topic-deck`) on topic pages (topics.html cards plus `EXTRA_PAGES` in the tool), and the same strip on their topics.html cards and on the role cards of cloud-security-careers.html (`data-topic-hub-deck`) | `tools/build_topic_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
