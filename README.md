@@ -914,7 +914,7 @@ csoh.org/
 ├── update_news.py              # News aggregation script (63 RSS feeds, runs every 3 hours)
 ├── update_sri.py               # Updates SRI hashes & cache-bust params across HTML files
 │
-├── .github/workflows/          # 23 CI/CD workflows (see "How Automation Works" below)
+├── .github/workflows/          # 24 CI/CD workflows (see "How Automation Works" below)
 │
 ├── seo-audits/                 # SEO audit reports + SCORECARD.md (excluded from deploy filters)
 ├── preview-mapping.json        # Metadata for resource previews
@@ -1180,7 +1180,7 @@ The homepage opens with three doors and the next-session strip. There is no reso
 
 This site uses **GitHub Actions workflows** to automate all major site updates. Every workflow file is commented line by line. They double as the teaching material behind [github-actions.html](https://csoh.org/github-actions.html), so read them if you want the full story.
 
-The table below covers 18 of the <!--count:workflows-->23<!--/count-->. The five not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `weekly-docs-review` (rotating accuracy review, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->23<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
+The table below covers 18 of the <!--count:workflows-->24<!--/count-->. The six not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `rebuild-recaps` (re-renders that PR when a recap's source file is edited), `weekly-docs-review` (rotating accuracy review, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->24<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
 
 **Content automation (writes to the site)**
 

@@ -193,6 +193,22 @@ def validate_sources(repo: Path, dates: list[str]) -> list[tuple[str, str]]:
     return errors
 
 
+def keep_social_image(repo: Path, iso: str) -> bool:
+    """Point a recap's og:image and twitter:image at its own card.
+
+    add_meeting.py renders a recap from the newest page's markup and leaves
+    the image tags as it found them, so a re-rendered recap that is not the
+    newest names another recap's card. When this recap has a card, name it.
+    The picture itself is redrawn only by --og. True when the page changed."""
+    card = f"img/og/meetings/{iso}.jpg"
+    page = repo / "meetings" / f"{iso}.html"
+    if not (repo / card).is_file() or not page.is_file():
+        return False
+    import generate_meeting_og_images
+
+    return generate_meeting_og_images.update_html_meta(page, card)
+
+
 def downstream_commands(pages: list[str], og: bool) -> list[list[str]]:
     """Each step as a script path, relative to the repo, and its arguments."""
     steps = DOWNSTREAM + ([OG_STEP] if og else [])
@@ -264,6 +280,7 @@ def rebuild(dates: list[str], og: bool) -> int:
         if rc != 0:
             _annotate("error", rel, f"add_meeting.py exited {rc}")
             return rc
+        keep_social_image(REPO_ROOT, iso)
     return run_downstream([f"meetings/{iso}.html" for iso in dates], og)
 
 
@@ -365,6 +382,21 @@ def run_self_test() -> int:
               "carry over: a source already in the checkout is not overwritten")
         check(carry_over(repo, "no-such-ref") == [],
               "carry over: no such branch means there is nothing to carry")
+
+        # add_meeting.py renders a recap from the newest page's markup, social
+        # image included, so a re-rendered recap can name another recap's card.
+        head = ('<meta property="og:image" content="https://csoh.org/img/og/meetings/2026-01-02.jpg">\n'
+                '<meta name="twitter:image" content="https://csoh.org/img/og/meetings/2026-01-02.jpg">\n')
+        put("meetings/2026-01-09.html", head)
+        check(not keep_social_image(repo, "2026-01-09")
+              and (repo / "meetings/2026-01-09.html").read_text(encoding="utf-8") == head,
+              "control: a recap with no card of its own keeps the image it has")
+        put("img/og/meetings/2026-01-09.jpg", "jpg")
+        check(keep_social_image(repo, "2026-01-09")
+              and (repo / "meetings/2026-01-09.html").read_text(encoding="utf-8").count(
+                  "https://csoh.org/img/og/meetings/2026-01-09.jpg") == 2,
+              "social image: a re-rendered recap points at its own card when it has one")
+        check(not keep_social_image(repo, "2026-01-09"), "control: a second pass changes nothing")
 
     names = [[Path(c[0]).name, *c[1:]] for c in downstream_commands(["meetings/2026-01-09.html"], og=False)]
     check(names == [

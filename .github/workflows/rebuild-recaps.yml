@@ -1,0 +1,200 @@
+# =============================================================================
+# Rebuild Meeting Recaps
+# -----------------------------------------------------------------------------
+# The second half of the recap review. publish-recaps.yml opens a pull request
+# with each new recap and, beside it, one source file:
+#
+#   meetings/src/YYYY-MM-DD.md
+#
+# That file holds the recap's headline, tags, quick recap and topics. It is the
+# only place a reviewer edits. When a push to the pull request branch changes
+# one, this workflow renders everything generated from it again (the recap
+# page, its card on meetings.html, recaps.xml, the meetings search index, the
+# blocks on topic pages, the social card) and pushes the result back as one
+# commit.
+#
+# WHY NOT EDIT THE HTML. A recap's headline is written into about nine files.
+# Changing some and missing others leaves the page, the card, the feed and the
+# social card disagreeing, and nothing fails. One source and one rebuild cannot
+# disagree.
+#
+# WHAT IT TRUSTS. The trigger is a push to one branch of this repository, which
+# takes write access. A pull request from a fork cannot reach it. The text of a
+# source file is data: tools/add_meeting.py escapes it into HTML and JSON, and
+# nothing in this file puts it on a command line or into an annotation.
+#
+# IT CANNOT LOOP. The commit this workflow pushes is made with the csoh-ci App
+# token, and the job below does not run for pushes by that App. If that test
+# ever stops matching, the cost is one more run that finds nothing to change
+# and pushes nothing.
+# =============================================================================
+
+name: Rebuild Meeting Recaps
+
+# -----------------------------------------------------------------------------
+# §1 - Triggers
+# -----------------------------------------------------------------------------
+on:
+  push:
+    # The branch publish-recaps.yml opens its pull request from. A recap is
+    # edited there and nowhere else: once it merges, its page is the text of
+    # record and its source file is deleted by the next publish run.
+    branches:
+      - publish-meeting-recaps
+    # GitHub's `*` does not match `/`, so this is the source files and nothing
+    # under them.
+    paths:
+      - 'meetings/src/*.md'
+  # Manual button, for running a rebuild again after a failed one. Choose the
+  # publish-meeting-recaps branch in the "Use workflow from" menu; on any other
+  # branch the job is skipped.
+  workflow_dispatch:
+
+# -----------------------------------------------------------------------------
+# §2 - Permissions
+# Read-only on the built-in token; the write path is the csoh-ci App token.
+# -----------------------------------------------------------------------------
+permissions:
+  contents: read
+
+# -----------------------------------------------------------------------------
+# §3 - Concurrency
+# The same group as publish-recaps.yml. Both write the publish-meeting-recaps
+# branch, and the publish run replaces it outright, so they take turns. Two
+# quick edits also queue instead of racing. A group holds one waiting run: a
+# third arrival replaces the one already waiting, which is fine here because
+# every run rebuilds from the branch as it is when the run starts.
+# -----------------------------------------------------------------------------
+concurrency:
+  group: publish-recaps
+  cancel-in-progress: false
+
+# -----------------------------------------------------------------------------
+# §4 - Jobs and steps
+# -----------------------------------------------------------------------------
+jobs:
+  rebuild-recaps:
+    # Two conditions. The branch test matters for the manual button, which can
+    # be pointed at any branch. The actor test skips pushes made by the csoh-ci
+    # App: the branch that publish-recaps.yml creates, and this job's own
+    # commit, both of which are already built.
+    if: >-
+      github.ref == 'refs/heads/publish-meeting-recaps' &&
+      github.actor != 'csoh-github-ci[bot]'
+    # Pinned to the same image as publish-recaps.yml and update-counts.yml. All
+    # three render OG cards from tools/og/template.html, whose system font
+    # stacks resolve differently on a different image. Move them together.
+    runs-on: ubuntu-24.04
+    # Cap the run. The GitHub default is 360 minutes, so a job that
+    # hangs on a network call burns six hours and, where it holds a
+    # concurrency lock, blocks everything queued behind it for the same
+    # six. Sized to the work, not to the worst case imaginable.
+    timeout-minutes: 20
+
+    steps:
+      # Short-lived installation token from the csoh-ci GitHub App. A push made
+      # with it starts the pull request's checks (Lint, Validate HTML) on the
+      # rebuilt commit; a push made with the built-in GITHUB_TOKEN would not,
+      # and the pull request would show an unchecked head commit.
+      - name: Mint installation token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
+          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
+          # Ask for less than the App holds. Naming any `permission-*` input
+          # limits the token to the ones named: this job pushes one commit to
+          # one branch.
+          permission-contents: write
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # The branch as it is now, not the commit that started the run. A
+          # run that waited behind another one then starts from that run's
+          # commit, and its own push is a fast-forward.
+          ref: publish-meeting-recaps
+          # Full history, so origin/main is here. The rebuild tool decides
+          # which recaps are under review by asking whether main has their
+          # page, and stops if it cannot ask.
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+
+      # Render every recap under review from its source file, then everything
+      # downstream of the recaps. The tool reads every source before it writes
+      # anything: a file it cannot read (no "## Quick recap" heading, a title
+      # that names another date) fails the step with an error annotation on
+      # that file, and the branch is left as the reviewer pushed it.
+      - name: Rebuild recaps from their source files
+        run: python3 tools/rebuild_recaps.py
+
+      # The page of each recap under review, one per line, for the card step.
+      # Built by the tool from the dates in the source file names.
+      - name: List the rebuilt recap pages
+        id: pages
+        run: |
+          set -euo pipefail
+          PAGES="$(python3 tools/rebuild_recaps.py --list-pages | tr '\n' ' ')"
+          echo "pages=$PAGES" >> "$GITHUB_OUTPUT"
+          echo "Rebuilt: ${PAGES:-none}"
+
+      # The social card shows the headline, so it is redrawn too. This needs a
+      # headless browser, the heaviest and most brittle dependency here.
+      #
+      # DELIBERATELY NON-BLOCKING, as in publish-recaps.yml. A card that still
+      # shows the old headline is a cosmetic problem; losing the rebuilt text
+      # over a Chromium hiccup would not be. The failure is recorded in the run
+      # and the commit step reports it.
+      - name: Regenerate OG cards for the rebuilt recaps
+        id: og
+        if: steps.pages.outputs.pages != ''
+        continue-on-error: true
+        env:
+          PAGES: ${{ steps.pages.outputs.pages }}
+        run: |
+          set -euo pipefail
+          # Pinned to the version the other Playwright jobs use. An unpinned
+          # install runs whatever was published most recently, in a job that
+          # holds the push token.
+          pip install 'playwright==1.59.0'
+          playwright install --with-deps chromium
+          # One argv entry per page. Reading into an array splits on IFS only,
+          # with no pathname expansion.
+          IFS=' ' read -r -a PAGE_ARGS <<< "$PAGES"
+          python3 tools/generate_meeting_og_images.py --pages "${PAGE_ARGS[@]}"
+
+      # Push the result to the pull request branch.
+      #
+      # The message carries no CI-skip token (see CLAUDE.md, "Never put a
+      # CI-skip token in a commit message"): the pull request's checks have to
+      # run on this commit.
+      - name: Commit and push the rebuilt files
+        env:
+          OG_OUTCOME: ${{ steps.og.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OG_OUTCOME" = "failure" ]; then
+            echo "::warning::The social cards were not regenerated; they may show the old headline. Run tools/generate_meeting_og_images.py --pages for the recaps in this pull request."
+          fi
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The generated files already match the source files; nothing to push."
+            exit 0
+          fi
+          # Identify the commit as the standard github-actions bot, as the
+          # other workflows that commit do.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # `git add -u` stages every tracked file the rebuild rewrote, which
+          # can be any topic page or count-bearing doc. The explicit paths
+          # pick up a file that is new, such as a recap's first social card.
+          git add -u
+          git add -- meetings img/og/meetings
+          git commit -m "content: rebuild meeting recaps from edited sources"
+          # A plain push. If the branch moved while this ran, the push is
+          # refused and the step fails; the newer push started its own run.
+          git push origin HEAD:publish-meeting-recaps
