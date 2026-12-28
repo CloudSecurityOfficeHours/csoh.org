@@ -449,7 +449,7 @@ Content that arrives on a timer is documented beside the tool that fetches it:
 
 ## SEO Conventions
 
-The site is written to be found by people searching for cloud security topics, and the conventions below keep it that way. `tools/run_seo_audit.py` checks the mechanical ones every week (title and description length, canonical, a single `<h1>`, the social card). The rest are checked by review, so follow them when adding pages or editing existing ones.
+The site is written to be found by people searching for cloud security topics, and the conventions below keep it that way. `tools/run_seo_audit.py` checks the mechanical ones every week (title and description, canonical, heading order, the social card, JSON-LD validity, page weight, sitemap agreement). The rest are checked by review, so follow them when adding pages or editing existing ones.
 
 ### Page metadata
 

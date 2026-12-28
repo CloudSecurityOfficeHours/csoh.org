@@ -945,7 +945,7 @@ csoh.org/
 │       ├── azure/              # Blob static-website origin, federated identity
 │       └── cloudflare/         # Edge: zone, rules, active/active load balancer + health checks
 │
-├── docs/                       # EDITORIAL_STANDARDS.md (the writing standard), agent-lessons.md (rules for agent sessions),
+├── docs/                       # EDITORIAL_STANDARDS.md (the writing standard), agent-lessons.md (rules for agent sessions), weekly-seo-review.md (the weekly review procedure),
 │                               #   superpowers/ (plans and specs from past build-outs)
 ├── CLAUDE.md                   # Repo gotchas for humans and agents working here
 ├── AGENTS.md                   # Short pointer: read and follow CLAUDE.md
@@ -1378,9 +1378,9 @@ Runs `tools/check_pagespeed.py` against `https://csoh.org/`, mobile + desktop in
 
 **`run-seo-audit.yml`, Mondays 14:15 UTC**
 
-Runs `tools/run_seo_audit.py`, a deterministic structural SEO audit across every indexable HTML page (top-level + `breaches/` + `breaches/beginner/` + `portfolio/` + `meetings/` + `homelab/` + `howto/`; the script counts them at runtime via `AUDITED_SUBDIRS`). Mirrors the mechanical checks the `/seo-audit` skill does: canonical, title 30-65 chars, meta description 100-165 chars, og:image ≠ banner.png, full Twitter Card, single H1, robots meta, JSON-LD presence, image alt coverage, `<html lang>`. Writes a per-day report under `seo-audits/YYYY-MM-DD.md` and appends a row to the Internal SEO audit table. Stdlib-only, no API costs, no LLM calls.
+Runs `tools/run_seo_audit.py`, a deterministic structural SEO audit across every indexable HTML page, plus `robots.txt`, `sitemap.xml`, `manifest.json` and `feed.xml`. It checks titles and descriptions (length and duplicates), canonical, social cards, heading order, JSON-LD validity, image dimensions and lazy loading, page weight, unlinked pages, and sitemap agreement. Writes a per-day report under `seo-audits/YYYY-MM-DD.md` and appends a row to the Internal SEO audit table. Stdlib-only, no API costs, no LLM calls.
 
-For qualitative depth (internal-linking strategy, content depth, AI visibility, topical authority) that the deterministic script can't reason about, invoke `/seo-audit` from Claude Code manually and add a row off-cycle.
+What the script can't judge (search intent, content depth, internal-linking strategy) is covered by the [weekly SEO review](docs/weekly-seo-review.md), which reads a few pages in depth each week.
 
 **Full docs:** [tools/CHECK_PAGESPEED_README.md](tools/CHECK_PAGESPEED_README.md), [tools/RUN_SEO_AUDIT_README.md](tools/RUN_SEO_AUDIT_README.md).
 

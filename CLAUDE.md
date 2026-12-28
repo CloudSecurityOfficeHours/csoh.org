@@ -148,21 +148,20 @@ say so rather than implying nginx checked it.
 ### A new page subdirectory has to be registered in several places
 
 `tools/sync_chrome.py` (`active_href_for()`: which nav item its pages
-highlight) · `tools/run_seo_audit.py` (`AUDITED_SUBDIRS`) · `.lychee.toml` ·
+highlight) · `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
 (`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md` and the
 project tree in `README.md` (`check_readme_coverage.py` fails without either).
 The search, cross-link and sitemap entries
 are judgement calls: `homelab/` and `portfolio/` are search-indexed as `guide`
-but deliberately excluded from glossary cross-linking. The SEO audit averages
-over what it audits, so an unregistered directory never lowers the score.
+but deliberately excluded from glossary cross-linking.
 
 A tool that keeps its own list of page directories passes a new directory
 without reading it. Tools that mean "every page" call `site_pages()` in
 `tools/site_pages.py` instead, which asks git for every `.html` file outside
 `tools/`. `sync_chrome.py`, `check_csp.py`, `check_svg_dimensions.py`,
 `check_all_site_urls.py`, `sync_counts.py`, `sync_glossary_usage.py`,
-`sync_attack_maps.py` and `wrap_img_webp.py` do; when you touch a tool that still globs directories by
+`sync_attack_maps.py`, `run_seo_audit.py` and `wrap_img_webp.py` do; when you touch a tool that still globs directories by
 name, move it over.
 
 ---

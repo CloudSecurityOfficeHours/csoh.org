@@ -171,7 +171,8 @@ jobs:
       # filter to non-PSI rows (PageSpeed rows have " / " in their cells)
       # because the audit only compares against prior Internal-audit scores.
       # The actual regression decision is made inside run_seo_audit.py (which
-      # compares against the previous `-auto-N.md` row), not from this output.
+      # compares against the last row from the same scoring method), not from
+      # this output.
       - name: Snapshot previous score
         id: prev
         run: |
@@ -203,10 +204,10 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-      # Run the audit. Exit code 1 means the score dropped by >=2 points vs
-      # the previous auto-generated row (a regression) - we capture that into a
-      # step output but DON'T fail the job, so the PR still opens and the issue
-      # still files.
+      # Run the audit. Exit code 1 means a regression: the score dropped by 2
+      # or more points, or critical issues rose, against the previous row from
+      # the same scoring method. We capture that into a step output but
+      # DON'T fail the job, so the PR still opens and the issue still files.
       - name: Run SEO audit
         id: audit
         run: |
@@ -251,31 +252,38 @@ jobs:
           text = open('seo-audits/SCORECARD.md').read()
           rows = [line for line in text.splitlines()
                   if re.match(r'^\| \d{4}-\d{2}-\d{2}\s*\|', line) and ' / ' not in line]
+          # The report link text ("[report v2](...)") names the scoring
+          # method. Scores from different methods can't be compared, so keep
+          # only the rows that share the newest row's label.
+          def label(r):
+              m = re.search(r'\[([^\]]*)\]\(', r)
+              return m.group(1) if m else ''
+          rows = [r for r in rows if label(r) == label(rows[-1])]
           # Need at least two rows (a before and an after) to describe a drop.
           if len(rows) < 2:
               print('only one audit row - no regression body to write'); exit(0)
           # The second-to-last row is the previous run; the last is this run.
           prev, new = rows[-2], rows[-1]
-          # Pull the date and the first number (the overall score) out of a
-          # "| date | score | ... |" markdown table row.
+          # Pull the date, the overall score, the critical count and the report
+          # link out of a scorecard table row.
           def parse(r):
               cells = [c.strip() for c in r.strip('|').split('|')]
               date = cells[0]
               overall_m = re.search(r'(\d+)', cells[1])
               overall = int(overall_m.group(1)) if overall_m else 0
-              return date, overall
-          # pd/ps = previous date/score, nd/ns = new date/score.
-          pd, ps = parse(prev)
-          nd, ns = parse(new)
+              return date, overall, cells[7], cells[9]
+          # pd/ps/pc = previous date/score/critical count, nd/ns/nc = new.
+          pd, ps, pc, _ = parse(prev)
+          nd, ns, nc, link = parse(new)
+          report = re.search(r'\(([^)]*)\)', link).group(1)
           # Compose the markdown that will become the GitHub issue body.
           # {ns - ps:+d} formats the delta with an explicit +/- sign.
           body = (
-              f"SEO audit overall score dropped vs the previous run.\n\n"
-              f"**Previous** ({pd}): **{ps}/100**\n"
-              f"**Current**  ({nd}): **{ns}/100**\n"
+              f"The SEO audit regressed: the overall score dropped by 2 or more points, or critical issues rose.\n\n"
+              f"**Previous** ({pd}): **{ps}/100**, {pc} critical\n"
+              f"**Current**  ({nd}): **{ns}/100**, {nc} critical\n"
               f"**Delta**: {ns - ps:+d}\n\n"
-              f"See the new report at "
-              f"`seo-audits/{nd}.md` (or `seo-audits/{nd}-auto-N.md` if multiple runs today).\n\n"
+              f"See the new report at `seo-audits/{report}`.\n\n"
               f"Full scorecard: "
               f"[seo-audits/SCORECARD.md](https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/seo-audits/SCORECARD.md)\n"
           )

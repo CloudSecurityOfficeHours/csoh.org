@@ -169,7 +169,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Choosing a way to contribute, and the pull request basics. |
 | [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md), [CONTRIBUTING_CTFS.md](CONTRIBUTING_CTFS.md), [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md) | Adding a resource, a CTF, or a breach kill chain. |
 | [CLAUDE.md](CLAUDE.md) | The rules that fail silently, with reasons and checks. Written for coding agents and useful to any maintainer. [AGENTS.md](AGENTS.md) points to it. |
-| [docs/EDITORIAL_STANDARDS.md](docs/EDITORIAL_STANDARDS.md), [docs/agent-lessons.md](docs/agent-lessons.md) | The writing standard, and working rules for agent sessions. |
+| [docs/EDITORIAL_STANDARDS.md](docs/EDITORIAL_STANDARDS.md), [docs/agent-lessons.md](docs/agent-lessons.md), [docs/weekly-seo-review.md](docs/weekly-seo-review.md) | The writing standard, working rules for agent sessions, and the weekly SEO review procedure. |
 | [SECURITY.md](SECURITY.md) | The security model, and how to report a vulnerability. |
 | [tools/README.md](tools/README.md) and the `tools/*_README.md` files | What each script does and how to run it. |
 | [infra/README.md](infra/README.md) | The cloud infrastructure, its cost and its runbooks. |
