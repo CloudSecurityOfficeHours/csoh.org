@@ -5,8 +5,13 @@ Keep the card finder on breach-timeline.html in step with its breach cards.
 The timeline's cards are written by hand, one `<li class="breach-card">` per
 kill chain. This tool reads them and renders a card finder
 (tools/card_finder.py, card-finder.js) between the page's two marker
-comments: a search field and an index of every kill chain by incident year,
-each entry linking its card's id.
+comments: a search field and an index of every kill chain by incident year.
+Each entry opens the kill chain itself, not its card: the name links the
+beginner version, breaches/beginner/<slug>.html, with a "Technical" link to
+breaches/<slug>.html beside it. A chain with no beginner version has one link,
+to the technical page. tools/sync_beginner_links.py applies the same rule to
+the rest of the page. Adding a beginner page therefore puts the index out of
+step until this tool runs.
 
     <!--breach-index:start-->
     ...generated...
@@ -24,9 +29,10 @@ names no victim industry has none.
 
 A card that the index leaves out is one that searching cannot find, so
 `--check` (in validate-html.yml) fails when the finder is out of step with the
-cards (including its buttons), and also when a card has no id or no title,
-two cards share an id, a card's industries line names an unknown industry,
-repeats one, or is not in its exact form, or no cards can be read at all.
+cards (including its buttons), and also when a card has no id, no title or no
+kill chain link, two cards share an id, a card's industries line names an
+unknown industry, repeats one, or is not in its exact form, or no cards can be
+read at all.
 
 The generated text sits in links and `no-glossary` spans, where
 tools/crosslink_pages.py does not link glossary terms, so a cross-linking run
@@ -56,6 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from breach_industries import INDUSTRIES, read_line, render_line, synonym_map  # noqa: E402
 from card_finder import Entry, group_by_year, render_finder, splice  # noqa: E402
+from sync_beginner_links import fix_links, has_beginner  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 PAGE = "breach-timeline.html"
@@ -68,6 +75,7 @@ END = "<!--breach-index:end-->"
 CARD_RE = re.compile(r'<li\b([^>]*\bclass="breach-card"[^>]*)>(.*?)</li>', re.S)
 ID_RE = re.compile(r'\bid="([^"]+)"')
 TITLE_RE = re.compile(r'<h2\b[^>]*\bclass="breach-card-title"[^>]*>(.*?)</h2>', re.S)
+CHAIN_HREF_RE = re.compile(r'\bhref="breaches/(?:beginner/)?([a-z0-9][a-z0-9-]*)\.html"')
 YEAR_RE = re.compile(r'<span\b[^>]*\bclass="inc-year"[^>]*>\s*(\d{4})\s*</span>')
 
 
@@ -76,7 +84,7 @@ def plain(fragment: str) -> str:
     return " ".join(htmllib.unescape(re.sub(r"<[^>]+>", "", fragment)).split())
 
 
-def collect(page_html: str) -> tuple[list[Entry], list[str], list[str], list[str]]:
+def collect(page_html: str, root: Path) -> tuple[list[Entry], list[str], list[str], list[str]]:
     """One entry per card, in page order; a finding for each card that cannot
     be indexed or whose industries line is wrong; every industry the cards
     carry, alphabetical; and the ids of cards with no industries line."""
@@ -102,7 +110,14 @@ def collect(page_html: str) -> tuple[list[Entry], list[str], list[str], list[str
             continue
         name = plain(title.group(1)).split(" - ", 1)[0].strip()
         year = YEAR_RE.search(body)
-        entries.append(Entry(cid.group(1), name, year.group(1) if year else ""))
+        chain = CHAIN_HREF_RE.search(body)
+        if not chain:
+            findings.append(f"{where}: links no kill chain page, so the index has nowhere to send a reader")
+            continue
+        technical = f"breaches/{chain.group(1)}.html"
+        beginner = f"breaches/beginner/{chain.group(1)}.html" if has_beginner(root, chain.group(1)) else ""
+        entries.append(Entry(cid.group(1), name, year.group(1) if year else "",
+                             beginner or technical, technical if beginner else ""))
         labels, line_findings = read_line(body)
         findings += [f"{where}: {f}" for f in line_findings]
         industries.update(labels)
@@ -142,7 +157,7 @@ def sync(root: Path, check: bool) -> int:
     except OSError as e:
         print(f"FINDING: {e}")
         return 1
-    entries, findings, industries, untagged = collect(raw)
+    entries, findings, industries, untagged = collect(raw, root)
     for f in findings:
         print(f"FINDING: {f}")
     if untagged:
@@ -198,6 +213,8 @@ def self_test() -> int:
 
     with tempfile.TemporaryDirectory() as t:
         root = Path(t)
+        (root / "breaches" / "beginner").mkdir(parents=True)
+        (root / "breaches" / "beginner" / "new.html").write_text("x", encoding="utf-8")
         (root / PAGE).write_text(_page(cards), encoding="utf-8")
         expect(sync(root, check=True) == 1, "a stale index fails --check")
         expect(sync(root, check=False) == 0, "a rewrite succeeds")
@@ -208,8 +225,21 @@ def self_test() -> int:
         expect("<p>Before.</p>" in first and "stale" not in first and first.count('class="breach-card"') == 4,
                "only the region between the markers is replaced")
         expect("\n        <div class=\"card-finder\"" in first, "the region takes the start marker's indent")
-        expect('<a href="#new">A &amp; &lt;B&gt;</a>' in first, "the name stops at the first ' - ' and is escaped once")
-        expect('<a href="#old">No Stages Here</a>' in first, "a title with no stages is used whole")
+        expect('<li data-finder-card="new"><a href="breaches/beginner/new.html">A &amp; &lt;B&gt;</a> '
+               '<a class="card-finder-alt" href="breaches/new.html" data-technical '
+               'aria-label="Technical version: A &amp; &lt;B&gt;">Technical</a></li>' in first,
+               "an entry opens the beginner page, with the technical page beside it; the name stops at "
+               "the first ' - ' and is escaped once")
+        expect('<li data-finder-card="old"><a href="breaches/old.html">No Stages Here</a></li>' in first,
+               "a chain with no beginner page has one link, to the technical page; a title with no stages is used whole")
+        expect('href="#' not in first, "no entry links a card on the page")
+        expect(fix_links(first, root).count("card-finder-alt") == 1
+               and re.findall(r"<li data-finder.*", fix_links(first, root)) == re.findall(r"<li data-finder.*", first),
+               "sync_beginner_links.py leaves the index as this tool writes it")
+
+        (root / "breaches" / "beginner" / "old.html").write_text("x", encoding="utf-8")
+        expect(sync(root, check=True) == 1, "a new beginner page fails --check until the tool runs")
+        (root / "breaches" / "beginner" / "old.html").unlink()
         expect('<div class="card-finder-filter is-hidden"' in first and 'id="breachSearch"' in first
                and 'data-finder-text=".breach-card-meta, .breach-card-title, .breach-card-summary, .industries-hit"'
                in first,
@@ -220,7 +250,7 @@ def self_test() -> int:
                                  encoding="utf-8")
         expect(sync(root, check=True) == 1, "a card added by hand fails --check until the tool runs")
         sync(root, check=False)
-        expect('<a href="#added">Added</a>' in (root / PAGE).read_text(encoding="utf-8"),
+        expect('<a href="breaches/added.html">Added</a>' in (root / PAGE).read_text(encoding="utf-8"),
                "a rewrite picks up the added card")
 
         # Each way a card can fail to be indexed is a finding.
@@ -230,6 +260,9 @@ def self_test() -> int:
         expect(sync(root, check=False) == 1, "two cards sharing an id is a finding")
         (root / PAGE).write_text(_page(_card("a", "2026", "")), encoding="utf-8")
         expect(sync(root, check=False) == 1, "a card with no title is a finding")
+        (root / PAGE).write_text(_page(_card("a", "2026", "A - S").replace('href="breaches/a.html"', 'href="x.html"')),
+                                 encoding="utf-8")
+        expect(sync(root, check=False) == 1, "a card that links no kill chain page is a finding")
         (root / PAGE).write_text(_page('<li class="other">x</li>\n'), encoding="utf-8")
         expect(sync(root, check=False) == 1, "a page with no readable cards is a finding")
         (root / PAGE).write_text("<main></main>\n", encoding="utf-8")
@@ -281,8 +314,9 @@ def self_test() -> int:
 
     # A card with other attributes, in another order, is still read.
     entries, _, _, _ = collect('<li data-x="1" id="q" class="breach-card"><span class="inc-year">2023</span>'
-                               '<h2 data-y="2" class="breach-card-title">Q - S</h2></li>')
-    expect(entries == [Entry("q", "Q", "2023")], "cards with other attributes are still read")
+                               '<h2 data-y="2" class="breach-card-title">Q - S</h2>'
+                               '<a href="breaches/beginner/q1.html">x</a></li>', Path("/nonexistent"))
+    expect(entries == [Entry("q", "Q", "2023", "breaches/q1.html")], "cards with other attributes are still read")
 
     # Grouping (tools/card_finder.py), shared with the deck list page.
     def e(i: str, y: str) -> Entry:
@@ -307,7 +341,7 @@ def self_test() -> int:
         keys_to_slug, keys = cl.load_glossary_terms()
         patterns = cl.build_term_regexes(keys)
         words = " ".join(keys)
-        region = "\n".join(render_region([Entry("p", words, words), Entry("q", words, "")], list(INDUSTRIES)))
+        region = "\n".join(render_region([Entry("p", words, words, "a.html", "b.html"), Entry("q", words, "")], list(INDUSTRIES)))
         expect(region.count("data-finder-query=") == len(INDUSTRIES),
                "the probe region includes a button for every industry")
         masked, _ = cl.mask_skip_zones(region)

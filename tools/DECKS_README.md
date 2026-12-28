@@ -449,8 +449,8 @@ Each public folder should hold exactly the decks in its `published.json`.
 each, between its `<!--breach-decks:start-->` and `<!--breach-decks:end-->`
 markers. Above the cards sits a card finder (`tools/card_finder.py`,
 `card-finder.js`, shared with `breach-timeline.html`): a search field and an
-index of the decks grouped by incident year, each entry linking its card. The
-field ships hidden and the script reveals it and filters the index and the
+index of the decks grouped by incident year. Each entry opens the kill chain's
+beginner page, with a "Technical" link beside it, not the card. The field ships hidden and the script reveals it and filters the index and the
 cards together, so without scripts the index still works and no dead search
 box shows. `tools/sync_breach_deck_index.py` renders all of it from
 `published.json`, each deck's outline (title, promise, as-of date, and the

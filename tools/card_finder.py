@@ -1,6 +1,7 @@
 """
 Markup for a card finder: one box holding a search field and an index of a
-page's cards, grouped by year, each entry linking its card's id.
+page's cards, grouped by year, each entry linking its card or the page the
+card is about.
 card-finder.js reveals the field (it ships hidden) and filters the index and
 the cards together, so a reader without scripts gets a working index and no
 dead search box.
@@ -9,7 +10,9 @@ Used by tools/sync_breach_deck_index.py (breach-kill-chain-decks.html) and
 tools/sync_breach_timeline_index.py (breach-timeline.html). The script needs
 no per-page code; it reads everything from the markup rendered here:
 
-    href="#<card id>"     each index link; the cards are found through them
+    data-finder-card      on each index entry: the id of its card. The cards are
+                          found through these, so an entry's links can go
+                          anywhere
     data-finder-text      selector for the parts of a card that are searched
     data-finder-skip      on anything inside a card that must not be searched
     data-finder-noun(s)   words for the status line ("Showing 3 of 40 decks.")
@@ -42,6 +45,8 @@ class Entry:
     target: str  # id of the card the entry links
     title: str   # plain text, unescaped
     year: str    # four digits, or "" when the card gives none
+    href: str = ""      # where the entry goes; "" links the card itself
+    alt_href: str = ""  # the technical page, linked beside the entry's name
 
 
 def _text(s: str) -> str:
@@ -75,6 +80,16 @@ def group_by_year(entries: list[Entry], min_group: int = 3) -> list[tuple[str, l
     if "" in by_year:
         groups.append(("Undated", by_year[""]))
     return groups
+
+
+def _item(e: Entry) -> str:
+    """One index entry. The second link carries `data-technical`, which keeps
+    tools/sync_beginner_links.py from pointing it at the beginner page, and
+    its accessible name says which entry it belongs to."""
+    href = e.href or f"#{e.target}"
+    alt = (f' <a class="card-finder-alt" href="{_attr(e.alt_href)}" data-technical'
+           f' aria-label="Technical version: {_attr(e.title)}">Technical</a>') if e.alt_href else ""
+    return f'<li data-finder-card="{_attr(e.target)}"><a href="{_attr(href)}">{_text(e.title)}</a>{alt}</li>'
 
 
 def _slug(label: str) -> str:
@@ -151,7 +166,7 @@ def render_finder(
             '        <div class="card-finder-group">',
             f'            <p class="card-finder-year" id="{gid}"><span class="no-glossary">{_text(group_label)}</span></p>',
             f'            <ul class="card-finder-list" aria-labelledby="{gid}">',
-            *[f'                <li><a href="#{_attr(e.target)}">{_text(e.title)}</a></li>' for e in members],
+            *[f"                {_item(e)}" for e in members],
             "            </ul>",
             "        </div>",
         ]

@@ -41,12 +41,14 @@ CARDS = [("c1", "Alpha Bank Heist", ["Finance"]), ("c2", "Beta Clinic", ["Financ
          ("c8", "Theta bank statement export", ["Technology"]),
          ("c9", "Iota deconstructor notes", ["Technology"])]
 ALL = [c for c, _, _ in CARDS]
+# Index entries that open a page instead of their card. They must still filter.
+LINKS = {"c1": ("breaches/beginner/c1.html", "breaches/c1.html"), "c2": ("breaches/c2.html",)}
 BASE = "http://t.test"
 
 
 def fixture_page() -> str:
     finder = "\n".join(render_finder(
-        [Entry(c, t, "2026") for c, t, _ in CARDS], input_id="q", id_prefix="ix", label="Search",
+        [Entry(c, t, "2026", *LINKS.get(c, ())) for c, t, _ in CARDS], input_id="q", id_prefix="ix", label="Search",
         placeholder="Search", index_label="Index", noun="card", nouns="cards",
         text_selector=".t, .industries-hit",
         filters=["Crypto", "Finance", "Healthcare", "Hospitality", "Technology"],
@@ -92,6 +94,10 @@ def main() -> int:
             return pg.eval_on_selector_all(".card", "cs => cs.filter(c => !c.classList.contains('is-hidden'))"
                                                     ".map(c => c.id)")
 
+        def listed() -> list[str]:
+            return pg.eval_on_selector_all("[data-finder-card]", "ls => ls.filter(l => !l.classList.contains("
+                                           "'is-hidden')).map(l => l.dataset.finderCard)")
+
         def pressed() -> list[str]:
             return pg.eval_on_selector_all("[data-finder-query]", "bs => bs.filter(b => b.getAttribute("
                                            "'aria-pressed') === 'true').map(b => b.dataset.finderQuery)")
@@ -116,7 +122,8 @@ def main() -> int:
         expect(pg.locator(".card-finder-btn").count() == 5, "five buttons rendered")
         expect(pressed() == [], "no button pressed on load")
         type_("alpha")
-        expect(shown() == ["c1"], "plain search still works")
+        expect(shown() == ["c1"] and listed() == ["c1"],
+               "plain search filters the cards and the index, for an entry that opens a page")
         type_("")
         btn("Finance").click()
         expect(val() == "Finance" and shown() == ["c1", "c2"] and pressed() == ["Finance"],
