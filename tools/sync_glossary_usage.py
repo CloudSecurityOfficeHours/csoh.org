@@ -3,10 +3,18 @@
 List, under each glossary entry, every page on the site that uses the term.
 
 crosslink_pages.py links the first mention of each glossary term on every
-content page. This tool reads those links back and writes the reverse view
-into glossary.html: a second <dd class="term-usage"> after each definition,
-holding a collapsed "Used on N pages" list grouped by section. A term no page
-links to gets no list.
+content page. This tool reads those links back and writes the reverse view in
+two parts:
+
+- glossary.html gets a second <dd class="term-usage"> after each definition,
+  holding a closed "Used on N pages" disclosure. A term no page links to gets
+  none.
+- glossary-usage.json holds the lists themselves. glossary.js fetches it the
+  first time a reader opens one.
+
+The lists stay out of the HTML because of their size. Written out, they are
+over a megabyte and grow with every recap, and Googlebot reads only the first
+2 MB of a page, so they would come to push definitions out of the index.
 
 It reads the links rather than matching term text itself, so "uses the term"
 has one definition on the site: the linker's, with its denylist, case rules
@@ -22,11 +30,12 @@ and a spaced hyphen becomes a colon, so "❓ Frequently Asked Questions" is
 listed as "Frequently Asked Questions" and "AWS Security - The Complete Guide"
 as "AWS Security: The Complete Guide".
 
-Everything inside <dd class="term-usage"> is owned by this tool: edit the
-pages or the glossary, then re-run it. The definition stays the first <dd>
+Everything inside <dd class="term-usage">, and all of glossary-usage.json, is
+owned by this tool: edit the pages or the glossary, then re-run it. The definition stays the first <dd>
 after its <dt>, which is all check_faq_jsonld_parity.py and
 build_search_index.py read. glossary.js keeps the lists out of the page's
-filter text, and crosslink_glossary.py leaves them unlinked.
+filter text, and crosslink_glossary.py leaves them unlinked. noscript.css hides
+the disclosure when there is no script to fill it.
 
 Usage:
     python3 tools/sync_glossary_usage.py              # write (default)
@@ -43,6 +52,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import json
 import re
 import sys
 import tempfile
@@ -55,6 +65,7 @@ from site_pages import site_pages as repo_pages  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GLOSSARY = "glossary.html"
+USAGE_JSON = "glossary-usage.json"
 
 # Directories holding pages that are never published as site content.
 SKIP_DIRS = {"tools"}
@@ -160,55 +171,63 @@ def collect(root: Path) -> tuple[dict[str, set[str]], dict[str, str]]:
     return uses, labels
 
 
-def render(pages: set[str], labels: dict[str, str], indent: str) -> str:
-    groups: dict[str, list[str]] = defaultdict(list)
-    for rel in pages:
-        top = rel.split("/", 1)[0] if "/" in rel else ""
-        groups[GROUPS.get(top, OTHER_GROUP)].append(rel)
-    n = len(pages)
-    lines = [
-        f'{indent}<dd class="term-usage">',
-        f"{indent}    <details>",
-        f'{indent}        <summary>Used on {n} page{"" if n == 1 else "s"}</summary>',
-    ]
+def group_of(rel: str) -> str:
+    return GROUPS.get(rel.split("/", 1)[0] if "/" in rel else "", OTHER_GROUP)
+
+
+def usage_json(uses: dict[str, set[str]], labels: dict[str, str], known: set[str]) -> str:
+    """The lists, as {groups, pages: [[group, href, label]], terms: {id: [page]}}.
+
+    Pages are stored once, in the order a list shows them, and each term holds
+    ascending page numbers, so the reader's browser has nothing to sort.
+    """
+    by_group: dict[str, list[str]] = defaultdict(list)
+    for rel in {r for term in known for r in uses.get(term, ())}:
+        by_group[group_of(rel)].append(rel)
+    order: list[str] = []
     for group in GROUP_ORDER:
-        rels = groups.get(group)
-        if not rels:
-            continue
+        rels = by_group.get(group, [])
         if group in NEWEST_FIRST:
             rels.sort(reverse=True)
         else:
             rels.sort(key=lambda r: (labels[r].casefold(), r))
-        lines.append(f'{indent}        <p class="term-usage-group">{group} ({len(rels)})</p>')
-        lines.append(f"{indent}        <ul>")
-        lines += [
-            f'{indent}            <li><a href="{r}">{html.escape(labels[r], quote=False)}</a></li>'
-            for r in rels
-        ]
-        lines.append(f"{indent}        </ul>")
-    lines += [f"{indent}    </details>", f"{indent}</dd>"]
-    return "\n".join(lines)
+        order += rels
+    number = {rel: i for i, rel in enumerate(order)}
+
+    def row(value: object) -> str:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+    # One page and one term per line, so a diff shows what changed.
+    pages = ",\n".join(row([GROUP_ORDER.index(group_of(r)), r, labels[r]]) for r in order)
+    terms = ",\n".join(f"{row(t)}:{row(sorted(number[r] for r in uses[t]))}"
+                       for t in sorted(known) if uses.get(t))
+    return f'{{"groups":{row(GROUP_ORDER)},\n"pages":[\n{pages}\n],\n"terms":{{\n{terms}\n}}}}\n'
 
 
-def stamp(glossary: str, uses: dict[str, set[str]], labels: dict[str, str]) -> tuple[str, set[str]]:
-    """(glossary with fresh lists, term ids present in the glossary)."""
+def render(n: int, indent: str) -> str:
+    return (f'{indent}<dd class="term-usage"><details><summary>Used on {n} '
+            f'page{"" if n == 1 else "s"}</summary></details></dd>')
+
+
+def stamp(glossary: str, uses: dict[str, set[str]]) -> tuple[str, set[str]]:
+    """(glossary with fresh disclosures, term ids present in the glossary)."""
     known: set[str] = set()
 
     def add(m: re.Match) -> str:
         indent, term = m.group(1), m.group(3)
         known.add(term)
         pages = uses.get(term)
-        return m.group(0) + ("\n" + render(pages, labels, indent) if pages else "")
+        return m.group(0) + ("\n" + render(len(pages), indent) if pages else "")
 
     return ENTRY_RE.sub(add, USAGE_RE.sub("", glossary)), known
 
 
 def lists_by_term(glossary: str) -> dict[str, int]:
-    """{term id: pages its list names}, 0 for a term with no list."""
+    """{term id: page count its disclosure shows}, 0 for a term with none."""
     out = {}
     for m in ENTRY_RE.finditer(glossary):
         usage = USAGE_RE.match(glossary, m.end())
-        out[m.group(3)] = usage.group(0).count("<li>") if usage else 0
+        out[m.group(3)] = int(re.search(r"Used on (\d+)", usage.group(0))[1]) if usage else 0
     return out
 
 
@@ -224,7 +243,10 @@ def run(check: bool, root: Path = REPO_ROOT) -> int:
         return 1
 
     uses, labels = collect(root)
-    new, known = stamp(text, uses, labels)
+    new, known = stamp(text, uses)
+    json_path = root / USAGE_JSON
+    data = json_path.read_text(encoding="utf-8") if json_path.exists() else ""
+    new_data = usage_json(uses, labels, known)
     for term in sorted(set(uses) - known):
         print(
             f"  warning: {term} is not a glossary entry but is linked from "
@@ -237,7 +259,7 @@ def run(check: bool, root: Path = REPO_ROOT) -> int:
         f"{sum(len(p) for p in listed.values())} term-page pairs, {len(labels)} pages"
     )
 
-    if new == text:
+    if new == text and new_data == data:
         print(f"✓ {GLOSSARY} usage lists are current ({summary})")
         return 0
     if check:
@@ -247,13 +269,14 @@ def run(check: bool, root: Path = REPO_ROOT) -> int:
         more = f" and {len(stale) - 8} more" if len(stale) > 8 else ""
         print(
             f"✗ {GLOSSARY} usage lists are stale"
-            + (f": {detail}{more}" if stale else " (labels or markup differ)")
+            + (f": {detail}{more}" if stale else " (labels, markup or glossary-usage.json differ)")
             + ". Run: python3 tools/sync_glossary_usage.py",
             file=sys.stderr,
         )
         return 1
     path.write_text(new, encoding="utf-8")
-    print(f"  rewrote {GLOSSARY} usage lists ({summary})")
+    json_path.write_text(new_data, encoding="utf-8")
+    print(f"  rewrote {GLOSSARY} and {USAGE_JSON} usage lists ({summary})")
     return 0
 
 
@@ -306,9 +329,17 @@ def self_test() -> int:
             failures.append(label)
 
     def block(text: str, term: str) -> str:
+        """The disclosure, then its list as glossary.js lays it out."""
         m = next(m for m in ENTRY_RE.finditer(text) if m.group(3) == term)
         usage = USAGE_RE.match(text, m.end())
-        return usage.group(0) if usage else ""
+        data = json.loads((root / USAGE_JSON).read_text(encoding="utf-8"))
+        rows = [data["pages"][i] for i in data["terms"].get(term, [])]
+        out = usage.group(0) if usage else ""
+        for g_no, group in enumerate(data["groups"]):
+            mine = [r for r in rows if r[0] == g_no]
+            if mine:
+                out += f"{group} ({len(mine)})" + "".join(f'<li><a href="{r[1]}">{r[2]}</a></li>' for r in mine)
+        return out
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -337,7 +368,7 @@ def self_test() -> int:
         expect("absolute /glossary.html links count", '<a href="zeta.html">' in alpha)
         expect("leading emoji dropped, spaced hyphen becomes a colon",
                ">Alpha Guide: Basics</a>" in alpha)
-        expect("entities in labels are re-escaped", ">Zeta &amp; Co</a>" in alpha)
+        expect("entities in labels are plain text", ">Zeta & Co</a>" in alpha)
         expect("a generic recap title is labelled by date alone", ">October 30, 2026</a>" in alpha)
         expect("a recap with a title gets date and title",
                ">November 6, 2026: Secrets: and Keys</a>" in alpha)
@@ -356,8 +387,15 @@ def self_test() -> int:
         run(False, root)
         expect("a second run changes nothing", g.read_text(encoding="utf-8") == once)
 
-        g.write_text(once.replace(">Acme 2024</a>", ">Hand edit</a>"), encoding="utf-8")
+        j = root / USAGE_JSON
+        good = j.read_text(encoding="utf-8")
+        assert '"Acme 2024"' in good, "plant did nothing"
+        j.write_text(good.replace('"Acme 2024"', '"Hand edit"'), encoding="utf-8")
         expect("--check fails on a hand-edited label", run(True, root) == 1)
+        j.unlink()
+        expect("--check fails when the JSON is missing", run(True, root) == 1)
+        run(False, root)
+        expect("writing restores the JSON", j.read_text(encoding="utf-8") == good)
         g.write_text(once.replace("Used on 4 pages", "Used on 9 pages"), encoding="utf-8")
         expect("--check fails on a hand-edited summary", run(True, root) == 1)
         run(False, root)

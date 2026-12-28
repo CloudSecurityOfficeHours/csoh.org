@@ -874,6 +874,7 @@ csoh.org/
 ├── search-index.json           # Site-wide search index (auto-generated at deploy time)
 ├── search-synonyms.json        # Acronym ↔ expansion map fed into the search index
 ├── meetings-search-index.json  # Search index for meeting recaps (auto-generated)
+├── glossary-usage.json         # The glossary's "Used on N pages" lists, read by glossary.js (auto-generated)
 ├── resources-index.json        # One compact row per resource card, read by resources-hub.js (auto-generated)
 ├── vendor/                     # Self-hosted third-party JS (SRI-pinned, first-party origin)
 │   ├── README.md               # What each file is, and the local patches applied to it
@@ -1232,7 +1233,7 @@ The table below covers 18 of the <!--count:workflows-->24<!--/count-->. The six 
   change waits for the next unrelated commit.
 - `style.css`, `search.css`, `breach-timeline.css`, `noscript.css`, `countdown.css`
 - `main.js`, `theme.js`, `chat-resources.js`, `meetings.js`, `glossary.js`, `card-finder.js`, `page-finder.js`, `404.js`, `resources-hub.js`, `search-init.js`, `countdown.js`
-- `resources-index.json`, `vendor/**`, `fonts/**`, `chat-screenshots/**`, `img/**`
+- `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, `chat-screenshots/**`, `img/**`
 - `update_sri.py`, `csoh.ics`, `tools/sync_next_session.py`
 - Manual trigger via the GitHub Actions tab
 
@@ -1297,7 +1298,7 @@ Builds the site from one commit, then publishes it active/active to three cloud 
 
 **Triggers on pushes to `main` when these files change:** everything that is
 published, plus what the build reads:
-- The pages and assets `site-update-deploy.yml` watches (`**.html`, CSS, JS, `resources-index.json`, `vendor/**`, `fonts/**`, images, screenshots, `csoh.ics`)
+- The pages and assets `site-update-deploy.yml` watches (`**.html`, CSS, JS, `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, images, screenshots, `csoh.ics`)
 - `feed.xml`, `recaps.xml`, `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json`, `security.txt`, `.well-known/**`
 - `meetings-search-index.json`, `preview-mapping.json`, `email-screenshots/**`, and `search-synonyms.json` (a build *input* to the search index and not a published file, but an edit to it still has to reach production)
 - The five images that live at the repo root and not under `img/`: `favicon.png`, `banner.png`, `banner.webp`, `apple-touch-icon.png`, `apple-touch-icon-precomposed.png`. `img/**` does not reach them, so they are listed by name
