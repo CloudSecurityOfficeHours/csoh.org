@@ -34,6 +34,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -83,6 +84,7 @@ class Editor:
         self.baseline: dict[str, bool] | None = None   # which gates passed before any edit
         self.generation = 0
         self.gate_state: dict = {"status": "idle", "results": []}
+        self.log = lambda message: None        # main() points this at the terminal
         self._tracked: set[str] = set()
 
     # -- files -------------------------------------------------------------
@@ -185,6 +187,7 @@ class Editor:
                 self._write(path, new_bytes)
                 self.undo.append((body["page"], data, _sha(new_bytes)))
                 self.start_gates()
+        self.log(f"save {body['page']}: {len(edits)} edit(s) written")
         return {"ok": True}
 
     def undo_last(self, body: dict) -> dict:
@@ -198,6 +201,7 @@ class Editor:
             self._write(path, before)
             self.undo.pop()
             self.start_gates()
+        self.log(f"undo: {rel} restored")
         return {"ok": True, "page": rel}
 
     def discard(self, body: dict) -> dict:
@@ -209,6 +213,7 @@ class Editor:
             self.repo.discard(rel)
             self.undo = [u for u in self.undo if u[0] != rel]
             self.start_gates()
+        self.log(f"discard {rel}: saved changes thrown away")
         return {"ok": True}
 
     def fix(self, body: dict) -> dict:
@@ -220,11 +225,13 @@ class Editor:
             # A fixer may rewrite any page, so the saved bytes no longer describe a state worth returning to.
             self.undo.clear()
             self.start_gates()
+        self.log(f"fix {body.get('gate')}: fixer ran")
         return {"ok": True, "output": output}
 
     def push(self, body: dict) -> dict:
         if not self.can_push:
             raise ApiError(409, "Push is off when the editor is started with --here.")
+        self.log("push: started")
         with self.lock:
             self.generation += 1
             self.gate_state = {"status": "running", "results": self.gate_state["results"]}
@@ -237,6 +244,7 @@ class Editor:
             except GitError as e:
                 raise ApiError(409, str(e)) from None
             self.undo.clear()
+        self.log(f"push: pull request {'opened' if out['created'] else 'updated'} {out['url']}")
         return out
 
 
@@ -316,11 +324,13 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if 0 < length <= MAX_BODY else b""
         own_origins = tuple(f"http://{h}" for h in self._own_hosts())
+        path = urllib.parse.urlsplit(self.path).path
+        name = path[len(API):] if path.startswith(API) else ""
         if not self._host_ok() or not self._token_ok() or self.headers.get("Origin") not in own_origins \
                 or self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+            self.editor.log(f"refused a request that did not come from the editor's own page ({name or 'unknown'})")
             return self._refuse(403, "This request did not come from the editor.")
-        path = urllib.parse.urlsplit(self.path).path
-        route = ROUTES.get(path[len(API):]) if path.startswith(API) else None
+        route = ROUTES.get(name)
         if route is None:
             return self._refuse(404, "Not found.")
         try:
@@ -329,12 +339,19 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self._json(400, {"error": "The request was not understood."})
+        label = name + (f" {body['page']}" if name in ("save", "discard") and isinstance(body.get("page"), str) else "")
         try:
-            self._json(200, route(self.editor, body))
+            result = route(self.editor, body)
         except ApiError as e:
-            self._json(e.status, e.payload)
+            self.editor.log(f"{label}: refused ({e.payload['error']})")
+            return self._json(e.status, e.payload)
         except GitError as e:
-            self._json(409, {"error": str(e)})
+            self.editor.log(f"{label}: refused ({e})")
+            return self._json(409, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001  a bug must show on the page and in the terminal, not vanish
+            self.editor.log(f"{label}: failed ({type(e).__name__}: {e})")
+            return self._json(500, {"error": f"The editor hit an error ({type(e).__name__}: {e}). Nothing more was done."})
+        self._json(200, result)
 
 
 class _Server(ThreadingHTTPServer):
@@ -370,6 +387,7 @@ def main(args) -> int:
         return 1
 
     editor = Editor(root, repo, can_push=not args.here)
+    editor.log = lambda message: print(f"  {time.strftime('%H:%M:%S')}  {message}", flush=True)
     httpd = None
     for port in range(args.port, args.port + 20):
         try:

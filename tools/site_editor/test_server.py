@@ -271,3 +271,39 @@ def test_discard_restores_a_changed_file_that_is_not_a_page():
     assert s.post('/__edit__/api/discard', {'page': 'notes.txt'}).status == 404
     assert s.post('/__edit__/api/discard', {'page': '../origin.git/HEAD'}).status == 404
     assert (s.work / 'notes.txt').read_text() == 'mine'
+
+
+def test_each_action_is_logged_for_the_terminal():
+    # The page can fail to show what happened. The terminal must say whether a request arrived and how it ended.
+    s = start()
+    lines = []
+    s.editor.log = lines.append
+    s.wait_gates()
+    s.post('/__edit__/api/save', s.save_body('about.html', 'About us', 'About the group'))
+    s.post('/__edit__/api/save', s.save_body('about.html', 'Made by', 'x'))
+    s.post('/__edit__/api/push', {'force': False})
+    s.post('/__edit__/api/push', {'force': False})
+    assert lines == [
+        'save about.html: 1 edit(s) written',
+        'save about.html: refused (The menu, logo and footer are the same on every page. They are written by tools/sync_chrome.py.)',
+        'push: started',
+        'push: pull request opened https://example.test/pr/1',
+        'push: started',
+        'push: refused (Nothing to push.)',
+    ], lines
+
+
+def test_an_unexpected_error_reaches_the_page_and_the_terminal():
+    s = start()
+    lines = []
+    s.editor.log = lines.append
+    s.wait_gates()
+    s.post('/__edit__/api/save', s.save_body('about.html', 'About us', 'About the group'))
+
+    def boom():
+        raise RuntimeError('boom')
+    s.editor.repo.push = boom
+    r = s.post('/__edit__/api/push', {'force': False})
+    assert r.status == 500 and 'boom' in r.json['error'], (r.status, r.text)
+    assert lines[-1] == 'push: failed (RuntimeError: boom)', lines
+    assert s.state()['changes'], 'the server must keep answering after an error'

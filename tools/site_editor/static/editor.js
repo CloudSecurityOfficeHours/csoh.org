@@ -397,7 +397,21 @@
   // ---- the Changes panel --------------------------------------------------
 
   let pollTimer = 0;
-  let pushResult = null;   // {text, url} or {error, gates}
+  let pushResult = null;   // {text, url} or {text, gates}
+  let pushing = false;
+  let lastState = null;    // the server's latest answer
+  let drawn = '';          // what the panel was last built from
+
+  // The panel is rebuilt only when what it shows has changed. Rebuilding on
+  // every poll would replace the buttons under the pointer, which drops a
+  // click that is in progress and closes an opened Output section.
+  function drawPanel() {
+    if (!lastState || $('.panel').hidden) return;
+    const key = JSON.stringify([lastState, pushResult, pushing]);
+    if (key === drawn) return;
+    drawn = key;
+    renderPanel(lastState);
+  }
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -474,8 +488,8 @@
     const actions = el('div', 'actions');
     const undo = button('Undo last save', '', () => act('undo', {}, (res) => { if (res.page === cfg.page) location.reload(); }));
     undo.disabled = !state.can_undo;
-    const push = button('Push: open a pull request', 'push primary', () => doPush(false));
-    push.disabled = !state.can_push || (!state.changes.length && !state.unpushed);
+    const push = button(pushing ? 'Pushing...' : 'Push: open a pull request', 'push primary', () => doPush(false));
+    push.disabled = pushing || !state.can_push || (!state.changes.length && !state.unpushed);
     actions.append(undo, push);
     body.append(actions);
     if (!state.can_push) body.append(el('p', 'muted', 'Push is off because the editor was started with --here.'));
@@ -490,26 +504,31 @@
         link.rel = 'noopener';
         box.append(link);
       }
-      if (pushResult.gates) box.append(button('Open the pull request anyway', 'small', () => doPush(true)));
+      if (pushResult.gates && !pushing) box.append(button('Open the pull request anyway', 'small', () => doPush(true)));
       body.append(box);
     }
   }
 
   async function doPush(force) {
-    pushResult = {text: 'Running the checks, then pushing...'};
-    refresh();
+    if (pushing) return;
+    pushing = true;
+    pushResult = {text: 'Running the checks, then pushing. This takes a few seconds...'};
+    drawPanel();   // at once, from what is already known: progress must not wait on another request
     const res = await api('push', {force});
+    pushing = false;
     if (res.ok) pushResult = {text: res.created ? 'Pull request opened:' : 'Added to the open pull request:', url: res.url};
-    else pushResult = {text: res.error || 'Push failed.', gates: res.gates};
+    else pushResult = {text: res.error || `Push failed (the editor answered ${res.status}). The terminal says why.`, gates: res.gates};
+    drawPanel();
     refresh();
   }
 
   async function refresh() {
     const state = await api('state');
     if (!state.ok) return;
+    lastState = state;
     savedPages = state.changes.length;
     renderBar();
-    if (!$('.panel').hidden) renderPanel(state);
+    drawPanel();
     clearTimeout(pollTimer);
     if (!$('.panel').hidden || state.gates.status !== 'done') pollTimer = setTimeout(refresh, 1500);
   }

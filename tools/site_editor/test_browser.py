@@ -9,6 +9,7 @@ import re
 import time
 from pathlib import Path
 
+from site_editor.gates import Gate
 from site_editor.gitflow import Repo
 from site_editor.server import Editor, make_server
 from site_editor.srcmap import text_hash
@@ -337,3 +338,49 @@ def test_browser_toast_does_not_cover_the_panel():
     }''')
     t, p = boxes['toast'], boxes['panel']
     assert t[2] <= p[0] or t[0] >= p[2] or t[3] <= p[1] or t[1] >= p[3], boxes
+
+
+def _open_panel_with_one_saved_edit():
+    b = B()
+    b.click_text('About us')
+    b.type_over('About the group')
+    b.save_and_wait('About the group')
+    b.page.locator('#csoh-editor-host .changes').click()
+    b.page.locator('#csoh-editor-host .panel .push').wait_for()
+    b.page.wait_for_function('''() => document.querySelector('#csoh-editor-host').shadowRoot.querySelector('.panel-body').innerText.includes('All checks pass')''')
+    return b
+
+
+def test_browser_panel_is_not_rebuilt_while_nothing_changes():
+    # The panel polls for check results. Rebuilding it on every poll replaces the buttons under the
+    # pointer, closes an opened Output section, and drops a click that is in progress.
+    b = _open_panel_with_one_saved_edit()
+    button = b.page.locator('#csoh-editor-host .panel .push').element_handle()
+    time.sleep(3.5)     # more than two polls
+    assert button.evaluate('el => el.isConnected'), 'the Push button was replaced while nothing changed'
+
+
+def test_browser_a_slow_click_on_push_still_pushes():
+    b = _open_panel_with_one_saved_edit()
+    box = b.page.locator('#csoh-editor-host .panel .push').bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    b.page.mouse.move(x, y)
+    b.page.mouse.down()
+    time.sleep(2)       # a poll lands while the button is held
+    b.page.mouse.up()
+    b.page.locator('#csoh-editor-host .panel').get_by_text('https://example.test/pr/1').wait_for(timeout=15000)
+
+
+def test_browser_push_shows_progress_at_once_and_cannot_be_pressed_twice():
+    b = _open_panel_with_one_saved_edit()
+    (b.site.t / 'slow.py').write_text('import time\ntime.sleep(3)\n')
+    b.site.editor.gates = [Gate('slow', 'Slow check', [str(b.site.t / 'slow.py')], None, 'h')]
+    # Progress must not depend on another round trip: hold every state request from here on.
+    b.page.route('**/__edit__/api/state', lambda route: None)
+    b.page.locator('#csoh-editor-host .panel .push').click()
+    panel = b.page.locator('#csoh-editor-host .panel')
+    panel.get_by_text('Running the checks').wait_for(timeout=1000)
+    assert panel.locator('.push').is_disabled()
+    b.page.unroute('**/__edit__/api/state')
+    panel.get_by_text('https://example.test/pr/1').wait_for(timeout=20000)
+    assert (b.site.t / 'gh.log').read_text().count('pr create') == 1
