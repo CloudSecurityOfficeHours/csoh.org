@@ -61,6 +61,10 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from deck_notes import notes_link  # noqa: E402
+
 MAX_PROSE_WORDS = 40
 MAX_CODE_LINES = 12
 # Characters per row in the code box. Source Code Pro advances 0.6 em, so at
@@ -597,6 +601,7 @@ class CardHub:
     noun: str  # what a card is for, in messages: "guide", "kill chain"
     short_name: Callable[[str], str] = _first_part  # the name the preview's title uses
     lead_label: str = ""  # the link text for a card's own deck's PDF when a lead deck leads its strip
+    lead_notes_label: str = ""  # the same, for that deck's PDF with speaker notes
     lead_word: str = ""  # the word the lead preview's title adds: "Preview of the X <word> slides"
 
     def _start_re(self) -> re.Pattern[str]:
@@ -616,10 +621,12 @@ class CardHub:
         own = ""
         if lead_id and pres_id:
             own = (f' <a href="https://docs.google.com/presentation/d/{pres_id}/export/pdf" {ext}>'
-                   f"{self.lead_label}</a>")
+                   f"{self.lead_label}</a>"
+                   + notes_link(pres_id, self.lead_notes_label, " "))
         return (
             f'{ind}    <p class="deck-actions" {self.attr}><strong>Slides:</strong> '
-            f'<a href="{base}/export/pdf" {ext}>PDF</a> <a href="{base}/copy" {ext}>Editable copy</a>{own}</p>\n'
+            f'<a href="{base}/export/pdf" {ext}>PDF</a>{notes_link(first, "PDF with notes", " ")} '
+            f'<a href="{base}/copy" {ext}>Editable copy</a>{own}</p>\n'
             f'{ind}    {preview_html(first, self.attr, f"Preview of the {title} slides")}\n'
         )
 

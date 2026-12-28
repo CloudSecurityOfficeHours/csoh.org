@@ -59,6 +59,8 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `breach_industries.py` | The industries a kill chain can be tagged with, their synonyms, and the exact "Industries hit" line on a card | docstring |
 | `register_kill_chain.py` | Writes the timeline ItemList, breach pagers and sitemap entries from the card order, and checks every kill chain is registered everywhere | docstring |
 | `check_card_finder_js.py` | Runs `card-finder.js` in a browser against a fixture page; run by hand after changing the search script | docstring |
+| `build_deck_notes.py` | Builds each published breach, beginner and topic deck's PDF with speaker notes under `slides/`; `--check` fails when one is missing or made from an earlier version of its deck | [`DECKS_README.md`](DECKS_README.md#pdfs-with-speaker-notes) |
+| `deck_notes.py` | Where each deck's notes PDF is and whether it is current; imported by the deck tools to write its link | docstring |
 | `sync_breach_deck_index.py` | Renders the deck index, search field and cards on `breach-kill-chain-decks.html` from the published breach decks | docstring |
 | `sync_beginner_links.py` | Points the breach hub pages (timeline, lessons, threat research, deck page, year-in-review pages) at each kill chain's beginner version, and adds the "Technical version" line to its timeline card | docstring |
 | `sync_page_finder.py` | Stamps the "Find on this page" field into the contents box of the long guides it lists and above every kill chain | docstring |

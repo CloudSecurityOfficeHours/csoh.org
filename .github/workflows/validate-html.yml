@@ -120,6 +120,11 @@ on:
       - 'tools/build_beginner_decks.py'
       - 'tools/beginner_deck_render.py'
       - 'tools/decks/**'
+      # The notes PDF gate compares the PDFs under slides/ with the deck
+      # mappings above, and every deck tool writes its links through it.
+      - 'tools/build_deck_notes.py'
+      - 'tools/deck_notes.py'
+      - 'slides/**'
       # The deck list gate renders from the same outlines and mapping, and
       # imports the outline parser from build_breach_decks.py.
       - 'tools/sync_breach_deck_index.py'
@@ -668,6 +673,20 @@ jobs:
           status=0
           python3 tools/build_beginner_decks.py --self-test 2>&1 | tee check-beginner-decks.log || status=1
           python3 tools/build_beginner_decks.py --check 2>&1 | tee -a check-beginner-decks.log || status=1
+          exit "$status"
+
+      # Every published breach, beginner and topic deck has a PDF with its
+      # speaker notes under slides/, made from the version of the deck that is
+      # published now. A deck recorded without rebuilding its PDF fails here,
+      # with the command that builds it. Building needs a browser and the
+      # network, so it is done by hand and this step only compares hashes.
+      - name: Assert the notes PDFs are current
+        id: deck-notes
+        run: |
+          set -o pipefail
+          status=0
+          python3 tools/build_deck_notes.py --self-test 2>&1 | tee check-deck-notes.log || status=1
+          python3 tools/build_deck_notes.py --check 2>&1 | tee -a check-deck-notes.log || status=1
           exit "$status"
 
       # A published beginner deck whose outline or beginner page changed since

@@ -79,6 +79,7 @@ from build_breach_decks import (  # noqa: E402
 from build_beginner_decks import BEGINNER  # noqa: E402
 from breach_industries import INDUSTRIES, read_line, render_line, synonym_map  # noqa: E402
 from card_finder import Entry, render_finder  # noqa: E402
+from deck_notes import notes_link  # noqa: E402
 from card_finder import splice as splice_region  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -266,6 +267,12 @@ def _attr(s: str) -> str:
     return htmllib.escape(s, quote=True)
 
 
+def _notes_action(pres_id: str, text: str) -> list[str]:
+    """The line linking a deck's PDF with speaker notes, or none."""
+    link = notes_link(pres_id, text, " " * 8, 'class="card-action" ')
+    return [link] if link else []
+
+
 def render_beginner_card(d: Deck) -> list[str]:
     """A card that leads with the chain's beginner deck: its promise, slide
     count, as-of date, links and preview, with the technical deck's PDF and
@@ -286,8 +293,10 @@ def render_beginner_card(d: Deck) -> list[str]:
         "    </div>",
         '    <div class="deck-actions">',
         f'        <a class="card-action" href="{base}/export/pdf" {EXT}>Download the PDF</a>',
+        *_notes_action(d.beginner_id, "PDF with speaker notes"),
         f'        <a class="card-action" href="{base}/copy" {EXT}>Make your own copy</a>',
         f'        <a class="card-action" href="{tech}/export/pdf" {EXT}>Technical slides (PDF)</a>',
+        *_notes_action(d.pres_id, "Technical slides with notes (PDF)"),
         f'        <a class="card-action" href="breaches/beginner/{d.slug}.html">Read the kill chain</a>',
         f'        <a class="card-action" href="breaches/{d.slug}.html" data-technical>Technical version</a>',
         "    </div>",
@@ -317,6 +326,7 @@ def render_card(d: Deck) -> list[str]:
         "    </div>",
         '    <div class="deck-actions">',
         f'        <a class="card-action" href="{base}/export/pdf" {EXT}>Download the PDF</a>',
+        *_notes_action(d.pres_id, "PDF with speaker notes"),
         f'        <a class="card-action" href="{base}/copy" {EXT}>Make your own copy</a>',
         # The beginner version is the default, as on every breach hub page
         # (tools/sync_beginner_links.py), with the technical page beside it.
