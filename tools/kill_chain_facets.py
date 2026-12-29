@@ -174,6 +174,7 @@ CHAINS: dict[str, Chain] = {
     "uber": Chain(("aws", "gcp", "saas"), "crime", "LAPSUS$", "by a member who pleaded guilty in November 2026"),
     "lastpass": Chain(("aws", "saas"), "none"),
     "0ktapus-twilio": Chain(("saas",), "cluster", "0ktapus", "Group-IB's name for the campaign"),
+    "heroku-npm-oauth": Chain(("saas", "cicd", "aws", "packages"), "none"),
     "okta-lapsus-sitel": Chain(("saas",), "crime", "LAPSUS$"),
     "log4shell": Chain(("software", "packages"), "many"),
     "chaosdb-cosmos": Chain(("azure",), "research"),

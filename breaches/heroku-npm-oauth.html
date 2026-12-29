@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Stolen GitHub OAuth tokens issued to Heroku and, GitHub says, Travis CI copied private code at dozens of organizations. One was npm, whose code held an AWS key.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Heroku 2022, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2022, Heroku, npm, GitHub, Travis CI, Salesforce, OAuth token theft, stolen OAuth tokens, OAuth app, third-party integration, machine account, private repositories, AWS access key, Amazon S3, secrets in code, config vars, Review Apps, Heroku CI, audit log retention, software supply chain, non-human identity">
+    <title>Heroku / npm OAuth Token Theft 2022 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/heroku-npm-oauth.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/heroku-npm-oauth.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/heroku-npm-oauth.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Heroku / npm OAuth Token Theft 2022 Breach Kill Chain">
+    <meta property="og:description" content="On April 7, 2022 an attacker used a compromised machine account token to copy the GitHub OAuth tokens that Heroku stored for its customers. GitHub says tokens issued to Heroku and Travis CI were then used to download private repositories from dozens of organizations. Travis CI says its customers' repositories were not reached. One of the organizations was npm. An AWS key in npm's code opened its AWS account, and the attacker took a registry backup dated April 2021, about 100,000 user records dating from 2015, a list of private package names and some private packages of two organizations. GitHub has not said which integrator's token reached npm's code, and is currently confident that no published package was changed. No one has been named as the attacker.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-29">
+    <meta property="article:modified_time" content="2026-12-29">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Heroku / npm OAuth Token Theft 2022">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2022">
+    <meta property="article:tag" content="Heroku">
+    <meta property="article:tag" content="npm">
+    <meta property="article:tag" content="GitHub">
+    <meta property="article:tag" content="Travis CI">
+    <meta property="article:tag" content="OAuth token theft">
+    <meta property="article:tag" content="third-party integration">
+    <meta property="article:tag" content="AWS access key">
+    <meta property="article:tag" content="Amazon S3">
+    <meta property="article:tag" content="software supply chain">
+    <meta property="article:tag" content="non-human identity">
+    <meta property="og:url" content="https://csoh.org/breaches/heroku-npm-oauth.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/heroku-npm-oauth.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Heroku / npm OAuth Token Theft 2022 Breach Kill Chain">
+    <meta name="twitter:description" content="On April 7, 2022 an attacker used a compromised machine account token to copy the GitHub OAuth tokens that Heroku stored for its customers. GitHub says tokens issued to Heroku and Travis CI were then used to download private repositories from dozens of organizations. Travis CI says its customers' repositories were not reached. One of the organizations was npm. An AWS key in npm's code opened its AWS account, and the attacker took a registry backup dated April 2021, about 100,000 user records dating from 2015, a list of private package names and some private packages of two organizations. GitHub has not said which integrator's token reached npm's code, and is currently confident that no published package was changed. No one has been named as the attacker.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/heroku-npm-oauth.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=40393b5e" as="style"
+        integrity="sha384-Vpd1xuYTCrHUqCxYhccD5bTM1ILVdEg2vec5sjOzJZSa5L0UpA+Ov5ugumQK9gkj">
+    <link rel="stylesheet" href="/style.css?v=40393b5e"
+        integrity="sha384-Vpd1xuYTCrHUqCxYhccD5bTM1ILVdEg2vec5sjOzJZSa5L0UpA+Ov5ugumQK9gkj">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Heroku / npm OAuth Token Theft - Machine Account Token in an Archived Repo → Heroku's Stored GitHub Tokens Copied → Private Repos Cloned With Tokens Issued to Heroku and, GitHub Says, Travis CI → AWS Key in npm's Code Opens Its AWS Account",
+  "description": "Stolen GitHub OAuth tokens issued to Heroku and, GitHub says, Travis CI copied private code at dozens of organizations. One was npm, whose code held an AWS key.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2026-12-29",
+  "dateModified": "2026-12-29",
+  "mainEntityOfPage": "https://csoh.org/breaches/heroku-npm-oauth.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Theft of GitHub OAuth tokens stored by Heroku, and the download of private repositories and npm registry data, April 2022",
+    "description": "On April 7, 2022 a threat actor used a compromised token for a Heroku machine account to download the GitHub OAuth tokens Heroku stored for its customers. GitHub says tokens issued to Heroku and Travis CI were then used to list organizations and download private repositories belonging to dozens of organizations. Travis CI said on April 18 that it found no evidence of intrusion into a private customer repository. npm was one of the organizations. An AWS access key found in its private repositories was used to enter npm's AWS account, where GitHub detected it on April 12, 2022. GitHub has not said which integrator's token was used on npm's repositories. Files taken from npm's cloud storage included a registry backup dated April 7, 2021, an archive of about 100,000 user records from 2015, inventory files dated April 10, 2022, and some private packages from two unnamed organizations. Heroku disclosed the loss of password hashes on May 5 and of pipeline config vars on May 18 and 19. The threat actor has not been identified."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Heroku"
+    },
+    {
+      "@type": "Organization",
+      "name": "npm"
+    },
+    {
+      "@type": "Organization",
+      "name": "GitHub"
+    },
+    {
+      "@type": "Organization",
+      "name": "Salesforce"
+    },
+    {
+      "@type": "Organization",
+      "name": "Travis CI"
+    },
+    {
+      "@type": "Thing",
+      "name": "OAuth 2.0"
+    },
+    {
+      "@type": "Thing",
+      "name": "GitHub API"
+    },
+    {
+      "@type": "Thing",
+      "name": "Amazon S3"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Heroku / npm OAuth Token Theft 2022",
+      "item": "https://csoh.org/breaches/heroku-npm-oauth.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Heroku / npm OAuth Token Theft 2022</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Heroku / npm OAuth Token Theft 2022</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="heroku-npm-oauth">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">April 2022</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue">Heroku / GitHub / AWS</span>
+    </div>
+    <h2 class="inc-title">Heroku / npm OAuth Token Theft - Machine Account Token in an Archived Repo &rarr; Heroku's Stored GitHub Tokens Copied &rarr; Private Repos Cloned With Tokens Issued to Heroku and, GitHub Says, Travis CI &rarr; AWS Key in npm's Code Opens Its AWS Account</h2>
+    <p class="inc-summary">Heroku is a <a class="glossary-link" href="../glossary.html#term-paas">platform as a service</a> owned by Salesforce. For customers who connected their repositories to it, Heroku kept a GitHub OAuth token for each. On April 7, 2022 an attacker used a compromised token for a Heroku machine account to reach the database that held those tokens, and downloaded them. GitHub says tokens issued to two integrators, Heroku and <span class="no-glossary">Travis CI</span>, were then used to download private repositories "belonging to dozens of victim organizations". One was <a class="glossary-link" href="../glossary.html#term-npm">npm</a>, the JavaScript <a class="glossary-link" href="../glossary.html#term-package-registry">package registry</a> that GitHub owns. Some of npm's repositories held Amazon Web Services (AWS) access keys. The attacker used one to get into npm's AWS account and took files from its cloud storage. GitHub noticed that key in use on April 12, and found the wider token theft on the evening of April 13.</p>
+    <p class="inc-summary"><strong>GitHub has not said which integrator's token opened npm's repositories.</strong> Its alert says it believes the attacker used a token "from one of the two affected third-party OAuth applications", and its later report on npm names both. <span class="no-glossary">Travis CI</span> disputes that its customers' repositories were reached at all, and step 04 gives both positions. No source says that Heroku's tokens led to npm, so this page does not say it either.</p>
+    <p class="inc-summary"><strong>Heroku believes the attacker reached it through an integration too.</strong> Its <a href="https://www.heroku.com/blog/april-2022-incident-review/" target="_blank" rel="noopener noreferrer">incident review</a> says the machine account token came from an archived private repository, and assesses that the attacker got to that repository "via a <a class="glossary-link" href="../glossary.html#term-third-party-integration">third-party integration</a>". Heroku could not confirm which integration it was.</p>
+    <p class="inc-summary"><strong>The losses were announced one at a time.</strong> Heroku disclosed the stolen GitHub tokens on April 15, stolen password hashes on May 5 (UTC), and stolen pipeline config vars on May 18, by private email, and May 19, in public. The first three of those dates are 8, 28 and 41 days after April 7, by this page's count. GitHub listed what was taken from npm on May 26, 44 days after it detected the intruder there.</p>
+    <p class="inc-summary"><strong>No published npm package is known to have been changed.</strong> GitHub says it is "currently confident that the actor did not modify any published packages in the registry or publish any new versions to existing packages". It bases that on logs and on checking the hashes of every version of every package. The attacker has not been identified and no motive is known. GitHub said early on only that the attacker "may be mining the downloaded private repository contents" for secrets to use elsewhere.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Dozens</strong> of organizations had private repositories downloaded, per GitHub, which gave no exact number</div>
+      <div class="inc-stat"><strong>About 100,000</strong> npm account names, email addresses and password hashes taken, in an archive dating from 2015</div>
+      <div class="inc-stat"><strong>Up to 9 days</strong> that GitHub tokens stolen from Heroku kept working, April 7 to 16, 2022 (this page's subtraction)</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not identified; no motive known</div>
+    </div>
+    <a class="pm-link" href="https://www.heroku.com/blog/april-2022-incident-review/" target="_blank" rel="noopener">📄 Heroku: April 2022 Incident Review ↗</a>
+    <a class="pm-link" href="https://github.blog/news-insights/company-news/security-alert-stolen-oauth-user-tokens/" target="_blank" rel="noopener">📄 GitHub: security alert on the stolen OAuth user tokens ↗</a>
+    <a class="pm-link" href="https://github.blog/news-insights/company-news/npm-security-update-oauth-tokens/" target="_blank" rel="noopener">📄 GitHub: npm security update ↗</a>
+    <a class="pm-link" href="https://travis-ci.community/t/security-bulletin-customer-repositories-have-not-been-accessed/12899" target="_blank" rel="noopener">📄 Travis CI: security bulletin ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: Route Not Confirmed</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A Heroku machine account token came from an archived private repository</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">T1199 - Trusted Relationship</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+        </div>
+        <p class="step-desc">Heroku traces the intrusion to one credential, a token for a machine account. A machine account belongs to a program and not to a person. Heroku determined that the attacker got into it "from an archived private GitHub repository containing Heroku source code".</p>
+        <p class="step-desc">How the attacker got to that repository is less certain. Heroku writes: "We assessed that the threat actor accessed the repository via a third-party integration with that repository." It then says it has "been unable to definitively confirm the third-party integration that was the source of the attack". It names no candidate and gives no date for this step.</p>
+        <p class="step-desc">Archiving a repository makes it read-only. It does not revoke a token saved in the files. If Heroku's assessment is right, an integration could read this archived repository too. A repository nobody works in is also one that few people check.</p>
+        <div class="step-code">
+          <span class="hl">Credential:</span> a token for a Heroku machine account<br>
+          <span class="hl">Where it was:</span> an archived private repository holding Heroku source code<br>
+          <span class="hl">Route in:</span> a third-party integration, by Heroku's assessment. Not confirmed, and not named<br>
+          <span class="hl">Date:</span> before April 7, 2022. Heroku does not give one<br>
+          <span class="hl">Stop:</span> revoke tokens and remove integrations when a repository is archived<br>
+          <span class="hl">Detect:</span> <a class="glossary-link" href="../glossary.html#term-secret-scanning">secret scanning</a> that includes archived repositories and their full history. For private repositories GitHub sells this as GitHub Secret Protection
+        </div>
+        <div class="step-tags"><span class="stag">Machine Account</span><span class="stag">Archived Repository</span><span class="stag">Route Unconfirmed</span><span class="stag">T1199</span><span class="stag">T1552.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">🗄 Collection: Heroku's Databases, Read With the Machine Account</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The token opened Heroku's databases on April 7, 2022</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">T1213.006 - Data from Information Repositories: Databases</a>
+        </div>
+        <p class="step-desc">Heroku's first finding was the database of GitHub tokens, covered in step 03. It went on to find two more losses. One was a database "storing usernames and uniquely hashed and salted passwords for customer accounts". The other was a database of "pipeline-level config vars for Review Apps and <span class="no-glossary">Heroku CI</span>". Config vars are the settings and secrets that an app reads when it runs. Review Apps and <span class="no-glossary">Heroku CI</span> both run a copy of an app for testing, so their config vars can hold working <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a>.</p>
+        <p class="step-desc">Heroku dates the GitHub tokens and the pipeline config vars to April 7. It gives no date for the password hashes, and says only that the same compromised token was used. Some customers had also saved a Heroku token in a pipeline config var, and those were exposed as well.</p>
+        <p class="step-desc">Statements about <a class="glossary-link" href="../glossary.html#term-encryption">encryption</a> need reading together. On May 7 (UTC) Heroku's status page confirmed "that the threat actor had access to encrypted Heroku customer secrets stored in config var". It added that the secrets "are encrypted at rest and the threat actor did not access the encryption key necessary to decrypt config var secrets". Salesforce's <a href="https://www.sec.gov/Archives/edgar/data/1108524/000110852422000022/crm-20220430.htm" target="_blank" rel="noopener noreferrer">quarterly report</a> of June 1, 2022 says the attacker was able to "download passwords for a subset of customer user accounts and access the encryption key". The filing does not say which key it means or what the key decrypts, so the two may be about different keys. Salesforce <a href="https://www.sec.gov/Archives/edgar/data/1108524/000110852423000048/crm-20231031.htm" target="_blank" rel="noopener noreferrer">repeated the sentence</a> in its report of November 29, 2023.</p>
+        <p class="step-desc">The May 7 statement did not say which config vars it meant. In its private email of May 18, which <a href="https://news.ycombinator.com/item?id=31417993" target="_blank" rel="noopener noreferrer">a customer posted</a>, Heroku said the exposed ones were set on pipelines. Of the config vars set on an app itself, it said: "App config vars were not stored in this database and we have no evidence to suggest app config vars were compromised."</p>
+        <div class="step-code">
+          <span class="hl">Access used:</span> the machine account token from step 01<br>
+          <span class="hl">Taken on April 7:</span> customers' GitHub tokens, and pipeline config vars<br>
+          <span class="hl">Taken, date not given:</span> usernames and salted password hashes<br>
+          <span class="hl">Why it worked:</span> a machine account could read several databases of customer secrets. Heroku later "placed further restrictions on token permissions, database access, and architecture changes"<br>
+          <span class="hl">Since then:</span> Heroku reports "no evidence of any unauthorized access to Heroku systems by this actor since April 14, 2022"<br>
+          <span class="hl">Detect:</span> a machine account reading a whole table of secrets, or using a database it has not used before
+        </div>
+        <div class="step-tags"><span class="stag">Machine Account</span><span class="stag">Password Hashes</span><span class="stag">Pipeline Config Vars</span><span class="stag">T1078.004</span><span class="stag">T1213.006</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: Heroku's GitHub Tokens</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker downloaded the OAuth tokens that let Heroku act on its customers' GitHub accounts</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 - Steal Application Access Token</a>
+        </div>
+        <p class="step-desc">A customer who connects GitHub to Heroku approves an <a class="glossary-link" href="../glossary.html#term-oauth-app">OAuth app</a>, and Heroku receives a token it can use on the customer's behalf. GitHub says it does not store these tokens "in their original, usable formats". Heroku has to keep a copy it can use, because it presents the token each time it calls GitHub. That makes the integrator's database the place to steal them from. This last point is this page's reading.</p>
+        <p class="step-desc">Each token could do more than the integration needed. Heroku asked for GitHub's <code>repo</code> scope, and wrote in May 2022 that "it provides us with greater access than we need to get the integration working". GitHub <a href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps" target="_blank" rel="noopener noreferrer">documents that scope</a> as full access to public and private repositories, "including read and write access to code". Heroku warned customers that the attacker might be able to write to their repositories. No source read for this page reports a repository being changed.</p>
+        <p class="step-desc">Heroku has not said whether the stored tokens were encrypted. A <a href="https://brandur.org/nanoglyphs/033-heroku" target="_blank" rel="noopener noreferrer">former Heroku engineer</a> reasoned in May 2022 that they were not, because the attacker could use them and Heroku had said the encryption key was not reached. The Salesforce filing quoted in step 02 came later and says an encryption key was reached, so that reasoning may not hold. The same filing says the attacker took "stored customer security credentials and passwords for logging into GitHub". Heroku's own account mentions only OAuth tokens.</p>
+        <p class="step-desc">Heroku restored the integration on May 25 with the same permissions, and said it was looking at GitHub Apps and at binding tokens to a certificate.</p>
+        <div class="step-code">
+          <span class="hl">Taken:</span> GitHub OAuth tokens for the Heroku Dashboard integration, April 7. Heroku has not published how many<br>
+          <span class="hl">Scope:</span> <code>repo</code>, which includes write access<br>
+          <span class="hl">Revoked:</span> announced April 16 at 04:04 UTC, completed April 16 at 5:00 p.m. Pacific time (00:00 UTC on April 17)<br>
+          <span class="hl">Stop:</span> ask for the narrowest scope, and encrypt stored tokens with a key that the database's own readers cannot use<br>
+          <span class="hl">Detect:</span> a bulk read of the token table. An integration normally needs one customer's token at a time
+        </div>
+        <div class="step-tags"><span class="stag">OAuth Tokens</span><span class="stag">repo Scope</span><span class="stag">Heroku Dashboard</span><span class="stag">T1528</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔁 <a class="glossary-link" href="../glossary.html#term-lateral-movement">Lateral Movement</a>: The Tokens Are Used on GitHub's <a class="glossary-link" href="../glossary.html#term-api">API</a></div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With stolen tokens, the attacker listed organizations and private repositories, and chose targets from the lists</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 - Use Alternate Authentication Material: Application Access Token</a>
+        </div>
+        <p class="step-desc">GitHub told Heroku that the listing began on April 8. On April 27 it <a href="https://github.blog/news-insights/company-news/security-alert-stolen-oauth-user-tokens/" target="_blank" rel="noopener noreferrer">published the pattern</a>. The attacker signed in to GitHub's API with the stolen tokens. For most people who had one of the affected apps authorized, it listed all of that person's organizations. It picked targets from those lists, listed the private repositories of the accounts it wanted, and cloned some of them. GitHub "believes these attacks were highly targeted".</p>
+        <p class="step-desc">It worked because each token was valid and belonged to an app the customer had approved. The attacker did not need a password or a second factor. ATT&amp;CK versions 19 and 20 have no good fit for listing organizations and repositories on a code host, so this page maps only the use of the tokens.</p>
+        <p class="step-desc"><strong>GitHub and <span class="no-glossary">Travis CI</span> disagree about <span class="no-glossary">Travis CI</span>'s part.</strong> On April 15 GitHub said it had "high confidence that compromised OAuth user tokens from Heroku and <span class="no-glossary">Travis-CI-maintained</span> OAuth applications were stolen and abused". It named both integrators again on April 27 and May 26. On April 18 <span class="no-glossary">Travis CI</span> <a href="https://travis-ci.community/t/security-bulletin-customer-repositories-have-not-been-accessed/12899" target="_blank" rel="noopener noreferrer">said</a> the attacker had taken, from Heroku, a key used to connect Heroku with <span class="no-glossary">Travis CI</span>. It said this key "does not provide access to any <span class="no-glossary">Travis CI</span> customer repositories or any <span class="no-glossary">Travis CI</span> customer data", and that it had "found no evidence of intrusion into a private customer repository (i.e. source code)". It still revoked and reissued its customers' GitHub keys and tokens. No later statement that settles the difference was found for this page.</p>
+        <div class="step-code">
+          <span class="hl">Began:</span> April 8, 2022, by GitHub's account to Heroku<br>
+          <span class="hl">Listing calls:</span> <code>/user/repos</code> and <code>/orgs/{org}/repos</code><br>
+          <span class="hl">Affected app IDs, per GitHub:</span> Heroku Dashboard 145909, 628778, 313468 (Preview) and 363831 (Classic); <span class="no-glossary">Travis CI</span> 9216<br>
+          <span class="hl">Not published:</span> the attacker's network addresses or user agents, in the GitHub posts read for this page<br>
+          <span class="hl">Detect:</span> an integration's token calling the API from an address the vendor does not use, or listing repositories it has no reason to list. On GitHub Enterprise Cloud, API request events come only through audit log streaming, only for some endpoints, and only once you turn them on. Source addresses are hidden by default
+        </div>
+        <div class="step-tags"><span class="stag">GitHub API</span><span class="stag">Integrator OAuth Apps</span><span class="stag">Targeted</span><span class="stag">T1550.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📥 Collection: Private Repositories Cloned</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker cloned selected private repositories, including some of Heroku's own and a set belonging to npm</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">T1213.003 - Data from Information Repositories: Code Repositories</a>
+        </div>
+        <p class="step-desc">Heroku says some of its own private repositories were downloaded on April 9, with some Heroku source code in them. This page puts the npm download at April 12 or earlier, because GitHub believes the key in use that day came from it. GitHub counts dozens of organizations across both apps, and Heroku says the cloned repositories it was told about belonged to "a small number of our customers". Apart from Heroku and npm, no source read for this page names one. In April, with its investigation still open, GitHub said it had found "no evidence that other GitHub-owned private repos were cloned".</p>
+        <p class="step-desc">Most victims had little chance of finding this on their own, in this page's reading. GitHub's documentation, <a href="http://web.archive.org/web/20220403083539/https://docs.github.com/en/enterprise-cloud@latest/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization" target="_blank" rel="noopener noreferrer">as archived on April 3, 2022</a>, says "The audit log retains Git events for seven days", and clones are Git events. Other events could be kept for up to seven months. Only GitHub Enterprise Cloud customers could read Git events, through <a href="https://github.blog/changelog/2021-04-12-audit-log-git-events-and-rest-api-are-generally-available/" target="_blank" rel="noopener noreferrer">an API or an export</a>, or by <a href="https://github.blog/changelog/2022-01-20-audit-log-streaming-is-generally-available/" target="_blank" rel="noopener noreferrer">streaming the log</a> to their own storage. Unless a customer was already streaming it, a clone made on April 9 would have left the log by about April 16. GitHub finished its first round of notices, to organizations whose code was downloaded, on April 18. Heroku could not fill the gap, because it had no access to its customers' GitHub logs.</p>
+        <p class="step-desc">The <a href="https://docs.github.com/en/enterprise-cloud@latest/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization" target="_blank" rel="noopener noreferrer">current documentation</a>, read on December 29, 2026, still gives seven days for Git events.</p>
+        <div class="step-code">
+          <span class="hl">Heroku's own repositories:</span> April 9, 2022<br>
+          <span class="hl">npm's repositories:</span> by April 12, 2022. No exact date published<br>
+          <span class="hl">Notices from GitHub:</span> April 18 for downloaded code, April 22 for repositories that were only listed<br>
+          <span class="hl">Log retention for clones:</span> seven days, then and now<br>
+          <span class="hl">Detect:</span> <code>git.clone</code> events copied to your own log store as they happen, which needs GitHub Enterprise Cloud. Alert when one identity clones many repositories in a short time
+        </div>
+        <div class="step-tags"><span class="stag">Source Code</span><span class="stag">Seven-Day Log</span><span class="stag">Dozens of Organizations</span><span class="stag">T1213.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🗝 Credential Access: AWS Keys in npm's Source Code</div>
+    <div class="kc-step step-y">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Some of the npm repositories held AWS access keys</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+        </div>
+        <p class="step-desc">GitHub says the attacker took "a set of private npm repositories, some of which included secrets such as AWS access keys". It believes they were downloaded with a token from one of the two affected apps, and it has not said which one.</p>
+        <p class="step-desc">This is where access to code became access to a cloud account. An <a class="glossary-link" href="../glossary.html#term-aws-access-key">AWS access key</a> works for anyone who holds it until someone deactivates it. A private repository does not protect it, because every person, integration and token that can read the repository can read the key. Deleting the key from the current files does not help either, since a clone brings the whole history with it.</p>
+        <p class="step-desc">Later intruders have looked for the same thing. In the <a href="salesloft-drift-unc6395.html">Salesloft Drift</a> chain of August 2025, a group used another vendor's stolen OAuth tokens and searched what it exported for AWS keys.</p>
+        <div class="step-code">
+          <span class="hl">Found:</span> AWS access keys. GitHub does not name any other kind of secret<br>
+          <span class="hl">Not published:</span> how old the key was, which repository held it, or its permissions<br>
+          <span class="hl">Stop:</span> give workloads short-lived role credentials so there is no key to commit, and turn on <a href="https://docs.github.com/en/code-security/concepts/secret-security/push-protection" target="_blank" rel="noopener noreferrer">push protection</a> to block a push that contains one. For private repositories push protection needs GitHub Secret Protection, a paid product. It is off by default, and anyone with write access can bypass it unless you change that<br>
+          <span class="hl">Detect:</span> a scan of every repository's full history for keys, followed by a check of which ones still work
+        </div>
+        <div class="step-tags"><span class="stag">Secrets in Code</span><span class="stag">AWS Access Key</span><span class="stag">npm</span><span class="stag">T1552.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">☁️ Initial Access: npm's AWS Account</div>
+    <div class="kc-step step-r">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used one of the keys to get into npm's AWS account, and GitHub Security noticed on April 12, 2022</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">GitHub's report says: "Using one of these AWS access keys, the actor was able to gain access to npm's AWS infrastructure." GitHub describes this as npm's production infrastructure, and says npm "uses completely separate infrastructure from GitHub.com".</p>
+        <p class="step-desc">This was the first detection of the whole campaign. GitHub Security saw a compromised key being used on npm's production systems on April 12 and worked backwards. No source reports an earlier alert about the copying at Heroku on April 7, or the listing that began on April 8. Heroku learned of its own breach on April 13, when GitHub notified Salesforce about one compromised user. Within three hours it had disabled that user's token and GitHub account. That evening GitHub found the wider token theft and revoked the tokens that GitHub and npm used themselves.</p>
+        <p class="step-desc">GitHub has not said what gave the key away, what permissions it carried, or when it was turned off. It does say that "the attacker had access to <a class="glossary-link" href="../glossary.html#term-s3">S3</a> resources that store npm package contents". S3 is Amazon Simple Storage Service.</p>
+        <div class="step-code">
+          <span class="hl">Detected:</span> April 12, 2022, by GitHub Security<br>
+          <span class="hl">How it was noticed:</span> unauthorized access with a compromised AWS key. The signal has not been published<br>
+          <span class="hl">Told:</span> Salesforce on April 13; Heroku and <span class="no-glossary">Travis CI</span> on April 13 and 14, by GitHub's account. <span class="no-glossary">Travis CI</span> says April 15<br>
+          <span class="hl">Detect:</span> an access key used from a network it has never been used from. In <a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html" target="_blank" rel="noopener noreferrer">Amazon GuardDuty</a>, <code>InitialAccess:IAMUser/AnomalousBehavior</code> and <code>Discovery:IAMUser/AnomalousBehavior</code> flag API calls that do not fit the account's normal pattern. The first covers calls that get a token or start a session, the second covers calls that list resources. The second is rated Low by default, so do not filter Low findings out
+        </div>
+        <div class="step-tags"><span class="stag">AWS</span><span class="stag">npm Production</span><span class="stag">Detected April 12</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 Collection: Old Backups and Private Packages in npm's Cloud Storage</div>
+    <div class="kc-step step-c">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker took a registry backup made a year earlier, user records from 2015, a current list of private packages and some private packages of two organizations</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 - Data from Cloud Storage</a>
+        </div>
+        <p class="step-desc">GitHub <a href="https://github.blog/news-insights/company-news/npm-security-update-oauth-tokens/" target="_blank" rel="noopener noreferrer">listed what was taken</a> on May 26, 2022. One item was an old backup of a registry mirror, <code>skimdb.npmjs.com</code>. It described every public and private package as of April 7, 2021, with version histories, install scripts and maintainers' email addresses. It did not contain the packages themselves. That date is one year before the attack, and is easy to confuse with April 7, 2022, when Heroku's tokens were copied.</p>
+        <p class="step-desc">Inside the backup was an archive of user records from 2015, with the account names, email addresses and password hashes of about 100,000 npm users. The hashes used two older methods, PBKDF2 and salted SHA1, which npm stopped using in 2017 when it moved to bcrypt. GitHub reset the passwords of the affected users.</p>
+        <p class="step-desc">The attacker also took directory listings of the S3 buckets that hold npm's packages. These gave the names and version numbers of all private packages as of April 10, 2022, so this theft happened on or after that date. Last, it took the contents of some private packages belonging to two organizations. GitHub notified both and has not named them.</p>
+        <p class="step-desc">Because the attacker had reached the storage that holds the packages, npm then had to show that nothing had been altered. GitHub says it is "currently confident" that no published package was modified and no new version of an existing package was published. It checked logs and events, and verified the hashes of all versions of all packages.</p>
+        <div class="step-code">
+          <span class="hl">Registry backup:</span> package descriptions as of April 7, 2021. No package files<br>
+          <span class="hl">User archive:</span> dates from 2015. About 100,000 accounts<br>
+          <span class="hl">Inventory files:</span> private package names and versions as of April 10, 2022<br>
+          <span class="hl">Private packages:</span> "a small subset" of contents, from two organizations GitHub has not named<br>
+          <span class="hl">Changed:</span> nothing known. GitHub is "currently confident" of that<br>
+          <span class="hl">Detect:</span> object reads recorded as <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> data events, which are off by default. Separately, <a class="glossary-link" href="../glossary.html#term-guardduty">GuardDuty</a> can raise <a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-s3.html" target="_blank" rel="noopener noreferrer"><code>Exfiltration:S3/AnomalousBehavior</code></a> without those events being on, but only where its <a href="https://docs.aws.amazon.com/guardduty/latest/ug/s3-protection.html" target="_blank" rel="noopener noreferrer">S3 Protection</a> is enabled
+        </div>
+        <div class="step-tags"><span class="stag">Amazon S3</span><span class="stag">2021 Backup</span><span class="stag">2015 User Records</span><span class="stag">Two Organizations</span><span class="stag">T1530</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Cut the integration and save the logs on the first day, then rotate without waiting for proof.</strong> When a vendor that holds your tokens is breached, disconnect its OAuth app, and leave it off until the vendor is clean. <a href="https://cycode.com/blog/github-oauth-compromise-affecting-heroku-and-travis-ci-users/" target="_blank" rel="noopener noreferrer">Cycode</a> explains why: "if attackers still have access to the platforms, the vector of attack between the integration and the customer still exists". The same day, export your GitHub audit log as JSON, the format that includes Git events. GitHub keeps those for seven days, and only GitHub Enterprise Cloud customers can export them. Next, rotate every secret in every repository the token could read. Then work through the saved log, and look for changes to your code. This order is this page's suggestion, and no source sets out a full one. It goes further than Heroku's April 15 notice, which put the log review first and told customers to look for credentials to rotate "If you see evidence of <a class="glossary-link" href="../glossary.html#term-exfiltration">exfiltration</a> in your logs". This page suggests not waiting because the clone records could expire before the notices of this attack arrived.</div>
+        <div class="def-item"><strong>Treat a vendor's first notice as incomplete.</strong> On April 15 Heroku said the stolen tokens could not reach customers' Heroku accounts. On May 18 it told some customers, in an email <a href="https://news.ycombinator.com/item?id=31417993" target="_blank" rel="noopener noreferrer">one of them posted</a>, that Heroku tokens in their pipeline config vars "would potentially have allowed access to your Heroku account between April 7, 2022 and May 5, 2022". A <a href="https://therecord.media/heroku-breach-salesforce-oauth-github" target="_blank" rel="noopener noreferrer">post quoted by The Record</a> on May 5 had already said "Rotate all config var creds." GitHub's first notice was overtaken too. On April 15 it assessed that the attacker did not "gain access to any user account data or credentials", and on May 26 it reported the 100,000 user records. The April alert still carries the old text. After a breach like this, change everything the vendor stores for you, including passwords, API keys and test environment settings.</div>
+        <div class="def-item"><strong>Make an owner approve OAuth apps, and remove the ones nobody uses.</strong> GitHub <a href="https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/about-oauth-app-access-restrictions" target="_blank" rel="noopener noreferrer">warns</a> that without access restrictions, "any OAuth app authorized by an organization member can also access the organization's private resources". New organizations have the restrictions on by default, so check any that have never turned them on. Where a vendor offers a GitHub App, prefer it to an OAuth app, because you choose the repositories and it asks for narrower permissions. Heroku's <a href="https://devcenter.heroku.com/articles/github-integration" target="_blank" rel="noopener noreferrer">integration page</a>, read on December 29, 2026, says GitHub Apps support "has not been integrated into the GitHub integration yet".</div>
+        <div class="def-item"><strong>Copy GitHub's logs to your own storage.</strong> In this incident, a clone made on April 9 could have left GitHub's log before the notices of April 18. An enterprise owner on GitHub Enterprise Cloud can <a href="https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise" target="_blank" rel="noopener noreferrer">stream the audit log</a>, Git events included, to storage that you control and keep it as long as you need. Turn on API request events and source addresses as well, or you will see that a token was used without seeing where from. GitHub streams API requests only for endpoints it considers relevant to security. If you cannot read clone events at all, assume the clone happened.</div>
+        <div class="def-item"><strong>Include archived repositories in every cleanup.</strong> Scan them for secrets, revoke what you find, and remove the integrations that can read them. Heroku's advice to customers applies here: "Review any integration that you connect to your GitHub repositories and ensure that the integration is trusted."</div>
+        <div class="def-item"><strong>Keep cloud keys out of code.</strong> Use <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> roles for workloads that run in AWS, and <a href="../howto/replace-ci-keys-with-oidc.html">short-lived credentials through OpenID Connect</a> for builds that run elsewhere. Our guide to <a href="../howto/leaked-aws-key.html">a leaked AWS key</a> covers what to do when you find one. Limit each remaining key to the few actions and buckets it needs, so that one key does not open a whole registry's backups.</div>
+        <div class="def-item"><strong>If you store other people's tokens, plan for the database being copied.</strong> Encrypt the tokens with a key held in a separate service, and let only the component that calls the other vendor use that key. Give each machine account access to one data store. Ask for the narrowest scope. Heroku also said it would explore <a href="https://www.rfc-editor.org/rfc/rfc8705" target="_blank" rel="noopener noreferrer">RFC 8705</a>, a standard that ties a token to a client certificate, so that a copied token does not work without the matching <a class="glossary-link" href="../glossary.html#term-private-key">private key</a>.</div>
+        <div class="def-item"><strong>Delete old backups and old user data.</strong> A backup made in April 2021 was still in npm's storage in April 2022, with user records from 2015 inside it. Their password hashes were made with methods that npm had stopped using in 2017. Set an expiry on backups, and check what older data is packed inside them.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.heroku.com/blog/april-2022-incident-review/" target="_blank" rel="noopener">Heroku: April 2022 Incident Review (June 14, 2022)</a>
+        <a class="src-link" href="https://status.heroku.com/incidents/2413" target="_blank" rel="noopener">Heroku Status: Incident 2413, Heroku Security Notification (April 15 to June 14, 2022)</a>
+        <a class="src-link" href="https://github.blog/news-insights/company-news/security-alert-stolen-oauth-user-tokens/" target="_blank" rel="noopener">GitHub: Security alert: Attack campaign involving stolen OAuth user tokens issued to two third-party integrators (April 15, 2022, updated April 27)</a>
+        <a class="src-link" href="https://github.blog/news-insights/company-news/npm-security-update-oauth-tokens/" target="_blank" rel="noopener">GitHub: npm security update: Attack campaign using stolen OAuth tokens (May 26, 2022, updated June 2)</a>
+        <a class="src-link" href="https://travis-ci.community/t/security-bulletin-customer-repositories-have-not-been-accessed/12899" target="_blank" rel="noopener">Travis CI: Security Bulletin: Customer repositories have NOT been accessed (April 18, 2022)</a>
+        <a class="src-link" href="https://www.sec.gov/Archives/edgar/data/1108524/000110852422000022/crm-20220430.htm" target="_blank" rel="noopener">Salesforce: Form 10-Q for the quarter ended April 30, 2022 (June 1, 2022)</a>
+        <a class="src-link" href="https://www.sec.gov/Archives/edgar/data/1108524/000110852423000048/crm-20231031.htm" target="_blank" rel="noopener">Salesforce: Form 10-Q for the quarter ended October 31, 2023 (November 29, 2023)</a>
+        <a class="src-link" href="https://www.heroku.com/blog/github-integration-update/" target="_blank" rel="noopener">Heroku: Plans to Re-enable the GitHub Integration (May 19, 2022)</a>
+        <a class="src-link" href="https://news.ycombinator.com/item?id=31417993" target="_blank" rel="noopener">Hacker News: a customer's copy of Heroku's May 18, 2022 email</a>
+        <a class="src-link" href="https://therecord.media/heroku-breach-salesforce-oauth-github" target="_blank" rel="noopener">The Record: coverage of Heroku's disclosures (May 2022)</a>
+        <a class="src-link" href="https://cycode.com/blog/github-oauth-compromise-affecting-heroku-and-travis-ci-users/" target="_blank" rel="noopener">Cycode: GitHub OAuth Compromise Affecting Heroku and Travis-CI Users (April 19, 2022, last changed February 25, 2025)</a>
+        <a class="src-link" href="https://brandur.org/nanoglyphs/033-heroku" target="_blank" rel="noopener">brandur.org: Nanoglyph 033, by a former Heroku engineer (May 2022)</a>
+        <a class="src-link" href="http://web.archive.org/web/20220403083539/https://docs.github.com/en/enterprise-cloud@latest/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization" target="_blank" rel="noopener">GitHub documentation: Reviewing the Audit Log for Your Organization (archived April 3, 2022)</a>
+        <a class="src-link" href="https://docs.github.com/en/enterprise-cloud@latest/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization" target="_blank" rel="noopener">GitHub documentation: Reviewing the Audit Log for Your Organization (current; read December 29, 2026)</a>
+        <a class="src-link" href="https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise" target="_blank" rel="noopener">GitHub documentation: Streaming the Audit Log for Your Enterprise (background)</a>
+        <a class="src-link" href="https://github.blog/changelog/2021-04-12-audit-log-git-events-and-rest-api-are-generally-available/" target="_blank" rel="noopener">GitHub changelog: Audit Log Git Events and REST API Are Generally Available (April 12, 2021)</a>
+        <a class="src-link" href="https://github.blog/changelog/2022-01-20-audit-log-streaming-is-generally-available/" target="_blank" rel="noopener">GitHub changelog: Audit Log Streaming Is Generally Available (January 20, 2022)</a>
+        <a class="src-link" href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps" target="_blank" rel="noopener">GitHub documentation: Scopes for OAuth Apps (background)</a>
+        <a class="src-link" href="https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/about-oauth-app-access-restrictions" target="_blank" rel="noopener">GitHub documentation: About OAuth App Access Restrictions (background)</a>
+        <a class="src-link" href="https://docs.github.com/en/code-security/concepts/secret-security/push-protection" target="_blank" rel="noopener">GitHub documentation: Push Protection (background)</a>
+        <a class="src-link" href="https://devcenter.heroku.com/articles/github-integration" target="_blank" rel="noopener">Heroku Dev Center: GitHub Integration (undated; read December 29, 2026)</a>
+        <a class="src-link" href="https://www.rfc-editor.org/rfc/rfc8705" target="_blank" rel="noopener">RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens (background)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html" target="_blank" rel="noopener">Amazon GuardDuty documentation: IAM finding types (background)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-s3.html" target="_blank" rel="noopener">Amazon GuardDuty documentation: S3 Protection finding types (background)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/s3-protection.html" target="_blank" rel="noopener">Amazon GuardDuty documentation: S3 Protection (background)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">MITRE T1199</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">MITRE T1213.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">MITRE T1528</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">MITRE T1550.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">MITRE T1213.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">MITRE T1530</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../saas-security.html">SaaS security</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../version-control.html">Version control</a>
+    <a class="src-link" href="../software-supply-chain.html">Software supply chain</a>
+    <a class="src-link" href="../aws-security.html">AWS security</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="0ktapus-twilio.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="okta-lapsus-sitel.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
