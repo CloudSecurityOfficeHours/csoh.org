@@ -1,6 +1,6 @@
 title: Microsoft SAS Leak
 page: breaches/microsoft-sas-leak.html
-as-of: 2026-12-22
+as-of: 2026-12-28
 promise: A Microsoft AI researcher's public GitHub link carried a full-control Azure SAS token that, for about 3 years, let anyone who found it read, modify or delete 38TB of internal data.
 
 == At a glance
@@ -194,7 +194,7 @@ The first two defenses take up the scope and the lifetime directly.
 == Five defenses against four stages
 layout: matrix
 columns: 01 | 02 | 03 | 04
-row: Service SAS, never Account SAS, for sharing | 01
+row: A narrow SAS, never Account SAS, for sharing | 01
 row: SAS expiry limits on each storage account | 01 | 02
 row: Secret scanning, including SAS patterns | 02
 row: Public data in its own storage account | 03
@@ -203,7 +203,7 @@ No defense on the page is tied to stage 04, the discovery. The monitoring defens
 notes:
 This matrix sets the page's five defenses against its four stages. The defenses name no stage numbers, so a cell is marked only where a defense's own words cite that stage's facts.
 
-Using a Service SAS scoped to a single container, never an Account SAS, for external sharing answers stage 01, where the page says the Account SAS should have been a Service SAS. Expiry limits answer the 30-year token: the expiry was set and extended in stage 01, and stage 02 reports the October 2021 renewal, 30 more years. Secret scanning for SAS token patterns answers stage 02's scanning gap. Keeping open-source training data in its own storage account, with no internal data co-located, answers stage 03, where the URL reached an internal account rather than just the intended training data folder.
+Sharing with a user delegation or Service SAS for a single container, never an Account SAS, answers stage 01, where the page says the Account SAS should have been a Service SAS. Expiry limits answer the 30-year token: the expiry was set and extended in stage 01, and stage 02 reports the October 2021 renewal, 30 more years. Secret scanning for SAS token patterns answers stage 02's scanning gap. Keeping open-source training data in its own storage account, with no internal data co-located, answers stage 03, where the URL reached an internal account rather than just the intended training data folder.
 
 The monitoring defense speaks of storage accounts holding sensitive data, and of long-lived tokens, in general. Stage 03's account held sensitive data, and stages 01 and 02 carry the 30-year token, but the defense names no detail specific to one stage, so its row is empty.
 
@@ -211,15 +211,15 @@ No defense is tied to stage 04, the discovery by Wiz Research. The first defense
 
 == Scope the token to one container, and cap its lifetime
 layout: compare
-col: Service SAS (stage 01) | Never use an Account SAS for external sharing | A Service SAS scopes access to a single container | A Stored Access Policy allows instant revocation without rotating the account key
-col: Expiry limits (stages 01, 02) | Set and enforce a maximum SAS lifetime for each storage account | A 30-year token should never be possible | Set limits, such as 24 hours for external sharing, and alert on violations
+col: Narrow SAS (stage 01) | Never use an Account SAS for external sharing | Microsoft recommends a user delegation SAS where possible | Otherwise, use a Service SAS with a Stored Access Policy, which allows instant revocation
+col: Expiry limits (stages 01, 02) | Set a maximum SAS lifetime, such as 24 hours, and alert on violations | Set the action to Block: by default, tokens over the limit still work | Block skips a Service SAS with a Stored Access Policy: set expiry there
 This token was an Account SAS, its expiry extended to 2051.
 notes:
 Two defenses answer the token's own settings.
 
-First, never use an Account SAS for external sharing. Always use a Service SAS with a Stored Access Policy. A Service SAS scopes access to a single container, and a Stored Access Policy allows central management and instant revocation without rotating the account key.
+First, never use an Account SAS for external sharing. Use a user delegation SAS where possible, and a Service SAS with a Stored Access Policy where it is not. Microsoft recommends the user delegation SAS because it is secured with Microsoft Entra credentials, not the account key. Either type can be scoped to a single container. A Stored Access Policy allows central management and instant revocation of a Service SAS without rotating the account key.
 
-Second, configure and enforce SAS expiration policies at the Azure storage account level. The page says Azure allows you to set a maximum SAS token lifetime, and that a 30-year token should never be possible. Set limits, for example 24 hours for external sharing, and alert on violations.
+Second, configure and enforce SAS expiration policies at the Azure storage account level. The page says Azure allows you to set a maximum SAS token lifetime, and that a 30-year token should never be possible. By default Azure still accepts a token over the limit, so set the expiration action to Block. That action does not cover a Service SAS tied to a Stored Access Policy, so set the expiry in that policy yourself. Set limits, for example 24 hours for external sharing, and alert on violations.
 
 In this incident, the researcher chose an Account SAS over the entire storage account, and its expiry was extended in October 2021 to October 6, 2051.
 
@@ -252,7 +252,7 @@ This defense speaks of sensitive storage accounts and long-lived tokens in gener
 layout: checklist
 check: Is any Account SAS used for external sharing?
 check: Could you revoke a shared SAS instantly, without rotating the account key?
-check: Does each storage account enforce a maximum SAS token lifetime, with alerts?
+check: Does each storage account block SAS tokens over a maximum lifetime, with alerts?
 check: Would a 30-year token be possible anywhere in your estate?
 check: Do you scan every repository for SAS token patterns?
 check: Does public data live in its own storage account, apart from internal data?
@@ -262,7 +262,7 @@ Turn the page's defenses into questions about your own estate. Each question com
 
 Ask whether anything shared outside the organization uses an Account SAS, and whether a shared SAS could be revoked instantly, without rotating the account key, as a Service SAS with a Stored Access Policy allows.
 
-Ask whether each storage account enforces a maximum SAS token lifetime and alerts on violations, and whether a 30-year token would be possible anywhere.
+Ask whether each storage account sets a maximum SAS token lifetime, blocks tokens over it and alerts on violations, whether each Stored Access Policy sets its own expiry, and whether a 30-year token would be possible anywhere.
 
 Ask whether every repository is scanned for SAS token patterns, and whether public data, such as open-source training data, lives in its own storage account with no internal data beside it.
 
@@ -324,13 +324,15 @@ layout: links
 link: Wiz Research disclosure | https://www.wiz.io/blog/38-terabytes-of-private-data-accidentally-exposed-by-microsoft-ai-researchers
 link: BleepingComputer | https://www.bleepingcomputer.com/news/microsoft/microsoft-leaks-38tb-of-private-data-via-unsecured-azure-storage/
 link: GitGuardian analysis | https://blog.gitguardian.com/microsoft-ai-involuntarily-exposed-a-secret-giving-access-to-38tb-of-confidential-data-for-3-years/
+link: Microsoft Learn: shared access signatures overview | https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview
+link: Microsoft Learn: SAS expiration policy | https://learn.microsoft.com/en-us/azure/storage/common/sas-expiration-policy
 link: MITRE ATT&CK T1552.001 | https://attack.mitre.org/techniques/T1552/001/
 link: MITRE ATT&CK T1530 | https://attack.mitre.org/techniques/T1530/
 Disclosure: Wiz Research discovered and disclosed this incident, and the site's author works at Wiz.
 notes:
 These are the primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which draws on these.
 
-Wiz Research's disclosure is the primary source. As the page discloses, Wiz Research discovered and disclosed this incident, and the site's author works at Wiz. BleepingComputer is the independent coverage the page links beside it, so you can check the account against a second reporter. The page also cites a GitGuardian analysis. The two MITRE pages define the techniques the page maps to stages 02 and 03.
+Wiz Research's disclosure is the primary source. As the page discloses, Wiz Research discovered and disclosed this incident, and the site's author works at Wiz. BleepingComputer is the independent coverage the page links beside it, so you can check the account against a second reporter. The page also cites a GitGuardian analysis. The two Microsoft Learn pages carry Microsoft's current advice on SAS types and expiry limits. The two MITRE pages define the techniques the page maps to stages 02 and 03.
 
 The background slides name their own sources: Microsoft Learn and OWASP.
 

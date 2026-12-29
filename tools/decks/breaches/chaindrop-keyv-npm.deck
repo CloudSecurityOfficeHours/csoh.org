@@ -1,6 +1,6 @@
 title: CHAINDROP / keyv npm Worm
 page: breaches/chaindrop-keyv-npm.html
-as-of: 2026-12-22
+as-of: 2026-12-28
 promise: Attackers compromised the keyv maintainer; by August 6, per Elastic, 400+ npm packages were compromised, and the worm can leave a watcher that runs a remote-supplied handler when a stolen token is revoked.
 
 == At a glance
@@ -8,7 +8,7 @@ layout: stats
 stat: 400+ | npm packages compromised | by August 6, per Elastic
 stat: 1.3B+ | combined monthly downloads | over 1.3 billion, of the co-owned packages, per Elastic
 stat: 300+ | credential patterns targeted | across AI, cloud and developer tools
-Elastic names no actor. It links the campaign to the earlier Shai-Hulud attacks through similarities and Dune-themed strings.
+The threat actor is disputed: Orca names TeamPCP, Unit 42 cannot say. Elastic links the campaign to the earlier Shai-Hulud attacks through similarities and Dune-themed strings.
 notes:
 Start with the three figures the page leads with, and with who stands behind them.
 
@@ -16,7 +16,7 @@ Elastic Security Labs identified the campaign on August 4, 2026. By August 6, mo
 
 The third figure is about what the worm steals. Its collector scans for over 300 unique credential patterns across AI tooling, cloud accounts and developer tools. Stage 03 covers the list.
 
-Elastic names no actor. It links the campaign to the earlier Shai-Hulud attacks through similarities and Dune-themed strings. Keep that wording when you repeat it: Elastic draws the link from similarities and strings, and names no actor.
+Who did it is disputed: Orca names TeamPCP, and Unit 42 cannot say. Elastic names no actor. It links the campaign to the earlier Shai-Hulud attacks through similarities and Dune-themed strings. Keep that wording when you repeat it: Elastic draws the link from similarities and strings, and names no actor.
 
 npm is the default package registry for JavaScript and Node.js.
 
@@ -40,13 +40,13 @@ The next slide covers the part of the summary the page puts in bold.
 layout: text
 The worm can leave a dead-man's switch: a watcher that runs a remote-supplied handler when a stolen token is revoked.
 
-Nobody outside the operation can say what that handler does.
+SANS says public analysis cannot tell what that handler does. Microsoft and Zscaler describe it as destructive.
 notes:
 The page puts this in bold in its summary, so the deck puts it early.
 
-The worm can leave a dead-man's switch: a watcher that runs a remote-supplied handler when a stolen token is revoked. The handler is fetched at runtime and can change, so nobody outside the operation can say what it does. SANS lists data destruction and re-implantation among the possibilities.
+The worm can leave a dead-man's switch: a watcher that runs a remote-supplied handler when a stolen token is revoked. SANS says public analysis cannot tell what the handler does, because it is fetched at runtime and can be changed remotely. Microsoft and Zscaler describe it as destructive. SANS lists data destruction and re-implantation among the possibilities.
 
-The page's instruction is to read step 05, which is stage 05 in this deck, before you revoke anything. Its defense is to isolate the host first, and SANS and Socket both say to deal with the watcher before revoking credentials. Kodem's runbook rotates first, and the defenses section sets the two orders side by side.
+The page's instruction is to read step 05, which is stage 05 in this deck, before you revoke anything. Its defense is to isolate the host first, and SANS and Socket both say to deal with the watcher before revoking credentials. Kodem's runbook also isolates first, but replaces every secret before it saves evidence and rebuilds, and the defenses section sets the two orders side by side.
 
 If anyone in the room is responding to this worm today, this is the slide to remember.
 
@@ -56,7 +56,7 @@ row: Source | What it reports | On the watcher and the response
 row: Elastic | Ties republishing to tokens able to publish without 2FA | No destructive payload described; does not cover the watcher
 row: Socket | Valid provenance on trojanized keyv 6.0.0; also spread via trusted publishing | Deal with the watcher before revoking credentials
 row: SANS ISC | Watcher polls every 60 seconds; handler might destroy data or re-implant | Isolate, preserve, eradicate, rotate, audit; do not power off
-row: Kodem | A first-hour response runbook | Rotate first: the worm's next hop is your publishing token
+row: Kodem | A first-hour response runbook | Isolate, then replace every secret from a clean computer, npm tokens first
 notes:
 Four sources carry most of the page, each covering different parts.
 
@@ -66,7 +66,7 @@ Socket says keyv 6.0.0 went out through the legitimate release workflow, which b
 
 SANS ISC says the watcher polls the GitHub API with the stolen token every 60 seconds, and lists data destruction and re-implantation among the possibilities for its handler. Its order is isolate, preserve, eradicate, rotate, audit, and it says not to power the machine off, because memory is evidence. Socket also says to remove the watcher and the payload before rotating any credential. JFrog says to hunt for the watcher but not to assume it is active without evidence.
 
-Kodem's first-hour runbook rotates first, on the grounds that the worm's next hop is your publishing token. The page keeps both orders, and its advice is to isolate quickly and not let a slow cleanup leave a token live.
+Kodem's first-hour runbook also isolates first, but it replaces every secret from a clean computer as soon as the affected machines are offline, before saving evidence and rebuilding. It starts with npm tokens, because the worm spreads with them. The page's advice is to isolate quickly and not let a slow cleanup leave a token live.
 
 == The kill chain on one slide
 layout: flow
@@ -245,7 +245,7 @@ First, developer tool hooks. A SessionStart hook in the Claude Code settings.jso
 
 That extends the attack beyond package installation. A developer who only clones and opens a repository can be infected, and removing the npm package leaves the hook in place.
 
-Second, the watcher. The payload also carries a watcher, built to install as a macOS LaunchAgent or a Linux systemd user service and named to look like a GitHub token monitor. SANS and Socket say it is installed on the host, while JFrog says to hunt for it but not to assume it is active without evidence. Its handler is supplied remotely at runtime, and nobody outside the operation can say what it does. The next slide takes the watcher on its own.
+Second, the watcher. The payload also carries a watcher, built to install as a macOS LaunchAgent or a Linux systemd user service and named to look like a GitHub token monitor. SANS and Socket say it is installed on the host, while JFrog says to hunt for it but not to assume it is active without evidence. Its handler is supplied remotely at runtime, and accounts differ on what it does. The next slide takes the watcher on its own.
 
 == The dead-man's switch: the watcher and its handler
 layout: table
@@ -255,13 +255,11 @@ row: Polling | the GitHub API with the stolen token, every 60 seconds, per SANS
 row: Trigger | an HTTP 4xx on the token, which is what revocation returns
 row: Then | runs a remote-supplied handler, deletes its own state and exits
 row: Lifetime | removes itself after 24 hours
-The handler is fetched at runtime and can change. SANS lists data destruction and re-implantation among the possibilities.
+SANS says public analysis cannot tell what the handler does. Microsoft and Zscaler describe it as destructive.
 notes:
-This slide takes the watcher on its own, because the page's response advice turns on it.
-
 The payload also carries a watcher, built to install as a macOS LaunchAgent or a Linux systemd user service and named to look like a GitHub token monitor. SANS and Socket say it is installed on the host, while JFrog says to hunt for it but not to assume it is active without evidence. SANS says it polls the GitHub API with the stolen token every 60 seconds. When the token stops working, which is what revocation produces, it evaluates a remote-supplied handler, deletes its own state and exits. It also removes itself after 24 hours. The trigger is an HTTP 4xx on the token, the class of error a revoked token returns.
 
-Nobody outside the operation can say what that handler does, because it is fetched at runtime and can change. SANS lists data destruction and re-implantation among the possibilities. Present those as SANS does, as possibilities.
+SANS says public analysis cannot tell what that handler does, because it is fetched at runtime and can be changed remotely. Microsoft and Zscaler describe it as destructive. SANS lists data destruction and re-implantation among the possibilities. Name the source of each account.
 
 Elastic's report does not cover the watcher, and SANS and Socket both say to deal with it before revoking credentials. That is why the page tells anyone who thinks they are affected to read this stage before revoking anything.
 
@@ -323,7 +321,7 @@ technique: T1567.001 | Exfiltration Over Web Service: Exfiltration to Code Repos
 fact: Primary | the endpoint read from the dead drop
 fact: Fallback | a public repository created under the victim's GitHub account
 fact: Marker | Dune names; description Shai-Hulud: Here We Go Again
-fact: Destruction | none described by Elastic; the watcher's handler is unknown
+fact: Destruction | none described by Elastic; the watcher's effect is disputed
 That description is a family marker; searching for it is a quick exposure check.
 notes:
 Stage 07 is exfiltration. The page maps it to T1567.001, Exfiltration to Code Repository.
@@ -351,7 +349,7 @@ Removing tokens that can skip 2FA answers stage 04, where Elastic ties republish
 
 Reviewing developer tool configuration covers stage 05's settings.json and tasks.json, and its commit search looks for stage 04's commit signature: claude as author or co-author, message chore: update config.
 
-Isolating before revoking reaches four stages. It stops stage 05's watcher seeing a 4xx, and its cleanup removes stage 05's hooks and stage 02's payload. The credentials it revokes afterwards overlap stage 03's list, Kubernetes and Vault among them. And the page says to isolate quickly because, as Kodem's runbook argues, the worm's next hop is your publishing token, which is stage 04's spread.
+Isolating before revoking reaches four stages. It stops stage 05's watcher seeing a 4xx, and its cleanup removes stage 05's hooks and stage 02's payload. The credentials it revokes afterwards overlap stage 03's list, Kubernetes and Vault among them. And the page says to isolate quickly so that a slow cleanup does not leave a token live. Kodem's runbook starts with npm tokens because the worm spreads with them, which is stage 04.
 
 Keeping cloud keys off laptops answers stage 03's collector. The family's markers cover stage 06's domains and Ethereum RPC traffic, and stage 07's repository description.
 
@@ -389,14 +387,14 @@ Stage 05 shows why. A developer who only clones and opens a repository can be in
 == Isolate the host before you revoke anything
 layout: compare
 col: SANS: isolate first | Cut the host from the network, so the watcher sees no 4xx | Copy ~/.config/gh-token-monitor/ and service files before they clear | Remove the watcher, hooks and payload | Only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials
-col: Kodem: rotate first | Its reason: the worm's next hop is your publishing token | The page's answer: isolate quickly | And do not let a slow cleanup leave a token live
+col: Kodem: isolate, then rotate | Replace every secret from a clean computer | Only then save evidence and rebuild | Start with npm tokens: the worm spreads with them | The page's answer: isolate quickly
 SANS's order is isolate, preserve, eradicate, rotate, audit. SANS also says not to power the machine off, because memory is evidence.
 notes:
 The page's summary says, in bold, to read step 05 before you revoke anything. This defense answers stage 05 first.
 
 Revoking a token while the watcher is running can fire its handler. SANS gives the order as isolate, preserve, eradicate, rotate, audit. Cut the host from the network, which stops the watcher seeing a 4xx. Copy ~/.config/gh-token-monitor/ and the service files before they clear themselves. Remove the watcher, hooks and payload. Only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials. Socket also says to remove the watcher and the payload before rotating any credential. SANS also says not to power the machine off, because memory is evidence.
 
-Kodem's runbook rotates first, on the grounds that the worm's next hop is your publishing token. The page's answer is to isolate quickly and not let a slow cleanup leave a token live.
+Kodem's runbook also isolates first, but it replaces every secret from a clean computer as soon as the affected machines are offline, before saving evidence and rebuilding. It starts with npm tokens, because the worm spreads with them. The page's answer is to isolate quickly and not let a slow cleanup leave a token live.
 
 The page names the audit step without describing it.
 
@@ -434,19 +432,19 @@ Finally, ask whether developer laptops hold long-lived keys in plaintext dotfile
 
 == You find the watcher on a laptop. What do you do first?
 layout: question
-The stolen token still works. When it stops working, the watcher runs a remote-supplied handler, and nobody outside the operation can say what it does.
+The stolen token still works. When it stops working, the watcher runs a remote-supplied handler, and accounts differ on what it does.
 
 Put your first three steps in order.
 notes:
 Give the room a minute with this one before moving on.
 
-The setting is stage 05. The watcher polls the GitHub API with the stolen token every 60 seconds, per SANS, and when the token stops working, which is what revocation produces, it evaluates a remote-supplied handler. SANS lists data destruction and re-implantation among the possibilities.
+The setting is stage 05. The watcher polls the GitHub API with the stolen token every 60 seconds, per SANS, and when the token stops working, which is what revocation produces, it evaluates a remote-supplied handler. SANS lists data destruction and re-implantation among the possibilities, and Microsoft and Zscaler describe the handler as destructive.
 
 Ask each person to write down their first three steps before you show the answer slide. Watch for anyone whose first step is to revoke the token.
 
 == Isolate the host, preserve, remove, and only then revoke
 layout: answer
-SANS: isolate, preserve, eradicate, rotate, audit. Kodem rotates first. Isolate quickly: slow cleanup leaves tokens live.
+SANS: isolate, preserve, eradicate, rotate, audit. Kodem isolates, then replaces secrets. Isolate quickly: slow cleanup leaves tokens live.
 - Cut the host from the network, so the watcher sees no 4xx
 - Do not power it off: memory is evidence, per SANS
 notes:
@@ -454,7 +452,7 @@ The page's answer is to isolate before you revoke.
 
 SANS gives the order as isolate, preserve, eradicate, rotate, audit. Cut the host from the network, which stops the watcher seeing a 4xx. Then copy ~/.config/gh-token-monitor/ and the service files before they clear themselves, remove the watcher, hooks and payload, and only then revoke npm, GitHub, cloud, Kubernetes, Vault, AI and CI credentials. Socket also says to remove the watcher and the payload before rotating any credential. SANS also says not to power the machine off, because memory is evidence.
 
-Kodem's runbook rotates first, on the grounds that the worm's next hop is your publishing token. The page keeps both orders, and its advice is to isolate quickly and not let a slow cleanup leave a token live.
+Kodem's runbook also isolates first, but it replaces every secret from a clean computer before saving evidence and rebuilding. It starts with npm tokens, because the worm spreads with them. The page keeps both orders, and its advice is to isolate quickly and not let a slow cleanup leave a token live.
 
 Bring the group's answers back to this. Anyone who revoked first, with the watcher still running, could have fired its handler. That is the risk the page warns about.
 
@@ -487,14 +485,21 @@ link: SANS ISC, Don't revoke that token yet | https://isc.sans.edu/diary/rss/332
 link: Socket, keyv and cacheable compromise | https://socket.dev/blog/popular-npm-packages-in-the-keyv-and-cacheable-namespaces-compromised-in-active-supply-chain
 link: JFrog, Payload analysis | https://research.jfrog.com/post/shai-hulud-is-back-august/
 link: Kodem, First-hour response runbook | https://www.kodemsecurity.com/resources/keyv-supply-chain-attack-shai-hulud-npm-worm-affected-versions-iocs-and-first-hour-response-runbook
+link: Microsoft, Anatomy of a self-propagating worm | https://www.microsoft.com/en-us/security/blog/2026/08/04/chaindrop-supply-chain-compromise-anatomy-self-propagating-worm/
 link: MITRE ATT&CK T1102.001 | https://attack.mitre.org/techniques/T1102/001/
 link: MITRE ATT&CK T1195.001 | https://attack.mitre.org/techniques/T1195/001/
 notes:
 These are the primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which draws on these.
 
-Elastic Security Labs' analysis identified the campaign; its report does not cover the watcher. SANS ISC covers the dead-man's switch and the response order. Socket covers the keyv and cacheable compromise, including the release workflow and trusted publishing. JFrog analyzed the payload and says not to assume the watcher is active without evidence. Kodem's first-hour runbook gives the rotate-first order. The two MITRE pages define the technique at stage 06 and the one at stages 01 and 04.
+Elastic Security Labs' analysis identified the campaign; its report does not cover the watcher. SANS ISC covers the dead-man's switch and the response order. Socket covers the keyv and cacheable compromise, including the release workflow and trusted publishing. JFrog analyzed the payload and says not to assume the watcher is active without evidence. Kodem's first-hour runbook isolates first, then replaces every secret before the rebuild. Orca names TeamPCP, and Unit 42 cannot say who did it. Microsoft and Zscaler describe the watcher's handler as destructive. The two MITRE pages define the technique at stage 06 and the one at stages 01 and 04.
 
 The background slides name their own sources: the csoh.org glossary, Google Cloud and MITRE ATT&CK.
+
+Also from Orca: https://orca.security/resources/blog/compromised-keyv-npm-supply-chain-attack/
+
+Also from Unit 42: https://unit42.paloaltonetworks.com/chaindrop-npm-worm-analysis/
+
+Also from Zscaler: https://www.zscaler.com/blogs/security-research/tracking-shai-hulud-inside-chaindrop-npm-worm
 
 == Related kill chain and defense topics
 layout: links

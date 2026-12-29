@@ -1,6 +1,6 @@
 title: Qubole Cross-Account Trust Abuse
 page: breaches/qubole-cross-account-trust.html
-as-of: 2026-12-22
+as-of: 2026-12-28
 promise: Customer AWS roles that still trusted an account associated with Qubole let an actor read secrets and download S3 data; how it got the vendor's credentials has not been disclosed.
 
 == At a glance
@@ -177,7 +177,7 @@ The STS API Reference adds that a cross-account role is usually set up to trust 
 
 Also from the AWS STS API Reference, AssumeRole: https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
 
-== AssumeRole into roles nobody had removed, and every request succeeded
+== AssumeRole into roles nobody had removed, and every attributed request succeeded
 layout: stage
 stage: 03
 phase: Initial Access
@@ -314,7 +314,7 @@ layout: table
 row: Record | What it shows, per the page
 row: CloudTrail management events | The role assumption and bucket listing, not object reads (Wiz)
 row: S3 data events or access logs | Object reads; missing in several affected environments (Wiz)
-row: KMS decrypt records | Downloads of objects encrypted with KMS keys (Sentra)
+row: KMS decrypt records | Encrypted files the actor's sessions unlocked (Sentra)
 row: Default S3 encryption | No decrypt record, so the real number is likely higher (Sentra)
 row: An S3 Bucket Key | KMS events log the bucket's ARN, not each object (AWS)
 A missing decrypt record does not show that an object stayed put.
@@ -323,7 +323,7 @@ Seeing which objects left took more than CloudTrail's defaults.
 
 Wiz points out that CloudTrail management events record the role assumption and the bucket listing but not the object reads. In several affected environments, missing logs meant responders could not see which objects the actor read.
 
-Sentra rebuilt the picture from S3 access logs and, for objects encrypted with KMS keys, matched the downloads against KMS decrypt records. KMS is AWS Key Management Service.
+Sentra rebuilt the picture from file access logs, where they were turned on, and by matching the actor's sessions to the records left when encrypted files are unlocked, which on S3 are KMS decrypt records. KMS is AWS Key Management Service.
 
 Objects under default S3 encryption leave no such record, Sentra notes, so the real number taken is likely higher, and a missing decrypt record does not show an object stayed put.
 
@@ -418,7 +418,7 @@ An empty KMS search does not clear objects under default S3 encryption, or in a 
 notes:
 Two response defenses, in the order the page gives them.
 
-Follow every session you find to the end. Wiz's second step is to review all activity from each role session the actor opened, especially into Secrets Manager, Parameter Store, Lambda and S3. For S3 that takes data events or server access logs, because management events show the listing but not the object reads. Sentra used S3 access logs, and KMS decrypt records for objects encrypted with KMS keys, to establish which objects left. Objects under default S3 encryption leave no decrypt record, and a bucket with an S3 Bucket Key logs the bucket rather than each object, so an empty KMS search does not clear them. Then, as Wiz advises, check your identity provider's sign-in logs, Entra ID and Okta included, for the TruffleHog user agent, because the credentials tested there came out of your own secrets.
+Follow every session to the end. Wiz's second step is to review all activity from each role session the actor opened, especially into Secrets Manager, Parameter Store, Lambda and S3. For S3 that takes data events or server access logs, because management events show the listing but not the object reads. Sentra established which objects left from file access logs, where they were turned on, and the records left when encrypted files are unlocked (on S3, KMS decrypt records). Objects under default S3 encryption leave no decrypt record, and a bucket with an S3 Bucket Key logs the bucket rather than each object, so an empty KMS search does not clear them. Then, as Wiz advises, check your identity provider's sign-in logs, Entra ID and Okta included, for the TruffleHog user agent, because the credentials tested there came out of your own secrets.
 
 Take the vendor out of the trust policy the same day. The right column is Sentra's five same-day actions. Wiz says to remove the trust for integrations you no longer use, and both say to rotate what was read. An AWS spokesperson gave similar advice: review cross-account IAM roles, remove unused integrations, grant least privilege, add source IP conditions, and follow AWS's guidance for potentially compromised credentials.
 

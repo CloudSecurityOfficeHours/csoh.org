@@ -1,13 +1,13 @@
 title: XZ Utils 2024
 page: breaches/beginner/xz-utils-backdoor.html
-as-of: 2026-12-22
+as-of: 2026-12-28
 promise: After about two years of earning trust, someone using the name Jia Tan hid a secret way into Linux computers inside XZ Utils, shared code on nearly every Linux system, and it was caught by accident.
 
 == At a glance
 layout: stats
 stat: ~2 years | of honest, useful work before any harmful code | Someone using the name Jia Tan did this work on XZ Utils.
 stat: Hidden as test files | sample files in the public code | The part that unpacked them was only in the release download.
-stat: ~500ms | slowdown, about half a second | Nobody was looking for it, but it is how the hidden code was caught.
+stat: Caught by accident | the login program used too much processor time | Nobody was looking for it, but it is how the hidden code was caught.
 notes:
 Here are three facts to start with. XZ Utils is a small piece of shared code for compressing data. It is found on nearly every Linux system.
 
@@ -15,7 +15,7 @@ First, about two years of honest, useful work. Someone using the name Jia Tan di
 
 Second, the harmful code was hidden as test files in the public code. Test files are the sample files a project uses to check that its code still works. The part that unpacked them was only in the release download: the packaged copy of one version that a project publishes.
 
-Third, it was caught by a slowdown of about half a second. Nobody was looking for it.
+Third, it was caught by unexplained processor use in sshd, the program on Linux servers that answers remote logins. Nobody was looking for it.
 
 == What happened
 layout: text
@@ -23,7 +23,7 @@ XZ Utils compresses data on nearly every Linux system. Someone using the name Ji
 notes:
 A few words first. A library is ready-made code that many programs share. A maintainer decides which changes go into the code and puts out new versions. A backdoor is a hidden way into a computer that skips the normal login.
 
-XZ Utils is a small library for compressing data, found on nearly every Linux system. From 2021, someone using the name Jia Tan spent about two years doing honest work on it, while accounts now believed to be fake pushed its volunteer maintainer. Once Jia Tan had maintainer rights, two releases in 2024 carried a hidden backdoor aimed at sshd, the program on Linux servers that answers remote logins. It was caught by accident, when an engineer noticed logins taking about half a second too long.
+XZ Utils is a small library for compressing data, found on nearly every Linux system. From 2021, someone using the name Jia Tan spent about two years doing honest work on it, while accounts now believed to be fake pushed its volunteer maintainer. Once Jia Tan had maintainer rights, two releases in 2024 carried a hidden backdoor aimed at sshd, the program on Linux servers that answers remote logins. It was caught by accident, when an engineer noticed sshd using more processor time than it should.
 
 == Ideas to know first
 layout: ideas
@@ -224,20 +224,20 @@ On the left is an ordinary login. An administrator connects and proves who they 
 
 On the right is the holder of the attacker's key. They connect with a certificate hiding a command signed by that key. The hidden code checks it first. Commands could run as root before the login finishes.
 
-== An engineer noticed slow logins and traced the cause to XZ Utils
+== An engineer noticed unexplained processor use and traced it to XZ Utils
 layout: step
 stage: 06
 phase: Caught by Accident
-Andres Freund, a Microsoft engineer, noticed SSH logins on Debian's unstable version took about half a second too long. Freund measured where sshd spent its time: it was going into XZ Utils.
-picture: In a trial building, a resident notices the front door takes half a second longer to unlock. Curious, the resident takes the lock apart and finds the hidden mechanism.
+Andres Freund, a Microsoft engineer, noticed sshd on Debian's unstable version using too much processor time. Freund measured where that time went: into XZ Utils.
+picture: In a trial building, a resident notices the front-door lock keeps whirring when it should be quiet. Curious, the resident takes the lock apart and finds the hidden mechanism.
 word: Blast radius | How much damage one compromise can do, and how far it reaches. Here, on everyday servers, it was small.
 word: CVE (Common Vulnerabilities and Exposures) | A public ID given to a known security flaw. This one is CVE-2024-3094.
 notes:
-Andres Freund, a Microsoft engineer, was doing unrelated speed work on the unstable version of Debian, which gets new software early. Freund noticed that SSH logins took about half a second longer than they should, and used more processor time than expected. Instead of shrugging, Freund profiled sshd, which means measuring where a program spends its time. The time was going into XZ Utils, which had no reason to be busy.
+Andres Freund, a Microsoft engineer, was doing unrelated speed work on the unstable version of Debian, which gets new software early. The backdoor made SSH logins about half a second slower, but what Freund noticed first was sshd using more processor time than expected. Instead of shrugging, Freund profiled sshd, which means measuring where a program spends its time. The time was going into XZ Utils, which had no reason to be busy.
 
 That led to the backdoor, which Freund made public on March 29, 2024, on the oss-security mailing list. It is tracked as CVE-2024-3094. A CVE is a public ID for a known security flaw.
 
-Distributions put new software into testing versions first, and later into the stable versions that everyday servers run. The bad versions had mainly reached testing and fast-updating versions, such as those of Debian and Fedora. So the blast radius on everyday servers was small. Had the backdoor lasted a few more months, it could have reached stable versions and a very large share of the internet's Linux servers.
+Distributions put new software into testing versions first, and later into the stable versions that everyday servers run. The bad versions had mainly reached testing and fast-updating versions, such as Debian's and Fedora's. So the blast radius on everyday servers was small. Had the backdoor lasted a few more months, it could have reached stable versions and a very large share of the internet's Linux servers.
 
 In the workshop picture, the resident is curious rather than annoyed, and finds the hidden mechanism inside the workshop's part.
 
@@ -299,12 +299,12 @@ Step 4. Build from the repository, and check that each release matches it. Readi
 == How this could have been stopped, continued
 layout: defenses
 defense: Step 5 | Keep extra code out of the programs that guard logins. | A compression library got inside sshd through a link to another program. Know what loads into login programs, and remove what is not needed.
-defense: Step 5 | Look into unexplained slowdowns in login programs. | This backdoor was found because someone did not ignore half a second. A weak, cheap check, it was the one that worked.
+defense: Step 5 | Look into unexplained slowdowns in login programs. | This backdoor was found because someone did not ignore unexplained processor use. A weak, cheap check, it was the one that worked.
 defense: Steps 3 to 5 | Assume any part could turn hostile, and limit what each one can reach. | Reading each change would not have caught this attack. What helps is several protections at once, like checking releases against the repository.
 notes:
 Step 5. Keep extra code out of the programs that guard logins. A compression library ended up inside sshd because of a link to systemd. Know everything that gets loaded into the programs that handle logins, and remove what they do not need.
 
-Also step 5. Look into unexplained slowdowns in login programs. This backdoor was found because someone did not ignore half a second. Knowing how fast these programs normally run makes a change like that stand out. It is a weak, cheap check, and it was the one that worked.
+Also step 5. Look into unexplained slowdowns in login programs. This backdoor was found because someone did not ignore half a second of unexplained processor use. Knowing how fast these programs normally run makes a change like that stand out. It is a weak, cheap check, and it was the one that worked.
 
 Steps 3 to 5. Assume any part could turn hostile, and limit what each one can reach. Reading each change would not have caught this attack. What helps is several protections at once: little extra code inside important programs, releases checked against the repository, and limits on what any one part can reach.
 
@@ -336,11 +336,11 @@ Two more questions. Step 1 answers the first one. Step 6 answers the second.
 layout: answer
 For about two years Jia Tan did honest, useful work, so there was nothing to catch.
 
-An engineer noticed logins taking about half a second too long and traced the time to XZ Utils.
+An engineer noticed sshd using too much processor time and traced it to XZ Utils.
 notes:
 First question. For about two years the attacker did exactly what a valuable volunteer does. Trusting the work was the right response to everything anyone could see, so there was nothing to catch.
 
-Second question. Andres Freund, a Microsoft engineer, noticed that SSH logins took about half a second longer than they should. Instead of shrugging, Freund measured where sshd spent its time. The time was going into XZ Utils, which had no reason to be busy. That led to the backdoor.
+Second question. Andres Freund, a Microsoft engineer, noticed sshd using more processor time than it should. Instead of shrugging, Freund measured where sshd spent its time. The time was going into XZ Utils, which had no reason to be busy. That led to the backdoor.
 
 == Want the detail?
 layout: links
@@ -354,6 +354,8 @@ It names the files and pieces of code the backdoor used, and the exact condition
 == Sources
 layout: links
 link: Andres Freund, oss-security disclosure | https://www.openwall.com/lists/oss-security/2024/03/29/4
+link: Andres Freund, LWN comment on noticing sshd's processor use | https://lwn.net/Articles/967194/
+link: Microsoft Threat Intelligence Podcast, interview with Andres Freund (transcript) | https://thecyberwire.com/podcasts/microsoft-threat-intelligence/18/transcript
 link: JFrog, full technical analysis | https://jfrog.com/blog/xz-backdoor-attack-cve-2024-3094-all-you-need-to-know/
 link: Wikipedia, XZ Utils backdoor (timeline and references) | https://en.wikipedia.org/wiki/XZ_Utils_backdoor
 link: OffSec, understanding the threat of the XZ backdoor | https://www.offsec.com/blog/xz-backdoor/
@@ -361,6 +363,6 @@ link: NVD, CVE-2024-3094 | https://nvd.nist.gov/vuln/detail/CVE-2024-3094
 notes:
 These are the primary sources for this story, each with its own label.
 
-The first is Andres Freund's own message on the oss-security mailing list, where the backdoor was made public. The second is a full technical analysis by JFrog.
+The first is Andres Freund's own message on the oss-security mailing list, where the backdoor was made public. The next two are Freund's own accounts of noticing sshd's processor use: a comment on LWN, a Linux news site, and a podcast interview.
 
-The third is the Wikipedia article, with a timeline and references. The fourth is from OffSec. The last is the NVD entry for CVE-2024-3094, the public ID for this flaw.
+Then come a full technical analysis by JFrog, the Wikipedia article, with a timeline and references, and a piece from OffSec. The last is the NVD entry for CVE-2024-3094, the public ID for this flaw.
