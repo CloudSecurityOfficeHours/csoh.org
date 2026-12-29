@@ -995,7 +995,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `crosslink_glossary.py` | Adds `id="term-…"` to glossary `<dt>`s and links every term mention inside `<dd>`s | [README](tools/CROSSLINK_GLOSSARY_README.md) |
 | `crosslink_pages.py` | Links the first occurrence of each glossary term across the rest of the site | [README](tools/CROSSLINK_PAGES_README.md) |
 | `sync_glossary_usage.py` | Lists, under each glossary entry, every page that links to it ("Used on N pages") | docstring |
-| `sync_breach_timeline_index.py` | Renders the search field, industry buttons and kill chain index on `breach-timeline.html` from its breach cards | docstring |
+| `sync_breach_timeline_index.py` | Sorts the breach cards on `breach-timeline.html` by the date each attack was first reported, and renders the search field, industry buttons and kill chain index from them | docstring |
 | `breach_industries.py` | The industries a kill chain can be tagged with, their synonyms, and the exact "Industries hit" line on a card | docstring |
 | `register_kill_chain.py` | Writes the timeline ItemList, breach pagers and sitemap entries from the card order, and checks every kill chain is registered everywhere | docstring |
 | `check_card_finder_js.py` | Runs `card-finder.js` in a browser against a fixture page; run by hand after changing the search script | docstring |
