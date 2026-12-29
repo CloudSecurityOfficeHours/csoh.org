@@ -1148,6 +1148,14 @@ jobs:
     # See the note on the build job: caps how long a hung purge or verify can
     # hold the deploy lock.
     timeout-minutes: 10
+    # `environment: production` puts this job under the same GitHub
+    # Environment as the three publish jobs. That Environment's branch policy
+    # lets only `main` run it, and each run is recorded as a deployment. It
+    # does not give this job a cloud credential: the job has no
+    # `id-token: write`, so it cannot ask a cloud for one. The purge token
+    # below is a repository secret, which a workflow on any branch can name.
+    # Stored as a secret of this Environment instead, it would be readable
+    # only by a job that declares the Environment, and so only from `main`.
     environment: production
     steps:
       # Unlike the clouds above, Cloudflare has no OIDC federation, so this is
@@ -1393,10 +1401,7 @@ jobs:
       # origin is covered only by the edge, which is why the step above must
       # keep its 40 samples.
       #
-      # The Cloud Run origin is not checked here either. Its hostname is public
-      # too, but its headers come from nginx-security-headers.conf inside the
-      # image, and no step compares that file with rules.tf. Keeping the two in
-      # step is manual (see infra/README.md).
+      # The Cloud Run origin has its own step, next.
       - name: Verify security headers at the CloudFront origin
         env:
           AWS_ORIGIN: ${{ vars.AWS_ORIGIN_HOST }}
@@ -1408,6 +1413,60 @@ jobs:
           fi
           python3 tools/check_edge_headers.py \
             --url "https://${AWS_ORIGIN#https://}/" --samples 1
+
+      # The Cloud Run origin's own hostname is public as well, and its headers
+      # come from nginx-security-headers.conf inside the image: a third copy
+      # of the values in rules.tf, kept in step by hand. This step is what
+      # notices when that copy has drifted, and the edge check above cannot,
+      # because the edge sets the same headers over whatever the origin sent.
+      #
+      # It asks for more than the home page. In nginx, a `location` that sets
+      # any header of its own drops every header it would have inherited, so
+      # each location in nginx.conf includes the headers file itself, and one
+      # that forgets to serves that kind of file with no CSP, no HSTS and no
+      # X-Frame-Options. The paths below reach one location of each kind: the
+      # home page, a page, the search page, a stylesheet, a script, an image,
+      # a font, two of the allowed JSON files, the sitemap, the calendar
+      # file, a plain-text file, a page that does not exist and a path nginx
+      # refuses.
+      #
+      # --samples 1 for the same reason as the CloudFront step: one hostname,
+      # one origin.
+      - name: Verify security headers at the Cloud Run origin
+        env:
+          GCP_ORIGIN: ${{ vars.GCP_ORIGIN_HOST }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GCP_ORIGIN}" ]; then
+            echo "::error::Repo Variable GCP_ORIGIN_HOST is not set."
+            exit 1
+          fi
+          # The Variable may be written with or without the scheme or a
+          # trailing slash. `${x#https://}` drops a leading https:// and
+          # `${x%/}` a trailing slash.
+          host="${GCP_ORIGIN#https://}"
+          host="${host%/}"
+          # Take a font this checkout really has. A font that is not there
+          # would be answered by the 404 page, which is a different location.
+          font="$(git ls-files -- 'fonts/*.woff2' | head -n 1)"
+          if [ -z "$font" ]; then
+            echo "::error::No font file is tracked under fonts/, so the font location cannot be checked."
+            exit 1
+          fi
+          failed=0
+          for path in / /about.html /search.html /style.css /main.js \
+                      /favicon.png "/$font" /manifest.json /search-index.json \
+                      /sitemap.xml /csoh.ics /robots.txt \
+                      /no-such-page.html /.git/config; do
+            # Keep going after a failure so one run names every location that
+            # is wrong, then fail the step at the end.
+            if ! python3 tools/check_edge_headers.py \
+                 --url "https://${host}${path}" --samples 1; then
+              echo "::error::Security headers at the Cloud Run origin do not match rules.tf for ${path}"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       # Third edge-parity gate, same reasoning as the two above: assert that
       # what the edge serves is what this repo says.

@@ -34,23 +34,28 @@ actually returns. Drift - whether from a forgotten apply, a dashboard edit, or
 someone with the Cloudflare API token weakening a header - fails the build
 instead of going unnoticed.
 
-Remove this script when the cloudflare v5 provider upgrade lands and the
-`ignore_changes` workaround can be deleted, at which point Terraform manages
-the ruleset for real again.
+When the cloudflare v5 provider upgrade lands and the `ignore_changes`
+workaround is deleted, Terraform manages the ruleset for real again and the
+edge run described below can go. Keep the script and its two origin runs:
+nothing else compares what the CloudFront and Cloud Run origins serve with
+rules.tf.
 
 IN CI
 -----
-The `purge-cloudflare` job in deploy.yml runs it twice on every deploy, after
-all three origins are published and the edge cache is purged:
+The `purge-cloudflare` job in deploy.yml runs it in three steps on every
+deploy, after all three origins are published and the edge cache is purged:
 
   1. against https://csoh.org/ with the default samples (the edge);
   2. against the CloudFront origin's own hostname with `--samples 1`. That
      hostname is public and does not pass through Cloudflare, so the edge run
-     cannot see a missing or stale CloudFront policy.
+     cannot see a missing or stale CloudFront policy;
+  3. against the Cloud Run origin's own hostname with `--samples 1`, once for
+     each kind of `location` in nginx.conf (a page, a stylesheet, an image, a
+     refused path and so on). That origin's headers come from
+     nginx-security-headers.conf, and a location that does not include that
+     file serves none of them.
 
-Both runs take their expected values from rules.tf. Nothing in CI checks
-nginx-security-headers.conf: after editing it, run this by hand with `--url`
-set to the Cloud Run hostname and `--samples 1`.
+All three take their expected values from rules.tf.
 
 The script reads rules.tf, sends GET requests and writes nothing.
 

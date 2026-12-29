@@ -138,12 +138,19 @@ them up with no flags. Otherwise pass each with `-var`, as in the bootstrap comm
 [README.md](README.md).
 
 ```bash
-CLOUDFLARE_API_TOKEN="$CLOUDFLARE_TF_API_TOKEN" terraform -chdir=infra/terraform/cloudflare apply
+CLOUDFLARE_API_TOKEN="$CLOUDFLARE_TF_API_TOKEN" terraform -chdir=infra/terraform/cloudflare apply \
+  -target=cloudflare_ruleset.redirects
 ```
 
-**Read this plan before confirming.** It touches `cloudflare_zone_settings_override`,
-which carries live TLS dials (`ssl`, `min_tls_version`, `tls_1_3`). If the stack has not
-been applied in a while, those may show changes that have nothing to do with the redirect.
+`-target=` limits the apply to the one ruleset that holds the `www` rule. Without it the
+plan also takes in the DMARC, MTA-STS and TLS-RPT records, which show as changing on every
+run, and `cloudflare_zone_settings_override`, which carries live TLS dials (`ssl`,
+`min_tls_version`, `tls_1_3`). An unscoped apply would rewrite production mail and TLS
+settings as a side effect of fixing a redirect.
+
+**Read this plan before confirming.** The ruleset holds every redirect on the zone, not
+only the `www` one, so the plan lists them all. Expect a change to the `www_to_apex` rule
+and nothing else. Terraform prints a warning that `-target` is in effect; that is expected.
 
 Verify:
 
@@ -203,11 +210,12 @@ https://<dist>.cloudfront.net/.` and, above it, `origins reached: aws=1`. Pass
 the apex, where there are three origins to land on.
 
 > **What CI does and does not check.** The `purge-cloudflare` job runs
-> `check_edge_headers.py` twice: against `https://csoh.org/`, which asserts the *edge*
-> ruleset, and against the CloudFront hostname with `--samples 1`, which asserts
-> `aws_cloudfront_response_headers_policy.security`. Both compare against the values in
-> `rules.tf`. It never reads `nginx-security-headers.conf`, so that copy is kept in step
-> by hand. Change one, change all three.
+> `check_edge_headers.py` in three steps: against `https://csoh.org/`, which asserts the
+> *edge* ruleset; against the CloudFront hostname with `--samples 1`, which asserts
+> `aws_cloudfront_response_headers_policy.security`; and against the Cloud Run hostname,
+> once for each kind of nginx `location`, which asserts `nginx-security-headers.conf` as
+> the image serves it. All three compare against the values in `rules.tf`. Nothing
+> compares the three files with each other before a deploy. Change one, change all three.
 >
 > Against the apex the checker samples 40 requests precisely because only Azure-served
 > responses actually exercise the Cloudflare ruleset (AWS and GCP set the headers
