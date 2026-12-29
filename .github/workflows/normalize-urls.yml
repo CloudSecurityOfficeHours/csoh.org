@@ -62,10 +62,11 @@ on:
 # use a separate GitHub App token, minted in §4. These scopes bound what a
 # step can do with the built-in token, not what it can do with that one.)
 permissions:
-  # `contents: read` is all the default GITHUB_TOKEN needs here. Every write in
-  # this job - the branch push and the PR - is performed by the separate GitHub
-  # App token minted in §4 and passed explicitly to actions/checkout and
-  # peter-evans/create-pull-request, so the ambient token never pushes anything.
+  # `contents: read` is all the default GITHUB_TOKEN needs here. Every write
+  # this workflow makes (the branch push and the PR) is performed by the
+  # separate GitHub App token, which is minted in the `open-pr` job in §4 and
+  # passed explicitly to peter-evans/create-pull-request, so the ambient token
+  # never pushes anything.
   # Read-only matches the sibling workflows and keeps the ambient credential
   # from being more powerful than the job requires.
   contents: read
@@ -98,14 +99,26 @@ concurrency:
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
-# One job: mint an App token, check out, safety-check the URLs, normalize
-# them, then open a PR (auto-labeled, but left for a human to approve + merge).
+# Two jobs. `normalize` safety-checks the links, follows them and rewrites the
+# pages, and holds no credential that can write. `open-pr` takes the rewritten
+# pages and opens a pull request, which is left for a human to approve + merge.
 # -----------------------------------------------------------------------------
-# `jobs` holds the workflow's jobs. We have just one. Each job runs on its own
-# fresh virtual machine; a job is an ordered list of `steps:` (below). Each key
-# under `jobs` (here `normalize-urls`) is that job's internal ID.
+# `jobs` holds the workflow's jobs. Each job runs on its own fresh virtual
+# machine, so nothing on the first job's disk or in its memory exists on the
+# second's. A job is an ordered list of `steps:`. Each key under `jobs` (here
+# `normalize` and `open-pr`) is that job's internal ID.
+#
+# WHY TWO JOBS. The normalizer requests every external link on the pages it
+# reads and follows each redirect, so the answers it parses come from servers
+# this project does not control. The App token that opens the pull request can
+# push to `main`. A runner holds every secret its job names for the whole job,
+# so a single job would put that token on the machine that talks to those
+# servers. Split this way, the machine that follows the links has nothing
+# worth taking, and the machine that holds the token runs only fixed shell and
+# prebuilt actions. Do not merge the two jobs, and do not name a secret in
+# `normalize`.
 jobs:
-  normalize-urls:
+  normalize:
     # `runs-on` picks the virtual machine ("runner") GitHub spins up fresh for
     # this job. `ubuntu-latest` is a clean, throwaway Linux box - nothing
     # persists between runs, so every step starts from a blank slate.
@@ -115,62 +128,35 @@ jobs:
     # tied up indefinitely. This is a real risk here: each redirect resolution
     # is a live HTTP call, so the job can drag if a linked site is slow.
     timeout-minutes: 15
+    # `outputs:` publishes a value from this job's steps so the next job can
+    # read it as needs.normalize.outputs.has_changes. Jobs share nothing else.
+    outputs:
+      has_changes: ${{ steps.collect.outputs.has_changes }}
 
     # `steps` is the ordered list of actions this job performs. Each step is
     # either a `uses:` (run a prebuilt, shareable action) or a `run:` (execute
     # shell commands). Steps run top-to-bottom on the same runner, sharing its
     # filesystem, so files written by one step are visible to later steps.
     steps:
-      # Mint a short-lived installation token from the csoh-ci GitHub App.
-      # Used to push the normalize-urls branch and open the PR. We do NOT
-      # auto-approve the PR - a human reads the diff before merging because
-      # cross-domain redirects need attention.
+      # The runner starts empty, so we must copy ("check out") the repo's code
+      # onto it before any script can touch the files. `actions/checkout` is
+      # GitHub's official action for that.
       # `name` is the step's display label in the run log.
-      - name: Mint installation token
-        # `id` gives this step a handle so later steps can read its outputs
-        # via `steps.app-token.outputs.<name>` (see the checkout step below).
-        id: app-token
+      - name: Checkout repository
         # `uses` runs a prebuilt action published by someone else, instead of
         # our own shell. The part after `@` pins the EXACT version: here it's a
         # full 40-character commit SHA, which is the most secure way to pin -
         # unlike a tag (v3, say) a SHA can't be silently re-pointed at malicious
         # code later. The trailing comment just notes the human-readable tag
         # that SHA corresponds to.
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         # `with` passes input parameters to the action - like arguments to a
         # function. Which inputs exist is defined by the action's own docs.
         with:
-          # `client-id` is the modern input name; the older `app-id` (numeric
-          # App ID) was deprecated in v3.x of the action.
-          # `${{ ... }}` is GitHub Actions expression syntax - it gets
-          # evaluated and substituted before the step runs. `secrets.*` reads
-          # an encrypted repo/org secret; its value never appears in logs.
-          # These two credentials identify and authenticate the csoh-ci App so
-          # the action can mint an installation token scoped to this repo.
-          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
-          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
-          # Ask for less than the App holds. Naming any `permission-*` input
-          # limits the token to the ones named: this job pushes one branch
-          # and opens a pull request from it.
-          # Without the Workflows permission the token cannot carry a change
-          # to a file under .github/workflows/, so GitHub refuses a push that
-          # would.
-          permission-contents: write
-          permission-pull-requests: write
-
-      # The runner starts empty, so we must copy ("check out") the repo's code
-      # onto it before any script can touch the files. `actions/checkout` is
-      # GitHub's official action for that.
-      # App-authenticated checkout so the create-PR step has push access and
-      # triggers downstream CI on the PR (the default GITHUB_TOKEN does not).
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          # Read the token minted by the `app-token` step above. By default
-          # checkout would save the auto-injected GITHUB_TOKEN for later git
-          # pushes; we override it with the App token so the create-PR step
-          # can push and so its PR triggers other CI workflows.
-          token: ${{ steps.app-token.outputs.token }}
+          # By default checkout saves the token it cloned with in a file
+          # under .git/, where every later step can read it. This job never
+          # pushes, so do not leave one there.
+          persist-credentials: false
 
       # The Ubuntu runner already has Python, but this action guarantees a
       # specific, consistent version on PATH (and caches it for speed). We
@@ -251,7 +237,7 @@ jobs:
           # exit status is its LAST command's, so without it `tee` returning 0
           # would mask whatever normalize_urls.py returned - including its exit
           # 2 on a redirect to an unsafe destination - and the run would go
-          # green and open the PR as though nothing had been skipped.
+          # green and hand its pages on as though nothing had been skipped.
           set -o pipefail
           cd tools && python3 normalize_urls.py --apply 2>&1 | tee ../normalize-report.txt
           # Back to the repo root for anything added to this script below.
@@ -259,19 +245,240 @@ jobs:
           # does not carry over from one step to the next.)
           cd ..
 
+      # Same upload-artifact action as before, this time saving the
+      # normalizer's own log. `if: always()` ensures we keep it even if an
+      # earlier step failed. It's useful when reviewing the PR to see exactly
+      # what the script did and why.
+      - name: Upload normalization report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: url-normalization-report
+          path: normalize-report.txt
+          retention-days: 30
+          if-no-files-found: warn
+
+      # Gather the pages the normalizer rewrote into one folder for the next
+      # job. The normalizer reads the HTML pages at the repo root, so those
+      # are the only files it should have changed. Anything else that
+      # changed, or any new file, is listed and left behind: it means the
+      # tool did something unexpected, and the next job would refuse it
+      # anyway. (The two report files above are in .gitignore, so they are
+      # not counted.)
+      - name: Collect the rewritten pages
+        # `id` gives this step a handle. Its output is passed to the next job
+        # by the `outputs:` block at the top of this job.
+        id: collect
+        run: |
+          # Strict mode: stop on any error, on an unset variable, or on a
+          # failure anywhere in a pipeline.
+          set -euo pipefail
+          # `RUNNER_TEMP` is a scratch folder GitHub empties for every job. It
+          # is outside the checkout, so the bundle holds only what is copied
+          # into it here.
+          bundle="$RUNNER_TEMP/normalized"
+          mkdir -p "$bundle"
+          pages=0
+          strayed=0
+          # `git diff --name-only` lists modified tracked files; `git ls-files
+          # --others --exclude-standard` lists new untracked ones, leaving out
+          # what .gitignore covers. `while read` takes that list a line at a
+          # time; `< <( ... )` feeds the commands' output to the loop.
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            # A name with a `/` is in a subdirectory. A tracked page at the
+            # repo root is the only thing handed on. `git ls-files
+            # --error-unmatch` exits non-zero for a file git does not track.
+            case "$f" in
+              */*) keep=false ;;
+              *.html) if git ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then keep=true; else keep=false; fi ;;
+              *) keep=false ;;
+            esac
+            if [ "$keep" = "true" ]; then
+              # The `--` ends cp's options, so a name is never read as a flag.
+              cp -- "$f" "$bundle/$f"
+              pages=$((pages + 1))
+            else
+              echo "  not handed on: $f"
+              strayed=$((strayed + 1))
+            fi
+          done < <(git diff --name-only; git ls-files --others --exclude-standard)
+          if [ "$strayed" -ne 0 ]; then
+            # `::warning::` shows as a yellow annotation on the run's page.
+            echo "::warning::The normalizer changed $strayed file(s) that are not pages at the repo root (listed above). They are not handed to the next job."
+          fi
+          echo "Rewritten pages to hand on: $pages"
+          # `$GITHUB_OUTPUT` is a file GitHub gives each step; appending
+          # `key=value` to it publishes a step "output".
+          if [ "$pages" -gt 0 ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Hand the folder to the next job as an artifact. Jobs do not share a
+      # disk, so this is how files move between them. The folder was filled
+      # by the step above and holds root-level pages only.
+      - name: Hand the rewritten pages to the next job
+        # Step outputs are always strings, hence the quoted 'true'.
+        if: steps.collect.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          # The label the next job downloads the bundle by.
+          name: normalized-pages
+          path: ${{ runner.temp }}/normalized
+          # Fail here, where the pages were made, if the folder is empty.
+          if-no-files-found: error
+          # The bundle is needed only for the minutes between the two jobs.
+          retention-days: 1
+
+  # `open-pr` is the second job. It runs on a fresh machine that never
+  # followed a link: its own checkout, its own copy of every action. From
+  # `normalize` it takes rewritten copies of pages this repository already
+  # has at its root, and nothing else. Everything here is fixed shell and
+  # prebuilt actions, and this is the only place the App token exists.
+  open-pr:
+    # `needs:` makes this job wait for `normalize` and skip when it failed.
+    # It is also what lets the `if:` below read the first job's output.
+    needs: normalize
+    # No page was rewritten means nothing to open, so this machine never
+    # starts and no token is minted.
+    if: needs.normalize.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    # Safety cap, as on the first job. This one copies pages and opens a pull
+    # request.
+    timeout-minutes: 10
+
+    steps:
+      # A second clone, on this machine. Both jobs of one run check out the
+      # commit the run started from, so the pages rewritten in `normalize`
+      # are laid over the same versions they were rewritten from.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Do not leave a credential on disk. create-pull-request is handed
+          # the App token explicitly, further down.
+          persist-credentials: false
+
+      # Download the bundle into the runner's temp folder, OUTSIDE the
+      # checkout. Nothing from the first job lands in the working tree until
+      # the next step copies it there by name.
+      - name: Fetch the rewritten pages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: normalized-pages
+          # `runner.temp` is a scratch folder GitHub empties for every job.
+          path: ${{ runner.temp }}/proposed
+
+      # THIS STEP IS THE BOUNDARY BETWEEN THE TWO JOBS.
+      #
+      # It walks the pages THIS checkout tracks at the repo root and, for each
+      # one the bundle also holds, copies the bundle's version over it. The
+      # names come from git on this machine, never from the bundle, so a
+      # bundle cannot choose where its contents land: a workflow file, a
+      # tool, a page in a subdirectory or a brand-new file in it is simply
+      # never read. A bundle entry that is not a plain file fails the job
+      # before any token exists.
+      #
+      # What this does NOT do is judge what is inside the pages. That is what
+      # the person who reviews the pull request, and the checks it runs, are
+      # for.
+      - name: Take rewritten root pages and nothing else
+        # `env:` sets environment variables for this step. Passing the folder
+        # this way keeps the `${{ }}` expression out of the script text.
+        env:
+          PROPOSED: ${{ runner.temp }}/proposed
+        run: |
+          set -euo pipefail
+          # GITHUB_SHA is the commit this run started from. If this checkout
+          # were any other commit, the copied pages could silently undo
+          # changes made to them since.
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::This checkout is not the commit the run started from, so the rewritten pages may not fit it."
+            exit 1
+          fi
+          copied=0
+          # `:(glob)*.html` asks git for tracked files whose whole path
+          # matches `*.html`. With `:(glob)`, `*` does not cross a `/`, so
+          # this lists the pages at the repo root and none below it.
+          while IFS= read -r page; do
+            src="$PROPOSED/$page"
+            # `-e` is true when anything exists at that path. A page the
+            # normalizer left alone is not in the bundle: skip it.
+            if [ ! -e "$src" ] && [ ! -L "$src" ]; then
+              continue
+            fi
+            # `-L` is true for a symbolic link and `-f` for a regular file. A
+            # link is refused so the copy can only ever read the bundle.
+            if [ -L "$src" ] || [ ! -f "$src" ]; then
+              echo "::error::The bundle's $page is not a regular file."
+              exit 1
+            fi
+            # The `--` ends cp's options, so a path is never read as a flag.
+            cp -- "$src" "$page"
+            copied=$((copied + 1))
+          done < <(git ls-files -- ':(glob)*.html')
+          if [ "$copied" -eq 0 ]; then
+            echo "::error::The bundle held no page that this repository has at its root."
+            exit 1
+          fi
+          echo "Pages copied: $copied"
+          # Count anything else the bundle held. Only the count is printed:
+          # the names were chosen on the other machine and do not belong in
+          # this job's log.
+          total="$(find "$PROPOSED" -mindepth 1 ! -type d | wc -l)"
+          others=$((total - copied))
+          if [ "$others" -ne 0 ]; then
+            echo "::warning::The bundle held $others file(s) that are not pages at this repository's root. They were not copied."
+          fi
+
+      # Mint a short-lived installation token from the csoh-ci GitHub App.
+      # Used to push the normalize-urls branch and open the PR. It is minted
+      # here, in the job that never followed a link, and after the boundary
+      # step above has passed. We do NOT auto-approve the PR - a human reads
+      # the diff before merging because cross-domain redirects need
+      # attention.
+      - name: Mint installation token
+        # `id` gives this step a handle so later steps can read its outputs
+        # via `steps.app-token.outputs.<name>` (see the create-PR step below).
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          # `client-id` is the modern input name; the older `app-id` (numeric
+          # App ID) was deprecated in v3.x of the action.
+          # `${{ ... }}` is GitHub Actions expression syntax - it gets
+          # evaluated and substituted before the step runs. `secrets.*` reads
+          # an encrypted repo/org secret; its value never appears in logs.
+          # These two credentials identify and authenticate the csoh-ci App so
+          # the action can mint an installation token scoped to this repo.
+          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
+          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
+          # Ask for less than the App holds. Naming any `permission-*` input
+          # limits the token to the ones named: this job pushes one branch
+          # and opens a pull request from it.
+          # Without the Workflows permission the token cannot carry a change
+          # to a file under .github/workflows/, so GitHub refuses a push that
+          # would.
+          permission-contents: write
+          permission-pull-requests: write
+
       # This third-party action does everything in one shot: creates a branch,
-      # commits the files the normalizer changed, pushes it, and opens a PR.
+      # commits the pages copied in above, pushes it, and opens a PR.
       # We open a PR (rather than committing straight to main) so a human can
       # review the URL rewrites before they go live. It reuses the same
       # `normalize-urls` branch each month - the old branch is auto-deleted
-      # after merge.
+      # after merge. When the copied pages are identical to the commit, the
+      # action finds nothing to commit and opens no PR.
       - name: Create Pull Request
         # Gives the step an id so a later step could read outputs like
         # `steps.cpr.outputs.pull-request-number`.
         id: cpr
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
-          # Push/PR using the App token so this PR can trigger downstream CI.
+          # Push/PR using the App token so this PR can trigger downstream CI
+          # (a PR opened with the built-in GITHUB_TOKEN does not). The
+          # checkout above saved no credential, so this token is also what
+          # the action pushes the branch with.
           token: ${{ steps.app-token.outputs.token }}
           # The message for the commit the action makes. There is NO CI-skip
           # marker here: one of those in a commit message tells GitHub to skip
@@ -286,7 +493,7 @@ jobs:
           body: |
             This PR was automatically created by the **Normalize URLs** workflow.
 
-            The URL normalizer scanned all HTML files and:
+            The URL normalizer scanned the HTML pages at the repo root and:
             - Stripped tracking parameters (utm_*, fbclid, gclid, etc.)
             - Upgraded HTTP links to HTTPS
             - Resolved redirecting URLs to their final destinations
@@ -308,16 +515,3 @@ jobs:
       # No auto-approve step. The PR is left un-approved on purpose, so a
       # human has to read the diff and click both "approve" and "merge":
       # a cross-domain redirect can change where a link goes.
-
-      # Same upload-artifact action as before, this time saving the
-      # normalizer's own log. `if: always()` ensures we keep it even if an
-      # earlier step failed. It's useful when reviewing the PR to see exactly
-      # what the script did and why.
-      - name: Upload normalization report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: url-normalization-report
-          path: normalize-report.txt
-          retention-days: 30
-          if-no-files-found: warn

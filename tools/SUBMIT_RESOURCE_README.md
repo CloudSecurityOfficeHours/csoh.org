@@ -179,7 +179,7 @@ Answer `y` and the script runs `git push -u origin <branch>`. Then open the pull
 ### 🔒 Automatic URL Safety Validation
 
 Every URL is checked by `tools/check_url_safety.py`, which reads how the URL is written. It looks nothing up in a malware database or a reputation service. It checks:
-- **Suspicious patterns**: phishing indicators (an `@` in the URL, a raw IP address, brand or account-panic wording), an executable file extension, URL shorteners
+- **Suspicious patterns**: phishing indicators (a user name in front of the host, a raw IP address as the host, brand or account-panic wording), an executable file extension, URL shorteners
 - **Security best practices**: HTTPS usage, an unusually long domain, a deep stack of subdomains
 - **Blocklist**: a short hand-maintained list of domains in the same file
 - **Whitelist**: trusted sources (GitHub, AWS, Microsoft, etc.), which skip the pattern checks

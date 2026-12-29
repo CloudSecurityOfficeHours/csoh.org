@@ -138,6 +138,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `check_pagespeed.py` | Google PageSpeed Insights, mobile and desktop. Writes a scorecard row | [README](CHECK_PAGESPEED_README.md) |
 | `check_lighthouse.py` | Lighthouse SEO / a11y / perf threshold check | [README](CHECK_LIGHTHOUSE_README.md) |
 | `check_edge_headers.py` | Asserts the live security headers match `rules.tf`. The Cloudflare ruleset ignores changes to its rules after creation, so Terraform cannot catch drift | [README](CHECK_EDGE_HEADERS_README.md) |
+| `check_nginx_lock.py` | Asserts that `nginx.conf` refuses every file `tools/site-publish.filter` drops, and serves what it publishes. Makes a sample path from each filter rule, lets rsync and the real filter decide which are dropped, then requests them all from nginx in Docker. Run by hand after changing either file; no workflow runs it | docstring |
 | `check_robots_parity.py` | Asserts the live `robots.txt` matches the repo, catching an edge-injected managed `robots.txt`. The last job of the deploy runs it against the edge and each origin | [README](CHECK_ROBOTS_PARITY_README.md) |
 | `check_reading_list_staleness.py` | Flags reading-list sources that stopped publishing | [README](CHECK_READING_LIST_STALENESS_README.md) |
 | `check_meeting_staleness.py` | Flags a stalled meeting-recap cadence | docstring |

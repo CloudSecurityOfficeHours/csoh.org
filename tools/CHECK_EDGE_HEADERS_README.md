@@ -156,7 +156,7 @@ How the comparison works:
 ## In CI
 
 The `purge-cloudflare` job in [`deploy.yml`](../.github/workflows/deploy.yml) runs it
-twice, after "Verify live assets match their SRI hashes". Same idea, applied to headers
+in three steps, after "Verify live assets match their SRI hashes". Same idea, applied to headers
 instead of asset bytes: the job `needs:` all three publishers, so by the time it runs it
 is checking a fully-published site.
 
@@ -175,8 +175,20 @@ The second run, "Verify security headers at the CloudFront origin", points `--ur
 the CloudFront hostname (the repo Variable `AWS_ORIGIN_HOST`) with `--samples 1`. That
 hostname is public and its requests never pass through Cloudflare, so the edge run cannot
 see a CloudFront policy that is missing or stale. The expected values still come from
-`rules.tf`. There is no such step for Azure, which cannot set these headers and would
-fail by design, or for the Cloud Run hostname.
+`rules.tf`.
+
+The third run, "Verify security headers at the Cloud Run origin", does the same for the
+Cloud Run hostname (the repo Variable `GCP_ORIGIN_HOST`), whose headers come from
+`nginx-security-headers.conf` inside the image. It runs the script once for each kind
+of `location` in [`nginx.conf`](../nginx.conf): the home page, a page, a stylesheet, a
+script, an image, a font, an allowed JSON file, the sitemap, the calendar file, a
+plain-text file, a missing page and a refused path. In nginx, a `location` that sets a
+header of its own drops the ones it would have inherited, so a location that does not
+include the headers file serves none of them, and only a request that lands in that
+location shows it.
+
+There is no such step for Azure, which cannot set these headers and would fail by
+design.
 
 The job checks out the repo to get this script and
 [`check_robots_parity.py`](check_robots_parity.py), which runs in the step after (the SRI
@@ -216,9 +228,7 @@ edge ruleset has stopped applying.
 The same all-`MISSING` result when you pointed `--url` at the Azure blob endpoint
 directly, with `--samples 1`, is expected and means nothing is wrong: you bypassed the
 edge. Pointing `--url` at the AWS or GCP origin directly should **pass**, since both
-set the headers themselves. The deploy makes that check for the CloudFront origin (see
-[In CI](#in-ci)). Nothing in CI makes it for the GCP origin, so run it by hand against
-the Cloud Run hostname to confirm `nginx-security-headers.conf` has not fallen behind.
+set the headers themselves. The deploy makes that check for both (see [In CI](#in-ci)).
 
 ## Parsing constraints
 
@@ -252,9 +262,9 @@ with each other:
 - `infra/terraform/aws/cloudfront.tf` (`aws_cloudfront_response_headers_policy.security`)
 - `nginx-security-headers.conf` (the GCP origin)
 
-Change one, change all three. **CI checks what the first two serve**: the edge and the
-CloudFront hostname, both against the values in `rules.tf`. The nginx file has no CI
-check and is kept in step by hand.
+Change one, change all three. **CI checks what all three serve**: the edge, the
+CloudFront hostname and the Cloud Run hostname, each against the values in `rules.tf`.
+That happens after a deploy, so a file that was left behind shows up as a failed deploy.
 
 Sampling the apex does not cover the origins' own copies. The ruleset's `set` operation
 overwrites whatever the origin sent, so a response that came back through the apex
@@ -262,16 +272,18 @@ carries the edge's values no matter which origin produced it. That is why an edg
 failure shows up only on Azure, and equally why a stale CloudFront policy or a stale
 `nginx-security-headers.conf` is invisible from the apex. To check one of those, aim
 `--url` at the origin hostname itself with `--samples 1`, as the deploy does for
-CloudFront and as described under [When it fails](#when-it-fails).
+CloudFront and Cloud Run and as described under [When it fails](#when-it-fails).
 
-## Delete this script when...
+## After the cloudflare v5 provider upgrade
 
-...the **cloudflare v5 provider** upgrade lands and `ignore_changes = [rules]` can be
-removed from `rules.tf`. At that point Terraform manages the ruleset for real again,
-`terraform plan` is the drift detector for the edge, and the edge check is redundant.
-Two steps in `deploy.yml` run this script (the edge and the CloudFront origin), so
-removing the script removes both. The checkout before them stays either way: the
-robots.txt step needs it.
+When the **cloudflare v5 provider** upgrade lands and `ignore_changes = [rules]` can be
+removed from `rules.tf`, Terraform manages the ruleset for real again, `terraform plan`
+is the drift detector for the edge, and the edge step in `deploy.yml` is redundant.
+
+Keep the script and the two origin steps. Terraform does not look at what the
+CloudFront or Cloud Run hostname serves, and the Cloud Run origin's headers are not in
+Terraform at all: they are a file inside the container image. Those two steps are the
+only thing that compares either origin with `rules.tf`.
 
 ## See also
 

@@ -142,11 +142,11 @@ layout: stats
 section: headers
 stat: 25 | requests in a run | Two consecutive runs landed on Azure zero times
 stat: 40 | cache-busted requests now | Reports which origins answered; warns if Azure never did
-Three places must agree. CI checks the live site and CloudFront against the Cloudflare Terraform; nginx is kept in step by hand. GCP and AWS set the headers themselves, so only Azure-served responses exercise the Cloudflare ruleset.
+Three places must agree. After each publish, CI checks the live site, CloudFront and Cloud Run against the Cloudflare Terraform. GCP and AWS set the headers themselves, so only Azure-served responses exercise the Cloudflare ruleset.
 notes:
 The cost of that redundancy is three places that have to agree: the Cloudflare ruleset, the CloudFront response headers policy, and the nginx config. That is exactly the sort of thing that drifts quietly.
 
-The CI gate parses the header values out of the Cloudflare Terraform and asserts them against what the live site returns, so the edge cannot silently fall out of step with the repository. The same job then points the checker at the CloudFront hostname, so that origin's own copy is asserted too. The nginx config has no gate of its own: it is kept in step by hand, and the page calls that the honest weak point in this arrangement.
+The CI gate parses the header values out of the Cloudflare Terraform and asserts them against what the live site returns, so the edge cannot silently fall out of step with the repository. The same job then points the checker at the CloudFront hostname and at the Cloud Run hostname, so each of those origins' own copies is asserted too. All of that happens after a publish. Nothing compares the three files with each other beforehand, so a header changed in one and not the others is caught only once it is live, and the page calls that the honest weak point in this arrangement.
 
 The gate has one wrinkle. The apex is a load balancer over three origins, and two of them set these headers themselves, so only an Azure-served response exercises the Cloudflare ruleset. Sampling the site a handful of times can miss Azure entirely: at 25 requests, two consecutive runs landed on it zero times.
 
@@ -312,12 +312,12 @@ None of these can modify the site: they inspect the source and the published sit
 == Live checks fail the deploy itself
 layout: compare
 section: ci
-col: Security-header drift | Cloudflare Terraform values against what csoh.org serves | 40 cache-busted requests, to sample the origins | Scope: the edge and CloudFront, not nginx
+col: Security-header drift | Cloudflare Terraform values against what csoh.org serves | 40 cache-busted requests, to sample the origins | Scope: the edge, CloudFront and Cloud Run
 col: Asset integrity | Re-derives the SHA-384 of every ?v= asset, edge and origins | Compares it with the page's integrity attribute | Scope: four shared assets plus noscript.css
 col: robots.txt parity | Compares robots.txt at the edge and each origin | Against the copy in the repo | Catches a dashboard rewrite Terraform would miss
 A control declared in Git but not present at the edge is worth nothing.
 notes:
-After each publish, a checker reads the header values out of the Cloudflare Terraform in the repo and compares them against what csoh.org serves, over 40 cache-busted requests to sample the origins behind the load balancer. A control declared in Git but not present at the edge is worth nothing, so any missing or altered header fails the deploy rather than sitting there unnoticed. Its scope is the edge, and a second run of the same checker against the CloudFront hostname covers that origin's own copy. The nginx config is not checked by CI.
+After each publish, a checker reads the header values out of the Cloudflare Terraform in the repo and compares them against what csoh.org serves, over 40 cache-busted requests to sample the origins behind the load balancer. A control declared in Git but not present at the edge is worth nothing, so any missing or altered header fails the deploy rather than sitting there unnoticed. Its scope is the edge, and two more runs of the same checker, against the CloudFront hostname and the Cloud Run hostname, cover those origins' own copies. The Azure origin cannot set headers, so only the edge run covers it.
 
 The same job fetches the published home page through the edge and then from each origin by name, re-derives the SHA-384 hash of every versioned asset it references, meaning anything carrying a ?v= cache-bust key, from what that host returns, and compares it with the integrity attribute the page declares. A stale cache or a bad publish is caught in CI instead of in someone's browser.
 
@@ -388,7 +388,7 @@ Two of the three origins set the headers for themselves: the GCP origin's nginx 
 
 Azure Blob static websites cannot emit custom response headers at all, so that origin depends on the edge. The page documents that gap rather than pretending it away.
 
-The cost of the redundancy is three places that have to agree. The CI gate asserts the Cloudflare Terraform values against the live site and, in a second run, against the CloudFront hostname; the nginx config has no gate of its own and is kept in step by hand. And because two origins set the headers themselves, only an Azure-served response exercises the Cloudflare ruleset, which is why the checker warns when it never reached Azure.
+The cost of the redundancy is three places that have to agree. The CI gate asserts the Cloudflare Terraform values against the live site and, in two more runs, against the CloudFront and Cloud Run hostnames, all after a publish. And because two origins set the headers themselves, only an Azure-served response exercises the Cloudflare ruleset, which is why the checker warns when it never reached Azure.
 
 == Can a scheduled job that reads the web get deploy credentials?
 layout: question

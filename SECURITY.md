@@ -167,6 +167,8 @@ Anyone can read whatever we upload to the object-storage origins, so on AWS and
 Azure the control is "never stage it". The GCP origin has a second lock: `nginx.conf`
 refuses the same kinds of file at request time, in case the filter is ever
 loosened by mistake. On a correct build these rules match no file in the image.
+`tools/check_nginx_lock.py` checks that nginx refuses everything the filter
+drops. It needs Docker and is run by hand after either file changes.
 
 | `nginx.conf` rule | Status | What it refuses |
 |-------------------|--------|-----------------|
@@ -371,10 +373,12 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 |----------|---------|----------------------|------|
 | `site-update-deploy.yml`, `update-counts.yml` | `csoh-ci` App. In `site-update-deploy.yml` the separate `redeploy-for-previews` job holds only the auto-injected `GITHUB_TOKEN` with `actions: write`, which it uses to start `deploy.yml` | n/a (housekeeping; the deploy is `deploy.yml`) | direct push (the App is on the ruleset bypass list) |
 | `promote-qa.yml` | `csoh-ci` App | n/a | direct push: fast-forwards `main` to `qa` |
-| `update-news.yml`, `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
+| `update-news.yml` | first job: its own read-only token, and no secret, while the feeds are fetched and parsed. Second job: `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR holding only `news.html`, `feed.xml` and `sitemap.xml`, approved by the stored token and auto-merged unless the first job also changed some other file |
+| `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
 | `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
 | `resource-suggestion-pr.yml` | first job: its own read-only token, and no secret, while the issue form is read and its link fetched. Second job: `csoh-ci` App, plus its own token with `issues: write` for the comment | n/a | PR holding one new card on one `resources-*.html` category page, built from an issue anyone can file; nothing approves it, and a human reviews and merges |
-| `normalize-urls.yml`, `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
+| `normalize-urls.yml` | first job: its own read-only token, and no secret, while the site's outside links are requested. Second job: `csoh-ci` App | n/a | PR holding only pages at the repository root, which a human reviews and merges |
+| `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
 | `rebuild-recaps.yml` | `csoh-ci` App | n/a | no: one commit to the `publish-meeting-recaps` pull request branch, which a human reviews and merges |
 | `weekly-docs-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the two model jobs; `csoh-ci` App in the separate `open-pr` job, and in `mechanical` on a push | n/a | PR that a human reviews and merges |
 | `security-impact-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the review job; `pull-requests: write` in the separate comment job | n/a | no |
@@ -386,8 +390,8 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 
 Every workflow declares an explicit top-level `permissions:` block scoping the auto-injected `GITHUB_TOKEN`. The check workflows use `contents: read`, plus `pull-requests: write` or `issues: write` where they post a comment or keep a tracking issue. The write-capable workflows declare `contents: read` for the auto-injected token, because they handle write access through the App instead, which keeps the default token minimal. `deploy.yml`, `deploy-qa.yml` and `pr-preview.yml` grant `id-token: write` for the OIDC exchange only to the jobs that sign in to a cloud; their validate and build jobs, which run the repository's scripts over the site's content, cannot mint an OIDC token. The repository's default workflow permission is read-only, and Actions is not allowed to approve pull requests.
 
-In `normalize-urls.yml`, for example, both `actions/checkout` and
-`peter-evans/create-pull-request` are handed the App token explicitly and
+In `normalize-urls.yml`, for example, `peter-evans/create-pull-request` is
+handed the App token explicitly, `actions/checkout` saves no credential, and
 nothing calls `gh` or reads `GITHUB_TOKEN`, so the ambient token needs no write
 scope. When you copy a workflow as a starting point, re-derive its `permissions:` from what its
 steps actually do rather than inheriting the block.
@@ -475,6 +479,44 @@ and it does not judge what a page that loads contains. When the model also
 changed some other file in its own job, those changes are discarded and the
 pull request is opened without the approval or auto-merge, so a person reads
 it.
+
+### Outside content with no model: `update-news.yml` and `normalize-urls.yml`
+
+Neither workflow runs a model, but both read content nobody here controls:
+`update-news.yml` fetches and parses every RSS and Atom feed on the list, and
+`normalize-urls.yml` requests every outside link on the root pages and follows
+its redirects. A parser bug or a hostile response is code running on that
+runner, so each workflow keeps its credential on a different one, the same
+way `update-resources.yml` does:
+
+1. **The job that reads outside content names no secret.** `fetch-feeds` and
+   `normalize` check out with `persist-credentials: false` and hold only the
+   job's read-only token. A runner holds every secret its job names for the
+   whole job, so one named in a later step of that job would still be on the
+   machine that did the reading.
+2. **The second job takes files by name.** `open-pr` runs on a fresh machine,
+   checks that its checkout is the commit the first job read, and copies
+   across only files it can name itself: `news.html`, `feed.xml` and
+   `sitemap.xml` for the news, and for the links each page git lists at the
+   repository root. It refuses a symlink or anything that is not a regular
+   file, and it counts any other file in the bundle without printing its
+   name. Only then does it mint the `csoh-ci` token.
+3. **A change outside those files is not carried across.** When
+   `update_news.py` changes any other file, the pull request still holds only
+   the three news files, and it is opened without the approval or auto-merge,
+   so a person reads it.
+
+Merging the two jobs of either workflow, naming a secret in the first, or
+copying a file across by a name the first job supplied undoes this.
+
+Four workflows that read outside content are not built this way. Each mints
+the `csoh-ci` token in its first step, in the one job that does the reading:
+`site-update-deploy.yml` (housekeeping, which loads other sites' pages in a
+browser for preview images, follows outside links, and pushes to `main`),
+`update-calendar.yml` (the public Google Calendar feed), `publish-recaps.yml`
+(meeting summaries from Zoom's API) and `check-pagespeed.yml` (Google's
+PageSpeed API). They are listed under
+[Known gaps and accepted risks](#known-gaps-and-accepted-risks).
 
 ### Untrusted input with no model: `resource-suggestion-pr.yml`
 
@@ -873,11 +915,10 @@ so start there before changing any of them.
    `infra/terraform/cloudflare/rules.tf`,
    `infra/terraform/aws/cloudfront.tf`, and `nginx-security-headers.conf`.
    Change a header in one, change it in all three.
-   `tools/check_edge_headers.py` asserts the edge and the CloudFront origin
-   against `rules.tf` after every deploy. It never compares the three files to
-   each other, and the nginx config has no CI gate. After editing
-   `nginx-security-headers.conf`, point the checker at the Cloud Run hostname
-   by hand (`--url <origin> --samples 1`).
+   `tools/check_edge_headers.py` asserts the edge, the CloudFront origin and
+   the Cloud Run origin against `rules.tf` after every deploy. It never
+   compares the three files to each other, so a header changed in one file
+   and not the others is caught by the deploy that ships it, not by review.
 7. **One deny-list defines what is public.** `tools/site-publish.filter` is
    applied by `tools/stage_site.sh` for the object-storage origins and by the
    `Dockerfile`'s first stage for GCP. Do not give one origin its own
@@ -934,6 +975,7 @@ been done, not something the rest of this document quietly covers.
 | Rate limiting | There is no rate-limit rule. None is declared in `infra/terraform/cloudflare/`, so a request the edge cache cannot answer always reaches an origin. |
 | Two-factor authentication on the GitHub organization | Not required by the organization (`gh api orgs/CloudSecurityOfficeHours --jq .two_factor_requirement_enabled` prints `false`). |
 | The CI App's Workflows permission | `csoh-ci` holds `workflows: write` and bypasses the `Main` ruleset. Only `promote-qa.yml` asks for that permission, so only its token can change the deploy workflow on `main`, but the App's private key can mint a token that carries it. |
+| Write token on a runner that reads outside content | `site-update-deploy.yml`, `update-calendar.yml`, `publish-recaps.yml` and `check-pagespeed.yml` mint the `csoh-ci` token in the same job that loads other sites' pages or parses an outside feed or API reply. `update-news.yml`, `normalize-urls.yml`, `update-resources.yml`, `resource-suggestion-pr.yml` and `weekly-docs-review.yml` keep the token in a second job. Housekeeping's token pushes to `main`; the other three open pull requests. |
 | Auto-approved pull requests | Several scheduled workflows, one of them model-written from web pages, open pull requests that `CSOH_PAT` approves and GitHub auto-merges. No person reads those diffs before they deploy. |
 | A blocked security review is reported at the next daily run, not at once | `security-impact-review.yml` runs on `pull_request_target`, which GitHub allows on a public repository only while an Actions policy permits it. If that policy is missing or changed, each run ends as `startup_failure` with no job and no pull request comment. The `watch-startup` job in `pr-preview.yml` reads the run list once a day and keeps a tracking issue labeled `workflow-startup`, so a pull request opened before that run has no review and no alert yet. Nothing reports if `pr-preview.yml` is itself rejected or its schedule stops. The check is in CLAUDE.md, "The security review needs an Actions policy". |
 | Private vulnerability reporting | GitHub's private reporting is off for this repository. Email is the private channel. |
@@ -945,6 +987,6 @@ been done, not something the rest of this document quietly covers.
 | Request logs | Only the GCP origin keeps request logs. A request served by AWS or Azure leaves a trace only at Cloudflare. |
 | Origins answer directly | All three origin hostnames answer anyone who learns them, bypassing the edge. The content is public; what a direct request skips is the WAF, the redirects and, on Azure, the security headers. The CloudFront hostname also accepts TLS 1.0, which the edge refuses. |
 | Azure origin sets no security headers | Azure Blob static websites cannot emit custom response headers. That origin relies entirely on the Cloudflare edge ruleset; the other two set their own. Revisit if the origin is ever fronted by Azure Front Door or a Function. |
-| nginx header copy has no CI gate | The edge and the CloudFront origin are asserted after every deploy; `nginx-security-headers.conf` is kept in step by hand. |
+| Header copies are compared only after a deploy | The edge, the CloudFront origin and the Cloud Run origin are each asserted against `rules.tf` once a deploy has published. Nothing compares `rules.tf`, `cloudfront.tf` and `nginx-security-headers.conf` with each other beforehand, so a header changed in one file and not the others is live before the deploy fails. |
 | Cloudflare header ruleset is inert to `terraform apply` | `lifecycle { ignore_changes = [rules] }` in `infra/terraform/cloudflare/rules.tf`, because the cloudflare v4 provider expects header blocks sorted alphabetically by name and ours are not. `tools/check_edge_headers.py` compensates by failing the deploy on live drift. Remove both on the v5 provider upgrade. |
 | `http://flaws.cloud` link | Intentional. That AWS security training site only serves over HTTP. |

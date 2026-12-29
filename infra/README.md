@@ -424,15 +424,15 @@ all three:
 |---|---|---|
 | `infra/terraform/cloudflare/rules.tf` | every response, all origins (the `csoh-security-headers` ruleset) | yes: `check_edge_headers.py` asserts the live edge against this file |
 | `infra/terraform/aws/cloudfront.tf` | the CloudFront origin (`aws_cloudfront_response_headers_policy.security`) | yes: the deploy runs the same checker against the CloudFront hostname, still with `rules.tf` as the expected values |
-| `nginx-security-headers.conf` | the GCP Cloud Run origin, baked into the container image | no |
+| `nginx-security-headers.conf` | the GCP Cloud Run origin, baked into the container image | yes: the deploy runs the same checker against the Cloud Run hostname, once for each kind of nginx `location`, still with `rules.tf` as the expected values |
 
 The CI column is the part that surprises people: the gate reads `rules.tf` as
-its expected values, and the **edge** and the **CloudFront hostname** as its
-actual values. `cloudfront.tf` and `nginx-security-headers.conf` are never read.
-So a header tightened in `rules.tf` alone fails the deploy at the CloudFront
-check until `cloudfront.tf` is changed and applied to match, and nothing at all
-notices that the GCP origin still serves the old value to anyone who reaches its
-public hostname directly.
+its expected values, and the **edge**, the **CloudFront hostname** and the
+**Cloud Run hostname** as its actual values. `cloudfront.tf` and
+`nginx-security-headers.conf` are never read as files. So a header tightened in
+`rules.tf` alone fails the deploy at the CloudFront check until `cloudfront.tf`
+is changed and applied to match, and at the Cloud Run check until
+`nginx-security-headers.conf` is changed to match and that image is deployed.
 
 **Azure has no fourth entry, and cannot.** Azure Blob static websites cannot
 emit custom response headers at all, so that origin depends entirely on the

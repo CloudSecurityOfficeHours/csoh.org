@@ -135,6 +135,9 @@ The workflow is defined in `.github/workflows/update-news.yml`. Here's what happ
 Schedule (every 3 hours) or manual trigger
         |
         v
+  Job 1, fetch-feeds (holds no secret)
+        |
+        v
   Check out the latest code from the repo
         |
         v
@@ -145,10 +148,16 @@ Schedule (every 3 hours) or manual trigger
    /         \
   No          Yes
   |            |
-  Done    Create a Pull Request
+  Done    Hand news.html, feed.xml and sitemap.xml to job 2
               |
               v
-         Only news.html + feed.xml + sitemap.xml changed?
+  Job 2, open-pr (fresh machine; holds the tokens that open and approve)
+              |
+              v
+          Create a Pull Request from those three files
+              |
+              v
+         Did job 1 change only those three files?
           /         \
         Yes          No
          |            |
