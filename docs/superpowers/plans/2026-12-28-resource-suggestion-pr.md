@@ -13,9 +13,9 @@
 ## Global Constraints
 
 - No model in the path, no approval, no auto-merge.
-- Submitter text never reaches a `run:` script by `${{ }}` interpolation, never reaches a commit message, and reaches the pull request title and body only as the cleaned resource name.
-- Every string that reaches the pull request title or body passes `commit_markers.ci_skip_problem`.
-- The App token is minted after the tool, the id stamp and the diff check, with `permission-contents: write` and `permission-pull-requests: write` only.
+- Submitter text never reaches a `run:` script by `${{ }}` interpolation, never reaches a commit message, and reaches the pull request title and body only as the cleaned resource name, the link and the submitter's login.
+- Every string that reaches the pull request title or body passes `commit_markers.ci_skip_marker`.
+- The App key is named only in a second job, which checks what the first job hands it before it mints the token, with `permission-contents: write` and `permission-pull-requests: write` only.
 - The pull request changes exactly one of the eight category pages, by one appended card. It does not commit counts, the search index or SRI stamps.
 - At most 10 generated pull requests open at once (branches named `resource-suggestion/issue-<N>`).
 - Authored text follows `docs/EDITORIAL_STANDARDS.md`: no em dash, no en dash, no spaced hyphen as a dash. Comments state the current rule and its reason, with no history.
@@ -37,7 +37,7 @@
 - Modify: `.github/workflows/lint.yml` (add the tool to the self-test list), `tools/README.md`, `README.md` (tool tables)
 
 **Interfaces:**
-- Consumes: `create_resource_html`, `insert_card`, `category_page` from `submit_resource.py`; `find_cards`, `load_removed`, `removed_reason`, `fetch`, `with_retry`, `require_network`, `VetError` from `vet_new_resources.py`; `is_public_web_url` from `generate_preview.py`; `URLSafetyChecker` from `check_url_safety.py`; `ci_skip_problem` from `commit_markers.py`; `CATEGORY_META` from `sync_counts.py`.
+- Consumes: `create_resource_html`, `insert_card` from `submit_resource.py`; `find_cards`, `load_removed`, `removed_reason`, `fetch`, `with_retry`, `require_network`, `VetError` from `vet_new_resources.py`; `is_public_web_url` from `generate_preview.py`; `URLSafetyChecker` from `check_url_safety.py`; `ci_skip_marker` from `commit_markers.py`; `CATEGORY_META` from `sync_counts.py`.
 - Produces:
   - `FORM_CATEGORIES: dict[str, str | None]`, the form's nine dropdown options mapped to a category id, `"Not sure"` to `None`.
   - `FORM_TAGS: tuple[str, ...]`, the form's 21 checkbox labels.
@@ -65,14 +65,14 @@
 - Consumes: the tool's CLI and step outputs from Task 1.
 - Produces: branch `resource-suggestion/issue-<N>`, pull request titled from the `title` output, body from the tool's file with `Closes #<N>`.
 
-- [ ] **Step 1: Write the workflow** as the spec's Design section lays it out: triggers `issues: [opened]` and `workflow_dispatch` (inputs `issue`, `category`); job `if:` on the `Resource:` title prefix; concurrency group per issue number; steps in the order checkout, fetch issue by number, run tool, stamp and diff check, count open generated pull requests, mint token, create pull request, comment. Pin every action to the SHAs `update-resources.yml` uses. Comment it line by line in the style of the other workflows.
+- [ ] **Step 1: Write the workflow** as the spec's Design section lays it out: triggers `issues: [opened]` and `workflow_dispatch` (inputs `issue`, `category`); concurrency group per issue number; a first job with no secret (checkout, fetch issue by number, run tool, stamp, hand the page and the pull request body on as an artifact) and a second job that holds the App key (checkout, take the page and check what changed, count open generated pull requests, mint token, create pull request, comment). Pin every action to the SHAs `update-resources.yml` uses. Comment it line by line in the style of the other workflows.
 - [ ] **Step 2: Lint.** `actionlint .github/workflows/resource-suggestion-pr.yml` and `yamllint .github/workflows/resource-suggestion-pr.yml` both clean; `python3 tools/rotate_secrets.py audit --check` still passes.
 - [ ] **Step 3: Docs and commit.** Add the workflow to the four docs, run `python3 tools/sync_counts.py` for the workflow count and keep only the count changes in the docs touched, then `python3 tools/check_readme_coverage.py --check`. Commit by path.
 
 ### Task 3: Copy
 
 **Files:**
-- Modify: `.github/ISSUE_TEMPLATE/resource_suggestion.yml`, `contribute.html`, `contribute-resources.html`, `faq.html`, `CONTRIBUTING.md`, `CONTRIBUTING_RESOURCES.md`
+- Modify: `.github/ISSUE_TEMPLATE/resource_suggestion.yml`, `contribute.html`, `contribute-resources.html`, `faq.html`, `CONTRIBUTING_RESOURCES.md`
 
 - [ ] **Step 1: Edit** each place that says a maintainer adds the card so it says the form opens a pull request that a maintainer reviews. Keep the form's field headings unchanged (the tool parses them).
 - [ ] **Step 2: Regenerate and check.** `python3 tools/check_faq_jsonld_parity.py --fix`, then `--check`; `python3 tools/check_csp.py`; `python3 tools/resource_issue_to_card.py --self-test` (the form still matches the tool).

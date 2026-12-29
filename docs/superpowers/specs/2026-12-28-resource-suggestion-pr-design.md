@@ -21,8 +21,8 @@ Every "Add a Resource" button ends at the Resource Suggestion issue form. Today 
 ## Anti-goals
 
 - Text a stranger typed reaching a shell script, a commit message or page markup unescaped.
-- A write credential in the environment while that text or the submitted link is being processed.
-- A burst of submissions turning into an unbounded number of branches, CI runs and preview deploys.
+- A write credential, or the key that mints one, on the machine while that text or the submitted link is being processed.
+- A burst of submissions turning into an unbounded number of open pull requests and the CI runs they start.
 
 ## Constraints
 
@@ -43,19 +43,20 @@ Shawn picked the first.
 
 **`tools/resource_issue_to_card.py`** reads one issue as JSON and either adds a card to a category page or says why not.
 
-- Parses the issue form's sections by their headings. A body without the form's headings is not a submission and is skipped silently. A heading that appears twice is refused as ambiguous.
+- Parses the issue form's sections by their headings. A body that does not start with the form's first heading is not a submission and is skipped silently, as is a closed issue. A form whose six headings are not there once each and in order, or that holds an HTML comment, is refused as ambiguous: a comment can carry a second form that the rendered issue does not show.
 - Cleans each field (control and formatting characters out, whitespace collapsed, length limits) and builds the card with `create_resource_html()` and `insert_card()` from `submit_resource.py`, so there is one card template and it escapes everything.
 - Declines, with a reason code and a fixed sentence for the issue, when: the category is "Not sure" and no override was given, a required field is missing or too long, the link is not a public http(s) address or is a link shortener, the link or the name is already on a category page, the link matches `tools/removed_resources.json`, `check_url_safety.py` blocks it, or it does not answer with a 2xx status. The link checks reuse `vet_new_resources.py`, including its control fetch: a network fault is an error, not a decline.
-- Writes the pull request title and body and the issue comment as files, and step outputs for the workflow. None of them echoes free text from the submission except the cleaned name, and every one is checked for a CI-skip marker.
+- Writes the pull request title and body and step outputs for the workflow, and gives each address it fetches a wall-clock limit. From the submission the title and body carry the cleaned name, the link and the submitter's login, and both are checked for a CI-skip marker. The title is what a merge can copy into main's commit message, so the name is left out of it when it holds an issue reference, a link or an @mention.
+- Has two small modes for the workflow's second job: one answers whether a title and body are text the tool writes for an issue, the other prints the fixed comment for a decline code.
 - `--self-test` holds planted cases for the parser, each decline, the escaping, and a check that the tool's category and tag lists still match the issue form.
 
-**`.github/workflows/resource-suggestion-pr.yml`** runs on `issues: opened` for a title that starts with `Resource:`, and by hand with an issue number and an optional category (the way to handle "Not sure", or to rebuild a branch that fell behind main).
+**`.github/workflows/resource-suggestion-pr.yml`** runs on `issues: opened` for any issue a person opens (the tool decides from the body whether it is the form, because a submitter can replace the pre-filled title), and by hand with an issue number and an optional category (the way to handle "Not sure", or to rebuild a branch that fell behind main).
 
-- One job. The built-in token is read-only apart from `issues: write` for the comment. The issue is fetched by number through the API and handed to the tool as a file, so no issue text is interpolated into a script.
-- After the tool: stamp the card id, then confirm the working tree differs from HEAD in exactly one of the eight category pages, by one appended card (at most one line replaced: the line that ends the previous card).
+- Two jobs on two machines, as in `update-resources.yml`. A runner holds the secrets its job names for the whole job, so one job would put the App key on the machine that reads the submission. The first job names no secret and its token only reads. The issue is fetched by number through the API and handed to the tool as a file, so no issue text is interpolated into a script. It stamps the card id and hands on the page, the pull request body and four short values.
+- The second job takes the issue number from the event and checks everything it was handed: the page name is one of the eight category pages, its own checkout differs by that page alone and by no more than one card's worth of lines (at most one line replaced: the line that ends the previous card), and the title and body are text the tool writes for that issue.
 - At most ten generated pull requests open at once. Past that the issue gets a comment and waits for a maintainer.
-- The `csoh-ci` App token is minted only after all of that, limited to contents and pull requests, and used to open `resource-suggestion/issue-<N>` with `Closes #<N>`. Nothing approves it or turns on auto-merge.
-- Last step: comment on the issue with the pull request link or the decline reason.
+- The `csoh-ci` App token is minted only after all of that, limited to contents and pull requests, and used to open `resource-suggestion/issue-<N>` with `Closes #<N>`. Nothing approves it or turns on auto-merge. A pull request closed without merging keeps its branch until someone deletes it.
+- Last step: comment on the issue with the pull request link, or with the fixed sentence for the decline code. No file from the first job is posted.
 
 **Copy.** The issue form's intro, `contribute.html`, `contribute-resources.html`, the FAQ entry and the contributing docs say that the form opens a pull request. The workflow and the tool are registered in the docs and gates that list them.
 

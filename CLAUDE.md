@@ -940,24 +940,37 @@ check that text gets before a person reads the diff. Keep these:
 
 - Issue text reaches the tool as a file fetched by number. Never write
   `${{ github.event.issue.* }}` into a `run:` block.
+- Two jobs, and the split is a control. `build-card` reads the form and
+  fetches the link; it names no secret and its token only reads. `open-pr`
+  holds the App key. From the first job it takes a page, a pull request body
+  and the `outcome`, `code`, `page` and `title` outputs, and it checks each
+  one (the comment on its boundary step says how). The issue number comes
+  from the event. A runner holds every secret its job names for the whole
+  job, so naming a secret in `build-card`, or merging the two jobs, puts the
+  key on the machine that reads the submission.
 - The card is built with `create_resource_html()`, which escapes every field.
-  The commit message is fixed text, and only the cleaned resource name reaches
-  the pull request title and body: a squash merge builds main's commit message
-  from them, so a CI-skip marker there would stop the deploy.
-- The App token is minted after the tool, the id stamp and the one-page diff
-  check. A step above it gets no secret.
-- No model, no approval, no auto-merge. A model would have to run in a
-  separate job with no credential, as in `update-resources.yml`.
-- The tool finds each answer by the form's heading, and its category and tag
-  tables mirror `.github/ISSUE_TEMPLATE/resource_suggestion.yml`. Edit the form
-  and the tables together.
+  The commit message is fixed text. The pull request title is the one piece
+  of submitter text a merge can copy into main's commit message (a merge
+  commit always, a squash once the branch has a second commit). So the tool
+  leaves the name out of the title when it holds an issue reference, a link
+  or an @mention, and declines a name that holds a CI-skip marker.
+- The form is read only when it is laid out as GitHub writes it: the six
+  headings once each, in order, from the first line, with no HTML comment. A
+  comment can hold a second form that the rendered issue does not show.
+- The comment posted on a declined issue is built in `open-pr` from the
+  decline code. No file from `build-card` is posted.
+- No model, no approval, no auto-merge. A model would have to run in its own
+  job with no credential, as in `update-resources.yml`.
+- The tool's category and tag tables mirror
+  `.github/ISSUE_TEMPLATE/resource_suggestion.yml`, and the workflow lists the
+  eight categories twice. Edit them together.
 
 ```sh
 python3 tools/resource_issue_to_card.py --self-test; echo "want 0: $?"
 ```
 
-The self-test fails when the tables and the form differ. Control: rename one
-tag in `FORM_TAGS`, confirm it fails, and restore.
+The self-test fails when the tables, the form and the workflow's lists
+differ. Control: rename one tag in `FORM_TAGS`, confirm it fails, and restore.
 
 To see what a real issue would produce, without changing a page or posting
 anything (the link check needs Python 3.11 or later):
@@ -967,8 +980,20 @@ gh api repos/CloudSecurityOfficeHours/csoh.org/issues/<N> > /tmp/issue.json
 python3 tools/resource_issue_to_card.py --issue-json /tmp/issue.json --dry-run
 ```
 
-Both triggers (`issues` and `workflow_dispatch`) run the copy of the workflow
-on `main`, so a change to it cannot be exercised from a branch.
+A closed issue is skipped. To see what one would have produced, set
+`"state": "open"` in the saved file first.
+
+A run started by an issue uses the copy of the workflow on `main`, so filing
+an issue cannot exercise a change that is still on a branch. A run by hand
+uses the branch picked in the Run workflow dialog, and only once the file
+exists on `main`. That run has the App key in reach, so read the branch's
+copy of the workflow before starting it.
+
+What the workflow does not do: it judges "public" from how a link is
+spelled, so a public name that points at a private address is fetched (a GET
+from a runner that holds no secret, with no body read). And a pull request
+closed without merging keeps its `resource-suggestion/issue-<N>` branch until
+someone deletes it.
 
 ### `vendor/` files carry local patches
 

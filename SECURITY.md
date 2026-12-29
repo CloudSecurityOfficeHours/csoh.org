@@ -375,7 +375,7 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 | `promote-qa.yml` | `csoh-ci` App | n/a | direct push: fast-forwards `main` to `qa` |
 | `update-news.yml`, `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
 | `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
-| `resource-suggestion-pr.yml` | the job's own token (read-only apart from `issues: write`) while the issue form is read and its link fetched; `csoh-ci` App after that | n/a | PR holding one new card on one `resources-*.html` category page, built from an issue anyone can file; nothing approves it, and a human reviews and merges |
+| `resource-suggestion-pr.yml` | first job: its own read-only token, and no secret, while the issue form is read and its link fetched. Second job: `csoh-ci` App, plus its own token with `issues: write` for the comment | n/a | PR holding one new card on one `resources-*.html` category page, built from an issue anyone can file; nothing approves it, and a human reviews and merges |
 | `normalize-urls.yml`, `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
 | `rebuild-recaps.yml` | `csoh-ci` App | n/a | no: one commit to the `publish-meeting-recaps` pull request branch, which a human reviews and merges |
 | `weekly-docs-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the two model jobs; `csoh-ci` App in the separate `open-pr` job, and in `mechanical` on a push | n/a | PR that a human reviews and merges |
@@ -491,25 +491,53 @@ requests that `csoh-ci` opens. These properties are what make that safe, and
    handed to `tools/resource_issue_to_card.py` as a file. No
    `${{ github.event.issue.* }}` value is written into a `run:` block.
 2. **Repo code builds the card, and escapes every field.** No model reads the
-   submission. The tool reads the form's sections by their headings, refuses
-   a form in which a heading repeats, and builds the card with the template
+   submission. The tool reads the form only when it is laid out as GitHub
+   writes it: the six headings once each, in order, from the first line. It
+   refuses a body that holds an HTML comment, which could carry a second form
+   the rendered issue does not show. It builds the card with the template
    `submit_resource.py` uses. Its self-test holds the hostile inputs.
 3. **Submitter text stays out of commit messages.** The commit message is
-   fixed. The pull request's title and body carry only the cleaned resource
-   name, and the tool refuses a CI-skip marker in either: a squash merge
-   builds the commit on `main` from them, and a marker there would stop the
-   deploy with no error.
-4. **The `csoh-ci` token is minted last.** The steps that read the form and
-   fetch the submitted link hold no credential. The token is minted after the
-   change has been confirmed to be one card on one category page, and asks for
-   `contents` and `pull_requests` only.
+   fixed. The pull request body carries three things from the submitter: the
+   cleaned resource name as a code span, the link, and their login. The title
+   is what a merge can copy into the commit on `main` (a merge commit always,
+   a squash once the branch has a second commit), so it carries the name only
+   when the name holds no issue reference, link or @mention, and the tool
+   refuses a CI-skip marker in the title or the body. A marker there would
+   stop the deploy with no error.
+4. **The machine that reads the submission holds no secret.** The workflow is
+   two jobs. `build-card` reads the form and fetches the submitted link; it
+   names no secret and its token can only read. `open-pr` runs on a second
+   machine and is the only job that names the `csoh-ci` key. A runner holds
+   the secrets its job names for the whole job, so minting the token in a
+   late step of one job would have left the key on the machine that read the
+   text. From the first job `open-pr` takes one page, one pull request body
+   and four short values, and checks each: the page name must be one of the
+   eight category pages, the working tree must differ from its own checkout
+   by that page alone and by no more than one card's worth of lines, and the
+   title and body must be text the tool writes for that issue. The comment it
+   posts is built from a reason code, never from a file the first job wrote.
+   The token asks for `contents` and `pull_requests` only.
 5. **A person merges.** There is no approval step and no auto-merge, and at
    most ten generated pull requests are open at once.
 
-The link is fetched from the runner, to public addresses only at every
-redirect hop, through the same code `tools/vet_new_resources.py` uses. What no
-step judges is whether the page is what the form says it is. That is the
-maintainer's review.
+What it does not do:
+
+- **Judge the card.** No step decides whether the page is what the form says
+  it is, or whether the wording belongs on the site. That is the maintainer's
+  review, and the pull request body says so.
+- **Resolve names.** The link is fetched through the same code
+  `tools/vet_new_resources.py` uses, which refuses an address that is private
+  by its spelling (a literal private or loopback address, a reserved name) at
+  every redirect hop. A public name that points at a private address is
+  fetched. The request is a GET with fixed headers from a GitHub-hosted runner
+  that holds no secret, no response body is read, and each address gets 60
+  seconds of wall-clock time.
+- **Cap workflow runs.** The limit of ten is on open pull requests. Every
+  issue a person opens starts one short `build-card` run, with a five-minute
+  timeout.
+- **Delete the branch of a rejected suggestion.** The repository deletes a
+  branch when its pull request merges. One closed without merging keeps its
+  `resource-suggestion/issue-<N>` branch until someone deletes it.
 
 ### Why a GitHub App rather than PATs
 
@@ -545,7 +573,7 @@ In numbers: a leaked installation token is good for about an hour, on what the A
 
 ### Token retrieval pattern
 
-Every workflow that needs write access mints the token with the same step. It is placed first, except in `update-resources.yml`, where it is minted in a second job that starts after the model's job has finished, and in `resource-suggestion-pr.yml`, where it is minted after the issue form has been read and its link fetched:
+Every workflow that needs write access mints the token with the same step. It is placed first, except in `update-resources.yml`, where it is minted in a second job that starts after the model's job has finished, and in `resource-suggestion-pr.yml`, where it is minted in a second job, after that job has checked what the job that read the issue form handed it:
 
 ```yaml
 - name: Mint installation token
