@@ -8,9 +8,15 @@ A weekly workflow (`.github/workflows/update-resources.yml`) also proposes new r
 
 | Route | What you need | What you do |
 |---|---|---|
-| The form | A GitHub account | Fill in the [Resource Suggestion form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=resource_suggestion.yml). A maintainer adds the card |
+| The form | A GitHub account | Fill in the [Resource Suggestion form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=resource_suggestion.yml). A pull request with the card is opened for you, and a maintainer reviews and merges it |
 | The script | Git and Python 3 | Fork, clone your fork, run the script, push, open a pull request |
 | By hand | A GitHub account | Edit the category page in the browser, as described below |
+
+### The form route
+
+Submitting the form starts `.github/workflows/resource-suggestion-pr.yml`. It builds the card from your answers, with your "Why add this?" text as the card's description, checks that the link loads and that the resource is not already listed, and opens a pull request that closes your issue when it merges. A maintainer reviews the pull request and may edit the wording.
+
+No pull request is opened when the category is "Not sure", the link does not load for the checker, or the resource is already in the catalog. A comment on your issue says which, and a maintainer takes it from there.
 
 ### The script route
 
