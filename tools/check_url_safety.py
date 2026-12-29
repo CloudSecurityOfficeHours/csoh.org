@@ -37,6 +37,7 @@ argument or the batch file is missing) and 0 when every URL is safe or only
 suspicious.
 """
 
+import ipaddress
 import queue
 import sys
 import re
@@ -47,26 +48,34 @@ import urllib.error
 from urllib.parse import urljoin, urlparse
 from typing import Dict, List, Optional, Tuple
 
-# Suspicious patterns that might indicate malicious URLs. Each one is
-# searched for, ignoring case, in the whole URL and not only in the host. A
-# match is a warning, never an error, and a host on WHITELIST skips these
-# patterns. What three of them match in practice:
-#   - `$` is the end of the URL, so the TLD pattern matches only a URL that
-#     ends at the host, and the executable pattern only a URL that ends with
-#     the extension (nothing after it, a query string included).
-#   - The IP pattern matches four dotted numbers anywhere in the URL, a
-#     version number in a path included.
-#   - The phishing pattern matches paypal, amazon, microsoft or google
-#     anywhere in the URL; "apple" needs "login" after it.
+# What makes a URL look suspicious. suspicious_patterns() below applies these.
+# A match is a warning, never an error, and a host on WHITELIST skips them
+# all. Each check reads the part of the URL it is about, because the same
+# text means nothing elsewhere: `.tk` is a top-level domain only at the end of
+# the host, four dotted numbers are an address only when they are the host,
+# and an `@` hides the real host only when it sits in front of it.
+
+# Top-level domains that cost nothing or close to it, so are cheap to abandon.
+THROWAWAY_TLDS = ('tk', 'ml', 'ga', 'cf', 'gq')
+
+# A path that ends in one of these is a program for Windows to run.
+EXECUTABLE_EXTENSIONS = ('.exe', '.scr', '.bat', '.cmd', '.vbs')
+
+# Names a phishing page borrows. The pattern below wants one of them and the
+# word "login", in either order, anywhere in the URL.
+BRAND_NAMES = r'paypal|amazon|microsoft|google|apple'
+
+# Searched for in the whole URL, ignoring case: (what the warning says, regex).
 SUSPICIOUS_PATTERNS = [
-    r'@',  # @ symbol in URL (phishing technique)
-    r'\.tk$|\.ml$|\.ga$|\.cf$|\.gq$',  # Free/suspicious TLDs
-    r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}',  # Raw IP addresses
-    r'paypal|amazon|microsoft|google|apple.*login',  # Potential phishing
-    r'secure.*account|verify.*account|suspended.*account',  # Common phishing phrases
-    r'\.exe$|\.scr$|\.bat$|\.cmd$|\.vbs$',  # Executable files in URL
-    r'-{10,}',  # Excessive dashes (obfuscation technique)
+    ('a brand name with "login"', rf'({BRAND_NAMES}).*login|login.*({BRAND_NAMES})'),
+    ('account wording used in phishing', r'secure.*account|verify.*account|suspended.*account'),
+    ('ten or more dashes in a row', r'-{10,}'),
 ]
+
+# A host made only of numbers: 203.0.113.7, and the single-number, octal and
+# hex spellings a browser also reads as an address (3405803783, 0xcb.0.113.7).
+# No real domain name ends in an all-numeric label.
+NUMERIC_HOST = re.compile(r'(0x[0-9a-f]+|[0-9]+)(\.(0x[0-9a-f]+|[0-9]+)){0,3}')
 
 # Domains known to be URL shorteners/redirectors. Matched against the
 # hostname as whole domains (see host_in): an entry matches that domain and
@@ -115,12 +124,50 @@ def host_of(url: str) -> str:
 
     Every list below is matched against this, never against the raw netloc:
     in `https://github.com@203.0.113.7/` the host is the IP address, and
-    `github.com` is only a user name.
+    `github.com` is only a user name. A dot at the end of the host is dropped:
+    `example.com.` names the same site as `example.com`, and with the dot left
+    on it would match no list.
     """
     try:
-        return (urlparse(url).hostname or "").lower()
+        return (urlparse(url).hostname or "").lower().rstrip(".")
     except ValueError:
         return ""
+
+
+def suspicious_patterns(url: str) -> List[str]:
+    """What looks suspicious about a URL, as short phrases; [] if nothing does."""
+    try:
+        parsed = urlparse(url)
+        netloc, path = parsed.netloc, parsed.path.lower()
+    except ValueError:
+        return []
+    host = host_of(url)
+    found = []
+    # https://github.com@203.0.113.7/ goes to the address; "github.com" is
+    # only a user name. An @ later in the URL (a path, a query) hides nothing.
+    if '@' in netloc:
+        found.append('a user name before the host (@)')
+    tld = host.rsplit('.', 1)[-1] if '.' in host else ''
+    if tld in THROWAWAY_TLDS:
+        found.append(f'throwaway top-level domain (.{tld})')
+    is_address = bool(NUMERIC_HOST.fullmatch(host))
+    if not is_address:
+        try:
+            ipaddress.ip_address(host)      # also true for an IPv6 address
+            is_address = True
+        except ValueError:
+            pass
+    if is_address:
+        found.append('raw IP address as the host')
+    # The path, so a query string or a fragment after the file name does not
+    # hide it: /tool.exe?download=1 is still a program.
+    extension = next((e for e in EXECUTABLE_EXTENSIONS if path.endswith(e)), None)
+    if extension:
+        found.append(f'executable file ({extension})')
+    for says, pattern in SUSPICIOUS_PATTERNS:
+        if re.search(pattern, url, re.IGNORECASE):
+            found.append(says)
+    return found
 
 
 def host_in(host: str, names) -> bool:
@@ -401,9 +448,8 @@ class URLSafetyChecker:
                 self.warnings.append(f"URL shortener domain: {domain}")
 
             # Check suspicious patterns
-            for pattern in SUSPICIOUS_PATTERNS:
-                if re.search(pattern, check_target, re.IGNORECASE):
-                    self.warnings.append(f"Suspicious pattern detected: {pattern}")
+            for found in suspicious_patterns(check_target):
+                self.warnings.append(f"Suspicious pattern detected: {found}")
 
             # Check domain length (very long domains can be suspicious)
             if len(domain) > 50:
@@ -507,7 +553,7 @@ def interactive_mode():
 
 
 def self_test() -> int:
-    """Planted hosts for the trusted, blocked and skip lists. Makes no request.
+    """Planted URLs for the host lists and the pattern checks. Makes no request.
 
     The lookalikes carry a trusted name somewhere a substring test would find
     it: as a left-hand label, as a suffix of another domain, or as the user
@@ -557,13 +603,60 @@ def self_test() -> int:
     check(len(results) == len(lookalikes) + len(trusted) and all(len(v) == 2 for v in results.values()),
           "control: every URL gets a two-value result")
 
-    for url in ("https://survey-smiles.com/x", "https://www.survey-smiles.com/x"):
+    # The last one ends the host with a dot, which names the same site.
+    for url in ("https://survey-smiles.com/x", "https://www.survey-smiles.com/x", "https://survey-smiles.com./x"):
         check(not checker.check_url(url)["safe"], f"{url}: on the blocklist")
     for url in ("https://notsurvey-smiles.com/x", "https://survey-smiles.com.example.org/x"):
         check(checker.check_url(url)["safe"], f"control: {url} is a different domain and is not blocked")
     check(is_shortener_domain("https://bit.ly:443/abc") and not is_shortener_domain("https://rabbit.ly/abc"),
           "a shortener is recognised with a port, and a host that only ends in its letters is not")
     check(host_of("https://[bad") == "" and not host_in("", WHITELIST), "a URL with no readable host matches no list")
+
+    # The suspicious-pattern warnings. Each is judged on the part of the URL
+    # it is about (the host, the path, the user name), so every case below is
+    # paired with a control that holds the same text somewhere it means
+    # nothing. `says` is a few words of the warning that case should raise.
+    def warned(url: str, says: str) -> bool:
+        return any(says in w for w in checker.check_url(url)["warnings"])
+
+    pattern_cases = [
+        # (words of the warning, URLs that must raise it, URLs that must not)
+        ("top-level domain",
+         ["https://free-prizes.tk/claim/now", "https://a.b.example.gq/x?y=1", "https://free-prizes.ml"],
+         ["https://example.com/files/notes.tk", "https://example.com/?next=x.ml"]),
+        ("IP address",
+         ["https://203.0.113.7/login", "http://203.0.113.7:8080/", "https://[2001:db8::1]/x",
+          "https://3405803783/x", "https://0xcb.0.113.7/", "https://203.0.113.7./x"],
+         ["https://example.com/releases/1.2.3.4/notes", "https://search.example.net/rdap/?query=203.0.113.7"]),
+        ("executable file",
+         ["https://example.com/setup.EXE", "https://example.com/tool.exe?download=1", "https://example.com/a/run.vbs#top"],
+         ["https://example.com/exe/guide.html", "https://example.com/what-is-cmd.exe-doing/"]),
+        ("brand name",
+         ["https://example.com/google-login", "https://paypal-login.example.com/", "https://apple.example.com/login",
+          "https://login-microsoft.example.com/"],
+         ["https://www.amazon.com/dp/1098107004", "https://googleprojectzero.blogspot.com/2024/01/x.html",
+          "https://example.com/login"]),
+        ("user name before the host",
+         ["https://github.com@203.0.113.7/x", "https://user:pw@example.com/"],
+         ["https://infosec.example/@someone/115095803130379945", "https://example.com/?to=a@b.example"]),
+        ("account wording",
+         ["https://example.com/verify-your-account", "https://secure-my-account.example.com/"],
+         ["https://example.com/account/settings"]),
+        ("dashes in a row",
+         ["https://example.com/a------------b"],
+         ["https://example.com/a-b-c-d-e-f-g-h-i-j-k"]),
+    ]
+    for says, raise_it, stay_quiet in pattern_cases:
+        for url in raise_it:
+            check(warned(url, says), f"{url}: warns about {says}")
+        for url in stay_quiet:
+            check(not warned(url, says), f"control: {url} does not warn about {says}")
+    check(all(checker.check_url(u)["safe"] for _, urls, _ in pattern_cases for u in urls),
+          "control: a suspicious pattern is a warning and does not make a URL unsafe")
+    quiet = checker.check_url("https://www.amazon.com.evil.example/google-login.exe")
+    trusted_host = checker.check_url("https://github.com/someone/google-login/releases/tool.exe")
+    check(len(quiet["warnings"]) >= 2 and not trusted_host["warnings"],
+          "control: a trusted host skips the pattern checks, a host that only starts with a trusted name does not")
 
     print("self-test:", "FAILED" if failed else "all cases handled")
     return 1 if failed else 0

@@ -36,9 +36,9 @@ This is static analysis, not a threat-intelligence lookup. There is no malware d
 
 The findings that make a URL suspicious:
 
-- structural red flags: an `@` in the URL, four dotted numbers that look like a raw IP address, an executable file extension at the end of the URL, a run of ten or more dashes
-- throwaway top-level domains (`.tk`, `.ml`, `.ga`, `.cf`, `.gq`), when the URL ends at the host
-- brand-impersonation and account-panic wording anywhere in the URL
+- structural red flags: a user name in front of the host (`https://github.com@203.0.113.7/` goes to the address, not to GitHub), a host that is a raw IP address in any spelling, a path that ends in an executable file extension, a run of ten or more dashes
+- a host under a throwaway top-level domain (`.tk`, `.ml`, `.ga`, `.cf`, `.gq`)
+- brand impersonation (one of a few brand names together with "login") and account-panic wording, anywhere in the URL
 - URL shorteners and redirectors (`bit.ly`, `t.co` and the rest of `SHORTENER_DOMAINS`), which hide the real destination from a reviewer
 - an `http://` link, an unusually long domain and a deep stack of subdomains
 - a redirect that ends on a different host, and a URL whose redirects could not be followed
@@ -83,7 +83,7 @@ Uncommitted and untracked pages count as added. Every URL still gets the static 
 
 ## Examples
 
-The examples pass `--no-resolve`, so their output does not depend on the network. Without it the tool requests the URL first, and a request that fails adds a "Could not resolve URL" warning. A pattern warning prints the pattern that matched, as it is written in `SUSPICIOUS_PATTERNS`.
+The examples pass `--no-resolve`, so their output does not depend on the network. Without it the tool requests the URL first, and a request that fails adds a "Could not resolve URL" warning. A pattern warning says in words what was found.
 
 **Safe URL:**
 ```bash
@@ -101,7 +101,7 @@ $ python3 tools/check_url_safety.py --no-resolve "http://192.168.1.1/login"
 ⚠️  SUSPICIOUS (but not blocked): http://192.168.1.1/login
   WARNINGS:
     • Uses HTTP (not HTTPS) - may be insecure
-    • Suspicious pattern detected: [0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+    • Suspicious pattern detected: raw IP address as the host
 
 ⚠️  Review this URL carefully before adding
 ```
@@ -154,7 +154,8 @@ Edit `tools/check_url_safety.py`:
 
 - `WHITELIST`: trusted domains
 - `BLOCKLIST`: domains to refuse
-- `SUSPICIOUS_PATTERNS` and `SHORTENER_DOMAINS`: the patterns and the shortener list
+- `SHORTENER_DOMAINS`: the shortener list
+- `THROWAWAY_TLDS`, `EXECUTABLE_EXTENSIONS`, `BRAND_NAMES` and `SUSPICIOUS_PATTERNS`: what the pattern checks look for. `suspicious_patterns()` applies them, each to the part of the URL it is about (the host, the path, or the whole URL). A new check needs a case in `--self-test` that raises it and a control that holds the same text where it means nothing
 
 The same lists and rules are imported by `normalize_urls.py`, `resource_issue_to_card.py` and the submit tools (`submit_resource.py`, `submit_ctf.py`, `submit_news_source.py`), so a change applies to them too. Run `python3 tools/check_url_safety.py --self-test` afterwards.
 
