@@ -156,7 +156,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | 🛠️ [Portfolio Projects](https://csoh.org/cloud-security-portfolio-projects.html) | Build-it-yourself projects that prove skills to hiring managers (walkthroughs below) |
 | 📖 [Cloud Security Reading List](https://csoh.org/cloud-security-reading-list.html) | Books, blogs, podcasts, newsletters & people to follow, staleness-checked monthly |
 | 🎤 [Interview Questions](https://csoh.org/cloud-security-interview-questions.html) | Interview questions by domain, with what each one tests and the bones of a strong answer |
-| 📄 [Resume Guide](https://csoh.org/cloud-security-resume-guide.html) | Resume structure, impact bullets, projects, certs, ATS keywords, and mistakes to avoid |
+| 📄 [Resume Guide](https://csoh.org/cloud-security-resume-guide.html) | Two sample resumes, section order, impact bullets, projects, certs, applicant tracking systems, gaps, referrals, and a final check |
 | 🤝 [Mentorship](https://csoh.org/mentorship.html) | How CSOH connects mentors and mentees in the community |
 
 #### Engineering Roles
