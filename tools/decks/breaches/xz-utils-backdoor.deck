@@ -1,13 +1,13 @@
 title: XZ Utils backdoor
 page: breaches/xz-utils-backdoor.html
-as-of: 2026-12-22
+as-of: 2026-12-28
 promise: An identity using the name Jia Tan spent roughly two years building a contribution history in XZ Utils, then shipped a backdoor that hooked sshd; it was caught by accident.
 
 == At a glance
 layout: stats
 stat: 2 years | roughly, of legitimate contributions | Before anything malicious appeared
 stat: 10.0 | CVSS score for CVE-2024-3094 | Pre-auth RCE, but only for the key holder
-stat: 500ms | approximate extra sshd latency | The anomaly that caught it, which nobody was looking for
+stat: CPU | unexplained use by sshd | The anomaly that caught it, which nobody was looking for
 The payload sat in git as test files. The build script that unpacked it existed only in the release tarballs.
 notes:
 Start with the figures the page leads with.
@@ -18,7 +18,7 @@ The page tracks the backdoor as CVE-2024-3094, with a CVSS score of 10.0. A CVE 
 
 The payload sat in the git repository disguised as binary test files, and the build script that unpacked it existed only in the release tarballs. A tarball is an archive file, the form in which many projects publish each release.
 
-It was caught by accident. Andres Freund, a Microsoft engineer benchmarking PostgreSQL changes, noticed sshd using too much CPU and logins taking about half a second longer than they should. sshd is the OpenSSH server, the program that accepts remote logins.
+It was caught by accident. Andres Freund, a Microsoft engineer benchmarking PostgreSQL changes, noticed sshd using too much CPU, and later measured logins taking about half a second longer than they should. sshd is the OpenSSH server, the program that accepts remote logins.
 
 == What happened, and when
 layout: timeline
@@ -47,12 +47,12 @@ step: 02 | Social Engineering | Pressure on the maintainer | T1684
 step: 03 | Preparation | IFUNC support, added early | T1195.001
 step: 04 | Supply Chain | Trigger only in tarballs | T1027
 step: 05 | The Backdoor | sshd hooked via liblzma | T1574
-step: 06 | Discovery | ~500ms of latency | -
+step: 06 | Discovery | Unexplained CPU use | -
 Arrows follow the page's stage order.
 notes:
 Here is the whole chain on one slide: the page's six stages, each with its phase and primary ATT&CK technique.
 
-Stage 01, Resource Development, is roughly two years of legitimate contributions under the name Jia Tan. Stage 02, Social Engineering, is public pressure on the maintainer from accounts now believed to be sock puppets. Stage 03, Preparation, is IFUNC support added to the CRC code months before the payload. Stage 04, Supply Chain, is the trigger that existed only in the release tarballs. Stage 05, The Backdoor, is the hook into sshd through liblzma, the XZ library. Stage 06, Discovery, carries no ATT&CK technique: it is how the backdoor was found, through about half a second of extra latency.
+Stage 01, Resource Development, is roughly two years of legitimate contributions under the name Jia Tan. Stage 02, Social Engineering, is public pressure on the maintainer from accounts now believed to be sock puppets. Stage 03, Preparation, is IFUNC support added to the CRC code months before the payload. Stage 04, Supply Chain, is the trigger that existed only in the release tarballs. Stage 05, The Backdoor, is the hook into sshd through liblzma, the XZ library. Stage 06, Discovery, carries no ATT&CK technique: it is how the backdoor was found, through unexplained CPU use in sshd.
 
 The arrows follow the page's stage order. The next slides take each stage in turn.
 
@@ -94,7 +94,7 @@ layout: stage
 stage: 02
 phase: Social Engineering
 technique: T1684 | Social Engineering
-fact: Accounts, 2022 | Jigar Kumar, Dennis Ens and others
+fact: Accounts, 2022 | Jigar Kumar and Dennis Ens
 fact: Pressure | on Lasse Collin, an unpaid volunteer, over slow releases
 fact: Jia Tan, 2023 | maintainer by January; first release, 5.4.2, in March
 The page says this attack targeted the sustainability crisis in open source as precisely as any technical vulnerability.
@@ -223,12 +223,12 @@ In the RFC's Ed448 procedures, the private key is 57 octets of cryptographically
 
 Ed448 uses 57-byte public keys and 114-byte signatures. The RFC says Ed448 is intended to operate at around the 224-bit security level, against around the 128-bit level for Ed25519.
 
-== Half a second of unexplained latency gave it away
+== Unexplained CPU use in sshd gave it away
 layout: stage
 stage: 06
 phase: Discovery
 fact: Discoverer | Andres Freund, Microsoft engineer and PostgreSQL developer
-fact: Signal | ~500ms extra sshd latency and unexplained CPU usage
+fact: Signal | unexplained sshd CPU usage; ~500ms of extra latency measured later
 fact: Disclosed | March 29, 2024, on the oss-security mailing list
 fact: Reached | mainly testing and rolling distros, such as Debian sid
 fact: A few more months | and it could have been in stable releases worldwide
@@ -236,7 +236,7 @@ The page says there is no defensive lesson in the discovery.
 notes:
 Stage 06 has no ATT&CK technique. It is how the backdoor was found.
 
-Andres Freund, a Microsoft engineer and PostgreSQL developer, was benchmarking PostgreSQL changes on Debian sid, the unstable branch. He noticed that SSH logins there felt slightly slow, with sshd using unexpectedly high CPU and about 500ms of extra latency. He was curious enough to profile rather than shrug, and found the time going into liblzma, consuming CPU it had no business consuming. From there he found the backdoor, and he disclosed it on the oss-security mailing list on March 29, 2024.
+Andres Freund, a Microsoft engineer and PostgreSQL developer, was benchmarking PostgreSQL changes on Debian sid, the unstable branch. Freund noticed that sshd there was using a surprising amount of CPU, was curious enough to profile rather than shrug, and found the time going into liblzma, consuming CPU it had no business consuming. The extra latency, about 500ms, was measured afterwards. That led to the backdoor, which Freund disclosed on the oss-security mailing list on March 29, 2024.
 
 The page says there is no defensive lesson in the discovery, and that pretending otherwise would be dishonest.
 
@@ -255,7 +255,7 @@ Of stage 03, the page says splitting the attack this way means no single commit 
 
 The page's sixth defense puts the pieces together: two years of legitimate contributions, an enabling change with a genuine performance justification, a payload disguised as binary test fixtures, and an injection path outside the repository entirely. No amount of reading diffs finds that, the page says.
 
-Code review catches malicious code. In the page's words, it does not catch a legitimate capability being added early by someone who intends to use it later.
+Code review catches malicious code. In the page's words, it does not catch a legitimate capability being added early, as this one probably was, by someone who intends to use it later.
 
 The defenses that follow start from that.
 
@@ -272,7 +272,7 @@ Stages 01 and 03 are tied only to the sixth defense, which begins by accepting t
 notes:
 This matrix sets the page's six defenses against its six stages. The defenses name no stage numbers, so a cell is marked only where a defense's own words cite that stage's facts.
 
-Building from the repository and verifying the tarball cites the build script that existed only in the tarball, stage 04. Reducing what is linked into critical processes cites the compression library that ended up inside sshd, stage 05. Treating maintainer sustainability as a security control cites the unpaid volunteer, and watching maintainership changes cites pressure campaigns pushing for handover; both are stage 02. Taking performance anomalies seriously cites the half second someone did not ignore, stage 06. Stage 06 itself says there is no defensive lesson in the discovery, and the page calls this a weak control.
+Building from the repository and verifying the tarball cites the build script that existed only in the tarball, stage 04. Reducing what is linked into critical processes cites the compression library that ended up inside sshd, stage 05. Treating maintainer sustainability as a security control cites the unpaid volunteer, and watching maintainership changes cites pressure campaigns pushing for handover; both are stage 02. Taking performance anomalies seriously cites the half second of unexplained CPU use someone did not ignore, stage 06. Stage 06 itself says there is no defensive lesson in the discovery, and the page calls this a weak control.
 
 The sixth defense cites two years of legitimate contributions, stage 01; an enabling change with a genuine performance justification, stage 03; and a payload disguised as test fixtures with an injection path outside the repository, stage 04. Its answer is defence in depth around the assumption that a dependency may be hostile.
 
@@ -310,7 +310,7 @@ Accept honestly, the page says, that code review would not have caught this.
 notes:
 The last two defenses.
 
-First, take performance anomalies in security-critical paths seriously. This was found because someone did not ignore half a second. Baseline the resource profile of authentication daemons and critical services, and investigate unexplained CPU or latency changes rather than accepting them. Keep the page's caveat with this one: it is a weak control and it should not have been the one that worked, but it did, and it is cheap.
+First, take performance anomalies in security-critical paths seriously. This was found because someone did not ignore half a second of unexplained CPU use. Baseline the resource profile of authentication daemons and critical services, and investigate unexplained CPU or latency changes rather than accepting them. Keep the page's caveat with this one: it is a weak control and it should not have been the one that worked, but it did, and it is cheap.
 
 Second, accept honestly that code review would not have caught this, and adjust expectations. Two years of legitimate contributions, an enabling change with a genuine performance justification, a payload disguised as binary test fixtures, and an injection path outside the repository entirely: the page says no amount of reading diffs finds that. The defensible response is defence in depth around the assumption that a dependency may be hostile: minimal linkage, reproducible builds, artifact-to-source verification, and blast-radius limits on what any single compromised component can reach.
 
@@ -393,6 +393,8 @@ If the group proposes ways to spot the contributor during stage 01, treat them a
 == Primary sources
 layout: links
 link: Andres Freund, oss-security disclosure | https://www.openwall.com/lists/oss-security/2024/03/29/4
+link: Andres Freund, LWN comment on noticing sshd's CPU use | https://lwn.net/Articles/967194/
+link: Microsoft Threat Intelligence Podcast, interview with Andres Freund (transcript) | https://thecyberwire.com/podcasts/microsoft-threat-intelligence/18/transcript
 link: JFrog, CVE-2024-3094 technical analysis | https://jfrog.com/blog/xz-backdoor-attack-cve-2024-3094-all-you-need-to-know/
 link: Wikipedia, XZ Utils backdoor timeline and references | https://en.wikipedia.org/wiki/XZ_Utils_backdoor
 link: OffSec, understanding the threat of the XZ backdoor | https://www.offsec.com/blog/xz-backdoor/
@@ -400,7 +402,7 @@ link: NVD, CVE-2024-3094 | https://nvd.nist.gov/vuln/detail/CVE-2024-3094
 notes:
 These are the primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which draws on these.
 
-Andres Freund's post to the oss-security mailing list is the original disclosure. JFrog published a full technical analysis. The Wikipedia article carries a timeline and references, OffSec explains the threat, and NVD, the US National Vulnerability Database, holds the record for CVE-2024-3094.
+Andres Freund's post to the oss-security mailing list is the original disclosure. Freund's LWN comment and the podcast interview tell how the CPU use was noticed first. JFrog published a full technical analysis. The Wikipedia article carries a timeline and references, OffSec explains the threat, and NVD, the US National Vulnerability Database, holds the record for CVE-2024-3094.
 
 The background slides name their own sources: MITRE ATT&CK, and the RFC that defines Ed448.
 

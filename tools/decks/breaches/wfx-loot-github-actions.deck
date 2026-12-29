@@ -1,6 +1,6 @@
 title: wfx-loot / WFX Phantom
 page: breaches/wfx-loot-github-actions.html
-as-of: 2026-12-22
+as-of: 2026-12-28
 promise: From November 10, 2026, someone holding tokens for thousands of GitHub accounts pushed a CI secret stealer into thousands of repositories, then reverted it; where permissions allowed, the code tried to leave cloud access that outlives secret rotation.
 
 == At a glance
@@ -232,7 +232,7 @@ When GitHub's OIDC provider is the trusted principal for a role, AWS calls it be
 
 AWS's examples range from one branch of one repository to any repository in an organization. Where workflows use GitHub environments, AWS strongly recommends protection rules on the environment, with deployment branches and tags restricting which can deploy.
 
-The page's own suggestion, at the defenses, is to trust a subject that names a protected deployment environment rather than any ref in the repository. Read this slide as the general mechanism only.
+At the defenses, the page cites the CSA note and Endor Labs, which both advise limiting that trust to specific repositories, branches and environments. Naming a protected deployment environment rather than any ref is the page's reading. Read this slide as the general mechanism only.
 
 == A federated credential, tried on Azure app registrations
 layout: stage
@@ -295,7 +295,7 @@ In 18 of the 19 repositories whose npm-hook job logs GitGuardian sampled, the sc
 
 The code also carries channels inside GitHub, among them the Actions cache, the job's step summary and an artifact. Aikido and SafeDep say those were switched off in the copies they examined.
 
-The page maps the HTTP upload to Exfiltration Over C2 Channel and the Telegram upload to Exfiltration Over Web Service. C2 is command and control. On the page's reading, a runner allowed to reach only the hosts its builds need would have refused both.
+The page maps the HTTP upload to Exfiltration Over C2 Channel and the Telegram upload to Exfiltration Over Web Service. C2 is command and control. A runner allowed to reach only the hosts its builds need would have refused both (StepSecurity).
 
 == Revert, usually within a minute, then delete the run
 layout: stage
@@ -365,17 +365,17 @@ phase: Detection
 fact: November 11 | StringKe/kxen's owner posts a notice on the probe pull request
 fact: November 12 | write-ups published; Fly.io starts revoking its app's tokens
 fact: November 13 | GitHub's revocation of Fly.io app tokens "stopped partway through" (Fly.io)
+fact: December 14 | 20 wfx-loot accounts turn up in another campaign (GitGuardian)
 fact: GitHub | no public statement on the campaign that the page could find
-fact: Counts from | searching the public history the reverts left behind
 StepSecurity: "The attacker does not exploit a bug in GitHub Actions."
 notes:
 SafeDep says Aikido first reported the campaign. Aikido, StepSecurity, SafeDep, Endor Labs, Semgrep, OX Security and Corgea published on November 12, as did the CSA note, and GitGuardian followed on November 13. Their counts come from searching GitHub for the probe pull requests and the payload commits, which stayed in public history after the reverts.
 
-The owner of StringKe/kxen had already posted a notice on November 11, telling maintainers to treat every Actions secret the repository had on 2026-11-10 as compromised and rotate it.
+The owner of StringKe/kxen had already posted a notice on November 11, telling maintainers to treat every Actions secret it had on 2026-11-10 as compromised.
 
-Fly.io says it learned on November 12 that tokens issued to its GitHub App had been used by an unauthorized party. It notified affected customers, started revoking all user tokens issued to the app, and stopped including .git in images built from GitHub. On November 13 it reported that GitHub's bulk revocation of those app tokens had started and then stopped partway through.
+Fly.io says it learned on November 12 that tokens issued to its GitHub App had been used by an unauthorized party. It started revoking all user tokens issued to the app and stopped including .git in images. On November 13 it reported that GitHub's bulk revocation of those app tokens had started and then stopped partway through.
 
-GitHub has published no statement on the campaign that the page could find, and no source reports GitHub suspending the accounts or revoking their tokens in bulk. Its July hold held the workflow-form runs GitGuardian could see; CSO Online says it worked as designed for the payloads it could see.
+GitHub has published no statement on the campaign that the page could find, and no source reports GitHub suspending the accounts or revoking their tokens in bulk. Its July hold held the workflow-form runs GitGuardian could see. On December 14 GitGuardian reported that AI Hulud, another campaign, had planted commits through 37 accounts, and that wfx-loot had already used 20 of them in November. It calls this account overlap and cannot tell whether the operators are the same.
 
 == What rotating GitHub secrets leaves in place
 layout: compare
@@ -394,20 +394,20 @@ Keep the hedge: each change succeeds only where the stolen session holds the per
 == Defenses against stages 01 to 06
 layout: matrix
 columns: 01 | 02 | 03 | 04 | 05 | 06
-row: Revoke the account first, or with rotation | 01 | 02 | 03
+row: Revoke the account, order chosen on purpose | 01 | 02 | 03
 row: Rotate everything the job could reach | 04
 row: Remove the cloud persistence yourself | 05 | 06
 row: Find what was pushed and left behind | 02 | 03
 row: Make the default branch refuse a lone token | 03 | 04
 row: Scope cloud trust; alert on changes | 05 | 06
 row: No lifecycle scripts in CI; limit egress | 03
-A defense is marked only where its wording counters that stage. Every stage from 01 to 06 has at least one.
+A defense is marked only where its wording counters that stage. Every stage from 01 to 06 has at least one. A machine that ran AI Hulud's stealer is cleaned before its tokens are revoked.
 notes:
 The page gives eight defenses. A cell is marked only where the defense's wording counters that stage, not where it merely mentions something from it.
 
 Revoking the account counters stage 01's stolen tokens, with Fly.io's check of .git/config, and ends the tokens' validity, which is all stage 02's probe needs; its warning that the account can push the stealer again, and its removal of bot bypasses, counter stage 03. Rotating everything the job could reach counters stage 04's collection. Removing the cloud persistence counters stage 06 and, on the next slide, 07; its searches in Google Cloud, Vault and Kubernetes look for stage 05's token exchanges. Finding what was pushed counters the probe pull requests at stage 02 and the payload commits and forged checks at stage 03. Making the default branch refuse a lone token counters stage 03's direct pushes, and, on the page's reading, secrets kept in environments that need approval are not handed to a workflow on an arbitrary branch, which limits what stage 04 can take. Scoping cloud trust counters stage 05 and alerts on stage 06's credential. The lifecycle-script defense counters the npm-hook form at stage 03.
 
-Every stage in this half has at least one defense. The order of the revocation is the first discussion question.
+Every stage in this half has a defense. The order of revocation, and its one exception, is the first discussion question.
 
 == Defenses against stages 07 to 12
 layout: matrix
@@ -429,39 +429,43 @@ The next four slides take the defenses in pairs.
 
 == Revoke the account on purpose; rotate all the job could reach
 layout: compare
-col: Revoke the account, order chosen | Account first: SafeDep, Endor Labs, CSA; rotation first: StepSecurity, GitGuardian | While it can push, the operator can take rotated secrets | Account first or in the same hour; remove bot bypasses
-col: Rotate all the job could reach | CSA: "every secret the job could reach, not just those it referenced" | Includes registry, cloud and AI keys, and a self-hosted host's credentials | Organizations: workflows.prepared_workflow_job gives a starting list of each job's secrets
-The order and its reasoning are the page's suggestion; the sources disagree.
+col: Revoke the account, order chosen | Account first: SafeDep, Endor Labs, CSA; rotation first: StepSecurity, GitGuardian | While it can push, the operator can take rotated secrets | The page: account first, or same hour; remove bot bypasses
+col: Rotate all the job could reach | CSA: "every secret the job could reach, not just those it referenced" | Includes registry, cloud and AI keys, and a self-hosted host's credentials | Organizations: workflows.prepared_workflow_job lists each job's secrets
+Exception: first isolate and clean any machine that may have run AI Hulud's stealer.
 notes:
 Two defenses for the response; the sources disagree on their order.
 
-Revoke the hijacked account's access, and choose the order on purpose. SafeDep puts the account first: revoke the commit author's tokens, OAuth app grants, SSH keys and sessions, and turn on 2FA, because that account is the likely entry point. Endor Labs also locks the accounts before rotating, and the CSA note lists the account ahead of rotation. StepSecurity and GitGuardian list rotation first and the account later, and GitGuardian adds that rotating the secrets the payload stole is not enough. The order matters because while the account can still push, the operator can push the stealer again and capture the secrets you just rotated. The page suggests revoking the account first, or in the same hour as rotation, and removing any bot's branch-protection bypass at the same time. Label that as the page's reasoning.
+Revoke the hijacked account's access, and choose the order on purpose. SafeDep, Endor Labs and the CSA note put the account first; StepSecurity and GitGuardian list rotation first. While the account can still push, the operator can push the stealer again and capture rotated secrets. The page suggests revoking tokens, OAuth grants, SSH keys and sessions first, or in the same hour as rotation, and removing any bot's branch-protection bypass. Label that as the page's reasoning.
 
-Rotate everything the job could reach, not only what it used, says the CSA note, because the stealer read the runner's memory. In an organization, the audit log event workflows.prepared_workflow_job lists the secrets provided to each job, through the REST API, audit log streaming or exports only. Treat developer machines that ran npm install on an affected commit as compromised (SafeDep, CSA); StepSecurity says to rotate that developer's credentials, GitGuardian to check the machine.
+Do not wait if all you know is that a token was stolen. The exception is a computer or self-hosted runner that ran, or may have run, the stealer of AI Hulud, another campaign that used some of the same accounts. AIR Security says to check it before revoking anything, because the stealer arms a wipe of the home folder that earlier reports say fires on revocation. Take it off the network, remove the gh-token-monitor files and service, then revoke from a clean computer straight away.
+
+Rotate everything the job could reach, because the stealer read the runner's memory. The audit log event workflows.prepared_workflow_job lists each job's secrets, through the REST API, audit log streaming or exports only. Treat developer machines that ran npm install on an affected commit as compromised (SafeDep, CSA).
 
 == Remove the cloud persistence; scope the cloud's trust in GitHub
 layout: compare
-col: Remove the cloud persistence | Entra ID: delete wfx-ci-* credentials you did not create | AWS: fix trust policies naming "AWS": "*"; delete unexplained new keys | GCP SignJwt, GenerateAccessToken; Vault, Kubernetes JWT logins from GitHub | The page: AWS before or with rotation
-col: Scope the cloud's trust in GitHub | CSA: "as tightly as GitHub's subject claims allow" | The page: trust a protected environment, not any ref | The page: roles CI can reach may not rewrite trust or create keys
+col: Remove the cloud persistence | Entra ID: delete wfx-ci-* credentials you did not create | AWS: fix trust policies naming "AWS": "*"; delete unexplained new keys | GCP SignJwt, GenerateAccessToken; Vault, Kubernetes JWT logins from GitHub | Do AWS before or with rotation
+col: Scope the cloud's trust in GitHub | CSA: "as tightly as GitHub's subject claims allow" | CSA, Endor Labs: limit it to specific repositories, branches and environments | The page: roles CI can reach may not rewrite trust or create keys
 CSA: alert on any creation or change of federated credentials and trust policies.
 notes:
 Two defenses for the clouds.
 
-Remove the cloud persistence yourself, because rotation leaves it in place; that is StepSecurity's heading too. In Entra ID, list the federated identity credentials on every app registration and delete any wfx-ci credential you did not create. In AWS, find roles whose trust policy names any AWS account and restore the intended policy, delete IAM access keys created since November 10 that you cannot account for, and search CloudTrail for sessions named wfx followed by CreateAccessKey or UpdateAssumeRolePolicy (SafeDep, CSA). In Google Cloud, look for GenerateAccessToken and SignJwt from the GitHub workload identity pool, and in Vault and Kubernetes for JWT logins from GitHub's token issuer. The page suggests doing the AWS part before or together with rotation, since nothing on the GitHub side touches it.
+Remove the cloud persistence yourself, because rotation leaves it in place. In Entra ID, list the federated identity credentials on every app registration and delete any wfx-ci credential you did not create. In AWS, find roles whose trust policy names any AWS account and restore the intended policy, delete IAM access keys created since November 10 that you cannot account for, and search CloudTrail for sessions named wfx followed by CreateAccessKey or UpdateAssumeRolePolicy (SafeDep, CSA). In Google Cloud, look for GenerateAccessToken and SignJwt from the GitHub workload identity pool, and in Vault and Kubernetes for JWT logins from GitHub's token issuer. Do the AWS part before or together with rotation: Corgea says to purge the cloud persistence before relying on rotation.
 
-Scope the cloud's trust in GitHub. The CSA note says OIDC trust should be scoped as tightly as GitHub's subject claims allow. The page suggests trusting a subject that names a protected deployment environment, so a push to the default branch alone does not get the role, and an organization policy that denies iam:UpdateAssumeRolePolicy and iam:CreateAccessKey outside an administration path. The CSA note adds alerting on any creation or modification of federated identity credentials and IAM trust policies.
+Scope the cloud's trust in GitHub. The CSA note says OIDC trust should be scoped as tightly as GitHub's subject claims allow. It and Endor Labs advise limiting that trust to specific repositories, branches and environments. On the page's reading, trusting a protected environment means a push to the default branch alone does not get the role. The page suggests an organization policy that denies iam:UpdateAssumeRolePolicy and iam:CreateAccessKey outside an administration path. The CSA note adds alerting on any creation or modification of federated identity credentials and IAM trust policies.
 
 == Find what was pushed; keep the audit trail out of reach
 layout: compare
-col: Find what was pushed | Search every repository your developers can write to (Endor Labs) | Probe, payload and revert titles; run-number gaps | Forged checks: wfx statuses (GitGuardian); app-bound checks (Endor Labs)
+col: Find what was pushed | Search every repository your developers can write to (Endor Labs) | Probe, payload and revert titles; run-number gaps | Access cut off first; then delete wfx-docs and chore/* branches on GitHub's website
 col: Keep the audit trail out of reach | Stream the organization audit log off GitHub (CSA) | The page: alert on workflows.delete_workflow_run; keep logs off GitHub | Personal repositories: deleted runs in the security log (Fly.io)
-Then close the probe pull requests and delete the wfx-docs and chore/* branches.
+Do not open those branches in an editor or AI tool: some got AI Hulud's stealer.
 notes:
 Two defenses for finding what happened, and for keeping the evidence.
 
-Find what was pushed and what it left behind. Search every repository your developers can write to, as Endor Labs advises, for the probe pull request from wfx-docs, the commit titles ci: refresh build cache, chore: add ci helper, chore: add dependency audit workflow and ci: restore, and gaps in workflow run numbers. Because the code can forge required checks, look for commit statuses with the description wfx (GitGuardian), review the status checks posted on the attacker's commits (Endor Labs), and check that no commit was merged on the strength of a check the attacker marked as passed (StepSecurity). Endor Labs also suggests rulesets that expect each required check from a specific GitHub App. Close the probe pull requests and delete the wfx-docs and chore branches.
+Find what was pushed and what it left behind. Search every repository your developers can write to, as Endor Labs advises, for the probe pull request from wfx-docs, the payload and revert commit titles, and gaps in run numbers. Because the code can forge required checks, look for commit statuses with the description wfx (GitGuardian), and check that no commit was merged on a check the attacker marked as passed (StepSecurity).
 
-Keep the audit trail where the token cannot reach it. The operator deleted most runs and their logs with the same token that pushed the code. Stream the organization audit log off GitHub, as the CSA note says, and, as the page suggests, alert on workflows.delete_workflow_run and keep the run logs you would need outside GitHub. Personal repositories have no organization audit log; Fly.io advises looking for runs you did not start, including deleted runs in your GitHub security log.
+Once the stolen access is cut off, close the probe pull requests and delete the wfx-docs and chore branches on GitHub's website, without opening them in an editor or AI coding tool first. GitGuardian found 95 commits from AI Hulud, another campaign, on leftover wfx-docs branches, and its files can run a stealer when the repository is opened in such a tool. If someone has opened an affected branch, treat that computer as infected: isolate and clean it before revoking its tokens.
+
+Keep the audit trail where the token cannot reach it. Stream the organization audit log off GitHub (CSA) and, as the page suggests, alert on workflows.delete_workflow_run and keep run logs outside GitHub. For personal repositories, Fly.io advises looking for runs you did not start, including deleted ones in your GitHub security log.
 
 == Refuse a lone token; skip lifecycle scripts; limit runner egress
 layout: compare
@@ -487,7 +491,7 @@ check: If a run were deleted, would its logs and audit record survive off GitHub
 notes:
 Turn the page's defenses into questions about your own estate. Each question comes from one of them.
 
-Ask how fast you could revoke a hijacked account's tokens, OAuth grants, SSH keys and sessions, and whether you could list every secret a job could reach, not only the ones it used.
+Ask how fast you could revoke a hijacked account's tokens, OAuth grants, SSH keys and sessions, and whether you could list every secret a job could reach, not only the ones it used. The exception to speed is a machine that may have run AI Hulud's stealer: take it off the network and clean it before revoking its tokens.
 
 Ask whether you would notice a federated identity credential or a role trust policy you did not create, and whether a push to the default branch alone can get a role in your cloud.
 
@@ -497,28 +501,30 @@ Finally, ask whether a deleted run would leave its logs and an audit record some
 
 == Revoke the account first, or rotate the secrets first?
 layout: question
-The sources disagree. SafeDep, Endor Labs and the CSA note put the account first; StepSecurity and GitGuardian list rotation first. Which order would you choose, and why?
+The sources disagree. SafeDep, Endor Labs and the CSA note put the account first; StepSecurity and GitGuardian list rotation first. Which order would you choose, and why? Assume no machine ran AI Hulud's stealer.
 notes:
 Give the room a minute with this one.
 
 The page's facts: the sources disagree on the order of clean-up. SafeDep puts the account first, calling it the likely entry point. Endor Labs locks the accounts before rotating, and the CSA note lists the account ahead of rotation. StepSecurity and GitGuardian list rotation first and the account later, and GitGuardian adds that rotating the secrets the payload stole is not enough.
 
-Ask each person to pick an order and give one reason before you show the answer slide. If anyone asks about AWS, note that the open role and new access keys do not depend on GitHub at all, so neither step on the GitHub side removes them.
+Ask each person to pick an order and give one reason before you show the answer slide. If anyone asks about AWS, note that the open role and new access keys do not depend on GitHub at all, so neither step on the GitHub side removes them. If anyone asks about a computer that ran AI Hulud's stealer, the answer slide covers that exception.
 
-== The page's suggestion: revoke first, or in the same hour
+== The page's suggestion: revoke first or in the same hour, one exception
 layout: answer
-The page's reasoning, labelled as its own:
+The page's own reasoning:
 - While the account can push, the stealer can return for rotated secrets.
-- Remove any bot's branch-protection bypass at the same time.
-- Check for and remove any AWS persistence before or with rotation.
+- Remove bot bypasses and any AWS persistence too.
+- Exception: a machine that ran AI Hulud's stealer is isolated and cleaned before revoking.
 notes:
 The page's answer is a suggestion, and it says so.
 
 It suggests revoking the account's tokens, OAuth grants, SSH keys and sessions first, or in the same hour as rotation, and removing any bot's branch-protection bypass at the same time. The reason: while the account can still push to the repository, the operator can push the stealer again and capture the secrets you have just rotated.
 
-For the clouds, it suggests doing the AWS part before or together with rotation, because the CSA note calls the open role's access independent of GitHub, and new access keys stand alone too, so nothing on the GitHub side touches either.
+Do not wait if all you know is that a token was stolen. The exception is a computer or self-hosted runner that ran, or may have run, the stealer of AI Hulud, another campaign that used some of the same accounts. AIR Security says to check it before revoking anything, because the stealer arms a wipe of the home folder that earlier reports say fires on revocation.
 
-Whatever the order, rotate every secret the job could reach, not only what it used, as the CSA note says. If you deploy to Fly.io from GitHub, check that your app's .git/config returns nothing, as Fly.io advises.
+For the clouds, do the AWS part before or together with rotation, because the CSA note calls the open role's access independent of GitHub, and new access keys stand alone too, so nothing on the GitHub side touches either.
+
+Whatever the order, rotate every secret the job could reach (CSA). If you deploy to Fly.io from GitHub, check that your app's .git/config returns nothing, as Fly.io advises.
 
 Bring the group's answers back to this, and keep the disagreement between the sources on the record.
 
@@ -554,13 +560,13 @@ link: Endor Labs, hijacked GitHub accounts push the wfx stealer | https://www.en
 link: GitGuardian, wfx-loot, a CI secret stealer | https://blog.gitguardian.com/wfx-loot-a-ci-secret-stealer-pushed-with-stolen-github-credentials/
 link: Cloud Security Alliance, research note on the wfx campaign | https://labs.cloudsecurityalliance.org/research/csa-research-note-wfx-github-ci-secret-stealer-20261112-csa/
 link: Fly.io, GitHub tokens exposed by apps deployed from GitHub | https://community.fly.io/t/security-github-tokens-exposed-by-apps-deployed-from-github/29070
-link: GitHub changelog, Actions holds potentially malicious workflows | https://github.blog/changelog/2026-07-28-github-actions-holds-potentially-malicious-workflows-for-approval/
+link: AIR Security, AI Hulud, a campaign targeting AI agents | https://www.air.security/blog-posts/ai-hulud
 notes:
 These are primary sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which draws on these.
 
-Aikido, StepSecurity, SafeDep and Endor Labs published on November 12, and GitGuardian on November 13. The Cloud Security Alliance's research note is from November 12. Fly.io's community notice of November 12, with its addendum of November 13, covers the tokens issued to its GitHub App. GitHub's changelog of July 28 introduced the hold on potentially malicious workflows in public repositories.
+Aikido, StepSecurity, SafeDep and Endor Labs published on November 12, and GitGuardian on November 13. The Cloud Security Alliance's research note is from November 12. Fly.io's community notice of November 12, with its addendum of November 13, covers the tokens issued to its GitHub App. AIR Security's report of December 10 on AI Hulud is the source of the warning to check an infected machine before revoking anything.
 
-The page also cites Semgrep, OX Security and Corgea, the StringKe/kxen owner's comment on pull request #52, GitHub's documentation on audit log events and on OpenID Connect, SecurityWeek, CSO Online and MITRE ATT&CK pages for four techniques. They are left off this slide for space.
+The page also cites GitGuardian's December 14 post on AI Hulud, JFrog's on Miasma, GitHub's changelog of July 28 on the hold, Semgrep, OX Security and Corgea, the StringKe/kxen owner's comment on pull request #52, GitHub's documentation on audit log events and on OpenID Connect, SecurityWeek, CSO Online and MITRE ATT&CK pages for four techniques. They are left off this slide for space.
 
 The background slides name their own sources: MITRE ATT&CK and AWS's IAM documentation.
 

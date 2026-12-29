@@ -1,6 +1,6 @@
 title: Codefinger / S3 Ransomware
 page: breaches/codefinger-s3.html
-as-of: 2026-12-22
+as-of: 2026-12-28
 promise: With compromised or publicly exposed AWS keys and no AWS vulnerability, Codefinger encrypted S3 buckets under a key AWS never stored and set the data to delete within seven days.
 
 == At a glance
@@ -56,7 +56,7 @@ phase: Credential Acquisition
 technique: T1552 | Unsecured Credentials
 fact: Credential | a long-lived AWS IAM access key ID and secret access key
 fact: Common leak paths | Git commits, public buckets, CI/CD logs, hardcoded app config
-fact: Why it worked | never rotated, no expiry, no detection of use from new sources
+fact: Why it worked | no expiry, and the keys still worked when Codefinger used them
 Halcyon assessed the actor used keys that could read and write S3 objects, so no privilege escalation or AWS vulnerability was needed.
 notes:
 Stage 01 is where the keys came from. The page maps it to T1552, Unsecured Credentials.
@@ -66,6 +66,8 @@ Codefinger sourced valid AWS access key IDs and secret access keys that had been
 The leak paths on the slide are the page's common ones. Long-lived IAM access keys routinely leak through committed source code, exposed config files, CI logs and public buckets, and scanners can harvest them within minutes when they leak on GitHub. IAM is identity and access management, and CI/CD is continuous integration and continuous delivery.
 
 Halcyon assessed that the actor used keys with permissions to read and write S3 objects, so no privilege escalation or AWS vulnerability was needed. Keep that attribution: it is Halcyon's assessment. A working key pair with the right permissions was sufficient.
+
+No cited source says whether the keys had been rotated or their use was monitored.
 
 The next slide explains AWS access keys in general terms.
 
@@ -238,7 +240,7 @@ No defense on the page is tied to stage 03, the step the sources do not describe
 notes:
 This matrix sets the page's five defenses against the five stages. A cell is marked only where a defense's own words name something that stage has.
 
-Restricting SSE-C answers stage 04: it denies s3:PutObject requests carrying the SSE-C algorithm header, and the page says it closes the exact primitive Codefinger abused. Eliminating long-lived keys and rotating the rest answers stage 01, where keys were never rotated and had no expiry. Least privilege answers stage 02: it names the s3:GetObject and s3:PutObject permissions the keys carried. Versioning answers stage 04, because an SSE-C overwrite then does not destroy the original, and Object Lock answers stage 05, defeating the seven-day lifecycle pressure. The CloudTrail alerts answer stage 04 through PutObject and CopyObject events carrying the SSE-C algorithm header, stage 05 through PutBucketLifecycle events, and stage 02 through the S3 data events it says are off by default and through unfamiliar source IPs on existing keys.
+Restricting SSE-C answers stage 04: it denies s3:PutObject requests carrying the SSE-C algorithm header, and the page says it closes the exact primitive Codefinger abused. Eliminating long-lived keys and rotating the rest answers stage 01, where the keys had no expiry and still worked when Codefinger used them. Least privilege answers stage 02: it names the s3:GetObject and s3:PutObject permissions the keys carried. Versioning answers stage 04, because an SSE-C overwrite then does not destroy the original, and Object Lock answers stage 05, defeating the seven-day lifecycle pressure. The CloudTrail alerts answer stage 04 through PutObject and CopyObject events carrying the SSE-C algorithm header, stage 05 through PutBucketLifecycle events, and stage 02 through the S3 data events it says are off by default and through unfamiliar source IPs on existing keys.
 
 No defense is tied to stage 03, the step the sources do not describe. That gap is the second discussion question.
 
