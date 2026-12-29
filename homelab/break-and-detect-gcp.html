@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description"
+        content="Build a weak Google Cloud project, attack it with a leaked key, and find each step in Cloud Audit Logs with gcloud. Includes a budget, fixes and teardown.">
+    <meta name="author" content="Shawn Nunley">
+    <meta name="keywords"
+        content="google cloud security lab, gcp home lab, cloud audit logs, data access audit logs, service account key, service account impersonation, gcloud logging read, gcp detection engineering, workload identity federation">
+    <title>Break and Detect in Google Cloud: A Hands-On Lab - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/homelab/break-and-detect-gcp.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/homelab/break-and-detect-gcp.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/homelab/break-and-detect-gcp.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="author" type="text/plain" href="/humans.txt">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Break and Detect in Google Cloud: A Hands-On Lab - CSOH">
+    <meta property="og:description"
+        content="Build a weak Google Cloud project, attack it with a leaked key, and find each step in Cloud Audit Logs with gcloud. Includes a budget, fixes and teardown.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-29">
+    <meta property="article:modified_time" content="2026-12-29">
+    <meta property="article:author" content="Shawn Nunley">
+    <meta property="article:section" content="Home Lab">
+    <meta property="article:tag" content="Google Cloud">
+    <meta property="article:tag" content="Audit logs">
+    <meta property="article:tag" content="Service accounts">
+    <meta property="article:tag" content="Detection">
+    <meta property="og:url" content="https://csoh.org/homelab/break-and-detect-gcp.html">
+    <meta property="og:image" content="https://csoh.org/img/og/cloud-security-home-lab.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Break and Detect in Google Cloud: A Hands-On Lab">
+    <meta name="twitter:description"
+        content="Build a weak Google Cloud project, attack it with a leaked key, and find each step in Cloud Audit Logs with gcloud. Includes a budget, fixes and teardown.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/cloud-security-home-lab.jpg">
+
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=c9be7417" as="style"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+    <link rel="stylesheet" href="/style.css?v=c9be7417"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HowTo",
+      "name": "Break and Detect in Google Cloud: A Hands-On Lab",
+      "description": "Build a weak Google Cloud project, attack it with a leaked key, and find each step in Cloud Audit Logs with gcloud. Includes a budget, fixes and teardown.",
+      "author": {
+        "@type": "Person",
+        "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
+        "name": "Shawn Nunley",
+        "url": "https://csoh.org/about-shawn-nunley.html"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-29",
+      "dateModified": "2026-12-29",
+      "mainEntityOfPage": "https://csoh.org/homelab/break-and-detect-gcp.html",
+      "speakable": {
+        "@type": "SpeakableSpecification",
+        "cssSelector": ["h1", "main p:first-of-type"]
+      },
+      "image": "https://csoh.org/img/og/cloud-security-home-lab.jpg",
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Make a project, then a budget",
+          "text": "Sign in, create the project, and see whether it sits inside an organization."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Build the weak setup",
+          "text": "New accounts can take a minute to be usable."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Make the key that leaks",
+          "text": "A service account key is a file that proves you are that account."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Attack it, with the default logs",
+          "text": "Give the attacker their own terminal and their own gcloud settings, so your owner login and the stolen key never mix."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 5,
+          "name": "See what the default logs kept",
+          "text": "Back in the owner terminal, ask for every audit entry either account caused in the last three hours:"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 6,
+          "name": "Turn on Data Access logs",
+          "text": "The setting lives in the project's access policy, the same document that says who has which role."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 7,
+          "name": "Read everything again",
+          "text": "Policy changes usually take about 2 minutes, and sometimes 7 or more."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 8,
+          "name": "Write a filter for each step",
+          "text": "Run these in the owner terminal. Each one is a filter in Google's Logging query language, and the text inside the single quotes also works in the Logs Explorer page of the console."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 9,
+          "name": "Turn one filter into an alert",
+          "text": "New keys are rare in a well-run project, so an alert on them stays quiet until it matters."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 10,
+          "name": "Fix it, and prove it",
+          "text": "In the owner terminal:"
+        }
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://csoh.org/"},
+        {"@type": "ListItem", "position": 2, "name": "Home Lab", "item": "https://csoh.org/cloud-security-home-lab.html"},
+        {"@type": "ListItem", "position": 3, "name": "Break and detect in Google Cloud", "item": "https://csoh.org/homelab/break-and-detect-gcp.html"}
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html" aria-current="page">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+            <li><span aria-current="page">Break and detect in Google Cloud</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Break and detect in Google Cloud</h1>
+        <p>Build a small, weak Google Cloud project, attack it with nothing but <code>gcloud</code>, and look for each step in the logs. Then change one setting, attack it again, and see how much you were missing.</p>
+          <div class="cta-buttons">
+            <a href="#steps" class="btn btn-primary">Start the lab</a>
+            <a href="../homelab/break-and-detect-aws.html" class="btn btn-secondary">The AWS version</a>
+          </div>
+    </section>
+
+    <main class="container contribute-article" id="main-content">
+
+        <p class="page-meta"><time datetime="2026-12-29">Last updated <strong>2026-12-29</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/homelab/break-and-detect-gcp.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+
+        <div class="info-box--blue">
+            <p><strong>Time:</strong> 2 to 3 hours (our estimate) &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Beginner to intermediate &nbsp;&middot;&nbsp; <strong>Stack:</strong> one Google Cloud project &middot; <code>gcloud</code> &middot; Cloud Audit Logs</p>
+            <p><strong>The 30-second version:</strong> Google Cloud records most changes for free, and you cannot turn that off. It does not record most reads until you ask. So with the default settings you can see an attacker create a key, and you cannot see them read your secret. This lab shows you both, then fixes the holes.</p>
+            <p><strong>Not run end to end.</strong> The commands, log filters and expected results here were checked against Google's documentation and the built-in help of <code>gcloud</code> 596.0.1 in December 2026. Nobody has run the whole lab in a live project for this page. If something differs for you, <a href="../contribute.html">tell us</a> and we will correct it.</p>
+        </div>
+
+        <div class="highlight-box">
+            <p><strong>Authorization and safety.</strong> You are about to build weak things on purpose and then attack them. Do it only in a new project that you own, on your own account, with nothing else in it. Never run the attack steps against a project that belongs to your employer, your school or anyone else, even if your login would let you. Use fake data only, and tear it all down the same day.</p>
+        </div>
+
+        <div class="toc">
+            <h2>On this page</h2>
+            <ol>
+                <li><a href="#intro">What this lab teaches</a></li>
+                <li><a href="#deliverables">What you will build</a></li>
+                <li><a href="#prereqs">Prerequisites</a></li>
+                <li><a href="#steps">Step by step</a></li>
+                <li><a href="#gaps">What did the logs miss?</a></li>
+                <li><a href="#mistakes">Common mistakes</a></li>
+                <li><a href="#next">Where next</a></li>
+            </ol>
+        </div>
+
+        <section id="intro">
+            <h2>What this lab teaches</h2>
+            <p>Google Cloud keeps a record of who did what, called Cloud Audit Logs. Two kinds matter here. <strong>Admin Activity</strong> logs record changes: a new key, a new permission. They are always on. <strong>Data Access</strong> logs record reads: someone listed your accounts, opened a file, fetched a password. Google leaves most of them <a href="https://docs.cloud.google.com/logging/docs/audit" target="_blank" rel="noopener noreferrer">off by default</a>, because they can be very large and you may pay to store them.</p>
+            <p>The attack is built from things that happened. At <a href="../breaches/beginner/scylladb-cloud.html">ScyllaDB Cloud</a>, the attacker created 36 keys for Google Cloud service accounts. At Zeabur, one of the platforms in <a href="../breaches/beginner/black-october-ai-platforms.html">Black October</a>, the company believes an old Google Cloud key opened a way in, and it could confirm that customers' secrets had been read only where a region kept a full record of reads. At <a href="../breaches/beginner/lightdash-cloud.html">Lightdash Cloud</a>, a stolen Google token was in use from outside two minutes after it leaked.</p>
+            <p>This is the Google Cloud counterpart of <a href="break-and-detect-aws.html">Break and detect in AWS</a>. A <strong>service account</strong> is an identity for a program instead of a person. You will make two.</p>
+            <figure class="diagram-figure" id="attack-path">
+                <svg viewBox="0 0 640 312" width="640" height="312" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The attack path in this lab. A leaked key lets the attacker act as the service account legacy-app. From there one path reads a file in a storage bucket, which only Data Access logs record. Another path borrows a second service account, deploy-bot, which appears in the default logs. As deploy-bot the attacker reads a secret, recorded only by Data Access logs, and creates a new key and grants a new role, both of which appear in the default logs.">
+                    <g font-family="system-ui, Segoe UI, sans-serif">
+                        <rect width="640" height="312" rx="8" fill="#ffffff"/>
+                        <rect x="16" y="40" width="124" height="60" rx="6" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+                        <text x="78" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="#b91c1c">Leaked key</text>
+                        <text x="78" y="86" text-anchor="middle" font-size="13" fill="#475569">a file on disk</text>
+                        <rect x="200" y="40" width="150" height="60" rx="6" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
+                        <text x="275" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">legacy-app</text>
+                        <text x="275" y="86" text-anchor="middle" font-size="13" fill="#475569">can view the project</text>
+                        <rect x="430" y="40" width="194" height="60" rx="6" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
+                        <text x="527" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">deploy-bot</text>
+                        <text x="527" y="86" text-anchor="middle" font-size="13" fill="#475569">secrets, keys and roles</text>
+                        <line x1="140" y1="70" x2="190" y2="70" stroke="#475569" stroke-width="2"/><path d="M200 70 l-11 -6 v12 z" fill="#475569"/>
+                        <line x1="350" y1="70" x2="420" y2="70" stroke="#166534" stroke-width="3"/><path d="M430 70 l-11 -7 v14 z" fill="#166534"/>
+                        <text x="390" y="30" text-anchor="middle" font-size="13" fill="#166534">borrows a token</text>
+                        <line x1="275" y1="100" x2="275" y2="174" stroke="#b45309" stroke-width="3" stroke-dasharray="7 5"/><path d="M275 184 l-7 -11 h14 z" fill="#b45309"/>
+                        <rect x="200" y="184" width="150" height="52" rx="6" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+                        <text x="275" y="206" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Bucket</text>
+                        <text x="275" y="225" text-anchor="middle" font-size="13" fill="#475569">reads customers.csv</text>
+                        <line x1="456" y1="100" x2="424" y2="174" stroke="#b45309" stroke-width="3" stroke-dasharray="7 5"/><path d="M419 184 l-3 -13 l13 5 z" fill="#b45309"/>
+                        <line x1="527" y1="100" x2="510" y2="174" stroke="#166534" stroke-width="3"/><path d="M507 184 l-5 -12 l14 3 z" fill="#166534"/>
+                        <line x1="590" y1="100" x2="590" y2="174" stroke="#166534" stroke-width="3"/><path d="M590 184 l-7 -11 h14 z" fill="#166534"/>
+                        <rect x="376" y="184" width="84" height="52" rx="6" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+                        <text x="418" y="206" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Secret</text>
+                        <text x="418" y="225" text-anchor="middle" font-size="13" fill="#475569">reads it</text>
+                        <rect x="466" y="184" width="78" height="52" rx="6" fill="#f0fdf4" stroke="#166534" stroke-width="1.5"/>
+                        <text x="505" y="206" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">New key</text>
+                        <text x="505" y="225" text-anchor="middle" font-size="13" fill="#475569">creates</text>
+                        <rect x="550" y="184" width="78" height="52" rx="6" fill="#f0fdf4" stroke="#166534" stroke-width="1.5"/>
+                        <text x="589" y="206" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">New role</text>
+                        <text x="589" y="225" text-anchor="middle" font-size="13" fill="#475569">grants</text>
+                        <line x1="20" y1="270" x2="60" y2="270" stroke="#166534" stroke-width="3"/>
+                        <text x="70" y="275" font-size="13" fill="#0f172a">In the default logs</text>
+                        <line x1="230" y1="270" x2="270" y2="270" stroke="#b45309" stroke-width="3" stroke-dasharray="7 5"/>
+                        <text x="280" y="275" font-size="13" fill="#0f172a">Recorded only after you turn on Data Access logs</text>
+                    </g>
+                </svg>
+                <figcaption>The attack path. A solid green line is a step the default logs record. A dashed orange line is a step you see only if you turned the reads on beforehand. Google's pages disagree about the borrowed token, and step 5 lets you settle it.</figcaption>
+            </figure>
+        </section>
+
+        <section id="deliverables">
+            <h2>What you will build</h2>
+            <ul>
+                <li>A throwaway project with a budget alert, a storage bucket, a secret holding a fake password, and two service accounts with too much access.</li>
+                <li>One attack, run by hand twice: first with the default logs, then with Data Access logs on.</li>
+                <li>A set of saved log filters that find each step, and one alert that emails you when a service account key is created.</li>
+                <li>A fix for each weakness, proved by running the attack a third time.</li>
+            </ul>
+        </section>
+
+        <section id="prereqs">
+            <h2>Prerequisites</h2>
+            <ul>
+                <li>A Google Cloud account with billing that you control. New customers get a <a href="https://docs.cloud.google.com/free/docs/free-cloud-features" target="_blank" rel="noopener noreferrer">Free Trial</a>: $300 in credit to use within 90 days.</li>
+                <li>The <a href="https://docs.cloud.google.com/sdk/docs/install" target="_blank" rel="noopener noreferrer"><code>gcloud</code> command-line tool</a>, in a bash or zsh terminal.</li>
+                <li>An empty folder that is not inside a Git repository. A real key file will land in it.</li>
+                <li>If you have never read an audit log, do the Google Cloud part of <a href="../howto/cloud-native-log-queries.html#google">cloud-native log queries</a> first. It explains the fields these filters use.</li>
+            </ul>
+            <h3>What it costs</h3>
+            <p>The lab is sized to stay inside Google's monthly free limits, as listed in December 2026:</p>
+            <div class="comparison-table"><table>
+                <thead><tr><th>Service</th><th>Free each month</th><th>What to know</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row"><a href="https://cloud.google.com/products/observability/pricing" target="_blank" rel="noopener noreferrer">Cloud Logging</a></th><td>50 GiB per project, then $0.50 per GiB</td><td>Admin Activity logs are always free. Data Access logs count toward the 50 GiB.</td></tr>
+                    <tr><th scope="row"><a href="https://cloud.google.com/secret-manager/pricing" target="_blank" rel="noopener noreferrer">Secret Manager</a></th><td>6 active secret versions and 10,000 reads</td><td>Shared by every project on the billing account.</td></tr>
+                    <tr><th scope="row"><a href="https://cloud.google.com/storage/pricing" target="_blank" rel="noopener noreferrer">Cloud Storage</a></th><td>5 GB-months</td><td>Only in <code>us-east1</code>, <code>us-west1</code> and <code>us-central1</code>.</td></tr>
+                    <tr><th scope="row"><a href="https://cloud.google.com/products/observability/pricing" target="_blank" rel="noopener noreferrer">Cloud Monitoring</a></th><td>150 MiB of your own metrics per billing account</td><td>Google plans to charge for alerting policies, no sooner than September 1, 2027.</td></tr>
+                </tbody>
+            </table></div>
+        </section>
+
+        <section id="steps">
+            <h2>Step by step</h2>
+
+            <h3 id="step-project">1. Make a project, then a budget</h3>
+            <p>Sign in, create the project, and see whether it sits inside an organization. An <strong>organization</strong> is the top level above your projects, where company-wide rules live.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud auth login
+export PROJECT_ID="gcp-lab-$(date +%s)"
+gcloud projects create "$PROJECT_ID" --set-as-default
+gcloud projects get-ancestors "$PROJECT_ID"
+echo "$PROJECT_ID"</pre></div>
+            <p>If <code>get-ancestors</code> lists only the project, there is no organization above it. Note which you have. It matters in step 3.</p>
+            <p>Now connect billing and set the budget, before anything exists that could cost money. Copy your billing account ID from the output of the second command.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud services enable cloudbilling.googleapis.com \
+  billingbudgets.googleapis.com
+gcloud billing accounts list
+export BILLING_ID="PASTE-YOUR-BILLING-ID"
+gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ID"
+gcloud billing budgets create \
+  --billing-account="$BILLING_ID" \
+  --display-name="gcp-lab" \
+  --budget-amount=5 \
+  --filter-projects="projects/$PROJECT_ID" \
+  --credit-types-treatment=exclude-all-credits \
+  --threshold-rule=percent=0.5 \
+  --threshold-rule=percent=1.0</pre></div>
+            <p><strong>This budget sends email. It does not stop spending.</strong> Google says so in its <a href="https://docs.cloud.google.com/billing/docs/how-to/budgets" target="_blank" rel="noopener noreferrer">budgets guide</a>, and usage takes time to reach the bill, so the email can come late. The <code>exclude-all-credits</code> setting makes it count what you use before credits are applied. Without it, trial credit hides your spending from the alert.</p>
+            <p>Google also has a newer <a href="https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps" target="_blank" rel="noopener noreferrer">spend cap budget</a> that does pause usage, though not instantly. It covers four services: the Gemini API, Gemini Enterprise Agent Platform, Cloud Run and Cloud Run functions. This lab uses none of them. What protects you here is deleting the project at the end.</p>
+
+            <h3 id="step-weak">2. Build the weak setup</h3>
+            <div class="code-block" data-lang="bash"><pre>gcloud services enable \
+  cloudresourcemanager.googleapis.com iam.googleapis.com \
+  iamcredentials.googleapis.com logging.googleapis.com \
+  monitoring.googleapis.com orgpolicy.googleapis.com \
+  secretmanager.googleapis.com storage.googleapis.com
+
+export LEGACY="legacy-app@${PROJECT_ID}.iam.gserviceaccount.com"
+export DEPLOY="deploy-bot@${PROJECT_ID}.iam.gserviceaccount.com"
+export BUCKET="gs://${PROJECT_ID}-exports"
+
+gcloud iam service-accounts create legacy-app \
+  --display-name="Old reporting app"
+gcloud iam service-accounts create deploy-bot \
+  --display-name="Deployment robot"</pre></div>
+            <p>New accounts can take a minute to be usable. If the next block says one does not exist, wait and run it again.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:$LEGACY" --role=roles/viewer --format=none
+
+for role in roles/secretmanager.secretAccessor \
+  roles/iam.serviceAccountKeyAdmin roles/resourcemanager.projectIamAdmin; do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:$DEPLOY" --role="$role" --format=none
+done
+
+gcloud iam service-accounts add-iam-policy-binding "$DEPLOY" \
+  --member="serviceAccount:$LEGACY" \
+  --role=roles/iam.serviceAccountTokenCreator</pre></div>
+            <p>The last command is the dangerous one. <strong>Service Account Token Creator</strong> lets <code>legacy-app</code> ask Google for a short-lived token that belongs to <code>deploy-bot</code>. Using another account that way is called impersonation. On its own, <code>legacy-app</code> can only look around. With this grant it can do everything <code>deploy-bot</code> can.</p>
+            <p>Now something to steal, all of it fake:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud storage buckets create "$BUCKET" --location=us-central1 \
+  --uniform-bucket-level-access --public-access-prevention
+printf 'customer_id,plan\n1001,trial\n1002,paid\n' &gt; customers.csv
+gcloud storage cp customers.csv "$BUCKET/customers.csv"
+
+printf 'fake-password-for-a-lab' | gcloud secrets create db-password \
+  --data-file=- --replication-policy=automatic</pre></div>
+
+            <h3 id="step-key">3. Make the key that leaks</h3>
+            <p>A service account key is a file that proves you are that account. By default it <a href="https://docs.cloud.google.com/iam/docs/keys-create-delete" target="_blank" rel="noopener noreferrer">never expires</a>, and whoever holds the file can use it from anywhere. Pretend this one was committed to a public repository.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud iam service-accounts keys create leaked-key.json \
+  --iam-account="$LEGACY"</pre></div>
+            <p><strong>If Google refuses</strong> with a <code>FAILED_PRECONDITION</code> error about key creation or an organization policy, the safe default is working. Organizations created on or after May 3, 2024 <a href="https://docs.cloud.google.com/resource-manager/docs/manage-baseline-constraints" target="_blank" rel="noopener noreferrer">block new keys</a> from the start, and Google now creates an organization automatically for new customers, Free Trial included. A project with no organization has no such rule to inherit.</p>
+            <p>If the organization belongs to an employer or a school, stop here and use a personal account. If it is yours alone, allow keys in this one project. Google's pages name two versions of the rule, so this switches off both:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud organizations list
+export ORG_ID="PASTE-YOUR-ORGANIZATION-ID"
+gcloud organizations add-iam-policy-binding "$ORG_ID" \
+  --member="user:$(gcloud config get-value account)" \
+  --role=roles/orgpolicy.policyAdmin --format=none
+
+for c in iam.managed.disableServiceAccountKeyCreation \
+  iam.disableServiceAccountKeyCreation; do
+  printf 'name: projects/%s/policies/%s\nspec:\n  rules:\n  - enforce: false\n' \
+    "$PROJECT_ID" "$c" &gt; org-policy.yaml
+  gcloud org-policies set-policy org-policy.yaml
+done</pre></div>
+            <p>The change can take <a href="https://docs.cloud.google.com/organization-policy/create-organization-policies" target="_blank" rel="noopener noreferrer">up to 15 minutes</a>. Then create the key again.</p>
+
+            <h3 id="step-attack">4. Attack it, with the default logs</h3>
+            <p>Give the attacker their own terminal and their own <code>gcloud</code> settings, so your owner login and the stolen key never mix. In your <strong>owner terminal</strong>:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud config configurations create attacker --no-activate</pre></div>
+            <p>Open a second terminal in the same folder. This is the <strong>attacker terminal</strong>. The key file names both the project and the account, so a thief needs nothing else.</p>
+            <div class="code-block" data-lang="bash"><pre>export CLOUDSDK_ACTIVE_CONFIG_NAME=attacker
+export PROJECT_ID="PASTE-YOUR-PROJECT-ID"
+export LEGACY="legacy-app@${PROJECT_ID}.iam.gserviceaccount.com"
+export DEPLOY="deploy-bot@${PROJECT_ID}.iam.gserviceaccount.com"
+export BUCKET="gs://${PROJECT_ID}-exports"
+gcloud auth activate-service-account \
+  --key-file=leaked-key.json --project="$PROJECT_ID"</pre></div>
+            <p><strong>Look around.</strong> Who has access here, which accounts exist, who may borrow <code>deploy-bot</code>, and what is stored?</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud projects get-iam-policy "$PROJECT_ID"
+gcloud iam service-accounts list
+gcloud iam service-accounts get-iam-policy "$DEPLOY"
+gcloud secrets list
+gcloud storage ls "$BUCKET"</pre></div>
+            <p>The third command gives the game away: your stolen account is listed as a Token Creator on <code>deploy-bot</code>.</p>
+            <p><strong>Take things.</strong> Expect the first command to fail and the other two to work.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud secrets versions access latest --secret=db-password
+gcloud storage cat "$BUCKET/customers.csv"
+gcloud secrets versions access latest --secret=db-password \
+  --impersonate-service-account="$DEPLOY"</pre></div>
+            <p>The first fails because the Viewer role can see that a secret exists and cannot read its value. The file read works for a reason that surprises people: in a bucket set up like this one, project Viewers are <a href="https://docs.cloud.google.com/storage/docs/access-control/iam-roles" target="_blank" rel="noopener noreferrer">given read access to the objects</a> unless you remove it. The third works because you borrowed <code>deploy-bot</code>. If it is refused, the roles from step 2 <a href="https://docs.cloud.google.com/iam/docs/access-change-propagation" target="_blank" rel="noopener noreferrer">may still be spreading</a>, so wait a few minutes and try again.</p>
+            <p><strong>Stay.</strong> Make a second key, and give the first account more power, so that deleting the leaked key will not end this.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud iam service-accounts keys create backdoor-key.json \
+  --iam-account="$DEPLOY" --impersonate-service-account="$DEPLOY"
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:$LEGACY" --role=roles/editor \
+  --impersonate-service-account="$DEPLOY" --format=none</pre></div>
+
+            <h3 id="step-default">5. See what the default logs kept</h3>
+            <p>Back in the <strong>owner terminal</strong>, ask for every audit entry either account caused in the last three hours:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging read \
+  'logName:"cloudaudit.googleapis.com" AND
+   protoPayload.authenticationInfo.principalEmail:("legacy-app" OR "deploy-bot")' \
+  --freshness=3h \
+  --format='table(timestamp:sort=1,
+    protoPayload.authenticationInfo.principalEmail:label=WHO,
+    protoPayload.methodName:label=DID_WHAT,
+    protoPayload.status.code:label=ERROR)'</pre></div>
+            <p>If it is empty, wait a few minutes and try again. Then compare it with this table. The second column is what Google's documentation says you should have now. The third is what you should have after steps 6 and 7. The last column is the technique's number in <a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">MITRE ATT&amp;CK</a>, the public catalog of attacker behavior.</p>
+            <div class="comparison-table"><table>
+                <thead><tr><th>What you did</th><th>Default logs</th><th>With Data Access logs</th><th>ATT&amp;CK</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Read the project's access policy</th><td>Nothing</td><td>Still nothing (see <a href="#gaps">the gaps</a>)</td><td>T1087.004</td></tr>
+                    <tr><th scope="row">Listed the service accounts</th><td>Nothing</td><td>Recorded</td><td>T1087.004</td></tr>
+                    <tr><th scope="row">Was refused the secret</th><td>Nothing</td><td>Recorded, with error code 7</td><td>T1555.006</td></tr>
+                    <tr><th scope="row">Read the file in the bucket</th><td>Nothing</td><td>Recorded</td><td>T1530</td></tr>
+                    <tr><th scope="row">Borrowed <code>deploy-bot</code></th><td>Recorded (see below)</td><td>Recorded</td><td>T1550.001</td></tr>
+                    <tr><th scope="row">Read the secret</th><td>Nothing</td><td>Recorded</td><td>T1555.006</td></tr>
+                    <tr><th scope="row">Created a second key</th><td>Recorded</td><td>Recorded</td><td>T1098.001</td></tr>
+                    <tr><th scope="row">Granted the Editor role</th><td>Recorded</td><td>Recorded</td><td>T1098.003</td></tr>
+                </tbody>
+            </table></div>
+            <p><strong>Check the borrowing row yourself.</strong> Google's pages disagree. Its <a href="https://docs.cloud.google.com/iam/docs/audit-logging/audit-logging-iamcreds" target="_blank" rel="noopener noreferrer">reference page</a>, updated December 23, 2026, says <code>GenerateAccessToken</code> is logged by default and the audit settings cannot turn it off. Its <a href="https://docs.cloud.google.com/iam/docs/audit-logging/examples-service-accounts" target="_blank" rel="noopener noreferrer">examples page</a> still says you must turn on Data Access logs for IAM (Identity and Access Management) first. Look for that method in your output and write down what you got.</p>
+
+            <h3 id="step-turn-on">6. Turn on Data Access logs</h3>
+            <p>The setting lives in the project's access policy, the same document that says who has which role. Download it and make sure it has no audit section yet:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud projects get-iam-policy "$PROJECT_ID" --format=yaml &gt; iam-policy.yaml
+grep -c auditConfigs iam-policy.yaml</pre></div>
+            <p>A result of <code>0</code> means you can add one to the end and upload the whole file:</p>
+            <div class="code-block" data-lang="bash"><pre>cat &gt;&gt; iam-policy.yaml &lt;&lt;'EOF'
+auditConfigs:
+- service: iam.googleapis.com
+  auditLogConfigs:
+  - logType: ADMIN_READ
+  - logType: DATA_READ
+- service: secretmanager.googleapis.com
+  auditLogConfigs:
+  - logType: ADMIN_READ
+  - logType: DATA_READ
+- service: storage.googleapis.com
+  auditLogConfigs:
+  - logType: ADMIN_READ
+  - logType: DATA_READ
+EOF
+gcloud projects set-iam-policy "$PROJECT_ID" iam-policy.yaml</pre></div>
+            <p>Be careful with this command on a real project. The file you upload <a href="https://docs.cloud.google.com/logging/docs/audit/configure-data-access" target="_blank" rel="noopener noreferrer">replaces the current policy</a>, so a line you delete by accident is access someone loses. <code>ADMIN_READ</code> covers reading settings, and <code>DATA_READ</code> covers reading contents.</p>
+
+            <h3 id="step-again">7. Read everything again</h3>
+            <p>Policy changes usually take <a href="https://docs.cloud.google.com/iam/docs/access-change-propagation" target="_blank" rel="noopener noreferrer">about 2 minutes, and sometimes 7 or more</a>. Wait, then go to the <strong>attacker terminal</strong> and repeat the "look around" and "take things" commands from step 4. Skip the two "stay" commands.</p>
+            <p>In the owner terminal, run the step 5 search again. The reads should now be there. Look at the timestamps as well: the reads from your first attack are not in the list, and turning the setting on does not bring them back.</p>
+
+            <h3 id="step-detect">8. Write a filter for each step</h3>
+            <p>Run these in the <strong>owner terminal</strong>. Each one is a filter in Google's <a href="https://docs.cloud.google.com/logging/docs/view/logging-query-language" target="_blank" rel="noopener noreferrer">Logging query language</a>, and the text inside the single quotes also works in the Logs Explorer page of the console.</p>
+            <p><strong>A key was created.</strong> The last column shows who was behind a borrowed account, so <code>legacy-app</code> should appear there. You will also see the key you made as the owner in step 3.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging read \
+  'log_id("cloudaudit.googleapis.com/activity") AND
+   protoPayload.methodName="google.iam.admin.v1.CreateServiceAccountKey"' \
+  --freshness=1d \
+  --format='table(timestamp,
+    protoPayload.authenticationInfo.principalEmail:label=WHO,
+    protoPayload.requestMetadata.callerIp:label=FROM,
+    protoPayload.authenticationInfo.serviceAccountDelegationInfo[].firstPartyPrincipal.principalEmail.list():label=BORROWED_BY)'</pre></div>
+            <p><strong>Someone was given a powerful role on the project.</strong></p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging read \
+  'log_id("cloudaudit.googleapis.com/activity") AND
+   protoPayload.serviceName="cloudresourcemanager.googleapis.com" AND
+   protoPayload.methodName="SetIamPolicy" AND
+   protoPayload.serviceData.policyDelta.bindingDeltas.action="ADD" AND
+   protoPayload.serviceData.policyDelta.bindingDeltas.role=("roles/owner" OR "roles/editor")' \
+  --freshness=1d \
+  --format='yaml(timestamp, protoPayload.authenticationInfo.principalEmail,
+    protoPayload.serviceData.policyDelta.bindingDeltas)'</pre></div>
+            <p><strong>One service account borrowed another.</strong> <code>WHO</code> is the borrower and <code>BORROWED</code> is the account it used.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging read \
+  'protoPayload.serviceName="iamcredentials.googleapis.com" AND
+   protoPayload.methodName="GenerateAccessToken"' \
+  --freshness=1d \
+  --format='table(timestamp,
+    protoPayload.authenticationInfo.principalEmail:label=WHO,
+    resource.labels.email_id:label=BORROWED)'</pre></div>
+            <p><strong>A secret was read, or someone tried.</strong> Error code 7 means permission denied. A blank means it worked. One refusal followed by one success, minutes apart, is a story worth reading.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging read \
+  'log_id("cloudaudit.googleapis.com/data_access") AND
+   protoPayload.methodName="google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion"' \
+  --freshness=1d \
+  --format='table(timestamp:sort=1,
+    protoPayload.authenticationInfo.principalEmail:label=WHO,
+    protoPayload.resourceName:label=SECRET,
+    protoPayload.status.code:label=ERROR)'</pre></div>
+            <p><strong>A key file was used, and from where.</strong> A call made with a key carries the key's name. For a real workload you know the few addresses it runs from, so a new one is the signal. This is also the filter to run first when you learn that a key has leaked: add the key's ID and you have a list of what the thief touched as <code>legacy-app</code>, bucket reads included. The entries for what they did as <code>deploy-bot</code> <a href="https://docs.cloud.google.com/iam/docs/audit-logging/examples-service-accounts" target="_blank" rel="noopener noreferrer">name the borrower and not the key</a>, so run the borrowing filter too, then search for each account it lists.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging read \
+  'logName:"cloudaudit.googleapis.com" AND
+   protoPayload.authenticationInfo.serviceAccountKeyName:*' \
+  --freshness=1d \
+  --format='table(timestamp,
+    protoPayload.requestMetadata.callerIp:label=FROM,
+    protoPayload.serviceName:label=SERVICE,
+    protoPayload.resourceName:label=TOUCHED,
+    protoPayload.authenticationInfo.serviceAccountKeyName:label=KEY)'</pre></div>
+            <p><strong>Someone turned the read logs off.</strong> It should find nothing today. Keep it, because an attacker with <code>deploy-bot</code>'s rights could undo step 6.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging read \
+  'log_id("cloudaudit.googleapis.com/activity") AND
+   protoPayload.serviceData.policyDelta.auditConfigDeltas.action="REMOVE"' \
+  --freshness=1d</pre></div>
+
+            <h3 id="step-alert">9. Turn one filter into an alert</h3>
+            <p>New keys are rare in a well-run project, so an alert on them stays quiet until it matters. A <strong>log-based metric</strong> counts the entries that match a filter, and an alerting policy watches the count.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud logging metrics create sa-key-created \
+  --description="A service account key was created" \
+  --log-filter='resource.type="service_account" AND
+    log_id("cloudaudit.googleapis.com/activity") AND
+    protoPayload.methodName="google.iam.admin.v1.CreateServiceAccountKey"'
+
+gcloud beta monitoring channels create --display-name="Lab email" \
+  --type=email --channel-labels=email_address=YOU@example.com \
+  --format='value(name)'</pre></div>
+            <p>Save this as <code>alert.json</code>:</p>
+            <div class="code-block" data-lang="json"><pre>{
+  "displayName": "Service account key created",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Any new key in 10 minutes",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/sa-key-created\" AND resource.type=\"global\"",
+        "aggregations": [
+          { "alignmentPeriod": "600s", "perSeriesAligner": "ALIGN_SUM" }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ]
+}</pre></div>
+            <p>The two resource types differ on purpose. The log entry has the type <code>service_account</code>, which Monitoring does not have, so Google <a href="https://docs.cloud.google.com/logging/docs/api/v2/resource-list" target="_blank" rel="noopener noreferrer">files the metric under <code>global</code></a>. The 10-minute window is there because log-based metrics can arrive that late. The <code>gcloud beta</code> command may <a href="https://docs.cloud.google.com/sdk/docs/components" target="_blank" rel="noopener noreferrer">offer to install a component</a> first. Say yes. Create the policy with the channel name it printed, then set it off:</p>
+            <div class="code-block" data-lang="bash"><pre>export CHANNEL="PASTE-THE-CHANNEL-NAME"
+gcloud monitoring policies create --policy-from-file=alert.json \
+  --notification-channels="$CHANNEL"
+gcloud iam service-accounts keys create test-key.json \
+  --iam-account="$LEGACY"</pre></div>
+            <p>If Google says it cannot find the metric, it is too new: <a href="https://docs.cloud.google.com/monitoring/alerts/troubleshooting-alerts" target="_blank" rel="noopener noreferrer">wait ten minutes</a>, then run both commands again. The metric counts only what happens after you create it, which is why you need a fresh key to test it. If you want an alert per log entry with no metric in between, the <a href="../howto/cloud-native-log-queries.html#google">log query guide</a> builds one.</p>
+
+            <h3 id="step-fix">10. Fix it, and prove it</h3>
+            <div class="comparison-table"><table>
+                <thead><tr><th>Weakness</th><th>Fix</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">A key file that never expires</th><td>Delete it and use workload identity federation (below), or attach the service account to the Google Cloud resource that needs it. Then block new keys.</td></tr>
+                    <tr><th scope="row">Viewer on the whole project</th><td>A narrow role on the one resource it needs, such as Storage Object Viewer on one bucket.</td></tr>
+                    <tr><th scope="row">Token Creator on a stronger account</th><td>Remove it. Treat it as if it handed over every role the other account has.</td></tr>
+                    <tr><th scope="row">Access to every secret in the project</th><td>Grant the role on one secret.</td></tr>
+                    <tr><th scope="row">A robot that can create keys and grant roles</th><td>Remove both roles. A person makes those changes, with review.</td></tr>
+                    <tr><th scope="row">Reads that nobody records</th><td>Data Access logs for IAM, secrets and sensitive buckets, set before you need them.</td></tr>
+                </tbody>
+            </table></div>
+            <p>In the <strong>owner terminal</strong>:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud iam service-accounts remove-iam-policy-binding "$DEPLOY" \
+  --member="serviceAccount:$LEGACY" --role=roles/iam.serviceAccountTokenCreator
+
+for role in roles/viewer roles/editor; do
+  gcloud projects remove-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:$LEGACY" --role="$role" --format=none
+done
+
+for role in roles/secretmanager.secretAccessor \
+  roles/iam.serviceAccountKeyAdmin roles/resourcemanager.projectIamAdmin; do
+  gcloud projects remove-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:$DEPLOY" --role="$role" --format=none
+done
+
+gcloud secrets add-iam-policy-binding db-password \
+  --member="serviceAccount:$DEPLOY" --role=roles/secretmanager.secretAccessor</pre></div>
+            <p>Wait for the change to spread, then repeat the step 4 commands in the attacker terminal. Every one should now be refused. Run the step 5 search and look for error code 7 beside the secret and the file.</p>
+            <p><strong>You are not done.</strong> The attacker still has <code>backdoor-key.json</code>, and <code>deploy-bot</code> can still read the secret. List the keys people created, and delete each one by its ID:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud iam service-accounts keys list \
+  --iam-account="$DEPLOY" --managed-by=user
+gcloud iam service-accounts keys delete PASTE-KEY-ID \
+  --iam-account="$DEPLOY"</pre></div>
+            <p>Do the same for <code>$LEGACY</code>. In a real incident there is one more step. Deleting or disabling a key <a href="https://docs.cloud.google.com/iam/docs/keys-disable-enable" target="_blank" rel="noopener noreferrer">does not cancel tokens already issued from it</a>. To cut those off, disable the whole service account, which also stops whatever legitimately uses it:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud iam service-accounts disable "$LEGACY"</pre></div>
+            <h4>What replaces the key</h4>
+            <p><strong>Workload identity federation</strong> lets a program outside Google Cloud prove who it is with a token from its own platform, and swap that for a short-lived Google one. There is no file to leak. This example trusts one GitHub repository to read the lab bucket. It is optional, and you need a repository of your own to use it.</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud services enable sts.googleapis.com
+gcloud iam workload-identity-pools create github --location=global
+gcloud iam workload-identity-pools providers create-oidc github \
+  --location=global --workload-identity-pool=github \
+  --issuer-uri="https://token.actions.githubusercontent.com/" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.repository_owner_id=='YOUR_OWNER_ID'"
+
+export PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+gcloud storage buckets add-iam-policy-binding "$BUCKET" \
+  --role=roles/storage.objectViewer \
+  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository_id/YOUR_REPOSITORY_ID"</pre></div>
+            <p>Google recommends <a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines" target="_blank" rel="noopener noreferrer">the numeric IDs</a> over the names, because someone else can claim a name you gave up. The <a href="../github-actions.html">GitHub Actions</a> page covers the workflow side.</p>
+
+            <div class="highlight-box" id="teardown">
+                <p><strong>Tear it all down.</strong> Do this today, even if you stopped half way. Delete the budget first: it belongs to the billing account and would outlive the project. Google suggests <a href="https://docs.cloud.google.com/resource-manager/docs/delete-restore-projects" target="_blank" rel="noopener noreferrer">turning billing off before you delete a project</a>, so do that next.</p>
+            </div>
+            <p>If you closed the owner terminal, its variables are gone. Set <code>PROJECT_ID</code> and <code>BILLING_ID</code> again from <code>gcloud projects list</code> and <code>gcloud billing accounts list</code>, then repeat the <code>LEGACY</code> line from step 2 and, if you used it, the <code>ORG_ID</code> line from step 3.</p>
+            <p>In the <strong>owner terminal</strong>, copy the budget's full name from the first command into the second:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud billing budgets list --billing-account="$BILLING_ID" \
+  --format='table(displayName, name)'
+gcloud billing budgets delete PASTE-BUDGET-NAME
+gcloud billing projects unlink "$PROJECT_ID"
+gcloud projects delete "$PROJECT_ID"
+gcloud projects describe "$PROJECT_ID" --format='value(lifecycleState)'</pre></div>
+            <p>The last line should say <code>DELETE_REQUESTED</code>. Google stops the project at once and keeps it for 30 days, during which an owner can bring it back with <code>gcloud projects undelete</code>. Some data, Cloud Storage included, can be gone sooner. After 30 days it is permanent, and the project ID can never be used again. Leave it alone: a restored project comes back as it was, weak permissions and all.</p>
+            <p>If you gave yourself the organization policy role in step 3, take it back:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud organizations remove-iam-policy-binding "$ORG_ID" \
+  --member="user:$(gcloud config get-value account)" \
+  --role=roles/orgpolicy.policyAdmin --format=none</pre></div>
+            <p>Close the attacker terminal. In the owner terminal, clear out the stolen login and the key files:</p>
+            <div class="code-block" data-lang="bash"><pre>gcloud auth revoke "$LEGACY"
+gcloud config configurations delete attacker
+rm -f leaked-key.json backdoor-key.json test-key.json \
+  iam-policy.yaml org-policy.yaml alert.json customers.csv</pre></div>
+            <p>Look at your billing report the next day, because costs take time to appear.</p>
+        </section>
+
+        <section id="gaps">
+            <h2>What did the logs miss?</h2>
+            <p>Even with the reads turned on, there are holes. Knowing them is most of the job.</p>
+            <ul>
+                <li><strong>Reading the project's access policy.</strong> It was the attacker's first move, and it belongs to a different service, Resource Manager, which step 6 left out on purpose. Add <code>cloudresourcemanager.googleapis.com</code> to the audit section, repeat the command, and see it <a href="https://docs.cloud.google.com/resource-manager/docs/audit-logging" target="_blank" rel="noopener noreferrer">appear as <code>ADMIN_READ</code></a>.</li>
+                <li><strong>Everything before you turned the logs on.</strong> If this were a real incident, you could not say whether the secret was read during the first attack.</li>
+                <li><strong>Public files.</strong> When a bucket is open to everyone, Cloud Storage <a href="https://docs.cloud.google.com/storage/docs/audit-logging" target="_blank" rel="noopener noreferrer">does not audit those reads</a>, even with Data Access logs on.</li>
+                <li><strong>Who was behind it, for some services.</strong> <a href="https://docs.cloud.google.com/iam/docs/audit-logging/examples-service-accounts" target="_blank" rel="noopener noreferrer">Google says</a> App Engine and Compute Engine do not log the key's name, and App Engine and Google Kubernetes Engine do not log who borrowed an account.</li>
+            </ul>
+            <p>One free trace works without Data Access logs. Google counts how often each key and each service account signs in, and <a href="https://docs.cloud.google.com/iam/docs/service-account-monitoring" target="_blank" rel="noopener noreferrer">keeps the counts for six weeks</a>. In Metrics Explorer, look for <code>iam.googleapis.com/service_account/key/authn_events_count</code>. It tells you that a key you thought was dead is in use. It does not tell you what it did.</p>
+            <h3>Would Google's own detector have caught it?</h3>
+            <p>Probably not for free. Security Command Center has a <a href="https://docs.cloud.google.com/security-command-center/docs/service-tiers" target="_blank" rel="noopener noreferrer">Standard tier</a> at no charge, for projects that belong to an organization. It looks for risky settings and some vulnerabilities. Event Threat Detection, the part that watches your logs for attacks, needs the paid Premium tier. Standard does include the Sensitive Actions Service, which <a href="https://docs.cloud.google.com/security-command-center/docs/concepts-sensitive-actions-overview" target="_blank" rel="noopener noreferrer">watches only what user accounts do</a>. Everything in this attack was done by service accounts. On the free tier, the filters in step 8 are your detector.</p>
+        </section>
+
+        <section id="mistakes">
+            <h2>Common mistakes</h2>
+            <ul>
+                <li><strong>Searching from the wrong terminal.</strong> The stolen account is not allowed to read Data Access logs. If a search is empty or refused, run <code>gcloud auth list</code> and see who you are.</li>
+                <li><strong>Uploading a policy file you edited by hand.</strong> Download a fresh copy each time, change only the audit section, and upload it straight away.</li>
+                <li><strong>Testing too soon.</strong> Permission changes take minutes to spread. An attack that still works 30 seconds after the fix has proved nothing.</li>
+                <li><strong>Stopping when the leaked key is gone.</strong> The second key and the Editor grant were made to survive that. Search for what the stolen identity created before you call it closed.</li>
+                <li><strong>Turning on every read log for every service at work.</strong> Start with IAM, secrets and the buckets you would have to report on, look at a week's volume, then widen.</li>
+            </ul>
+        </section>
+
+        <section id="next" class="cta-section">
+            <h2>Where next</h2>
+            <ul>
+                <li><a href="break-and-detect-aws.html">Break and detect in AWS</a>: the same idea with a managed detector in the picture.</li>
+                <li><a href="cloudtrail-siem-detection.html">CloudTrail to SIEM</a>: send logs somewhere you can search them together, and write rules there.</li>
+                <li><a href="../gcp-security.html">Google Cloud security</a>: the wider set of controls, including organization policy.</li>
+                <li><a href="../non-human-identity.html">Non-human identity</a>: service accounts, keys and tokens across every cloud.</li>
+                <li><a href="../incident-response.html">Incident response</a>: what to do when the leaked key is real.</li>
+            </ul>
+        </section>
+
+        <aside class="author-card"><picture><source srcset="/img/authors/shawn-nunley.webp" type="image/webp"><img class="author-card__avatar" src="/img/authors/shawn-nunley.jpg" alt="Shawn Nunley" width="80" height="80" loading="lazy" decoding="async"></picture><div class="author-card__body"><p class="author-card__kicker">About the author</p><p class="author-card__name"><a href="/about-shawn-nunley.html" rel="author">Shawn Nunley</a></p><p class="author-card__bio">Founder of Cloud Security Office Hours and Solutions Architect at Wiz. In technology since 1983 and in cloud since the early colocation era at Exodus Communications (1999), now specializing in cloud security across AWS, Azure, and Google Cloud. <a href="/about-shawn-nunley.html">Read more →</a></p></div></aside>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=0f3aeb89" integrity="sha384-25eHml9H+0x2OpkEhYFQdXD33XViGsvY8x/ZNbsDew0V5t4faOB69OEEs4frauVW"
+        defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

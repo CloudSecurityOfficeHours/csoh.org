@@ -258,6 +258,7 @@
                             <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
                             <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
                             <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
                           </ul>
                         </div>
                         <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
@@ -286,6 +287,7 @@
                         <li><a href="../news.html">News</a></li>
                         <li><a href="../threat-research.html">Threat Research</a></li>
                         <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
                         <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
                         <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
                       </ul>
@@ -317,12 +319,15 @@
                             <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
                             <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
                             <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
                           </ul>
                         </div>
                         <div class="mega-col">
                           <span class="mega-heading">Specialist &amp; Field Roles</span>
                           <ul>
                             <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
                             <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
                             <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
                             <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
@@ -376,6 +381,7 @@
                             <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                             <li><a href="../cloud-deployment.html">How We Deploy</a></li>
                             <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
                             <li><a href="../rss.html">RSS Feed</a></li>
                             <li><a href="../contribute.html">Contribute</a></li>
                           </ul>
@@ -818,7 +824,7 @@
         <div class="def-item"><strong>Remove the cloud persistence yourself, because rotation leaves it in place.</strong> StepSecurity's heading says it: "Remove the persistence, because rotation alone does not." In Entra ID, list the federated identity credentials on every app registration (<code>az ad app federated-credential list --id &lt;app-id&gt;</code>) and delete any <code>wfx-ci-*</code> you did not create. In AWS, find roles whose trust policy names <code>"AWS": "*"</code> and restore the intended policy, delete IAM access keys created since November 10 that you cannot account for, and search CloudTrail for <code>AssumeRoleWithWebIdentity</code> or <code>AssumeRole</code> sessions named <code>wfx-*</code> followed by <code>CreateAccessKey</code> or <code>UpdateAssumeRolePolicy</code> (SafeDep, CSA). In Google Cloud, look for <code>GenerateAccessToken</code> and <code>SignJwt</code> from the GitHub workload identity pool, and in Vault and Kubernetes for JWT logins from <code>token.actions.githubusercontent.com</code>. Do the AWS part before or together with rotation (Corgea says to purge the cloud persistence before relying on rotation): the CSA note calls the open role's access "independent of GitHub", and new access keys stand alone too, so nothing on the GitHub side touches either.</div>
         <div class="def-item"><strong>Find what was pushed and what it left behind.</strong> Search every repository your developers can write to (Endor Labs) for the probe pull request (<code>docs: dependency audit notes</code> from <code>wfx-docs</code>), the commit titles <code>ci: refresh build cache</code>, <code>chore: add ci helper</code>, <code>chore: add dependency audit workflow</code> and <code>ci: restore</code>, and gaps in workflow run numbers. Because the code can forge required checks, look for commit statuses with the description <code>wfx</code> (GitGuardian), review the status checks posted on the attacker's commits (Endor Labs), and check that no commit was merged on the strength of a check the attacker marked as passed (StepSecurity). Endor Labs also suggests rulesets that expect each required check from a specific GitHub App. Once the stolen access is cut off, close the probe pull requests and delete the <code>wfx-docs</code> and <code>chore/*</code> branches (StepSecurity, Endor Labs). Delete them on GitHub's website, without opening them in an editor or AI coding tool first (this page's suggestion). GitGuardian found 95 commits from AI Hulud, another campaign, put on leftover <code>wfx-docs</code> branches on December 7, and the files it plants can run a credential stealer when a developer opens the repository in Claude Code, Gemini CLI, Cursor or VS Code. Look for its loader, <code>.github/setup.js</code>, on every branch. If someone has already opened an affected branch in one of those tools, treat that computer as infected and follow the order given above for it before revoking its tokens.</div>
         <div class="def-item"><strong>Make the default branch refuse a lone token.</strong> Three of the four forms arrived as a direct push to the default branch. The CSA note's <a class="glossary-link" href="../glossary.html#term-hardening">hardening</a> list: require review for pushes to default and release branches, extend CODEOWNERS to the scripts and manifests CI runs, include admins in branch protection and audit the bypass lists, make <code>GITHUB_TOKEN</code> read-only by default, and keep deployment secrets in environments that need approval. Default-branch protection does not stop the new-workflow form, which went on a throwaway <code>chore/&lt;8 characters&gt;</code> branch (Aikido, StepSecurity, GitGuardian) and runs on any push; in public repositories GitHub's approval hold caught the workflow forms (GitGuardian), and secrets kept in environments that need approval are not handed to a workflow on an arbitrary branch (this page's reading). A bot allowed to bypass branch protection, as at WebdriverIO, skips all of it.</div>
-        <div class="def-item"><strong>Scope the cloud's trust in GitHub, and alert on anything that changes it.</strong> "Cloud OIDC trust should be scoped as tightly as GitHub's subject claims allow" (CSA). CSA and Endor Labs both advise limiting that trust to specific repositories, branches and environments. Trusting a subject that names a protected deployment environment, rather than any ref in the repository, means a push to the default branch alone does not get the role (this page's reading). Do not let a role CI can reach rewrite trust policies or create IAM user keys; an organization policy that denies <code>iam:UpdateAssumeRolePolicy</code> and <code>iam:CreateAccessKey</code> outside an administration path does that (this page's suggestion). And, in the CSA note's words: "Alerting on any creation or modification of federated identity credentials and IAM trust policies".</div>
+        <div class="def-item"><strong>Scope the cloud's trust in GitHub, and alert on anything that changes it.</strong> "Cloud OIDC trust should be scoped as tightly as GitHub's subject claims allow" (CSA). CSA and Endor Labs both advise limiting that trust to specific repositories, branches and environments. Trusting a subject that names a protected deployment environment, rather than any ref in the repository, means a push to the default branch alone does not get the role (this page's reading). Do not let a role CI can reach rewrite trust policies or create IAM user keys; an <span class="no-glossary">organization policy</span> that denies <code>iam:UpdateAssumeRolePolicy</code> and <code>iam:CreateAccessKey</code> outside an administration path does that (this page's suggestion). And, in the CSA note's words: "Alerting on any creation or modification of federated identity credentials and IAM trust policies".</div>
         <div class="def-item"><strong>Do not run lifecycle scripts in CI, and limit where runners can send data.</strong> The CSA note: "Teams should also use <code>npm ci --ignore-scripts</code> where feasible, alert on newly introduced lifecycle hooks". The npm-hook form runs on developers' laptops as well as in CI, and it got past GitHub's workflow hold because it changed no workflow file (GitGuardian). On runners, allow outbound traffic only to the hosts your builds need; the CSA note: "Runner egress to the three collection IPs and to <code>api.telegram.org</code> should be blocked unless business-justified."</div>
         <div class="def-item"><strong>Keep the audit trail where the token cannot reach it.</strong> The operator deleted most runs and their logs with the same token that pushed the code. Stream the organization audit log off GitHub (CSA), alert on <code>workflows.delete_workflow_run</code>, and keep the run logs you would need for an investigation outside GitHub (this page's suggestion). Personal repositories have no organization audit log. For them, Fly.io advises looking for workflow runs you did not start, "including deleted runs in your GitHub security log", alongside the gap in the run numbers.</div>
       </div>
@@ -891,6 +897,8 @@
         <li><a href="../privacy.html">Privacy</a></li>
         <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
         <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
       </ul>
     </div>
   </footer>

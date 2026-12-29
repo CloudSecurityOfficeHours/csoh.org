@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description"
+        content="List every storage bucket the internet can read, learn who uses it before you close it, and turn on the setting that stops it across the organization.">
+    <meta name="author" content="Shawn Nunley">
+    <meta name="keywords"
+        content="public S3 bucket, S3 Block Public Access organization policy, allowBlobPublicAccess, publicAccessPrevention, allUsers, anonymous container access, SAS token, signed URL">
+    <title>Find and close public storage in AWS, Azure and Google Cloud - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/howto/close-public-storage.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/howto/close-public-storage.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/howto/close-public-storage.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="author" type="text/plain" href="/humans.txt">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Find and close public storage in AWS, Azure and Google Cloud - CSOH">
+    <meta property="og:description"
+        content="List every storage bucket the internet can read, learn who uses it before you close it, and turn on the setting that stops it across the organization.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-29">
+    <meta property="article:modified_time" content="2026-12-29">
+    <meta property="article:author" content="Shawn Nunley">
+    <meta property="article:section" content="How-To">
+    <meta property="article:tag" content="Storage">
+    <meta property="article:tag" content="AWS">
+    <meta property="article:tag" content="Azure">
+    <meta property="article:tag" content="Google Cloud">
+    <meta property="og:url" content="https://csoh.org/howto/close-public-storage.html">
+    <meta property="og:image" content="https://csoh.org/img/og/howto/close-public-storage.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Find and close public storage in AWS, Azure and Google Cloud">
+    <meta name="twitter:description"
+        content="List every storage bucket the internet can read, learn who uses it before you close it, and turn on the setting that stops it across the organization.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/howto/close-public-storage.jpg">
+
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=c9be7417" as="style"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+    <link rel="stylesheet" href="/style.css?v=c9be7417"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HowTo",
+      "name": "Find and close public storage in AWS, Azure and Google Cloud",
+      "description": "List every storage bucket the internet can read, learn who uses it before you close it, and turn on the setting that stops it across the organization.",
+      "author": {
+        "@type": "Person",
+        "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
+        "name": "Shawn Nunley",
+        "url": "https://csoh.org/about-shawn-nunley.html"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-29",
+      "dateModified": "2026-12-29",
+      "mainEntityOfPage": "https://csoh.org/howto/close-public-storage.html",
+      "speakable": {
+        "@type": "SpeakableSpecification",
+        "cssSelector": ["h1", "main p:first-of-type"]
+      },
+      "image": "https://csoh.org/img/og/howto/close-public-storage.jpg",
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "List what is public",
+          "text": "IAM Access Analyzer works out whether a bucket is reachable from outside, taking its policy, its ACL and Block Public Access into account."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Find out who is using it",
+          "text": "For each public bucket, answer two questions: is it meant to be public, and who reads it?"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Close one bucket (changes access)",
+          "text": "Try the setting on single buckets first. Each command below takes public access away from one place and leaves the old permission written down but ignored."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Close it for the whole organization (changes everything below it)",
+          "text": "Work from a test account upward, one group at a time."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 5,
+          "name": "Check it from outside (read-only)",
+          "text": "Run step 1 again, and then ask for a file with no credentials at all, from a machine that is not signed in to the cloud:"
+        }
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://csoh.org/"},
+        {"@type": "ListItem", "position": 2, "name": "How-To Guides", "item": "https://csoh.org/cloud-security-how-to.html"},
+        {"@type": "ListItem", "position": 3, "name": "Close public storage", "item": "https://csoh.org/howto/close-public-storage.html"}
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Are new S3 buckets private by default?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Since April 2023 every new bucket has Block Public Access on and ACLs disabled. Older buckets keep whatever they were given, which is why the search in step 1 matters."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Block Public Access delete my bucket policy?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. The policy and ACL stay as written and their public parts are ignored. Turn the setting off and they take effect again."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Will this break access for my own applications?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Not if they sign in and were given access by name. An application that signs in but was relying on the public permission loses access, and so can an AWS partner, as described above."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it stop signed links?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. A signed request counts as coming from whoever signed it. Limit those with short lifetimes and by controlling who holds the signing key."
+          }
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html" aria-current="page">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../cloud-security-how-to.html">How-To Guides</a></li>
+            <li><span aria-current="page">Close public storage</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Find and close public storage in AWS, Azure and Google Cloud</h1>
+        <p>Each big cloud has one setting that stops storage being opened to the internet, and it overrides whatever a single <a class="glossary-link" href="../glossary.html#term-bucket">bucket</a> says. The work is in finding out what depends on public access before you turn the setting on. This page does both, in that order, for all three clouds.</p>
+          <div class="cta-buttons">
+            <a href="#walkthrough" class="btn btn-primary">Start the walk-through</a>
+            <a href="../data-security.html" class="btn btn-secondary">Data security</a>
+          </div>
+    </section>
+
+    <main class="container contribute-article" id="main-content">
+
+        <p class="page-meta"><time datetime="2026-12-29">Last updated <strong>2026-12-29</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/howto/close-public-storage.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+
+        <div class="info-box--blue">
+            <p><strong>Time:</strong> ~1 hour to list everything in one cloud, then a week or two of watching before you close it &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>You need:</strong> read access across the accounts, subscriptions or projects, an administrator for the organization-wide step, and the <code>aws</code>, <code>az</code> or <code>gcloud</code> command line tool.</p>
+            <p class="u-mt-075"><strong>How this page was checked:</strong> on December 29, 2026 every command was read against the current AWS, Microsoft and Google documentation, and its options were checked offline against AWS CLI 2.44.9, Azure CLI 2.94.1 and Google Cloud CLI 596.0.1. The two log queries are adapted from examples in the AWS and Microsoft documentation. Nothing was run against a cloud account.</p>
+        </div>
+
+        <div class="toc">
+            <h2>On this page</h2>
+            <!-- page-finder -->
+            <div class="page-finder" role="search">
+                <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+                <div class="search-wrapper">
+                    <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+                </div>
+                <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+            </div>
+            <!-- /page-finder -->
+            <ol>
+                <li><a href="#intro">How storage becomes public</a></li>
+                <li><a href="#how-to-use">How to use this guide</a></li>
+                <li><a href="#walkthrough">Walk-through</a></li>
+                <li><a href="#breaks">What stops working when you turn it on</a></li>
+                <li><a href="#signed-links">Signed links are a separate problem</a></li>
+                <li><a href="#mistakes">Common mistakes</a></li>
+                <li><a href="#faq">Quick answers</a></li>
+            </ol>
+        </div>
+
+        <section id="intro">
+            <h2>How storage becomes public</h2>
+            <p>Storage is private when you create it in any of the three clouds. Somebody opens it later, by naming "everyone" in a permission. The names differ:</p>
+            <div class="comparison-table"><table>
+                <thead><tr><th>Cloud</th><th>What makes it public</th><th>The setting that overrides it</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">AWS (<a class="glossary-link" href="../glossary.html#term-s3">S3</a>)</th><td>A bucket policy that allows any principal, or an <a class="glossary-link" href="../glossary.html#term-acl">access control list</a> (ACL) that grants <code>AllUsers</code> or <code>AuthenticatedUsers</code></td><td>Block Public Access</td></tr>
+                    <tr><th scope="row">Azure (Blob Storage)</th><td>A container whose anonymous access level is <code>Blob</code> or <code>Container</code></td><td><code>allowBlobPublicAccess</code> set to false on the <a class="glossary-link" href="../glossary.html#term-storage-account">storage account</a></td></tr>
+                    <tr><th scope="row">Google Cloud Storage</th><td>A role or ACL granted to <code>allUsers</code> or <code>allAuthenticatedUsers</code></td><td>Public access prevention</td></tr>
+                </tbody>
+            </table></div>
+            <p>The two "authenticated" names catch people out. In AWS it means anyone with any AWS account. In Google Cloud it means anyone signed in with a Google account. Treat both as the whole internet.</p>
+            <p>A signed link is something else. It is a web address with permission built into it, it works on private storage, and none of the three settings above stops it. <a href="#signed-links">It has its own section below</a>.</p>
+        </section>
+
+        <section id="how-to-use">
+            <h2>How to use this guide</h2>
+            <p>Intermediate means you can sign in to your cloud from a terminal and know what a storage bucket is. If a bucket policy is new to you, read the <a href="../data-security.html">data security page</a> first.</p>
+            <p>Follow the steps in order, using the parts for your cloud. Steps 1 and 2 only read, with two exceptions that the text marks: creating an analyzer and turning on logs. Step 3 closes one bucket at a time, step 4 closes everything, and step 5 checks. If you find something sensitive in step 1, close that one bucket now with step 3 and carry on with the rest afterward.</p>
+            <p>Blocks labelled BASH go in a terminal. SQL and <a class="glossary-link" href="../glossary.html#term-detection-query-languages">KQL</a> blocks go in Amazon Athena and Azure Log Analytics. Words in capitals are yours to replace.</p>
+        </section>
+
+        <section id="walkthrough">
+            <h2>Walk-through</h2>
+
+            <h3>1. List what is public</h3>
+            <h4>AWS</h4>
+            <p><a class="glossary-link" href="../glossary.html#term-iam-access-analyzer">IAM Access Analyzer</a> works out whether a bucket is reachable from outside, taking its policy, its ACL and Block Public Access into account. It runs separately in each Region. This reads its findings, and names the Regions that have no analyzer. If your organization runs one analyzer for every account, use the account that holds it and change <code>ACCOUNT</code> to <code>ORGANIZATION</code>:</p>
+<div class="code-block" data-lang="bash"><pre>cat &gt; public-buckets.json &lt;&lt;'EOF'
+{
+  "isPublic": {"eq": ["true"]},
+  "resourceType": {"eq": ["AWS::S3::Bucket"]},
+  "status": {"eq": ["ACTIVE"]}
+}
+EOF
+for region in $(aws ec2 describe-regions --query 'Regions[].RegionName' --output text); do
+  analyzer=$(aws accessanalyzer list-analyzers --region "$region" \
+    --type ACCOUNT --query 'analyzers[0].arn' --output text)
+  if [ "$analyzer" = "None" ]; then
+    echo "$region has no analyzer"
+  else
+    aws accessanalyzer list-findings --region "$region" \
+      --analyzer-arn "$analyzer" --filter file://public-buckets.json \
+      --query 'findings[].[resource,updatedAt]' --output text
+  fi
+done</pre></div>
+            <p>If a Region has no analyzer, this creates one. It changes the account, and AWS makes no charge for this type:</p>
+<div class="code-block" data-lang="bash"><pre>aws accessanalyzer create-analyzer --region REGION \
+  --analyzer-name external-access --type ACCOUNT</pre></div>
+            <p>Findings take time to appear, so wait at least half an hour before you search that Region again. An empty list straight after you create the analyzer means nothing.</p>
+
+            <h4>Azure</h4>
+            <p>Two settings have to line up before a container is public: the storage account allows it, and the container asks for it. This lists the containers where both are true, for the subscription you are signed in to. It only reads:</p>
+<div class="code-block" data-lang="bash"><pre>for id in $(az storage account list --output tsv \
+    --query '[?allowBlobPublicAccess!=`false`].id'); do
+  echo "== $id"
+  az storage container-rm list --storage-account "$id" --output tsv \
+    --query "[?publicAccess=='Blob' || publicAccess=='Container'].[name,publicAccess]"
+done</pre></div>
+            <p>An account printed with nothing under it allows public containers but has none today. <code>Blob</code> lets anyone who knows a file's address read it. <code>Container</code> also lets them list every file.</p>
+
+            <h4>Google Cloud</h4>
+            <p>Cloud <a class="glossary-link" href="../glossary.html#term-asset-inventory">Asset Inventory</a> searches the permissions of a whole organization in one command. The Cloud Asset <a class="glossary-link" href="../glossary.html#term-api">API</a> has to be enabled. This only reads:</p>
+<div class="code-block" data-lang="bash"><pre>gcloud asset search-all-iam-policies \
+  --scope=organizations/ORG_ID \
+  --asset-types=storage.googleapis.com/Bucket \
+  --query='memberTypes:(allUsers OR allAuthenticatedUsers)' \
+  --format='table(resource, project)'</pre></div>
+            <p>That covers permissions on buckets. A bucket without uniform bucket-level access can also have single files opened by an ACL, and this search does not see those. List the buckets in a project that could have that problem:</p>
+<div class="code-block" data-lang="bash"><pre>gcloud storage buckets list --project=PROJECT_ID \
+  --format='table(name, uniform_bucket_level_access, public_access_prevention)'</pre></div>
+            <p>The search does not cover managed folders either, and those can be opened separately. <code>gcloud storage managed-folders list gs://BUCKET_NAME</code> shows whether a bucket has any.</p>
+
+            <h3>2. Find out who is using it</h3>
+            <p>For each public bucket, answer two questions: is it meant to be public, and who reads it? The owner answers the first. Logs answer the second, but in all three clouds the logs you need may be off. Turning them on changes a setting and can add cost, and they record only what happens afterward.</p>
+            <p><strong>AWS.</strong> Look for reads with no identity. If a <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> trail records S3 data events and you have an Athena table for it, this shows them:</p>
+<div class="code-block" data-lang="sql"><pre>SELECT eventtime, sourceipaddress, useragent, requestparameters
+FROM cloudtrail_logs
+WHERE eventsource = 's3.amazonaws.com'
+  AND eventname = 'GetObject'
+  AND useridentity.accountid = 'anonymous'
+  AND useridentity.arn IS NULL
+  AND requestparameters LIKE '%BUCKET_NAME%'
+LIMIT 100;</pre></div>
+            <p>S3 server access logs also work. They show a hyphen as the requester when a request was not signed, and AWS delivers them on a best-effort basis, so a missing line proves nothing.</p>
+            <p>That query finds unsigned reads. Other AWS accounts may also be relying on the public permission while signing their requests, and step 3 cuts them off too. To see both, replace the two <code>useridentity</code> lines with <code>AND useridentity.accountid &lt;&gt; 'YOUR_ACCOUNT_ID'</code>.</p>
+            <p><strong>Azure.</strong> The storage account's <code>Transactions</code> metric can be filtered to <code>Authentication = Anonymous</code>, which gives you a count without any setup. To see which files, send the account's logs to Log Analytics and run:</p>
+<div class="code-block" data-lang="kql"><pre>StorageBlobLogs
+| where TimeGenerated &gt; ago(7d) and AuthenticationType == "Anonymous"
+| summarize Requests = count() by AccountName, Uri
+| order by Requests desc</pre></div>
+            <p><strong>Google Cloud.</strong> Cloud Audit Logs does not record reads of public objects. Use Cloud Storage usage logs, which are set for each bucket and written to a second, private bucket. The first command lets Google write to that second bucket. Without it no logs arrive, and a busy bucket looks unused:</p>
+<div class="code-block" data-lang="bash"><pre>gcloud storage buckets add-iam-policy-binding gs://LOG_BUCKET \
+  --member=group:cloud-storage-analytics@google.com \
+  --role=roles/storage.objectCreator
+gcloud storage buckets update gs://BUCKET_NAME --log-bucket=gs://LOG_BUCKET</pre></div>
+            <p>Watch for at least a week, and longer if the bucket serves reports or downloads that people fetch monthly. Then sort each one:</p>
+            <div class="comparison-table"><table>
+                <thead><tr><th>What you found</th><th>What to do</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Nobody reads it</th><td>Close it</td></tr>
+                    <tr><th scope="row">Your own systems read it without signing in</th><td>Give them a role, confirm it works, then close it</td></tr>
+                    <tr><th scope="row">A partner reads it</th><td>Name the partner's account in the policy, then close it</td></tr>
+                    <tr><th scope="row">It is a public website or download</th><td>Put a <a class="glossary-link" href="../glossary.html#term-cdn">content delivery network</a> (CDN) in front, then close the bucket behind it</td></tr>
+                    <tr><th scope="row">It holds something that should never have been public</th><td>Close it now, then treat it as an incident</td></tr>
+                </tbody>
+            </table></div>
+            <p>For that last row, assume the files were copied, replace any password or key in them, and follow the <a href="../incident-response.html">incident response guide</a>.</p>
+
+            <h3>3. Close one bucket (changes access)</h3>
+            <p>Try the setting on single buckets first. Each command below takes public access away from one place and leaves the old permission written down but ignored. The Azure one covers every container in the storage account, so do step 2 for all of them first.</p>
+<div class="code-block" data-lang="bash"><pre>aws s3api put-public-access-block --bucket BUCKET_NAME \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true</pre></div>
+<div class="code-block" data-lang="bash"><pre>az storage account update --name ACCOUNT_NAME --resource-group GROUP_NAME \
+  --allow-blob-public-access false</pre></div>
+<div class="code-block" data-lang="bash"><pre>gcloud storage buckets update gs://BUCKET_NAME --public-access-prevention</pre></div>
+            <p>Because the old permission is still there, turning the setting off later makes the bucket public again. So once nothing has broken, remove the permission itself as well.</p>
+
+            <h3 id="organization">4. Close it for the whole organization (changes everything below it)</h3>
+            <p>Work from a test account upward, one group at a time.</p>
+            <h4>AWS: an S3 policy in AWS Organizations</h4>
+            <p>This switches on all four Block Public Access settings in every account it reaches, and those accounts cannot change them back. Accounts that join later get it too. It has no exception for a single bucket, so keep an account that has to have a public one outside the units you attach it to. The second command is needed once per organization. Attach it to a test organizational unit (OU) first:</p>
+<div class="code-block" data-lang="bash"><pre>ROOT_ID=$(aws organizations list-roots --query 'Roots[0].Id' --output text)
+aws organizations enable-policy-type --root-id "$ROOT_ID" --policy-type S3_POLICY
+cat &gt; s3-policy.json &lt;&lt;'EOF'
+{"s3_attributes": {"public_access_block_configuration": {"@@assign": "all"}}}
+EOF
+POLICY_ID=$(aws organizations create-policy --name block-public-s3 \
+  --type S3_POLICY --description "Block public access to S3" \
+  --content file://s3-policy.json \
+  --query Policy.PolicySummary.Id --output text)
+aws organizations attach-policy --policy-id "$POLICY_ID" --target-id TEST_OU_ID</pre></div>
+            <p>With no organization, <code>aws s3control put-public-access-block --account-id ACCOUNT_ID</code> does the same for one account, in all Regions, with the same configuration as step 3.</p>
+
+            <h4>Azure: a built-in policy on a management group</h4>
+            <p>The policy is called "Storage account public access should be disallowed". Assign it with the effect <code>Audit</code>, which reports and blocks nothing, and change it to <code>Deny</code> when the report is clean:</p>
+<div class="code-block" data-lang="bash"><pre>az policy assignment create --name no-public-blobs \
+  --policy 4fa4b6c0-31ca-4c0d-b10d-24b96f62a751 \
+  --scope /providers/Microsoft.Management/managementGroups/GROUP_ID \
+  --params '{"effect": {"value": "Audit"}}'</pre></div>
+            <p><code>Deny</code> stops new public settings. It does not close accounts that are already open, so those still need step 3. It also refuses any other change to an account that is still open, which can surprise whoever runs the next deployment.</p>
+
+            <h4>Google Cloud: an organization policy constraint</h4>
+            <p>This applies to existing buckets as well as new ones. Start with one project:</p>
+<div class="code-block" data-lang="bash"><pre>gcloud resource-manager org-policies enable-enforce \
+  constraints/storage.publicAccessPrevention --project=TEST_PROJECT_ID</pre></div>
+            <p>Then use <code>--organization=ORG_ID</code> in place of <code>--project</code>. If one project has to stay public, turn it off for that project alone with <code>disable-enforce</code>. This constraint has no dry-run mode. A custom constraint does, and the <a href="cel-policy-expressions.html#org-policy">Common Expression Language guide</a> builds one for this purpose.</p>
+
+            <h3>5. Check it from outside (read-only)</h3>
+            <p>Run step 1 again, and then ask for a file with no <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> at all, from a machine that is not signed in to the cloud:</p>
+<div class="code-block" data-lang="bash"><pre>curl -s -o /dev/null -w '%{http_code}\n' "https://FULL_ADDRESS_OF_A_FILE"</pre></div>
+            <p>Test an address that returned 200 before the change, or the result means nothing. Then allow time. Google says its setting can take 10 minutes, and a cached copy can be served for longer. An Access Analyzer finding can take up to 6 hours to clear after an account-wide change.</p>
+        </section>
+
+        <section id="breaks">
+            <h2>What stops working when you turn it on</h2>
+            <ul>
+                <li><strong>Websites served straight from a bucket.</strong> On AWS, put CloudFront in front with origin access control, which lets a private bucket feed a public site. Google's load balancer and Cloud CDN can read a private bucket too.</li>
+                <li><strong>Azure static websites do not stop.</strong> The <code>$web</code> container is public whatever the account setting says, so check what is in it separately.</li>
+                <li><strong>Partner access on AWS, sometimes.</strong> If a bucket policy has one public statement and another that names a partner's account, Block Public Access treats the whole policy as public and blocks the partner as well. Remove the public statement and the partner's access returns.</li>
+                <li><strong>Deployments that set a public ACL or policy.</strong> The upload or the deployment now fails with an error. Search your infrastructure code for <code>public-read</code>, <code>allUsers</code> and <code>allowBlobPublicAccess</code> beforehand.</li>
+            </ul>
+        </section>
+
+        <section id="signed-links">
+            <h2>Signed links are a separate problem</h2>
+            <p>A signed link carries its own permission. Whoever has the address can use it until it expires, with no sign-in. AWS and Google call it a presigned or signed URL. Azure calls the signed part a <a class="glossary-link" href="../glossary.html#term-sas-token">shared access signature</a> (SAS).</p>
+            <p>In 2020 a Microsoft researcher <a href="../breaches/beginner/microsoft-sas-leak.html">put a SAS link in a public code repository</a> to share training data. It gave full control of a whole storage account, and its end date was later moved to 2051. The containers did not have to be public for the link to work, so a scan for public containers does not find this.</p>
+            <div class="comparison-table"><table>
+                <thead><tr><th>Link</th><th>Longest life</th><th>How to cancel it</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">S3 presigned URL</th><td>7 days, or the end of the session that signed it</td><td>Deactivate the credential that signed it</td></tr>
+                    <tr><th scope="row">Azure SAS signed with the <a class="glossary-link" href="../glossary.html#term-account-key">account key</a></th><td>Whatever its maker chose, unless you set a limit</td><td>Regenerate that account key, which also cuts off everything else using it</td></tr>
+                    <tr><th scope="row">Azure user delegation SAS</th><td>7 days</td><td><code>az storage account revoke-delegation-keys</code></td></tr>
+                    <tr><th scope="row">Google Cloud signed URL</th><td>7 days</td><td>Delete the key that signed it</td></tr>
+                </tbody>
+            </table></div>
+            <p>Azure needs the most attention, because it keeps no record when a SAS is made. You cannot list the ones that exist. You can stop the kind signed with the account key from working at all. This changes the account and breaks anything that uses the key, so check the <code>Transactions</code> metric for shared key and SAS requests first. Azure file shares in the account stop working too, unless you have set them up for Entra sign-in:</p>
+<div class="code-block" data-lang="bash"><pre>az storage account update --name ACCOUNT_NAME --resource-group GROUP_NAME \
+  --allow-shared-key-access false</pre></div>
+            <p>On AWS, a bucket policy can refuse old signatures with the condition key <code>s3:signatureAge</code>. In every cloud, search code repositories and chat for <code>X-Amz-Signature</code>, <code>X-Goog-Signature</code> and <code>sig=</code>, which appear in these links.</p>
+        </section>
+
+        <section id="mistakes">
+            <h2>Common mistakes</h2>
+            <ul>
+                <li><strong>Turning it on everywhere on a Friday.</strong> Something nobody remembers will break. Go group by group, with the logs from step 2 in hand.</li>
+                <li><strong>Reading a hard-to-guess name as protection.</strong> Names leak through logs, code and web pages.</li>
+                <li><strong>Checking only the policy.</strong> An old ACL can open one file in a bucket whose policy looks fine.</li>
+                <li><strong>Leaving the exception undocumented.</strong> For each bucket that stays public, record who owns it, why, and when to ask again.</li>
+                <li><strong>Forgetting write access.</strong> A bucket anyone can write to lets a stranger replace the files your users download. Fix those first.</li>
+            </ul>
+        </section>
+
+        <section id="faq">
+            <h2>Quick answers</h2>
+            <details open><summary><strong>Are new S3 buckets private by default?</strong></summary>
+                <p>Yes. Since April 2023 every new bucket has Block Public Access on and ACLs disabled. Older buckets keep whatever they were given, which is why the search in step 1 matters.</p></details>
+            <details><summary><strong>Does Block Public Access delete my bucket policy?</strong></summary>
+                <p>No. The policy and ACL stay as written and their public parts are ignored. Turn the setting off and they take effect again.</p></details>
+            <details><summary><strong>Will this break access for my own applications?</strong></summary>
+                <p>Not if they sign in and were given access by name. An application that signs in but was relying on the public permission loses access, and so can an AWS partner, as described above.</p></details>
+            <details><summary><strong>Does it stop signed links?</strong></summary>
+                <p>No. A signed request counts as coming from whoever signed it. Limit those with short lifetimes and by controlling who holds the <a class="glossary-link" href="../glossary.html#term-signing-key">signing key</a>.</p></details>
+        </section>
+
+        <section class="cta-section">
+            <h2>Where next</h2>
+            <ul>
+                <li><a href="../data-security.html#classification">Data classification</a>: decide which buckets matter most before the next search.</li>
+                <li><a href="azure-policy.html">Azure Policy</a>: how the effects used in step 4 work, and how to test one.</li>
+                <li><a href="cloud-custodian.html">Cloud Custodian</a>: run the search on a schedule and act on what it finds.</li>
+                <li><a href="leaked-aws-key.html">Respond to a leaked AWS key</a>: what to do when the open bucket had a key in it.</li>
+                <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html" target="_blank" rel="noopener noreferrer">AWS: Block Public Access</a>: exactly what AWS counts as public.</li>
+            </ul>
+        </section>
+
+        <aside class="author-card"><picture><source srcset="/img/authors/shawn-nunley.webp" type="image/webp"><img class="author-card__avatar" src="/img/authors/shawn-nunley.jpg" alt="Shawn Nunley" width="80" height="80" loading="lazy" decoding="async"></picture><div class="author-card__body"><p class="author-card__kicker">About the author</p><p class="author-card__name"><a href="/about-shawn-nunley.html" rel="author">Shawn Nunley</a></p><p class="author-card__bio">Founder of Cloud Security Office Hours and Solutions Architect at Wiz. In technology since 1983 and in cloud since the early colocation era at Exodus Communications (1999), now specializing in cloud security across AWS, Azure, and Google Cloud. <a href="/about-shawn-nunley.html">Read more →</a></p></div></aside>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=0f3aeb89" integrity="sha384-25eHml9H+0x2OpkEhYFQdXD33XViGsvY8x/ZNbsDew0V5t4faOB69OEEs4frauVW"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

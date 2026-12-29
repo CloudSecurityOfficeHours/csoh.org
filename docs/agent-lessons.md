@@ -49,7 +49,7 @@ Durable rules learned from Shawn's past agent sessions. They add to CLAUDE.md an
 - **Card grids never stretch a card past half the page width.** This includes the Wiz championship section of ctfs.html.
 - **Judge layout by composition.** Every top-level block shares the header's centre line. Check with a full-page screenshot, not with one metric.
 - **Shawn dislikes duplicate hero images and collapsed-by-default content he never asked for.** Recap topics render open. The Resources hub collapse was his own request.
-- **Use ATT&CK v19 names.** The old Defense Evasion tactic is now Stealth and Defense Impairment. T1562.* and T1656 are revoked. Stratus Red Team IDs and ATLAS keep their old names.
+- **Use ATT&CK v19 names.** The old Defense Evasion tactic is now Stealth and Defense Impairment. T1562.* and T1656 are revoked. Stratus Red Team IDs keep their old names. MITRE ATLAS has renamed Defense Evasion the same way.
 
 ## 4. Deploy and CI
 

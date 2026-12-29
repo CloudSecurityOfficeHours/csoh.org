@@ -418,7 +418,9 @@ def collect_all_urls():
     URLs are excluded (see is_own_domain for why).
     """
     workspace = Path(__file__).parent.parent
-    html_files = sorted(workspace.glob('*.html'))
+    # news-archive.html is a dated record of links as they were published;
+    # see tools/sync_news_archive.py.
+    html_files = sorted(p for p in workspace.glob('*.html') if p.name != 'news-archive.html')
 
     file_urls = {}
     all_unique = []

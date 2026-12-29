@@ -215,6 +215,18 @@ TARGET_PAGES = [
     "mentorship.html",
     "present.html",
     "breach-kill-chain-decks.html",
+    "breach-kill-chain-index.html",
+    "software-supply-chain.html",
+    "cloud-security-metrics.html",
+    "cloud-security-soc-analyst.html",
+    "cloud-security-ai-security-engineer.html",
+    "cloud-security-leader.html",
+    "study-guide-ccsk.html",
+    "study-guide-ccsp.html",
+    "study-guide-aws-security-specialty.html",
+    "study-guide-azure-security-engineer.html",
+    "study-guide-google-cloud-security-engineer.html",
+    "study-guide-cks.html",
     "speakers.html",
 ]
 
@@ -249,6 +261,13 @@ DELIBERATELY_UNLINKED = {
     "countdown.html",
     "glossary.html",
     "news.html",
+    # About the site itself, in plain words that need no glossary.
+    "how-we-research.html",
+    "accessibility.html",
+    # Lists written by tools/sync_whats_new.py and tools/sync_news_archive.py,
+    # with a paragraph of prose about how to use each.
+    "whats-new.html",
+    "news-archive.html",
     "search.html",
     "403.html",
     "404.html",
@@ -300,6 +319,8 @@ SKIP_BLOCK_TAGS = (
     "h6",
     # An <a> inside a <button> is invalid HTML; skip button content entirely.
     "button",
+    # A <summary> is itself a control, so it cannot hold a link.
+    "summary",
     # <title> belongs to <head>, but defensive - in case <head> is malformed
     # or the linker is run on a fragment without <head>, still skip <title>.
     "title",
@@ -420,7 +441,8 @@ def mask_skip_zones(content: str) -> tuple[str, list[str]]:
     content = re.sub(r"<!--.*?-->", stash, content, flags=re.DOTALL)
 
     # 2. Every tag in SKIP_BLOCK_TAGS, with its contents (head, script,
-    #    style, code, pre, headings, header, footer, nav, button). DOTALL
+    #    style, code, pre, headings, header, footer, nav, button,
+    #    summary). DOTALL
     #    across multiple lines.
     for tag in SKIP_BLOCK_TAGS:
         content = re.sub(
@@ -596,7 +618,15 @@ def _link_chunk(
 # fails when the copy differs. So the region is held out whole before any
 # link is stripped: neither a new glossary link nor the removal of one the
 # beginner page wrote reaches it.
-ATTACK_MAP_RE = re.compile(r"<!-- attack-map -->.*?<!-- /attack-map -->", re.DOTALL)
+#
+# The kill chain lists that tools/sync_kill_chain_index.py writes are held out
+# the same way: its --check compares the page with what it would write, and a
+# glossary link added inside would make every run differ.
+HELD_RE = re.compile(
+    r"<!-- attack-map -->.*?<!-- /attack-map -->"
+    r"|<!-- (kill-chains|chain-index-[a-z]+):start -->.*?<!-- \1:end -->",
+    re.DOTALL,
+)
 
 
 def crosslink_text(
@@ -619,7 +649,7 @@ def crosslink_text(
     # breaches/capital-one.html needs "../glossary.html#..." so the link
     # actually resolves.
     href_prefix = _glossary_prefix_for(rel_path)
-    cleaned, removed = unwrap_existing_links(ATTACK_MAP_RE.sub(hold, raw))
+    cleaned, removed = unwrap_existing_links(HELD_RE.sub(hold, raw))
     masked, placeholders = mask_skip_zones(cleaned)
     linked, linked_words = link_text_segments(masked, patterns, key_to_slug, href_prefix)
     final = re.sub(r"\x00M(\d+)\x00", lambda m: held[int(m.group(1))], unmask(linked, placeholders))

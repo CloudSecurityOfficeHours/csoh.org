@@ -125,9 +125,10 @@ CONTAINER = BLOCK | {'ul', 'ol', 'dl', 'dt', 'div', 'section', 'article', 'aside
 # Tags that never take a closing tag (HTML void elements and SVG shapes), so elements() does not wait for one.
 VOID = {'br', 'img', 'wbr', 'input', 'source', 'hr', 'meta', 'link', 'col', 'area', 'embed', 'track', 'path',
         'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'stop', 'use'}
-# Regions no pass enters: the two generated blocks (between their marker comments), scripts, <pre>, SVG, styles and
+# Regions no pass enters: the generated blocks (between their marker comments), scripts, <pre>, SVG, styles and
 # blockquotes.
 PROTECTED = [r'<!--\s*SESSION_BLOCK_START.*?SESSION_BLOCK_END\s*-->', r'<!--\s*QUOTES_START.*?QUOTES_END\s*-->',
+             r'<!--\s*([\w-]+):start\s*-->.*?<!--\s*\1:end\s*-->',
              r'<script\b.*?</script>', r'<pre\b.*?</pre>', r'<svg\b.*?</svg>', r'<style\b.*?</style>',
              r'<blockquote\b.*?</blockquote>']
 # Page chrome. extract skips an element whose class matches, with everything inside it.

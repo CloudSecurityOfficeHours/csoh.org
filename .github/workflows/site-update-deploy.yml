@@ -504,6 +504,25 @@ jobs:
             echo "Meetings search index changes committed"
           fi
 
+      # Copy this week's cloud headlines from news.html into the archive page
+      # and drop the ones past its cut-off. It reads two committed files and
+      # no network. It lives here, not in update-news.yml, because that job
+      # may hand over three files and no more. This is before the sitemap
+      # step, which reads each file's commit date.
+      - name: Update the news archive
+        run: |
+          python3 tools/sync_news_archive.py
+          if git diff --quiet -- news-archive.html; then
+            echo "No archive changes to commit"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add news-archive.html
+            git commit -m "chore: update the news archive [skip ci]"
+            git push || (git pull --rebase origin main && git push)
+            echo "News archive changes committed"
+          fi
+
       # Refresh the <lastmod> dates in sitemap.xml from each file's git
       # commit date. Search engines use these to decide what to re-crawl.
       - name: Refresh sitemap lastmod dates

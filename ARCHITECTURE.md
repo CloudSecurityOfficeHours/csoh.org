@@ -97,19 +97,20 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 - **Entry points:** `index.html`, `search.html`, `403.html`, `404.html`
 - **Foundations:** `what-is-cloud-security.html`, `shared-responsibility-model.html`, `cloud-security-best-practices.html`, `vendor-landscape.html`, `glossary.html`, `topics.html`, `faq.html`
 - **Tool-category comparisons:** `cspm-vs-cnapp.html`, `cspm-vs-cwpp.html`, `cnapp-vs-xdr.html`, `cnapp-to-ai-app.html`
-- **Platform topics:** `containers.html`, `kubernetes.html`, `serverless.html`, `service-mesh-security.html`, `ci-cd.html`, `landing-zones.html`
+- **Platform topics:** `containers.html`, `kubernetes.html`, `serverless.html`, `service-mesh-security.html`, `ci-cd.html`, `software-supply-chain.html`, `landing-zones.html`
 - **Security domains:** `iam.html`, `cloud-logging.html`, `working-a-finding.html`, `non-human-identity.html`, `human-risk.html`, `zero-trust.html`, `network-security.html`, `data-security.html`, `vulnerability-management.html`, `api-security.html`, `saas-security.html`, `backup-dr.html`, `threat-modeling.html`
 - **Detection, response and offense:** `cloud-soc.html`, `detection-engineering.html`, `incident-response.html`, `cloud-pentesting.html`, `threat-research.html`, `ctfs.html`
-- **Breach kill chains:** `breach-timeline.html` (the index), `breach-lessons.html`, `breach-kill-chain-decks.html`, `cloud-breach-year-in-review.html`, `cloud-breach-year-in-review-2021-2022.html`, `cloud-breach-year-in-review-2023.html`, `cloud-breach-year-in-review-2024.html`, `cloud-breach-year-in-review-2025.html`, `cloud-breach-year-in-review-2026.html`, `kevin-mitnick.html`
-- **Governance and AI:** `grc.html`, `compliance-frameworks.html`, `ai-learning.html`, `ai-ml-security.html`, `mcp-security.html`
+- **Breach kill chains:** `breach-timeline.html` (the index), `breach-lessons.html`, `breach-kill-chain-index.html` (by platform, actor and technique), `breach-kill-chain-decks.html`, `cloud-breach-year-in-review.html`, `cloud-breach-year-in-review-2021-2022.html`, `cloud-breach-year-in-review-2023.html`, `cloud-breach-year-in-review-2024.html`, `cloud-breach-year-in-review-2025.html`, `cloud-breach-year-in-review-2026.html`, `kevin-mitnick.html`
+- **Governance and AI:** `grc.html`, `compliance-frameworks.html`, `cloud-security-metrics.html`, `ai-learning.html`, `ai-ml-security.html`, `mcp-security.html`
 - **Per-cloud hubs:** `aws-security.html`, `azure-security.html`, `gcp-security.html`, `cloud-security-comparison.html`
 - **Careers:** `cloud-security-careers.html`, `learning-path.html`, `breaking-into-cloud-security.html`, `what-breaking-into-cloud-security-really-takes.html`, `cloud-security-degree-programs.html`, `cloud-security-certifications.html`, `cloud-security-home-lab.html`, `cloud-security-how-to.html`, `cloud-security-interview-questions.html`, `cloud-security-resume-guide.html`, `cloud-security-reading-list.html`, `cloud-security-portfolio-projects.html`
-- **Career roles:** `cloud-security-engineer.html`, `cloud-security-architect.html`, `cloud-security-platform-engineer.html`, `cloud-security-appsec-engineer.html`, `cloud-security-cnapp-analyst.html`, `cloud-security-iam-architect.html`, `cloud-security-detection-engineer.html`, `cloud-security-incident-responder.html`, `cloud-security-penetration-tester.html`, `cloud-security-grc-engineer.html`, `cloud-security-sales-engineer.html`, `cloud-security-customer-success-engineer.html`
+- **Certification study guides:** `study-guide-ccsk.html`, `study-guide-ccsp.html`, `study-guide-aws-security-specialty.html`, `study-guide-azure-security-engineer.html`, `study-guide-google-cloud-security-engineer.html`, `study-guide-cks.html`
+- **Career roles:** `cloud-security-engineer.html`, `cloud-security-architect.html`, `cloud-security-platform-engineer.html`, `cloud-security-appsec-engineer.html`, `cloud-security-cnapp-analyst.html`, `cloud-security-iam-architect.html`, `cloud-security-soc-analyst.html`, `cloud-security-detection-engineer.html`, `cloud-security-incident-responder.html`, `cloud-security-penetration-tester.html`, `cloud-security-grc-engineer.html`, `cloud-security-ai-security-engineer.html`, `cloud-security-leader.html`, `cloud-security-sales-engineer.html`, `cloud-security-customer-success-engineer.html`
 - **Community:** `sessions.html`, `calendar.html`, `countdown.html`, `speakers.html`, `present.html`, `community.html`, `mentorship.html`, `conferences.html`, `presentations.html`, `meetings.html` (the recap index), `chat-resources.html`
 - **Session digests:** `what-practitioners-think.html` (the hub), `what-practitioners-think-about-ai-security.html`, `what-practitioners-think-about-security-regulation.html`, `what-practitioners-think-about-supply-chain-security.html`, `what-practitioners-think-about-vulnerability-management.html`, `what-practitioners-think-about-security-conferences.html`, `what-practitioners-think-about-human-risk.html`, `what-practitioners-think-about-identity.html`
-- **Resources and news:** `resources.html` (a generated hub with no cards of its own), `resources-ctf-challenges.html`, `resources-labs-training.html`, `resources-security-tools.html`, `resources-certifications.html`, `resources-ai-security.html`, `resources-job-search.html`, `resources-newsletters.html`, `resources-github-projects.html`, `news.html` (regenerated every few hours), `rss.html`
+- **Resources and news:** `resources.html` (a generated hub with no cards of its own), `resources-ctf-challenges.html`, `resources-labs-training.html`, `resources-security-tools.html`, `resources-certifications.html`, `resources-ai-security.html`, `resources-job-search.html`, `resources-newsletters.html`, `resources-github-projects.html`, `news.html` (regenerated every few hours), `news-archive.html` (its older headlines, by month), `whats-new.html` (new pages on this site), `rss.html`
 - **Behind the scenes:** `cloud-deployment.html`, `github-actions.html`, `terraform.html`, `version-control.html`, `how-csoh-org-is-secured.html`, `contribute.html`, `contribute-resources.html`
-- **About and policy:** `about.html`, `about-shawn-nunley.html`, `code-of-conduct.html`, `privacy.html`, `security-policy.html`, `google66d489593949bd4c.html` (a Search Console ownership token, not content)
+- **About and policy:** `about.html`, `about-shawn-nunley.html`, `code-of-conduct.html`, `privacy.html`, `security-policy.html`, `how-we-research.html` (where facts come from and how to report an error), `accessibility.html`, `google66d489593949bd4c.html` (a Search Console ownership token, not content)
 
 ### Page directories
 
@@ -118,7 +119,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 | `breaches/` | <!--count:breaches-->83<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
 | `breaches/beginner/` | Beginner versions of the kill chains, one per chain, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
 | `meetings/` | <!--count:meetings-->127<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. A recap still in its pull request also has a source file, `meetings/src/YYYY-MM-DD.md`, which is where it is edited: `tools/rebuild_recaps.py` renders the page and everything generated from it. Markdown is not published. |
-| `howto/` | <!--count:howto_guides-->25<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
+| `howto/` | <!--count:howto_guides-->29<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |
 | `homelab/` | Command-line home lab walk-throughs. `cloud-security-home-lab.html` is the overview. |
 
@@ -141,7 +142,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 
 | Path | What it is |
 |---|---|
-| `feed.xml`, `recaps.xml` | The news feed (written by `update_news.py`) and the recap feed (written by `tools/generate_recaps_rss.py`). |
+| `feed.xml`, `recaps.xml`, `whats-new.xml` | The news feed (written by `update_news.py`), the recap feed (written by `tools/generate_recaps_rss.py`) and the feed of new pages on this site (written by `tools/sync_whats_new.py`). |
 | `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json` | Files for crawlers, language models and browsers. |
 | `search-index.json`, `meetings-search-index.json`, `resources-index.json` | Generated search indexes. The deploy rebuilds them, so do not edit them. |
 | `glossary-usage.json` | The glossary's "Used on N pages" lists, written by `tools/sync_glossary_usage.py`. Commit it with `glossary.html`. |

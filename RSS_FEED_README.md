@@ -6,7 +6,7 @@ RSS (Really Simple Syndication) is a way to get updates from websites delivered 
 
 ## Our Feed URLs
 
-CSOH publishes two feeds. Subscribe to either or both.
+CSOH publishes three feeds. Subscribe to any of them.
 
 **Cloud security news:**
 
@@ -24,7 +24,15 @@ https://csoh.org/recaps.xml
 
 One item per Friday session: a topic-by-topic summary of what the community actually discussed, linking to the full recap on the site. Each item carries the session's topic tags (AI, Vulnerabilities, Supply Chain, and so on) as RSS categories, so you can filter in your reader. This is the lower-volume feed: roughly one item a week, versus several a day on the news feed.
 
-Everything below applies to both feeds; substitute whichever URL you want.
+**New on this site:**
+
+```
+https://csoh.org/whats-new.xml
+```
+
+New kill chains, guides, how-tos and labs on csoh.org, newest first. The same list is on the [What's New page](https://csoh.org/whats-new.html).
+
+Everything below applies to all three feeds; substitute whichever URL you want.
 
 ## Getting Started (3 Steps)
 
@@ -186,14 +194,15 @@ That's normal: feed URLs are meant to be opened in a feed reader, not a browser.
 
 ## Where the Feeds Come From
 
-This part is for people working on the site. Both files are generated, so a hand edit to either is overwritten the next time its script runs.
+This part is for people working on the site. All three files are generated, so a hand edit to any of them is overwritten the next time its script runs.
 
 | Feed | Written by | When |
 |------|------------|------|
 | `feed.xml` | `update_news.py`, in the same run that rewrites `news.html`, so the feed and the page list the same articles | Every 3 hours, by the workflow `.github/workflows/update-news.yml`. Guide: [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md) |
 | `recaps.xml` | `tools/generate_recaps_rss.py`, from the recap cards on `meetings.html`. It keeps the newest recaps, up to the `MAX_ITEMS` set in that script | Each time a recap is published. `tools/add_meeting.py` runs it, and the weekly workflow `.github/workflows/publish-recaps.yml` publishes through that tool, in a pull request that a person reviews and merges. Guide: [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) |
+| `whats-new.xml` | `tools/sync_whats_new.py`, from the publication date on each page | Run by hand when a page is added. `validate-html.yml` fails a pull request that forgets it |
 
-The page that presents the feeds to visitors is [rss.html](https://csoh.org/rss.html). It gives both feed URLs, explains what RSS is, walks through subscribing and lists a few feed readers.
+The page that presents the feeds to visitors is [rss.html](https://csoh.org/rss.html). It gives the feed URLs, explains what RSS is, walks through subscribing and lists a few feed readers.
 
 ## About Cloud Security Office Hours
 

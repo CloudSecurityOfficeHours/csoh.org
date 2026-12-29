@@ -118,6 +118,8 @@ CARD_PAGES: set[str] = {
 # emit_card_docs() adds the per-card entries on top of it.
 PAGE_LEVEL_ONLY: set[str] = {
     "news.html",
+    "news-archive.html",
+    "whats-new.html",
     "meetings.html",
     "presentations.html",
     "chat-resources.html",
@@ -148,6 +150,9 @@ TYPE_TAGS: dict[str, str] = {
     "privacy.html": "site",
     "code-of-conduct.html": "site",
     "security-policy.html": "site",
+    "accessibility.html": "site",
+    "how-we-research.html": "site",
+    "whats-new.html": "site",
     "contribute.html": "site",
     "github-actions.html": "site",
     "cloud-deployment.html": "site",
@@ -219,6 +224,10 @@ DROP_BLOCKS = [
     # first </div>: inside a box, the field's own divs would otherwise end
     # that match early and leave the box's list of sections in the text.
     re.compile(r"<!-- page-finder -->.*?<!-- /page-finder -->", re.DOTALL),
+    # The kill chain block on topic pages (tools/sync_kill_chain_index.py). It
+    # names five companies on each page it is stamped on, and a search for one
+    # of them should find that breach, not thirty topic pages.
+    re.compile(r"<!-- kill-chains:start -->.*?<!-- kill-chains:end -->", re.DOTALL),
     re.compile(
         r'<div\b[^>]*class=["\'][^"\']*\btoc\b[^"\']*["\'][^>]*>.*?</div>',
         re.DOTALL | re.IGNORECASE,

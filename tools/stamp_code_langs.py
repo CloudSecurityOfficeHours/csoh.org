@@ -104,6 +104,8 @@ SHELL_CMDS = (
 # removed. Editing a block changes its key, so its entry here stops applying
 # and the run fails until the entry is given the new key or removed.
 OVERRIDES: dict[str, str] = {
+    # Shell variables set before a command: the first line has no verb to match.
+    'c183637832fa': 'bash',    # KEY_ID and SINCE on howto/leaked-aws-key.html
     # Genuine regular-expression samples on the regex guide. No heuristic can
     # separate these from shell without also mislabelling real scripts.
     'e26018153a7a': 'regex',   # the three too-broad / too-narrow URL patterns
