@@ -34,6 +34,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import datetime
 import html as htmllib
 import re
 from collections.abc import Mapping, Sequence
@@ -44,9 +45,26 @@ from dataclasses import dataclass
 class Entry:
     target: str  # id of the card the entry links
     title: str   # plain text, unescaped
-    year: str    # four digits, or "" when the card gives none
+    year: str    # the year to list it under: four digits, or "" for none
     href: str = ""      # where the entry goes; "" links the card itself
     alt_href: str = ""  # the technical page, linked beside the entry's name
+
+
+REPORTED_RE = re.compile(r'\bdata-reported="([^"]*)"')
+
+
+def reported_date(attrs: str) -> str:
+    """The card's `data-reported` date as YYYY-MM-DD, or "" when the tag has
+    none or it is not a real date in that form. `attrs` is the card's opening
+    tag, or the attributes in it."""
+    m = REPORTED_RE.search(attrs)
+    if not m or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", m.group(1)):
+        return ""
+    try:
+        datetime.date.fromisoformat(m.group(1))
+    except ValueError:
+        return ""
+    return m.group(1)
 
 
 def _text(s: str) -> str:
@@ -62,7 +80,7 @@ def group_by_year(entries: list[Entry], min_group: int = 3) -> list[tuple[str, l
 
     Walking down from the newest year, the first year with fewer than
     `min_group` entries opens one closing group that also takes every older
-    year ("2020 and earlier"), so a tail of one-incident years does not become
+    year ("2020 and earlier"), so a tail of one-entry years does not become
     a stack of one-line groups. A closing group of one year keeps that year as
     its label. Cards with no year come last, as "Undated"."""
     by_year: dict[str, list[Entry]] = {}
@@ -112,6 +130,7 @@ def render_finder(
     filter_label: str = "",
     synonyms: Mapping[str, str] | None = None,
     filter_selector: str = "",
+    order_note: str = "",
 ) -> list[str]:
     """The finder's lines, before indentation.
 
@@ -122,6 +141,8 @@ def render_finder(
     summary says "cryptographically".
     `synonyms` maps a folded word a reader might type to the folded term it
     should also find.
+
+    `order_note` is a sentence above the groups saying how they are ordered.
 
     The index is a <div> with the navigation role rather than a <nav>:
     style.css styles bare `nav ul` and `nav a` for the site header, and those
@@ -160,6 +181,8 @@ def render_finder(
         "    </div>",
         f'    <div class="card-finder-index" role="navigation" aria-label="{_attr(index_label)}">',
     ]
+    if order_note:
+        lines.append(f'        <p class="card-finder-order"><span class="no-glossary">{_text(order_note)}</span></p>')
     for group_label, members in group_by_year(entries, min_group):
         gid = f"{id_prefix}-{_slug(group_label)}"
         lines += [

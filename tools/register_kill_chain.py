@@ -2,7 +2,8 @@
 """
 Register every breach kill chain everywhere it must appear, and check it is.
 
-The cards on breach-timeline.html, in page order (newest incident first), are
+The cards on breach-timeline.html, in page order (most recently reported
+first, which tools/sync_breach_timeline_index.py keeps), are
 the single source of a chain's place. From them `--fix` writes the parts that
 follow from that order:
 

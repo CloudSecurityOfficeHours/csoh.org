@@ -5,7 +5,8 @@ Keep the card finder on breach-timeline.html in step with its breach cards.
 The timeline's cards are written by hand, one `<li class="breach-card">` per
 kill chain. This tool reads them and renders a card finder
 (tools/card_finder.py, card-finder.js) between the page's two marker
-comments: a search field and an index of every kill chain by incident year.
+comments: a search field and an index of every kill chain by the year it was
+first reported.
 Each entry opens the kill chain itself, not its card: the name links the
 beginner version, breaches/beginner/<slug>.html, with a "Technical" link to
 breaches/<slug>.html beside it. A chain with no beginner version has one link,
@@ -18,7 +19,18 @@ step until this tool runs.
     <!--breach-index:end-->
 
 An entry's name is the card title up to its first " - ", the part before the
-chain of stages. Entries follow the cards' order, newest incident first.
+chain of stages.
+
+Order: every card carries `data-reported="YYYY-MM-DD"`, the day the attack was
+first made public by anyone: the victim, a researcher, a vendor or the press.
+For a campaign it is the first report of the campaign, not of one victim's
+part in it. An outage notice that does not mention an attack does not count.
+This tool sorts the cards by that date, latest first, and the index follows
+them; cards that share a date keep the order they are in. It can be years
+after the attack, so it is separate from the `inc-year` badge, which is the
+incident's own year. tools/register_kill_chain.py and
+tools/sync_breach_deck_index.py take their order from the cards, so run them
+after this tool.
 
 Each card may carry an "Industries hit" line (tools/breach_industries.py,
 which has the vocabulary and the line's exact markup). The finder offers one
@@ -30,7 +42,7 @@ names no victim industry has none.
 A card that the index leaves out is one that searching cannot find, so
 `--check` (in validate-html.yml) fails when the finder is out of step with the
 cards (including its buttons), and also when a card has no id, no title or no
-kill chain link, two cards share an id, a card's industries line names an
+kill chain link, has no valid data-reported date or is out of date order, two cards share an id, a card's industries line names an
 unknown industry, repeats one, or is not in its exact form, or no cards can be
 read at all.
 
@@ -61,7 +73,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from breach_industries import INDUSTRIES, read_line, render_line, synonym_map  # noqa: E402
-from card_finder import Entry, group_by_year, render_finder, splice  # noqa: E402
+from card_finder import Entry, group_by_year, render_finder, reported_date, splice  # noqa: E402
 from sync_beginner_links import fix_links, has_beginner  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -76,12 +88,30 @@ CARD_RE = re.compile(r'<li\b([^>]*\bclass="breach-card"[^>]*)>(.*?)</li>', re.S)
 ID_RE = re.compile(r'\bid="([^"]+)"')
 TITLE_RE = re.compile(r'<h2\b[^>]*\bclass="breach-card-title"[^>]*>(.*?)</h2>', re.S)
 CHAIN_HREF_RE = re.compile(r'\bhref="breaches/(?:beginner/)?([a-z0-9][a-z0-9-]*)\.html"')
+
+# The incident's own year. register_kill_chain.py reads it; the index does not.
 YEAR_RE = re.compile(r'<span\b[^>]*\bclass="inc-year"[^>]*>\s*(\d{4})\s*</span>')
 
 
 def plain(fragment: str) -> str:
     """Tags stripped, entities decoded, whitespace collapsed."""
     return " ".join(htmllib.unescape(re.sub(r"<[^>]+>", "", fragment)).split())
+
+
+def sort_cards(page_html: str) -> str:
+    """page_html with its cards in order of data-reported, latest first. Cards
+    that share a date keep their order, and whatever sits between two cards
+    stays where it is. Unchanged when any card has no valid date, which
+    `collect` reports."""
+    cards = list(CARD_RE.finditer(page_html))
+    if not all(reported_date(m.group(1)) for m in cards):
+        return page_html
+    ordered = sorted(cards, key=lambda m: reported_date(m.group(1)), reverse=True)
+    out, pos = [], 0
+    for slot, card in zip(cards, ordered):
+        out += [page_html[pos:slot.start()], card.group(0)]
+        pos = slot.end()
+    return "".join(out) + page_html[pos:]
 
 
 def collect(page_html: str, root: Path) -> tuple[list[Entry], list[str], list[str], list[str]]:
@@ -109,14 +139,17 @@ def collect(page_html: str, root: Path) -> tuple[list[Entry], list[str], list[st
             findings.append(f"{where}: has no breach-card-title")
             continue
         name = plain(title.group(1)).split(" - ", 1)[0].strip()
-        year = YEAR_RE.search(body)
+        reported = reported_date(attrs)
+        if not reported:
+            findings.append(f'{where}: has no valid data-reported="YYYY-MM-DD", the day the attack was first '
+                            "made public, so it cannot be put in order")
         chain = CHAIN_HREF_RE.search(body)
         if not chain:
             findings.append(f"{where}: links no kill chain page, so the index has nowhere to send a reader")
             continue
         technical = f"breaches/{chain.group(1)}.html"
         beginner = f"breaches/beginner/{chain.group(1)}.html" if has_beginner(root, chain.group(1)) else ""
-        entries.append(Entry(cid.group(1), name, year.group(1) if year else "",
+        entries.append(Entry(cid.group(1), name, reported[:4],
                              beginner or technical, technical if beginner else ""))
         labels, line_findings = read_line(body)
         findings += [f"{where}: {f}" for f in line_findings]
@@ -140,6 +173,7 @@ def render_region(entries: list[Entry], industries: list[str]) -> list[str]:
         label="Search the kill chains",
         placeholder="Search by company, actor, technique or industry",
         index_label="Kill chain index",
+        order_note="Newest first, by the date each attack was first reported.",
         noun="kill chain",
         nouns="kill chains",
         text_selector=".breach-card-meta, .breach-card-title, .breach-card-summary, .industries-hit",
@@ -157,20 +191,23 @@ def sync(root: Path, check: bool) -> int:
     except OSError as e:
         print(f"FINDING: {e}")
         return 1
-    entries, findings, industries, untagged = collect(raw, root)
+    ordered = sort_cards(raw)
+    entries, findings, industries, untagged = collect(ordered, root)
     for f in findings:
         print(f"FINDING: {f}")
     if untagged:
         # Not a finding: a chain whose page names no victim industry has no line.
         print(f"note: {len(untagged)} card(s) have no industries line: {', '.join(untagged)}")
     try:
-        new = splice(raw, START, END, render_region(entries, industries), PAGE)
+        new = splice(ordered, START, END, render_region(entries, industries), PAGE)
     except ValueError as e:
         print(f"FINDING: {e}")
         return 1
     if new == raw:
         print(f"{PAGE}: kill chain index up to date ({len(entries)} listed)")
     elif check:
+        if ordered != raw:
+            print(f"FINDING: {PAGE}: the cards are not in order of data-reported, latest first")
         print(f"FINDING: {PAGE}: the kill chain index is out of step with the cards; "
               "run python3 tools/sync_breach_timeline_index.py")
         findings.append("stale")
@@ -182,12 +219,14 @@ def sync(root: Path, check: bool) -> int:
 
 # --- self-test -------------------------------------------------------------
 
-def _card(cid: str | None, year: str, title: str, industries: str | list[str] | None = None) -> str:
-    """A card as the timeline writes it. `industries` is a list for a
+def _card(cid: str | None, year: str, title: str, industries: str | list[str] | None = None,
+          reported: str | None = None) -> str:
+    """A card as the timeline writes it, first reported on January 1 of
+    `year` unless `reported` gives a date. `industries` is a list for a
     canonical line, or a string of raw markup for a planted bad one."""
     id_attr = f' id="{cid}"' if cid else ""
     line = render_line(industries) + "\n" if isinstance(industries, list) else (industries or "")
-    return (f'<li class="breach-card"{id_attr}>\n<a class="breach-card-link" href="breaches/{cid}.html">\n'
+    return (f'<li class="breach-card"{id_attr} data-reported="{reported or year + "-01-01"}">\n<a class="breach-card-link" href="breaches/{cid}.html">\n'
             f'<div class="breach-card-meta"><span class="inc-year">{year}</span></div>\n'
             f'<h2 class="breach-card-title">{title}</h2>\n<p class="breach-card-summary">x</p>\n'
             f'{line}</a>\n</li>\n')
@@ -268,6 +307,38 @@ def self_test() -> int:
         (root / PAGE).write_text("<main></main>\n", encoding="utf-8")
         expect(sync(root, check=False) == 1, "a page without the markers is a finding")
 
+    # Order: the cards are sorted by data-reported, and a card whose attack
+    # was reported in a later year than it happened is listed under the later.
+    with tempfile.TemporaryDirectory() as t:
+        root = Path(t)
+        divider = '<li class="breach-divider">photo</li>\n'
+        page = _page(_card("late", "2023", "Late - S", reported="2024-02-01") + divider
+                     + _card("tie1", "2024", "T1 - S", reported="2024-06-05")
+                     + _card("tie2", "2024", "T2 - S", reported="2024-06-05")
+                     + _card("top", "2024", "Top - S", reported="2024-12-05"))
+        (root / PAGE).write_text(page, encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = sync(root, check=True)
+        expect(code == 1 and "not in order of data-reported" in out.getvalue(), "cards out of date order fail --check")
+        expect(sync(root, check=False) == 0, "a rewrite sorts the cards")
+        done = (root / PAGE).read_text(encoding="utf-8")
+        want = ["top", "tie1", "tie2", "late"]
+        expect(re.findall(r'class="breach-card" id="(\w+)"', done) == want
+               and re.findall(r'data-finder-card="(\w+)"', done) == want,
+               "cards and index run latest report first, and cards sharing a date keep their order")
+        expect(done.index('id="top"') < done.index("breach-divider") < done.index('id="tie1"'),
+               "what sits between two cards stays in its place")
+        expect(sorted(CARD_RE.findall(done)) == sorted(CARD_RE.findall(page)), "sorting changes no card")
+        expect("2023</span></p>" not in done, "the index year is the report's, not the incident's")
+        expect(sync(root, check=True) == 0, "--check passes once sorted")
+        for bad in ("", "2024-13-01", "June 2024", "2024-6-5"):
+            (root / PAGE).write_text(page.replace('data-reported="2024-12-05"', f'data-reported="{bad}"'),
+                                     encoding="utf-8")
+            expect(sync(root, check=False) == 1, f"data-reported={bad!r} is a finding")
+        (root / PAGE).write_text(page.replace(' data-reported="2024-12-05"', ""), encoding="utf-8")
+        expect(sync(root, check=False) == 1, "a card with no data-reported is a finding")
+
     # Industries: read from each card's line, offered as buttons, and
     # validated. Cards here: Finance on one, Crypto and Finance on another,
     # none on a third.
@@ -313,7 +384,7 @@ def self_test() -> int:
                "an out-of-order line is a finding that names the card")
 
     # A card with other attributes, in another order, is still read.
-    entries, _, _, _ = collect('<li data-x="1" id="q" class="breach-card"><span class="inc-year">2023</span>'
+    entries, _, _, _ = collect('<li data-x="1" id="q" data-reported="2023-05-01" class="breach-card">'
                                '<h2 data-y="2" class="breach-card-title">Q - S</h2>'
                                '<a href="breaches/beginner/q1.html">x</a></li>', Path("/nonexistent"))
     expect(entries == [Entry("q", "Q", "2023", "breaches/q1.html")], "cards with other attributes are still read")
