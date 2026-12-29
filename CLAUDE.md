@@ -197,7 +197,18 @@ applied by `tools/stage_site.sh`.
 The filter is a deny-list: anything no rule names is published. nginx also
 refuses the same kinds of file at request time. On a correct build those rules
 match nothing in the image; they are the second lock if the filter is ever
-loosened by mistake, so keep them in step with it.
+loosened by mistake, so keep them in step with it. A rule added to the filter
+needs its twin in `nginx.conf`.
+
+Check that nginx refuses everything the filter drops (needs Docker; no
+workflow runs it):
+
+```sh
+python3 tools/check_nginx_lock.py; echo "want 0: $?"
+```
+
+Control: copy `nginx.conf`, delete the `location = /Dockerfile` block from the
+copy, and pass it as `--config`. The run must exit 1 and name `/Dockerfile`.
 
 Check that the image and the staged set are the same files (needs Docker):
 
@@ -1065,9 +1076,11 @@ ordering bug. So `terraform apply` never changes live headers. Shawn applies
 header edits in the dashboard, or drops the `lifecycle` block for one apply.
 
 `tools/check_edge_headers.py` compares the header pairs in `rules.tf` with what
-the site serves, and `purge-cloudflare` fails the deploy on drift. Run
-`python3 tools/check_edge_headers.py` (or `--url <origin>`). Delete it after the
-v5 provider upgrade removes `ignore_changes`.
+the site serves, and `purge-cloudflare` fails the deploy on drift at the edge,
+at the CloudFront origin and at the Cloud Run origin. Run
+`python3 tools/check_edge_headers.py` (or `--url <origin>`). After the v5
+provider upgrade removes `ignore_changes`, the edge run can go. Keep the two
+origin runs: nothing else compares what those origins serve with `rules.tf`.
 
 Header values live in three places that must agree: `rules.tf` (edge),
 `infra/terraform/aws/cloudfront.tf` (`aws_cloudfront_response_headers_policy.security`,

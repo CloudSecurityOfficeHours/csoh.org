@@ -1152,6 +1152,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `check_pagespeed.py` | Google PageSpeed Insights, mobile and desktop. Writes a scorecard row | [README](tools/CHECK_PAGESPEED_README.md) |
 | `check_lighthouse.py` | Lighthouse SEO / a11y / perf threshold check | [README](tools/CHECK_LIGHTHOUSE_README.md) |
 | `check_edge_headers.py` | Asserts the live security headers match `rules.tf`. The Cloudflare ruleset ignores changes to its rules after creation, so Terraform cannot catch drift | [README](tools/CHECK_EDGE_HEADERS_README.md) |
+| `check_nginx_lock.py` | Asserts that `nginx.conf` refuses every file `tools/site-publish.filter` drops, and serves what it publishes. Makes a sample path from each filter rule, lets rsync and the real filter decide which are dropped, then requests them all from nginx in Docker. Run by hand after changing either file; no workflow runs it | docstring |
 | `check_robots_parity.py` | Asserts the live `robots.txt` matches the repo, catching an edge-injected managed `robots.txt`. The last job of the deploy runs it against the edge and each origin | [README](tools/CHECK_ROBOTS_PARITY_README.md) |
 | `check_reading_list_staleness.py` | Flags reading-list sources that stopped publishing | [README](tools/CHECK_READING_LIST_STALENESS_README.md) |
 | `check_meeting_staleness.py` | Flags a stalled meeting-recap cadence | docstring |
@@ -1375,7 +1376,7 @@ would resolve to the same commit and every date would come back identical, a
 plausible wrong answer and not an error. It stays in housekeeping, where the
 clone is already deep, and its output ships with the next deploy.
 
-**News updates** are handled by a separate scheduled workflow (`update-news.yml`) that runs every 3 hours and creates a PR with new articles. Once merged, the housekeeping workflow runs against the new content, and `deploy.yml` ships it.
+**News updates** are handled by a separate scheduled workflow (`update-news.yml`) that runs every 3 hours and creates a PR with new articles. Once merged, the housekeeping workflow runs against the new content, and `deploy.yml` ships it. It runs as two jobs: `fetch-feeds` reads the feeds and holds no secret, and `open-pr` takes `news.html`, `feed.xml` and `sitemap.xml` from it by name and opens the pull request. Why is in [SECURITY.md](SECURITY.md#outside-content-with-no-model-update-newsyml-and-normalize-urlsyml).
 
 ### Standalone URL Normalization Workflow
 
@@ -1390,6 +1391,7 @@ Housekeeping runs the URL normalization on each push that changes site files and
   - Upgrades HTTP links to HTTPS
   - Rewrites a link that redirects permanently (301 or 308) to the address it ends on
 - **Output:** Creates a PR with a detailed report of all changes, left un-approved for a human to review and merge
+- **Two jobs:** `normalize` requests the links and holds no secret. `open-pr` takes the rewritten root pages from it and opens the pull request, for the reason given in [SECURITY.md](SECURITY.md#outside-content-with-no-model-update-newsyml-and-normalize-urlsyml)
 
 **Full docs:** See [tools/UPDATE_SRI_README.md](tools/UPDATE_SRI_README.md), [tools/GENERATE_PREVIEW_README.md](tools/GENERATE_PREVIEW_README.md), [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md), and [tools/CHECK_URL_SAFETY_README.md](tools/CHECK_URL_SAFETY_README.md)
 
@@ -1421,7 +1423,7 @@ the reason it needs to ship.
 - **publish-aws:** assumes an IAM role via OIDC, skips objects whose MD5 already matches the S3 ETag (`tools/prepare_s3_sync.py`), then `aws s3 sync --delete` to the private bucket, and invalidates CloudFront. Assets still upload before HTML.
 - **publish-azure:** logs in via an Entra federated credential (OIDC), `az storage blob sync` into the `$web` static-website container.
 - **publish-gcp:** builds the `Dockerfile` (a digest-pinned nginx alpine-slim image + `apk upgrade`), Trivy-scans (fails on fixable HIGH/CRITICAL), pushes the image to Artifact Registry, and deploys a Cloud Run revision pinned to the image digest. The scan runs **before** the push and the deploy, so a failing image is never published. When the commit's image is already in Artifact Registry (a commit promoted from QA, or a re-run), the job pulls that image, scans it and deploys it without building again. Auth is Workload Identity Federation, with no stored key.
-- **purge-cloudflare:** runs only after all three origins are updated, clears the edge cache, then asserts the live site back against the repo. It re-derives every versioned asset's SRI hash from what the edge and each of the three origins serve, runs [`tools/check_edge_headers.py`](tools/check_edge_headers.py) to compare the security headers at the edge and at the CloudFront origin against `infra/terraform/cloudflare/rules.tf`, and checks the `robots.txt` served by the edge and by each origin against the repo ([`tools/check_robots_parity.py`](tools/check_robots_parity.py)). Any mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` cleanly and ship nothing.
+- **purge-cloudflare:** runs only after all three origins are updated, clears the edge cache, then asserts the live site back against the repo. It re-derives every versioned asset's SRI hash from what the edge and each of the three origins serve, runs [`tools/check_edge_headers.py`](tools/check_edge_headers.py) to compare the security headers at the edge, at the CloudFront origin and at the Cloud Run origin against `infra/terraform/cloudflare/rules.tf`, and checks the `robots.txt` served by the edge and by each origin against the repo ([`tools/check_robots_parity.py`](tools/check_robots_parity.py)). Any mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` cleanly and ship nothing.
 
 Every cloud uses **keyless OIDC**: there are no long-lived cloud credentials in the repo, and each cloud's trust is pinned to an exact `sub` claim naming a GitHub environment, so a job without `environment: production` cannot authenticate at all. Non-secret resource IDs come from repo Variables (see [infra/README.md](infra/README.md)).
 
