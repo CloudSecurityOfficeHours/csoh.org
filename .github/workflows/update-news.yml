@@ -99,15 +99,25 @@ concurrency:
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
-# One job: refresh the feeds, and if anything changed open (and maybe
-# auto-approve + auto-merge) a PR.
+# Two jobs. `fetch-feeds` reads the feeds and rewrites the three files, and
+# holds no credential that can write. `open-pr` takes those three files, opens
+# the pull request, and approves and merges it when the change is news only.
 # -----------------------------------------------------------------------------
 # A workflow is made of one or more "jobs". Each job runs on its own fresh
-# virtual machine and (unless told otherwise) in parallel with other jobs.
-# This workflow has just one job.
+# virtual machine, so nothing on the first job's disk or in its memory exists
+# on the second's.
+#
+# WHY TWO JOBS. The feeds are outside content: anyone who controls one of the
+# feed hosts chooses the bytes update_news.py parses. The credentials that open
+# and approve the pull request can push to `main`. A runner holds every secret
+# its job names for the whole job, so a single job would put those credentials
+# on the machine that parses the feeds. Split this way, the machine that reads
+# the feeds has nothing worth taking, and the machine that holds the
+# credentials runs only fixed shell and prebuilt actions. Do not merge the two
+# jobs, and do not name a secret in `fetch-feeds`.
 jobs:
-  # `update-news` is this job's internal id (used to reference it elsewhere).
-  update-news:
+  # `fetch-feeds` is this job's internal id (used to reference it elsewhere).
+  fetch-feeds:
     # `runs-on` picks the type of throwaway machine GitHub spins up for the
     # job. `ubuntu-latest` = a fresh, current Ubuntu Linux VM, wiped after.
     runs-on: ubuntu-latest
@@ -116,75 +126,38 @@ jobs:
     # concurrency lock, blocks everything queued behind it for the same
     # six. Sized to the work, not to the worst case imaginable.
     timeout-minutes: 15
+    # `outputs:` publishes values from this job's steps so the next job can
+    # read them as needs.fetch-feeds.outputs.<name>. Jobs share nothing else.
+    outputs:
+      has_changes: ${{ steps.changes.outputs.has_changes }}
+      only_news_files: ${{ steps.changes.outputs.only_news_files }}
 
     # `steps` are the ordered list of actions the job performs, top to bottom,
     # on that same machine. Each step is either a `run:` (a shell command we
     # write) or a `uses:` (a prebuilt action we borrow) - explained inline.
     steps:
-      # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
-      # App. The App holds contents, pull-requests and workflows write on this
-      # repo only, and it is on the bypass list of the ruleset that protects
-      # `main`. The token minted here asks for less (see the `permission-*`
-      # inputs below), so it cannot change a workflow file. It can still push
-      # to `main` for as long as it lives, so treat it as a production
-      # credential. It is minted first because the checkout below clones with
-      # it, which means it is on this machine while update_news.py reads the
-      # feeds.
-      #
-      # The approval further down uses a second credential, CSOH_PAT, for two
-      # reasons: GitHub blocks self-approval, AND GitHub's auto-merge feature
-      # does NOT honor the ruleset bypass list for the approval requirement
-      # (with checks green and the App on bypass, auto-merge stays BLOCKED on
-      # REVIEW_REQUIRED). So a second identity approving the PR is the only
-      # way to drive auto-merge to completion.
+      # The fresh VM starts empty - it does NOT have our code. `actions/
+      # checkout` is the standard action that git-clones the repo onto the
+      # machine so later steps can see and edit the files.
       # `name` is just the step's label in the run log.
-      - name: Mint installation token
-        # `id` gives this step a handle so later steps can read its outputs -
-        # here, the minted token is reachable as steps.app-token.outputs.token.
-        id: app-token
+      - name: Checkout repository
         # `uses` runs a prebuilt, shareable action instead of our own shell.
         # The part after `@` pins it to one exact commit (a 40-char SHA), not
         # a moving tag like `v3` - so a compromised or retagged release can't
         # silently change what runs here. The `# vX.Y.Z` is just a human note
         # of which release that SHA corresponds to.
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         # `with:` passes named inputs to the action - like arguments to a
         # function. Each action documents which inputs it accepts.
         with:
-          # `${{ ... }}` is GitHub Actions' expression syntax: it gets
-          # evaluated and substituted before the step runs. `secrets.NAME`
-          # pulls an encrypted value stored in the repo/org settings - never
-          # printed in logs. These two feed the App its identity + key.
-          # `client-id` (the Iv23.* string from the App's settings page) -
-          # the older `app-id` (numeric App ID) was deprecated in v3.x.
-          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
-          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
-          # Ask for less than the App holds. Naming any `permission-*` input
-          # limits the token to the ones named: this job pushes one branch,
-          # opens a pull request from it and arms its auto-merge.
-          # Without the Workflows permission the token cannot carry a change
-          # to a file under .github/workflows/, so GitHub refuses a push that
-          # would.
-          permission-contents: write
-          permission-pull-requests: write
-
-      # The fresh VM starts empty - it does NOT have our code. `actions/
-      # checkout` is the standard action that git-clones the repo onto the
-      # machine so later steps can see and edit the files.
-      # Full clone using the App's installation token so the create-PR action
-      # below has push access. Unlike the auto-injected GITHUB_TOKEN, an App
-      # token CAN trigger downstream workflows on PRs it creates - which is
-      # why we don't just use the default token.
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          # Clone using the App token (from the previous step's output) rather
-          # than the default credential, so the later push has the right
-          # identity and access.
-          token: ${{ steps.app-token.outputs.token }}
+          # By default checkout saves the token it cloned with in a file
+          # under .git/, where every later step can read it. This job never
+          # pushes, so do not leave one there.
+          persist-credentials: false
           # `fetch-depth: 0` clones the FULL history. The default is a shallow
-          # 1-commit clone; the create-PR action needs full history to build a
-          # clean branch and diff.
+          # 1-commit clone. update_news.py finishes by running
+          # tools/update_sitemap.py, which dates each page from `git log`, and
+          # a shallow clone would give every page the date of that one commit.
           fetch-depth: 0
 
       # The runner doesn't have a guaranteed Python ready to use, so this
@@ -203,22 +176,19 @@ jobs:
         run: python3 update_news.py
 
       # Did the script change anything? And were the changes ONLY to the
-      # safe-to-auto-merge files? We use this to decide whether to enable
-      # auto-merge or require human review.
+      # three files it is meant to rewrite? The next job uses the answers to
+      # decide whether to open a pull request and whether to approve it.
       #
-      # Untracked files are included deliberately: peter-evans/create-pull-
-      # request commits EVERYTHING in the working tree, including brand-new
-      # files a plain `git diff` never lists - so a scope check that only
-      # looked at the diff could approve a PR carrying files it never saw.
-      # update_news.py rewrites three files that all already exist, so today
-      # a new file means the script did something unexpected, which is
-      # precisely the case this gate is for. (check-pagespeed.yml and
-      # run-seo-audit.yml use the identical pair of commands for the same
-      # reason.)
+      # Untracked files are included deliberately: a brand-new file never
+      # shows up in a plain `git diff`. update_news.py rewrites three files
+      # that all already exist, so a new file, or a change to any other file,
+      # means the script did something unexpected. Such a file goes no
+      # further than this machine (the upload below names its three files),
+      # and its presence turns off the automatic approval and merge.
       - name: Detect changed files
         # This step publishes two named "outputs" (has_changes, only_news_
-        # files). Later steps read them as steps.changes.outputs.<name> - the
-        # `changes` part is exactly this `id`.
+        # files). The job's `outputs:` block above passes them to the next
+        # job, which reads them as needs.fetch-feeds.outputs.<name>.
         id: changes
         # A `|` after `run:` starts a multi-line block: every indented line
         # below is one shell script, run top to bottom.
@@ -228,17 +198,14 @@ jobs:
           set -euo pipefail
           # `git diff --name-only` lists modified tracked files; `git ls-files
           # --others --exclude-standard` lists new untracked ones (--exclude-
-          # standard honors .gitignore, so ignored junk isn't counted). Run
-          # back to back inside one `$( )`, they are exactly the set the
-          # create-PR action would commit.
+          # standard honors .gitignore, so ignored junk isn't counted).
           files="$(git diff --name-only; git ls-files --others --exclude-standard)"
 
           # `[ -z "$files" ]` is true when the list is empty, i.e. the script
           # changed nothing. In that case record "no changes" and stop early.
           if [ -z "$files" ]; then
             # `$GITHUB_OUTPUT` is a temp file the runner gives each step.
-            # Appending `name=value` lines to it sets this step's outputs,
-            # which later steps read via steps.changes.outputs.<name>.
+            # Appending `name=value` lines to it sets this step's outputs.
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "only_news_files=false" >> "$GITHUB_OUTPUT"
             # `exit 0` ends the script successfully - nothing more to do.
@@ -247,32 +214,199 @@ jobs:
 
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
 
-          # Walk every changed file. If ANY file isn't in the allowed list,
-          # flip `only_allowed=false` and break - humans need to review it.
+          # Walk every changed file. Any file that is not one of the three
+          # flips `only_allowed` to false and is listed in the log.
           allowed="news.html feed.xml sitemap.xml"
           only_allowed=true
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case " $allowed " in
               *" $f "*) ;;                              # match - allowed
-              *) only_allowed=false; break ;;          # no match - not allowed
+              *) only_allowed=false; echo "  outside the three news files: $f" ;;
             esac
           done <<< "$files"
           if [ "$only_allowed" = "true" ]; then
             echo "only_news_files=true" >> "$GITHUB_OUTPUT"
           else
+            # `::warning::` is a GitHub Actions log command: the line shows
+            # as a yellow annotation on the run's summary page.
+            echo "::warning::update_news.py changed files other than news.html, feed.xml and sitemap.xml (listed above). They are not handed to the next job, and the pull request is left for a person."
             echo "only_news_files=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Open a PR with whatever the news script changed. The action handles
+      # Hand the three files to the next job as an "artifact": a bundle of
+      # files GitHub stores for the run, which another job can download. Jobs
+      # do not share a disk, so this is how files move between them.
+      #
+      # `path:` names the three files one by one. Do not replace the list with
+      # a folder or a wildcard. The list is half of what keeps every other
+      # file on this machine. The other half is the `open-pr` job, which
+      # copies the same three names out of the bundle and ignores the rest.
+      - name: Hand the news files to the next job
+        # `if:` is a condition - the step runs only when it evaluates true,
+        # otherwise it's skipped. (Output values are strings, hence 'true'.)
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          # The label the next job downloads the bundle by.
+          name: refreshed-news-files
+          path: |
+            news.html
+            feed.xml
+            sitemap.xml
+          # Fail here if none of the three is on disk, so the next job never
+          # downloads an empty bundle.
+          if-no-files-found: error
+          # The bundle is needed only for the minutes between the two jobs.
+          retention-days: 1
+
+  # `open-pr` is the second job. It runs on a fresh machine that never parsed
+  # a feed: its own checkout, its own copy of every action. From `fetch-feeds`
+  # it takes three files, by name, and the two outputs, and nothing else.
+  # Everything here is fixed shell and prebuilt actions, and this is the only
+  # place the write credentials exist.
+  open-pr:
+    # `needs:` makes this job wait for `fetch-feeds` and skip when it failed.
+    # It is also what lets the expressions below read
+    # `needs.fetch-feeds.outputs.<name>`.
+    needs: fetch-feeds
+    # Nothing changed means nothing to open, so this machine never starts and
+    # no token is minted.
+    if: needs.fetch-feeds.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    # Safety cap, as on the first job. This one copies three files and opens
+    # a pull request.
+    timeout-minutes: 10
+
+    steps:
+      # A second clone, on this machine. Both jobs of one run check out the
+      # commit the run started from, so the files rewritten in `fetch-feeds`
+      # are laid over the same versions they were rewritten from.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Do not leave a credential on disk. create-pull-request is handed
+          # the App token explicitly, further down.
+          persist-credentials: false
+          # Full history: the create-PR action builds its branch and diff
+          # from it.
+          fetch-depth: 0
+
+      # Download the bundle into the runner's temp folder, OUTSIDE the
+      # checkout. Nothing from the first job lands in the working tree until
+      # the next step copies it there by name.
+      - name: Fetch the refreshed files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: refreshed-news-files
+          # `runner.temp` is a scratch folder GitHub empties for every job.
+          path: ${{ runner.temp }}/proposed
+
+      # THIS STEP IS THE BOUNDARY BETWEEN THE TWO JOBS. KEEP THE LIST LITERAL.
+      #
+      # It copies three files, named here, from the bundle onto the checkout.
+      # The names come from this file, never from the bundle, so a bundle
+      # cannot choose where its contents land: a workflow file, a tool, or
+      # anything else in it is simply never read. A file that is missing, or
+      # that is not a plain file, fails the job before any token exists.
+      #
+      # What this does NOT do is judge what is inside the three files. That is
+      # the job of the checks the pull request runs before it can merge.
+      - name: Take the three news files and nothing else
+        # `env:` sets environment variables for this step. Passing the folder
+        # this way keeps the `${{ }}` expression out of the script text.
+        env:
+          PROPOSED: ${{ runner.temp }}/proposed
+        run: |
+          set -euo pipefail
+          # GITHUB_SHA is the commit this run started from. If this checkout
+          # were any other commit, the copied files could silently undo
+          # changes made to them since.
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::This checkout is not the commit the run started from, so the refreshed files may not fit it."
+            exit 1
+          fi
+          for page in news.html feed.xml sitemap.xml; do
+            src="$PROPOSED/$page"
+            # `-L` is true for a symbolic link and `-f` for a regular file. A
+            # link is refused so the copy can only ever read the bundle.
+            if [ -L "$src" ] || [ ! -f "$src" ]; then
+              echo "::error::$page is missing from the bundle, or is not a regular file."
+              exit 1
+            fi
+            # The `--` ends cp's options, so a path is never read as a flag.
+            cp -- "$src" "$page"
+          done
+          # Count anything else the bundle held. Only the count is printed:
+          # the names were chosen on the other machine and do not belong in
+          # this job's log.
+          total="$(find "$PROPOSED" -mindepth 1 ! -type d | wc -l)"
+          others=$((total - 3))
+          if [ "$others" -ne 0 ]; then
+            echo "::warning::The bundle held $others file(s) other than the three news files. They were not copied."
+          fi
+
+      # Is there anything to commit? `fetch-feeds` said so, but this job
+      # decides for itself from its own working tree, which now differs from
+      # the commit only where the three copied files do.
+      - name: Detect changed files
+        # `id` gives this step a handle so later steps can read its output as
+        # steps.changes.outputs.has_changes.
+        id: changes
+        run: |
+          set -euo pipefail
+          # `git diff --quiet` prints nothing and exits 0 when no tracked
+          # file differs from the commit, 1 when one does.
+          if git diff --quiet; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
+      # App. The App holds contents, pull-requests and workflows write on this
+      # repo only, and it is on the bypass list of the ruleset that protects
+      # `main`. The token minted here asks for less (see the `permission-*`
+      # inputs below), so it cannot change a workflow file. It can still push
+      # to `main` for as long as it lives, so treat it as a production
+      # credential. That is why it is minted here, in the job that never read
+      # a feed, and only once there is something to open a pull request for.
+      #
+      # The approval further down uses a second credential, CSOH_PAT, for two
+      # reasons: GitHub blocks self-approval, AND GitHub's auto-merge feature
+      # does NOT honor the ruleset bypass list for the approval requirement
+      # (with checks green and the App on bypass, auto-merge stays BLOCKED on
+      # REVIEW_REQUIRED). So a second identity approving the PR is the only
+      # way to drive auto-merge to completion.
+      - name: Mint installation token
+        # Later steps read the minted token as steps.app-token.outputs.token.
+        id: app-token
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          # `${{ ... }}` is GitHub Actions' expression syntax: it gets
+          # evaluated and substituted before the step runs. `secrets.NAME`
+          # pulls an encrypted value stored in the repo/org settings - never
+          # printed in logs. These two feed the App its identity + key.
+          # `client-id` (the Iv23.* string from the App's settings page) -
+          # the older `app-id` (numeric App ID) was deprecated in v3.x.
+          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
+          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
+          # Ask for less than the App holds. Naming any `permission-*` input
+          # limits the token to the ones named: this job pushes one branch,
+          # opens a pull request from it and arms its auto-merge.
+          # Without the Workflows permission the token cannot carry a change
+          # to a file under .github/workflows/, so GitHub refuses a push that
+          # would.
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Open a PR with the three files as they now stand. The action handles
       # branch creation, commit, push, and PR creation - all in one shot.
       - name: Create Pull Request
         # This step also exposes outputs (notably pull-request-number), which
         # the next two steps reference as steps.cpr.outputs.<name>.
         id: cpr
-        # `if:` is a condition - the step runs only when it evaluates true,
-        # otherwise it's skipped. Here: only open a PR when the previous step
-        # reported actual changes. (Output values are strings, hence 'true'.)
         if: steps.changes.outputs.has_changes == 'true'
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
@@ -283,6 +417,8 @@ jobs:
           # must author the PR so the PAT is a *different* identity that is
           # allowed to approve it. Using the App token here also lets the PR
           # trigger downstream CI, which the built-in GITHUB_TOKEN cannot do.
+          # The checkout above saved no credential, so this token is also
+          # what the action pushes the branch with.
           token: ${{ steps.app-token.outputs.token }}
           commit-message: 'chore: update news feed content'
           title: 'chore: Update news articles'
@@ -313,7 +449,8 @@ jobs:
       - name: Auto approve
         # Two conditions, and the second one matters. Skip unless the create-PR
         # step actually produced a PR number (an empty string `''` means no PR
-        # was opened), AND the diff is news content only.
+        # was opened), AND `fetch-feeds` reported that the script changed
+        # nothing but the three news files.
         #
         # Skipping auto-merge alone is a weaker safety valve than it looks: an
         # approved PR satisfies the Main ruleset's review requirement, so
@@ -321,7 +458,7 @@ jobs:
         # carries the repo owner's identity via CSOH_PAT. Withhold the
         # approval too, not just the auto-merge.
         # update-resources.yml already gates its approval this way.
-        if: steps.cpr.outputs.pull-request-number != '' && steps.changes.outputs.only_news_files == 'true'
+        if: steps.cpr.outputs.pull-request-number != '' && needs.fetch-feeds.outputs.only_news_files == 'true'
         # `gh` is GitHub's official command-line tool, preinstalled on the
         # runner. `gh pr review --approve <number>` submits an approval review.
         run: gh pr review --approve "${{ steps.cpr.outputs.pull-request-number }}"
@@ -331,14 +468,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CSOH_PAT }}
 
-      # Only enable auto-merge when the diff is purely news content. If the
-      # script accidentally touches anything else, the PR stays open until a
+      # Only enable auto-merge when the script changed nothing but the three
+      # news files. If it touched anything else, the PR stays open until a
       # human reviews - important safety valve.
       - name: Enable PR auto-merge when only news content files changed
-        # `&&` = both conditions must be true: the diff is news-only AND a PR
+        # `&&` = both conditions must be true: the change is news-only AND a PR
         # exists. Auto-merge tells GitHub to merge the PR by itself once all
         # required checks pass and the approval (from the step above) is in.
-        if: steps.changes.outputs.only_news_files == 'true' && steps.cpr.outputs.pull-request-number != ''
+        if: needs.fetch-feeds.outputs.only_news_files == 'true' && steps.cpr.outputs.pull-request-number != ''
         uses: peter-evans/enable-pull-request-automerge@a660677d5469627102a1c1e11409dd063606628d  # v3.0.0
         with:
           token: ${{ steps.app-token.outputs.token }}
