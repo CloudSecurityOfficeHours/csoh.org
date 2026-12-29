@@ -920,7 +920,7 @@ csoh.org/
 ├── update_news.py              # News aggregation script (63 RSS feeds, runs every 3 hours)
 ├── update_sri.py               # Updates SRI hashes & cache-bust params across HTML files
 │
-├── .github/workflows/          # 24 CI/CD workflows (see "How Automation Works" below)
+├── .github/workflows/          # 25 CI/CD workflows (see "How Automation Works" below)
 │
 ├── seo-audits/                 # SEO audit reports + SCORECARD.md (excluded from deploy filters)
 ├── preview-mapping.json        # Metadata for resource previews
@@ -1191,7 +1191,7 @@ The homepage opens with three doors and the next-session strip. There is no reso
 
 This site uses **GitHub Actions workflows** to automate all major site updates. Every workflow file is commented line by line. They double as the teaching material behind [github-actions.html](https://csoh.org/github-actions.html), so read them if you want the full story.
 
-The table below covers 18 of the <!--count:workflows-->24<!--/count-->. The six not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `rebuild-recaps` (re-renders that PR when a recap's source file is edited), `weekly-docs-review` (rotating accuracy review that opens a PR with its fixes, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->24<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
+The table below covers 19 of the <!--count:workflows-->25<!--/count-->. The six not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `rebuild-recaps` (re-renders that PR when a recap's source file is edited), `weekly-docs-review` (rotating accuracy review that opens a PR with its fixes, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->25<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
 
 **Content automation (writes to the site)**
 
@@ -1200,6 +1200,7 @@ The table below covers 18 of the <!--count:workflows-->24<!--/count-->. The six 
 | [`update-news.yml`](.github/workflows/update-news.yml) | every 3h | Pulls <!--count:feeds-->63<!--/count--> RSS/Atom feeds, rewrites `news.html`, `feed.xml`, sitemap lastmod; opens a PR that auto-merges if the diff is news files only |
 | [`update-calendar.yml`](.github/workflows/update-calendar.yml) | every 6h | Renders the CSOH Google Calendar's public feed into the cards on `calendar.html`; opens a PR that auto-merges if the diff is that page only |
 | [`update-resources.yml`](.github/workflows/update-resources.yml) | Mon 14:00 | `claude-code-action` adds 2-3 fresh entries to each of the eight `resources-*.html` category pages. `tools/vet_new_resources.py` then drops any new card whose link does not load or is on `tools/removed_resources.json`. A second job opens the PR from those pages alone; it auto-merges unless the model also changed other files |
+| [`resource-suggestion-pr.yml`](.github/workflows/resource-suggestion-pr.yml) | a Resource Suggestion issue is opened; manual by issue number | `tools/resource_issue_to_card.py` builds one card from the form's answers and adds it to the matching `resources-*.html` category page, or declines with a comment on the issue. Opens a PR that closes the issue when a person merges it; nothing approves or merges it automatically |
 | [`update-counts.yml`](.github/workflows/update-counts.yml) | Mon 07:30, and push to `main` on the files it counts | Recomputes every count on the site from the real cards and refreshes the count share-cards |
 | [`normalize-urls.yml`](.github/workflows/normalize-urls.yml) | 1st of month, 08:00 | Deep URL-normalization pass; opens a PR for a human to approve and merge |
 | [`site-update-deploy.yml`](.github/workflows/site-update-deploy.yml) | push to `main` on site files | Chained housekeeping commits: SRI, URL safety, normalization, schema, sitemap, previews |

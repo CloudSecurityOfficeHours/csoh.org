@@ -930,6 +930,46 @@ listing can come back clean during a block. The tool pages the unfiltered
 list, and its self-test fails if a filter is added. To check a count, compare
 it with the per-workflow listing above, which is also unfiltered.
 
+### Resource suggestions become pull requests from text anyone can file
+
+`resource-suggestion-pr.yml` runs when the Resource Suggestion issue form is
+submitted. It starts from text a stranger typed, with this repo's secrets in
+reach, and the pull request it opens is authored by `csoh-ci`, which the
+Security Impact Review skips. `tools/resource_issue_to_card.py` is the only
+check that text gets before a person reads the diff. Keep these:
+
+- Issue text reaches the tool as a file fetched by number. Never write
+  `${{ github.event.issue.* }}` into a `run:` block.
+- The card is built with `create_resource_html()`, which escapes every field.
+  The commit message is fixed text, and only the cleaned resource name reaches
+  the pull request title and body: a squash merge builds main's commit message
+  from them, so a CI-skip marker there would stop the deploy.
+- The App token is minted after the tool, the id stamp and the one-page diff
+  check. A step above it gets no secret.
+- No model, no approval, no auto-merge. A model would have to run in a
+  separate job with no credential, as in `update-resources.yml`.
+- The tool finds each answer by the form's heading, and its category and tag
+  tables mirror `.github/ISSUE_TEMPLATE/resource_suggestion.yml`. Edit the form
+  and the tables together.
+
+```sh
+python3 tools/resource_issue_to_card.py --self-test; echo "want 0: $?"
+```
+
+The self-test fails when the tables and the form differ. Control: rename one
+tag in `FORM_TAGS`, confirm it fails, and restore.
+
+To see what a real issue would produce, without changing a page or posting
+anything (the link check needs Python 3.11 or later):
+
+```sh
+gh api repos/CloudSecurityOfficeHours/csoh.org/issues/<N> > /tmp/issue.json
+python3 tools/resource_issue_to_card.py --issue-json /tmp/issue.json --dry-run
+```
+
+Both triggers (`issues` and `workflow_dispatch`) run the copy of the workflow
+on `main`, so a change to it cannot be exercised from a branch.
+
 ### `vendor/` files carry local patches
 
 `vendor/goatcounter-count.js` carries four local patches. Three keep a

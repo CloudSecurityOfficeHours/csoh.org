@@ -27,7 +27,7 @@ Every "Add a Resource" button ends at the Resource Suggestion issue form. Today 
 ## Constraints
 
 - GitHub has no form that opens a pull request, so the issue form stays as the intake and a workflow does the conversion.
-- A pull request opened by the `csoh-ci` App is exempt from the Security Impact Review. The conversion therefore has to be safe by construction: repo code only, every field escaped, one page changed, additions only.
+- A pull request opened by the `csoh-ci` App is exempt from the Security Impact Review. The conversion therefore has to be safe by construction: repo code only, every field escaped, one page changed, one card added and nothing else.
 - GitHub skips every workflow for a push whose head commit message holds a CI-skip marker, and a squash merge builds that message from the pull request's title and body. Submitter text must not carry a marker into either.
 - A pull request that waits for review must not commit what main regenerates (counts, search index, SRI stamps).
 
@@ -45,14 +45,14 @@ Shawn picked the first.
 
 - Parses the issue form's sections by their headings. A body without the form's headings is not a submission and is skipped silently. A heading that appears twice is refused as ambiguous.
 - Cleans each field (control and formatting characters out, whitespace collapsed, length limits) and builds the card with `create_resource_html()` and `insert_card()` from `submit_resource.py`, so there is one card template and it escapes everything.
-- Declines, with a reason code and a fixed sentence for the issue, when: the category is "Not sure" and no override was given, a required field is missing or too long, the link is not a public http(s) address, the link or the name is already on a category page, the link matches `tools/removed_resources.json`, `check_url_safety.py` blocks it, or it does not answer with a 2xx status. The link checks reuse `vet_new_resources.py`, including its control fetch: a network fault is an error, not a decline.
+- Declines, with a reason code and a fixed sentence for the issue, when: the category is "Not sure" and no override was given, a required field is missing or too long, the link is not a public http(s) address or is a link shortener, the link or the name is already on a category page, the link matches `tools/removed_resources.json`, `check_url_safety.py` blocks it, or it does not answer with a 2xx status. The link checks reuse `vet_new_resources.py`, including its control fetch: a network fault is an error, not a decline.
 - Writes the pull request title and body and the issue comment as files, and step outputs for the workflow. None of them echoes free text from the submission except the cleaned name, and every one is checked for a CI-skip marker.
 - `--self-test` holds planted cases for the parser, each decline, the escaping, and a check that the tool's category and tag lists still match the issue form.
 
 **`.github/workflows/resource-suggestion-pr.yml`** runs on `issues: opened` for a title that starts with `Resource:`, and by hand with an issue number and an optional category (the way to handle "Not sure", or to rebuild a branch that fell behind main).
 
 - One job. The built-in token is read-only apart from `issues: write` for the comment. The issue is fetched by number through the API and handed to the tool as a file, so no issue text is interpolated into a script.
-- After the tool: stamp the card id, then confirm the working tree differs from HEAD in exactly one of the eight category pages, with no deleted lines.
+- After the tool: stamp the card id, then confirm the working tree differs from HEAD in exactly one of the eight category pages, by one appended card (at most one line replaced: the line that ends the previous card).
 - At most ten generated pull requests open at once. Past that the issue gets a comment and waits for a maintainer.
 - The `csoh-ci` App token is minted only after all of that, limited to contents and pull requests, and used to open `resource-suggestion/issue-<N>` with `Closes #<N>`. Nothing approves it or turns on auto-merge.
 - Last step: comment on the issue with the pull request link or the decline reason.

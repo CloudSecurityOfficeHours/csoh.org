@@ -1,0 +1,343 @@
+# =============================================================================
+# Resource Suggestion: open a pull request
+# -----------------------------------------------------------------------------
+# When someone submits the Resource Suggestion issue form, this turns their
+# answers into a pull request that adds one card to the matching
+# resources-<category>.html page. A maintainer reviews, edits and merges it;
+# the merge closes the issue. When no card can be built (the category is
+# "Not sure", the link is already listed or does not load, and so on) the
+# issue gets a comment that says why, and waits for a maintainer.
+#
+# THE INPUT IS TEXT FROM ANYONE WITH A GITHUB ACCOUNT. Four rules follow, and
+# every step below keeps to them:
+#
+#   1. No issue text is ever written into a script. The issue is fetched by
+#      number and handed to tools/resource_issue_to_card.py as a file. The
+#      only `${{ }}` values that reach a shell are passed through `env:`.
+#   2. No model reads it. The card is built by checked-in code that escapes
+#      every field, so the card is predictable from the form.
+#   3. No write credential exists while the text or the submitted link is
+#      being processed. The csoh-ci App token is minted after the card is
+#      built and checked, and holds contents and pull-requests only.
+#   4. Nothing approves or merges the pull request. The csoh-ci App is exempt
+#      from the Security Impact Review, so a person reading the diff is the
+#      review these pull requests get.
+#
+# Reuses org secrets: CSOH_CI_CLIENT_ID, CSOH_CI_PRIVATE_KEY (the GitHub App
+# that opens the pull request, same pattern as update-resources.yml).
+# =============================================================================
+
+# `name:` is the label shown in the repo's Actions tab.
+name: 'Resource suggestion: open a pull request'
+
+# -----------------------------------------------------------------------------
+# §1 - Triggers (matches "Anatomy / §1" on github-actions.html)
+# Runs when an issue is opened, or by hand for one issue number.
+# -----------------------------------------------------------------------------
+on:
+  # `issues:` fires on issue activity. A workflow started this way always runs
+  # the copy of this file on the default branch, with this repo's secrets in
+  # reach, whoever opened the issue. That is why the rules at the top exist.
+  issues:
+    # `opened` only. An edit or a reopen does not start a second run, so a
+    # submitter cannot change the text after the fact and have it rebuilt.
+    types: [opened]
+  # `workflow_dispatch:` adds a "Run workflow" button for maintainers. Use it
+  # to file a form whose category was "Not sure", or to rebuild a pull request
+  # whose branch conflicts with main because another card landed first: the
+  # branch is rebuilt on the current page, which discards edits made to it.
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'Number of the Resource Suggestion issue'
+        required: true
+        type: string
+      category:
+        description: 'Category page for the card'
+        required: true
+        default: as submitted
+        type: choice
+        options:
+          - as submitted
+          - ctf-challenges
+          - labs-training
+          - security-tools
+          - certifications
+          - ai-security
+          - job-search
+          - newsletters
+          - github-projects
+
+# -----------------------------------------------------------------------------
+# §2 - Permissions (matches "Anatomy / §2" on github-actions.html)
+# The built-in token is read-only here; the job below adds what it needs.
+# -----------------------------------------------------------------------------
+# There is no `id-token: write` and no `environment:`, so this workflow cannot
+# obtain a cloud credential.
+permissions:
+  contents: read
+
+# -----------------------------------------------------------------------------
+# §3 - Concurrency (matches "Anatomy / §3" on github-actions.html)
+# One run at a time per issue; different issues do not wait for each other.
+# -----------------------------------------------------------------------------
+concurrency:
+  # The issue number comes from the event, or from the form a maintainer
+  # filled in. Two runs for one issue would both push the same branch.
+  group: resource-suggestion-${{ github.event.issue.number || inputs.issue }}
+  # `false` = a second run for the same issue waits for the first.
+  cancel-in-progress: false
+
+# `env:` at the top level sets a variable for every step.
+env:
+  # The most generated pull requests that may be open at once. Each one starts
+  # the pull request checks and a preview deploy, so a burst of submissions
+  # must not become an unbounded number of them. Past the limit an issue gets
+  # a comment and waits for a maintainer, who can run this workflow by hand
+  # once some have been merged or closed.
+  MAX_OPEN_PRS: '10'
+
+# -----------------------------------------------------------------------------
+# §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
+# One job: read the issue, build the card, check it, open the pull request.
+# -----------------------------------------------------------------------------
+jobs:
+  open-pr:
+    # The form's title starts with "Resource:". Other issues (bug reports, the
+    # tracking issues other workflows keep) never start a machine. The title is
+    # only a cheap first filter: the tool decides from the body whether this
+    # is the form, and does nothing when it is not. The comparison is an
+    # expression GitHub evaluates, not shell, so the title is never executed.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, 'Resource:')
+    runs-on: ubuntu-latest
+    # Safety cap. A normal run fetches two web pages and opens a pull request.
+    timeout-minutes: 15
+    # What the built-in token may do in this job. It never pushes: the branch
+    # and the pull request are made with the App token minted further down.
+    permissions:
+      contents: read        # clone the repo
+      issues: write         # comment on the issue
+      pull-requests: read   # count the generated pull requests already open
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Leave no credential on disk. The steps that need a token are
+          # handed one explicitly.
+          persist-credentials: false
+          # Full history, which the create-PR action needs to build its branch.
+          fetch-depth: 0
+
+      # Fetch the issue by number, as JSON, into the runner's temp folder.
+      # Reading it from the API instead of from the event keeps one code path
+      # for both triggers, and means no issue text passes through this file.
+      - name: Read the issue
+        id: issue
+        env:
+          # `gh` reads its credential from GH_TOKEN. This is the job's own
+          # token, which can read issues and write only comments.
+          GH_TOKEN: ${{ github.token }}
+          # The number reaches the script as an environment variable. Writing
+          # `${{ inputs.issue }}` inside the script would paste a maintainer's
+          # typing into shell source.
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+        run: |
+          set -euo pipefail
+          # Digits only: the value is about to become part of an API path.
+          case "$ISSUE" in
+            ''|*[!0-9]*)
+              echo "::error::The issue number must be digits only."
+              exit 1
+              ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
+          echo "number=$ISSUE" >> "$GITHUB_OUTPUT"
+
+      # THE TOOL IS THE REVIEW THIS TEXT GETS BEFORE A PERSON SEES IT.
+      #
+      # resource_issue_to_card.py reads the form's answers, declines what it
+      # should not file (its header lists the reasons), and otherwise adds one
+      # escaped card to one category page. It fetches the submitted link, so
+      # this step is given no token: there is none in its environment for a
+      # hostile page or a bug in the parser to reach.
+      #
+      # `-s -E` keep Python from loading packages or settings from outside the
+      # checkout, and `-B` stops it leaving bytecode in the working tree.
+      #
+      # The self-test runs first, on every run. It fails when the tool's
+      # category and tag tables no longer match the issue form, which would
+      # otherwise show up as cards filed with missing tags.
+      - name: Build the card from the form's answers
+        id: card
+        env:
+          # Empty on an `issues` run, where there is no form input.
+          CATEGORY: ${{ inputs.category }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "$CATEGORY" ] && [ "$CATEGORY" != "as submitted" ]; then
+            args+=(--category "$CATEGORY")
+          fi
+          python3 -s -E -B tools/resource_issue_to_card.py --self-test
+          python3 -s -E -B tools/resource_issue_to_card.py \
+            --issue-json "$RUNNER_TEMP/issue.json" \
+            --pr-body "$RUNNER_TEMP/pr-body.md" \
+            --comment "$RUNNER_TEMP/comment.md" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --github-output "$GITHUB_OUTPUT" \
+            "${args[@]}"
+
+      # The second lock on what the pull request can contain. The tool says
+      # which page it changed; this step refuses any name that is not one of
+      # the eight category pages, stamps the new card's id (a CI gate fails a
+      # card without one), and then requires that page to be the only file
+      # that differs from the checkout, with at most one line replaced: the
+      # line that ends the previous card, which the new card is appended to.
+      # Untracked files are listed WITHOUT --exclude-standard, so a
+      # git-ignored file counts too.
+      - name: Stamp the card id and check what changed
+        if: steps.card.outputs.outcome == 'card'
+        env:
+          PAGE: ${{ steps.card.outputs.page }}
+        run: |
+          set -euo pipefail
+          case "$PAGE" in
+            resources-ctf-challenges.html|resources-labs-training.html|\
+            resources-security-tools.html|resources-certifications.html|\
+            resources-ai-security.html|resources-job-search.html|\
+            resources-newsletters.html|resources-github-projects.html) ;;
+            *)
+              echo "::error::The tool named a page that is not a category page."
+              exit 1
+              ;;
+          esac
+          python3 -s -E -B tools/stamp_card_ids.py
+          python3 -s -E -B tools/stamp_card_ids.py --check
+          changed="$(git diff --name-only HEAD; git ls-files --others)"
+          if [ "$changed" != "$PAGE" ]; then
+            echo "::error::Expected $PAGE to be the only file that differs from the checkout. No pull request will be opened. What differs:"
+            printf '%s\n' "$changed"
+            exit 1
+          fi
+          # `--numstat` prints "added<TAB>removed<TAB>path" for the file.
+          read -r added removed _ < <(git diff --numstat HEAD -- "$PAGE")
+          if [ "$added" -lt 2 ] || [ "$removed" -gt 1 ]; then
+            echo "::error::$PAGE changed by +$added -$removed lines, which is not one card appended. No pull request will be opened."
+            exit 1
+          fi
+
+      # Count the pull requests this workflow has open, by their branch name,
+      # from this repository only (a fork can name a branch anything). The
+      # one for this issue is left out, so rebuilding it by hand is not
+      # blocked by itself.
+      - name: Count the generated pull requests already open
+        id: cap
+        if: steps.card.outputs.outcome == 'card'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.issue.outputs.number }}
+        run: |
+          set -euo pipefail
+          refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.repo.full_name == \"$GITHUB_REPOSITORY\") | .head.ref")"
+          # `grep -c` prints the count and exits 1 when it is zero, hence `|| true`.
+          others="$(printf '%s\n' "$refs" | grep '^resource-suggestion/issue-' \
+            | grep -cvx "resource-suggestion/issue-$ISSUE" || true)"
+          echo "Open generated pull requests, not counting this issue's: ${others:-0}"
+          if [ "${others:-0}" -ge "$MAX_OPEN_PRS" ]; then
+            echo "::warning::$MAX_OPEN_PRS generated pull requests are already open. None is opened for issue #$ISSUE; run this workflow by hand for it once some are merged or closed."
+            echo "over=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "over=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Mint a short-lived installation token from the csoh-ci GitHub App, so
+      # the pull request can start the downstream checks (the built-in token
+      # cannot start workflows on a pull request it opens).
+      #
+      # DELIBERATELY AFTER EVERYTHING ABOVE. The csoh-ci App is on the Main
+      # ruleset's bypass list, so its token is not minted until the form has
+      # been parsed, the link fetched and the change confirmed to be one card
+      # on one page. A step added above this one must not be given a secret.
+      - name: Mint installation token
+        id: app-token
+        if: steps.card.outputs.outcome == 'card' && steps.cap.outputs.over == 'false'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
+          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
+          # Ask for less than the App holds: push a branch and open a pull
+          # request. Without the Workflows permission GitHub refuses a push
+          # that changes a file under .github/workflows/.
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Open the pull request: one commit holding the one page, on a branch
+      # named for the issue. Running again for the same issue rebuilds that
+      # branch and updates the same pull request.
+      #
+      # The commit message is fixed text. The title and the body come from
+      # the tool, which puts nothing of the submitter's in them except the
+      # cleaned resource name, and refuses a CI-skip marker in either: a
+      # squash merge builds main's commit message from them, and a marker
+      # there would stop the deploy without any error.
+      - name: Create Pull Request
+        id: cpr
+        if: steps.card.outputs.outcome == 'card' && steps.cap.outputs.over == 'false'
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # Commit this path and no other. The step above already failed the
+          # job if anything else changed; this holds even if that step is
+          # edited away.
+          add-paths: ${{ steps.card.outputs.page }}
+          commit-message: 'Add the resource suggested in issue #${{ steps.issue.outputs.number }}'
+          title: ${{ steps.card.outputs.title }}
+          # `body-path:` reads the description from a file, so its Markdown
+          # never has to be quoted into this YAML. It ends with "Closes #N",
+          # which closes the issue when the pull request merges.
+          body-path: ${{ runner.temp }}/pr-body.md
+          branch: resource-suggestion/issue-${{ steps.issue.outputs.number }}
+          # Delete the branch once the pull request is merged or closed.
+          delete-branch: true
+          labels: content
+      # There is deliberately no approval step and no auto-merge step here.
+
+      # Tell the submitter what happened. The text is fixed: either the pull
+      # request's address, or the sentence the tool wrote for the reason no
+      # card was built. Nothing the submitter typed is repeated back.
+      - name: Comment on the issue
+        if: steps.card.outputs.outcome == 'card' || steps.card.outputs.outcome == 'declined'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.issue.outputs.number }}
+          OUTCOME: ${{ steps.card.outputs.outcome }}
+          OVER: ${{ steps.cap.outputs.over }}
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+          # `created` for a new pull request, `updated` when a run by hand
+          # rebuilt an existing one.
+          PR_OPERATION: ${{ steps.cpr.outputs.pull-request-operation }}
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/comment.md"
+          if [ "$OUTCOME" = "card" ]; then
+            if [ "$OVER" = "true" ]; then
+              printf '%s\n' \
+                "Thanks for the suggestion. It passed the automatic checks, but the limit on automatically opened pull requests has been reached, so none was opened for it yet." \
+                "" \
+                "A maintainer will read this issue and add the card." > "$file"
+            elif [ -n "$PR_URL" ] && [ "$PR_OPERATION" = "updated" ]; then
+              printf '%s\n' \
+                "The pull request for this suggestion was rebuilt on the current site: $PR_URL" > "$file"
+            elif [ -n "$PR_URL" ]; then
+              printf '%s\n' \
+                "Thanks for the suggestion. A pull request that adds this resource to the catalog is open: $PR_URL" \
+                "" \
+                "A maintainer will review it and may edit the wording before merging. This issue closes when it merges." > "$file"
+            else
+              echo "::error::A card was built but no pull request was opened or updated."
+              exit 1
+            fi
+          fi
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$file"

@@ -375,6 +375,7 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 | `promote-qa.yml` | `csoh-ci` App | n/a | direct push: fast-forwards `main` to `qa` |
 | `update-news.yml`, `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
 | `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
+| `resource-suggestion-pr.yml` | the job's own token (read-only apart from `issues: write`) while the issue form is read and its link fetched; `csoh-ci` App after that | n/a | PR holding one new card on one `resources-*.html` category page, built from an issue anyone can file; nothing approves it, and a human reviews and merges |
 | `normalize-urls.yml`, `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
 | `rebuild-recaps.yml` | `csoh-ci` App | n/a | no: one commit to the `publish-meeting-recaps` pull request branch, which a human reviews and merges |
 | `weekly-docs-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the two model jobs; `csoh-ci` App in the separate `open-pr` job, and in `mechanical` on a push | n/a | PR that a human reviews and merges |
@@ -477,6 +478,39 @@ changed some other file in its own job, those changes are discarded and the
 pull request is opened without the approval or auto-merge, so a person reads
 it.
 
+### Untrusted input with no model: `resource-suggestion-pr.yml`
+
+`resource-suggestion-pr.yml` starts when anyone with a GitHub account submits
+the Resource Suggestion issue form, and it ends by opening a pull request as
+`csoh-ci`. A run started by an issue uses the workflow file on `main` and has
+this repository's secrets in reach, and the Security Impact Review skips pull
+requests that `csoh-ci` opens. These properties are what make that safe, and
+**none may be relaxed**:
+
+1. **Issue text never becomes script.** The issue is fetched by number and
+   handed to `tools/resource_issue_to_card.py` as a file. No
+   `${{ github.event.issue.* }}` value is written into a `run:` block.
+2. **Repo code builds the card, and escapes every field.** No model reads the
+   submission. The tool reads the form's sections by their headings, refuses
+   a form in which a heading repeats, and builds the card with the template
+   `submit_resource.py` uses. Its self-test holds the hostile inputs.
+3. **Submitter text stays out of commit messages.** The commit message is
+   fixed. The pull request's title and body carry only the cleaned resource
+   name, and the tool refuses a CI-skip marker in either: a squash merge
+   builds the commit on `main` from them, and a marker there would stop the
+   deploy with no error.
+4. **The `csoh-ci` token is minted last.** The steps that read the form and
+   fetch the submitted link hold no credential. The token is minted after the
+   change has been confirmed to be one card on one category page, and asks for
+   `contents` and `pull_requests` only.
+5. **A person merges.** There is no approval step and no auto-merge, and at
+   most ten generated pull requests are open at once.
+
+The link is fetched from the runner, to public addresses only at every
+redirect hop, through the same code `tools/vet_new_resources.py` uses. What no
+step judges is whether the page is what the form says it is. That is the
+maintainer's review.
+
 ### Why a GitHub App rather than PATs
 
 Personal access tokens belonging to a human would work for CI, but they carry several weaknesses:
@@ -511,7 +545,7 @@ In numbers: a leaked installation token is good for about an hour, on what the A
 
 ### Token retrieval pattern
 
-Every workflow that needs write access mints the token with the same step. It is placed first, except in `update-resources.yml`, where it is minted in a second job that starts after the model's job has finished:
+Every workflow that needs write access mints the token with the same step. It is placed first, except in `update-resources.yml`, where it is minted in a second job that starts after the model's job has finished, and in `resource-suggestion-pr.yml`, where it is minted after the issue form has been read and its link fetched:
 
 ```yaml
 - name: Mint installation token
