@@ -437,7 +437,7 @@ jobs:
                   <rect width="180" height="20" rx="10" fill="#10b981"/>
                   <rect y="10" width="180" height="10" fill="#10b981"/>
                   <text x="90" y="14" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">job: validate</text>
-                  <text x="90" y="36" text-anchor="middle" font-size="10" fill="#0f172a">html5validator</text>
+                  <text x="90" y="36" text-anchor="middle" font-size="10" fill="#0f172a">Nu HTML Checker</text>
                 </g>
                 <g transform="translate(400, 150)">
                   <rect width="180" height="50" rx="10" fill="#fff" stroke="#10b981" stroke-width="2"/>
@@ -512,13 +512,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Validate HTML5
-        uses: Cyb3r-Jak3/html5validator-action@443b108eb8e134b63a1f8a8ba0c942d552608ed7  # master 2025-09-19
-        with:
-          root: .
-          blacklist: google66d489593949bd4c.html</pre></div>
-            <p>Two important habits visible here:</p>
+        run: |
+          curl -fsSL -o /tmp/vnu.tgz "https://registry.npmjs.org/vnu-jar/-/vnu-jar-${VNU_VERSION}.tgz"
+          echo "${VNU_SHA256}  /tmp/vnu.tgz" | sha256sum -c -
+          # ...then unpack it and run it over every page</pre></div>
+            <p>Three important habits visible here:</p>
             <ul>
                 <li><strong>Pin Actions to a full SHA, not a tag.</strong> The trailing comment is the version for humans; the SHA is what actually runs. Tags can be moved silently. SHAs cannot. <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/.github/dependabot.yml" target="_blank" rel="noopener noreferrer">Dependabot</a> bumps these for us.</li>
+                <li><strong>Pin downloads too.</strong> The second step fetches the HTML checker at an exact version and stops if its checksum doesn't match. Dependabot doesn't see a version written inside a <code>run:</code> script, so we bump that one by hand.</li>
                 <li><strong>Name every step.</strong> <code>name:</code> is what shows up in the run UI. Skip it and your run log is full of "Run actions/checkout@…" lines that nobody can grep.</li>
             </ul>
         </section>
@@ -783,7 +784,7 @@ jobs:
             <p>Once a month, strips tracking parameters and resolves redirects on every link, then opens a PR for human review. Nothing approves or merges it automatically, because cross-domain redirects deserve eyes. Good example of <strong>auto-PR with mandatory human gate</strong>.</p>
 
             <h3><a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/.github/workflows/validate-html.yml" target="_blank" rel="noopener noreferrer">validate-html.yml</a> - PR check</h3>
-            <p>Runs the <a href="https://github.com/Cyb3r-Jak3/html5validator-action" target="_blank" rel="noopener noreferrer">W3C HTML5 validator</a>, plus a long list of repo-specific gates (among them anything the CSP would block, SVG dimensions, JSON-LD validity, crosslink coverage, glossary integrity, docs consistency), on every PR. Posts a comment on failure that names the step that failed and quotes that step's own output. Read this for <strong>PR comments via github-script</strong>, <strong>conditional posting (<code>if: failure() &amp;&amp; github.event_name == 'pull_request'</code>)</strong>, and one trap that is invisible until it bites: this is a <strong>required status check</strong> on <code>main</code>, and its <code>pull_request</code> trigger therefore carries <strong>no <code>paths:</code> filter</strong>. A filtered-out workflow never starts, so it produces no check run at all (not skipped, not neutral, nothing), and a required check that never reports blocks the pull request forever, with nothing red to click on. The path filtering moved one level down into a "Detect HTML changes" step that gates the expensive work, so a Python-only PR skips the HTML validator and still gets its check run. Same shape in <code>check-url-safety.yml</code>, the other required check that used to be filtered.</p>
+            <p>Runs the <a href="https://github.com/validator/validator" target="_blank" rel="noopener noreferrer">W3C HTML checker</a>, plus a long list of repo-specific gates (among them anything the CSP would block, SVG dimensions, JSON-LD validity, crosslink coverage, glossary integrity, docs consistency), on every PR. Posts a comment on failure that names the step that failed and quotes that step's own output. Read this for <strong>PR comments via github-script</strong>, <strong>conditional posting (<code>if: failure() &amp;&amp; github.event_name == 'pull_request'</code>)</strong>, and one trap that is invisible until it bites: this is a <strong>required status check</strong> on <code>main</code>, and its <code>pull_request</code> trigger therefore carries <strong>no <code>paths:</code> filter</strong>. A filtered-out workflow never starts, so it produces no check run at all (not skipped, not neutral, nothing), and a required check that never reports blocks the pull request forever, with nothing red to click on. The path filtering moved one level down into a "Detect HTML changes" step that gates the expensive work, so a Python-only PR skips the HTML validator and still gets its check run. Same shape in <code>check-url-safety.yml</code>, the other required check that used to be filtered.</p>
 
             <h3><a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/.github/workflows/lint.yml" target="_blank" rel="noopener noreferrer">lint.yml</a> - Code &amp; workflow lint</h3>
             <p>Quality gate that runs on every PR and every push to <code>main</code>. Parallel jobs: <a href="https://github.com/rhysd/actionlint" target="_blank" rel="noopener noreferrer">actionlint</a> for workflow YAML (with bundled shellcheck on inline <code>run:</code> blocks), <a href="https://github.com/astral-sh/ruff" target="_blank" rel="noopener noreferrer">ruff</a> for the Python housekeeping scripts, <a href="https://github.com/adrienverge/yamllint" target="_blank" rel="noopener noreferrer">yamllint</a> for structural YAML sanity, a secret audit that fails when a workflow reads a secret the rotation registry does not know, a check that the generated dark-mode CSS is current, and the self-tests of the tools that handle text from outside the repository. Read this for <strong>parallel jobs in one workflow</strong>, <strong>SHA-pinned third-party actions</strong>, and how to relax <code>yamllint</code>'s defaults to play nicely with GitHub Actions YAML (see <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/.yamllint.yml" target="_blank" rel="noopener noreferrer">.yamllint.yml</a>).</p>

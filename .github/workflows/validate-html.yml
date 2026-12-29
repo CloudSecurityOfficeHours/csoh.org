@@ -874,20 +874,55 @@ jobs:
           set -o pipefail
           python3 tools/check_news_dates.py --check 2>&1 | tee check-news-dates.log
 
-      # Step 4 - Run the actual W3C validator. This action wraps the Nu
-      # HTML Checker (the same engine validator.w3.org uses).
+      # Step 4 - Run the W3C's HTML checker: the Nu HTML Checker, "vnu", the
+      # program behind validator.w3.org. It is a Java program, and the runner
+      # image ships a Java new enough for it (vnu needs 17 or later).
+      #
+      # We only ever run it as a command over our own files. Do not start it
+      # as a web service here or anywhere else, and do not pass it a --schema
+      # that a pull request can choose: before 26.12.22 a schema supplied by a
+      # request could run commands (CVE-2026-161211).
+      #
+      # The download comes from npm because a published npm version can't be
+      # replaced; the project's GitHub release is a moving `latest`. Only the
+      # jar is unpacked, so no npm install script runs. Dependabot does not
+      # see this pin: to upgrade, change the version and the checksum together.
+      # A new version can add rules, so run it over the site before merging.
       - name: Validate HTML5
         id: html5
         if: steps.html.outputs.changed == 'true'
-        uses: Cyb3r-Jak3/html5validator-action@443b108eb8e134b63a1f8a8ba0c942d552608ed7  # master 2025-09-19
-        # `with:` passes input parameters into a `uses:` action - like
-        # arguments to a function. The keys an action accepts are defined by
-        # that action; here we set its `root` and `blacklist` inputs.
-        with:
-          root: .                                       # scan the whole repo
-          # Skip files we don't want validated. The Google verification stub
-          # is intentionally non-standard HTML - Google requires it as-is.
-          blacklist: google66d489593949bd4c.html
+        run: |
+          set -euo pipefail
+          VNU_VERSION="26.12.22"
+          VNU_SHA256="1350f94d396a5efef624a887a7292737e37eb9b68fcdb4e09fcd32eec4ee984f"
+          work=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$work/vnu.tgz" \
+            "https://registry.npmjs.org/vnu-jar/-/vnu-jar-${VNU_VERSION}.tgz"
+          echo "${VNU_SHA256}  $work/vnu.tgz" | sha256sum -c -
+          tar -xzf "$work/vnu.tgz" -C "$work" package/build/dist/vnu.jar
+          vnu() {
+            java -jar "$work/package/build/dist/vnu.jar" \
+              --errors-only --stdout --asciiquotes "$@"
+          }
+
+          # Control: a page with a known error must be reported. Match the
+          # message, not the exit code, because a crash also exits non-zero.
+          printf '%s' '<!DOCTYPE html><html lang="en"><title>t</title><img src="a.png"></html>' \
+            > "$work/planted.html"
+          vnu "$work/planted.html" > "$work/planted.log" 2>&1 || true
+          if ! grep -q 'error: An "img" element must have an "alt" attribute' "$work/planted.log"; then
+            { echo "The checker did not report a planted error, so its verdict means nothing:"
+              cat "$work/planted.log"; } | tee check-html5.log
+            exit 1
+          fi
+
+          # Every tracked page except the Google verification stub, which is
+          # intentionally non-standard HTML: Google requires it as-is. The
+          # leading ./ keeps a file name from being read as an option.
+          mapfile -d '' -t files < <(git ls-files -z '*.html' ':!google66d489593949bd4c.html')
+          files=("${files[@]/#/./}")
+          echo "Checking ${#files[@]} pages with vnu ${VNU_VERSION}"
+          vnu "${files[@]}" 2>&1 | tee check-html5.log
 
       # Step 5 - Stash the validation log as an "artifact": a file the runner
       # saves and attaches to the run so a human can download it from the
@@ -902,11 +937,11 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           # `name` is the label the download shows under; `path` is which file
-          # to capture (the validator wrote its findings to log.log).
+          # to capture (Step 4 tees the validator's findings to this file).
           name: html-validation-log
-          path: log.log
+          path: check-html5.log
           # `retention-days` is how long GitHub keeps the artifact before
-          # auto-deleting it. `if-no-files-found: warn` means: if log.log is
+          # auto-deleting it. `if-no-files-found: warn` means: if the file is
           # missing, just print a warning rather than failing the step.
           retention-days: 30                            # auto-delete after 30 days
           if-no-files-found: warn
@@ -956,8 +991,7 @@ jobs:
               const id = (block.match(/^ {8}id: ([a-z0-9-]+)\s*$/m) || [])[1];
               if (!id) continue;
               const tee = (block.match(/\| tee (?:-a )?(check-[a-z0-9-]+\.log)/) || [])[1];
-              // The Nu checker action writes log.log itself.
-              gates[id] = { name: block.split('\n')[0].trim(), file: tee || (id === 'html5' ? 'log.log' : null) };
+              gates[id] = { name: block.split('\n')[0].trim(), file: tee || null };
             }
             const checks = Object.keys(outcomes).map((id) => ({
               name: (gates[id] || {}).name || id,
@@ -1021,7 +1055,7 @@ jobs:
             }
             if (failed.length > 0) {
               comment += `Fix the output above and push again. Full logs are on the [workflow run](${runUrl})`;
-              if (failed.some((c) => c.file === 'log.log')) {
+              if (failed.some((c) => c.file === 'check-html5.log')) {
                 comment += ', which also keeps the complete validator log as an artifact';
               }
               comment += '.';
