@@ -10,6 +10,7 @@ Thank you for helping. This page shows the quickest way to make each kind of con
 |---|---|---|
 | Suggest a resource | [Resource Suggestion form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=resource_suggestion.yml) | 2 min |
 | Report a bug or a broken link | [Bug Report form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=bug_report.yml) | 2 min |
+| Report a wrong fact | [Content Correction form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=content_correction.yml) | 2 min |
 | Suggest a feature | [Feature Request form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=feature_request.yml) | 2 min |
 | Nominate a breach for a kill chain | [Kill Chain Request form](https://github.com/CloudSecurityOfficeHours/csoh.org/issues/new?template=kill_chain_request.yml) | 5 min |
 | Add a resource yourself | [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md) | 10 min |

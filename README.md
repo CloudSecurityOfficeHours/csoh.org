@@ -52,7 +52,7 @@ The curriculum, written by practitioners. The site nav has five groups: **Learn*
 | 🛠️ [CSPM vs CNAPP vs CWPP vs CIEM vs DSPM](https://csoh.org/cspm-vs-cnapp.html) | The acronym soup decoded: when you need each tool |
 | ✅ [Cloud Security Best Practices](https://csoh.org/cloud-security-best-practices.html) | The controls that actually prevent breaches, in our order of priority |
 | 🗺️ [Vendor Landscape](https://csoh.org/vendor-landscape.html) | <!--count:vendors_floor-->320+<!--/count--> cloud-security vendors across <!--count:vendor_categories-->32<!--/count--> categories. No rankings, just orientation |
-| 📖 [Glossary](https://csoh.org/glossary.html) | <!--count:glossary_terms-->517<!--/count--> cloud-security terms, plain-English, every cross-reference hyperlinked |
+| 📖 [Glossary](https://csoh.org/glossary.html) | <!--count:glossary_terms-->545<!--/count--> cloud-security terms, plain-English, every cross-reference hyperlinked |
 | ❓ [FAQ](https://csoh.org/faq.html) | Format, mailing list, recording policy, contributing, presenter pitches (FAQ schema) |
 
 #### By Cloud
@@ -91,6 +91,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | ⚡ [Serverless Functions](https://csoh.org/serverless.html) | Lambda / Azure Functions / Cloud Functions: event injection, IAM, denial of wallet |
 | 🕸️ [Service Mesh Security](https://csoh.org/service-mesh-security.html) | Istio / Linkerd / Cilium / Consul, mTLS, SPIFFE/SPIRE, ambient mode |
 | 🔄 [CI/CD for Cloud Deployments](https://csoh.org/ci-cd.html) | Pipeline anatomy, OIDC federation, AWS/Azure/GCP toolchains |
+| 📦 [Software Supply Chain Security](https://csoh.org/software-supply-chain.html) | How attacks arrive through packages, builds and releases, and which control stops each one |
 | 📐 [Landing Zones](https://csoh.org/landing-zones.html) | Cloud foundations: Control Tower / Azure CAF / GCP blueprint |
 
 #### Security Domains
@@ -115,6 +116,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | 🧠 [Threat Modeling](https://csoh.org/threat-modeling.html) | STRIDE/PASTA/LINDDUN, attack trees, ATT&CK Cloud, three worked examples |
 | 🧑 [Human Risk](https://csoh.org/human-risk.html) | Why role predicts behaviour poorly, how phishing, BEC and vishing arrive, and the signals that detect them |
 | 📜 [GRC for Cloud](https://csoh.org/grc.html) | Governance, Risk, Compliance: frameworks, policy-as-code, audit evidence |
+| 📏 [Cloud Security Metrics](https://csoh.org/cloud-security-metrics.html) | A few measures that change decisions, how to define them, and how to report them honestly |
 | 📋 [Compliance Frameworks](https://csoh.org/compliance-frameworks.html) | SOC 2, ISO 27001, PCI DSS, HIPAA, FedRAMP, CMMC, NIST CSF, GDPR |
 | 💡 [AI Learning](https://csoh.org/ai-learning.html) | A roadmap for cloud security people learning AI: fundamentals, prompt engineering, AI/LLM security, agents and MCP, hands-on labs |
 | 🤖 [AI/ML & LLM Security](https://csoh.org/ai-ml-security.html) | OWASP LLM Top 10, prompt injection, agentic AI, model supply chain, ATLAS |
@@ -135,6 +137,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | 🔬 [Threat Research Sources](https://csoh.org/threat-research.html) | Curated directory of vendor research, IOC feeds, advisories (includes a Supply Chain Attacks section) |
 | 🔗 [Breach Kill Chains](https://csoh.org/breach-timeline.html) | <!--count:breaches-->83<!--/count--> real cloud breaches mapped to MITRE ATT&CK |
 | 🖥️ [Kill Chain Slide Decks](https://csoh.org/breach-kill-chain-decks.html) | A beginner deck and a technical deck for every kill chain, as a PDF with or without speaker notes or as an editable copy |
+| 🗂️ [Kill Chain Index](https://csoh.org/breach-kill-chain-index.html) | Every kill chain by cloud platform, by who did it, and by ATT&CK technique |
 | 📅 [Year in Review](https://csoh.org/cloud-breach-year-in-review.html) | Annual reviews of the cloud/SaaS/supply-chain breaches that defined 2021 through 2026. Each review has a slide deck |
 
 ### Careers
@@ -146,6 +149,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | 🛣️ [Cloud Security Learning Path](https://csoh.org/learning-path.html) | Beginner → working practitioner roadmap with milestones |
 | 🪜 [Breaking Into Cloud Security](https://csoh.org/breaking-into-cloud-security.html) | Whether it is a good career, whether you can start with no experience, and the stepping-stone paths in from help desk, SOC and dev or ops roles |
 | 🎓 [Cloud Security Certifications](https://csoh.org/cloud-security-certifications.html) | CCSK, CCSP, AWS, Azure, GCP, CKS compared side by side |
+| 📚 Certification study guides | [CCSK](https://csoh.org/study-guide-ccsk.html), [CCSP](https://csoh.org/study-guide-ccsp.html), [AWS Security Specialty](https://csoh.org/study-guide-aws-security-specialty.html), [Microsoft SC-500](https://csoh.org/study-guide-azure-security-engineer.html), [Google Cloud Security Engineer](https://csoh.org/study-guide-google-cloud-security-engineer.html), [CKS](https://csoh.org/study-guide-cks.html) |
 | 🎓 [Cloud Security Degree Programs](https://csoh.org/cloud-security-degree-programs.html) | Academic paths, what to look for, named US/international universities |
 | 🧰 [Cloud Security Home Lab](https://csoh.org/cloud-security-home-lab.html) | Free-tier setups, budget guardrails, kill-switches |
 | 🧑‍🏫 [Cloud Security How-To Guides](https://csoh.org/cloud-security-how-to.html) | OPA, regex, OVAL, jq, CEL, Sigma, YARA, IAM, plus SIEM query languages (SPL, KQL, ES\|QL, SQL and more): explanation, walk-through, exercises (guides below) |
@@ -170,6 +174,9 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 |---|---|
 | [Cloud Detection Engineer](https://csoh.org/cloud-security-detection-engineer.html) | Detection-as-code |
 | [Cloud Incident Responder (DFIR)](https://csoh.org/cloud-security-incident-responder.html) | Cloud forensics & IR |
+| [Cloud SOC Analyst](https://csoh.org/cloud-security-soc-analyst.html) | Triage: which alerts matter, and handing on the real ones |
+| [AI Security Engineer](https://csoh.org/cloud-security-ai-security-engineer.html) | Protecting models, agents and the data they reach |
+| [Cloud Security Leader](https://csoh.org/cloud-security-leader.html) | Lead, manager or director: people, budget and accepted risk |
 | [Cloud Penetration Tester / Red Team](https://csoh.org/cloud-security-penetration-tester.html) | Offensive cloud |
 | [Cloud GRC / Compliance Engineer](https://csoh.org/cloud-security-grc-engineer.html) | Governance, risk, audit |
 | [Cloud Security Sales Engineer](https://csoh.org/cloud-security-sales-engineer.html) | Pre-sales / SE track |
@@ -218,7 +225,11 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | Resource | What it covers |
 |---|---|
 | 🔐 [How We Secure It](https://csoh.org/how-csoh-org-is-secured.html) | The site's own security model as a worked example, with a way to verify each claim |
-| 📡 [RSS Feed](https://csoh.org/rss.html) | The two feeds (news and session recaps) and how to subscribe |
+| 📡 [RSS Feed](https://csoh.org/rss.html) | The three feeds (news, session recaps and new pages on this site) and how to subscribe |
+| 🆕 [What's New](https://csoh.org/whats-new.html) | New kill chains, guides, how-tos and labs, newest first, with a feed |
+| 🗄️ [News Archive](https://csoh.org/news-archive.html) | Older cloud headlines, by month |
+| 🔍 [How We Research, Check and Correct](https://csoh.org/how-we-research.html) | Where facts come from, how AI is used, and how to report an error |
+| ♿ [Accessibility](https://csoh.org/accessibility.html) | What was tested, what is still hard to use, and how to tell us |
 | 🙌 [Contribute](https://csoh.org/contribute.html) | How to add a resource or a news source, fix a page, or report an issue, with no coding experience needed |
 
 ## 📚 Reference & Practice
@@ -241,7 +252,7 @@ Our recommended learning sequence:
 1. **Get the Lay of the Land**: [What is Cloud Security?](https://csoh.org/what-is-cloud-security.html) (pillar overview of the field)
 2. **Follow the Roadmap**: [Cloud Security Learning Path](https://csoh.org/learning-path.html) (beginner → advanced with milestones, free labs, study targets)
 3. **Master the Fundamentals**: [Best Practices](https://csoh.org/cloud-security-best-practices.html) and the [Shared Responsibility Model](https://csoh.org/shared-responsibility-model.html)
-4. **Decode the Acronyms**: [Glossary](https://csoh.org/glossary.html) (<!--count:glossary_terms-->517<!--/count--> terms, every cross-reference hyperlinked)
+4. **Decode the Acronyms**: [Glossary](https://csoh.org/glossary.html) (<!--count:glossary_terms-->545<!--/count--> terms, every cross-reference hyperlinked)
 5. **Get Hands-On**: [CTF Challenges](https://csoh.org/ctfs.html) and [Resources](https://csoh.org/resources.html) for practice
 6. **Choose a Certification**: [Cloud Security Certifications guide](https://csoh.org/cloud-security-certifications.html) (CCSK, CCSP, AWS, Azure, GCP, CKS)
 7. **Read Real Breaches**: [Breach Kill Chains](https://csoh.org/breach-timeline.html) (see how attacks actually happen)
@@ -281,8 +292,10 @@ The entry guide to the field: whether cloud security is a good career, whether y
 ### 🧑‍🏫 Cloud Security How-To Guides ([`cloud-security-how-to.html`](https://csoh.org/cloud-security-how-to.html), `howto/`)
 Hands-on guides to the languages cloud security actually runs on, each following the same shape: what the thing is and the one idea that makes it click, a copy-and-run walk-through, then exercises with worked answers. Covers regex as a security control, jq and JMESPath, AWS IAM policy evaluation plus Cedar, OPA and Rego, CEL, Kyverno, the Azure Policy definition language, Sigma and YARA, OVAL and SCAP, Semgrep rules for source code, and Cloud Custodian policies for finding and fixing misconfigured cloud resources, plus the detection languages of SIEM platforms and data lakes: Splunk SPL, KQL, Elastic ES|QL and EQL, Panther's Python rules, YARA-L 2.0 for Google Security Operations (with an advanced follow-on on data tables, regular expressions, rules for missing events and composite rules), Sumo Logic, Datadog Cloud SIEM, CrowdStrike Query Language (CQL) for LogScale and Next-Gen SIEM, CloudWatch Logs Insights and Google Cloud Logging queries, SQL for Snowflake, BigQuery and Athena, and Falco rules, plus Python with boto3 and the Azure and Google Cloud SDKs for security automation, and osquery and Velociraptor for questioning a suspect Linux VM during incident response. The detection guides assume no prior query language, SQL included, and share one 24-event AWS CloudTrail dataset (embedded identically on each page) so the same five detections can be compared across languages. Their queries were run on a real engine: on the author's machine, in Docker or with the vendor's local tool, or, for CloudWatch Logs Insights and Cloud Logging, against the hosted AWS and Google Cloud services. The exceptions are YARA-L, Sumo Logic, Datadog and CrowdStrike CQL, whose engines need a vendor account or licence to run; those pages were checked against vendor documentation and say so at the top. Registered like `portfolio/` in `sync_chrome.py`, the validators, and lychee; search-indexed and glossary cross-linked, because they are explanatory pages that attract search traffic from people meeting a term for the first time.
 
+Four more guides each fix one thing from start to finish: [respond to a leaked AWS key](https://csoh.org/howto/leaked-aws-key.html), [replace CI keys with OIDC](https://csoh.org/howto/replace-ci-keys-with-oidc.html), [move an AWS organization to IMDSv2 only](https://csoh.org/howto/enforce-imdsv2.html) and [close public storage in three clouds](https://csoh.org/howto/close-public-storage.html).
+
 ### 🧪 Cloud Security Home Lab Walk-throughs (`homelab/`)
-Deep, command-line-level lab walkthroughs that go further than the home-lab overview page: [break-and-detect on AWS](https://csoh.org/homelab/break-and-detect-aws.html), [a CloudTrail → SIEM detection pipeline](https://csoh.org/homelab/cloudtrail-siem-detection.html), [a Kubernetes security lab](https://csoh.org/homelab/kubernetes-security-lab.html), and [a LocalStack AWS lab](https://csoh.org/homelab/localstack-aws-lab.html). Registered like `portfolio/` in `sync_chrome.py`, the validators, and lychee; search-indexed as `guide` (same as `portfolio/`), but deliberately **not** glossary-cross-linked.
+Deep, command-line-level lab walkthroughs that go further than the home-lab overview page: [break-and-detect on AWS](https://csoh.org/homelab/break-and-detect-aws.html), [the same on Azure](https://csoh.org/homelab/break-and-detect-azure.html) and [on Google Cloud](https://csoh.org/homelab/break-and-detect-gcp.html), [a CloudTrail → SIEM detection pipeline](https://csoh.org/homelab/cloudtrail-siem-detection.html), [a Kubernetes security lab](https://csoh.org/homelab/kubernetes-security-lab.html), and [a LocalStack AWS lab](https://csoh.org/homelab/localstack-aws-lab.html). Registered like `portfolio/` in `sync_chrome.py`, the validators, and lychee; search-indexed as `guide` (same as `portfolio/`), but deliberately **not** glossary-cross-linked.
 
 ### 🎤 Interview Prep ([`cloud-security-interview-questions.html`](https://csoh.org/cloud-security-interview-questions.html), [`cloud-security-resume-guide.html`](https://csoh.org/cloud-security-resume-guide.html))
 Two companion pages to the careers hub: interview questions with model answers (what a good answer sounds like, not just the question list), and a resume guide covering structure, phrasing, and what hiring managers actually scan for.
@@ -555,11 +568,11 @@ Dedicated directory for hands-on cloud CTF challenges:
 - Submit a new CTF with `python3 tools/submit_ctf.py` (see [CONTRIBUTING_CTFS.md](CONTRIBUTING_CTFS.md))
 
 ### 📡 RSS Subscribe ([`rss.html`](https://csoh.org/rss.html))
-Plain-English landing page for both feeds: `feed.xml` (cloud-security news, refreshed every 3 hours) and `recaps.xml` (one item per Friday-session recap). Explains what RSS is, recommends readers (Feedly, Inoreader, NetNewsWire, Thunderbird), and gives one-click subscribe instructions. See [RSS_FEED_README.md](RSS_FEED_README.md).
+Plain-English landing page for the three feeds: `feed.xml` (cloud-security news, refreshed every 3 hours), `recaps.xml` (one item per Friday-session recap) and `whats-new.xml` (new pages on this site). Explains what RSS is, recommends readers (Feedly, Inoreader, NetNewsWire, Thunderbird), and gives one-click subscribe instructions. See [RSS_FEED_README.md](RSS_FEED_README.md).
 
 ### 📖 Glossary ([`glossary.html`](https://csoh.org/glossary.html))
 A plain-English glossary of cloud-security acronyms and concepts:
-- **<!--count:glossary_terms-->517<!--/count--> terms** across 13 sections: cloud models, IAM, network, data, detection, the *PM family, supply-chain, ATT&CK, AI/LLM, DevOps, standards bodies
+- **<!--count:glossary_terms-->545<!--/count--> terms** across 13 sections: cloud models, IAM, network, data, detection, the *PM family, supply-chain, ATT&CK, AI/LLM, DevOps, standards bodies
 - **Live search** filters terms and definitions as you type, hiding sections with no matches
 - **Cross-linked**: every glossary term mentioned in any other definition is automatically hyperlinked to its entry (see `tools/crosslink_glossary.py`)
 - Targeted terms (arrived via `#term-...` anchor) get a yellow highlight so the reader can immediately spot them
@@ -747,7 +760,7 @@ csoh.org/
 ├── shared-responsibility-model.html # Provider vs. customer security split
 ├── cloud-security-best-practices.html # Practitioner's controls checklist
 ├── vendor-landscape.html       # 320+ cloud-security vendors across 32 categories
-├── glossary.html               # 517 cloud security terms with live search & cross-links
+├── glossary.html               # 545 cloud security terms with live search & cross-links
 ├── topics.html                 # Topic map: the curriculum pages, grouped by section
 ├── faq.html                    # Frequently asked questions (FAQPage schema)
 │
@@ -763,6 +776,7 @@ csoh.org/
 ├── serverless.html             # Lambda / Functions security: event injection, IAM, denial of wallet
 ├── service-mesh-security.html  # Istio / Linkerd / Cilium / Consul, mTLS, SPIFFE/SPIRE
 ├── ci-cd.html                  # CI/CD pipelines for cloud, OIDC federation, deploy strategies
+├── software-supply-chain.html  # Packages, builds and releases: how attacks arrive and what stops them
 ├── landing-zones.html          # Cloud foundations (AWS / Azure / GCP reference designs)
 │
 │  ── Security domains ──
@@ -792,6 +806,7 @@ csoh.org/
 ├── breach-timeline.html        # Index of breach kill chains (per-breach pages in breaches/)
 ├── breach-lessons.html         # Cross-incident synthesis: recurring root causes across the 83 chains
 ├── breach-kill-chain-decks.html # Slide decks made from the kill chains (list generated from tools/decks/breaches/published.json)
+├── breach-kill-chain-index.html # Kill chains by platform, actor and technique (lists generated by tools/sync_kill_chain_index.py)
 ├── cloud-breach-year-in-review.html       # Every-year hub for the reviews below
 ├── cloud-breach-year-in-review-2021-2022.html # 2021-2022 review
 ├── cloud-breach-year-in-review-2023.html  # 2023 review
@@ -802,6 +817,7 @@ csoh.org/
 │
 │  ── Governance + AI ──
 ├── grc.html                    # Governance, Risk, Compliance: frameworks, policy-as-code
+├── cloud-security-metrics.html # What to measure, how to define it, and how to report it
 ├── compliance-frameworks.html  # SOC 2, ISO 27001, PCI DSS, HIPAA, FedRAMP, CMMC, NIST CSF, GDPR
 ├── ai-learning.html            # Roadmap for cloud security people learning AI
 ├── ai-ml-security.html         # Securing AI workloads: OWASP LLM Top 10, agentic AI, ATLAS
@@ -820,6 +836,12 @@ csoh.org/
 ├── what-breaking-into-cloud-security-really-takes.html # Session digest: the unvarnished version
 ├── cloud-security-degree-programs.html # Academic paths and university programs
 ├── cloud-security-certifications.html # CCSK / CCSP / AWS / Azure / GCP / CKS comparison
+├── study-guide-ccsk.html       # Certification study guides: CCSK
+├── study-guide-ccsp.html       #   CCSP
+├── study-guide-aws-security-specialty.html #   AWS Security Specialty (SCS-C03)
+├── study-guide-azure-security-engineer.html #   Microsoft SC-500, which replaced AZ-500
+├── study-guide-google-cloud-security-engineer.html #   Google Cloud Security Engineer
+├── study-guide-cks.html        #   CKS
 ├── cloud-security-home-lab.html # Free-tier setups, budget guardrails, kill-switches
 ├── cloud-security-how-to.html  # How-to guides hub (guides in howto/)
 ├── cloud-security-interview-questions.html # Interview questions with model answers
@@ -864,6 +886,8 @@ csoh.org/
 ├── resources-newsletters.html # Cloud Security Newsletters
 ├── resources-github-projects.html # Cloud Security GitHub Projects
 ├── news.html                   # Cloud security news (the 120 most recent articles)
+├── news-archive.html           # Older cloud headlines, by month (generated by tools/sync_news_archive.py)
+├── whats-new.html              # New pages on this site, newest first (generated by tools/sync_whats_new.py)
 ├── rss.html                    # Landing page explaining the RSS feeds to subscribers
 │
 │  ── Behind the scenes (the dogfooded stack) ──
@@ -880,6 +904,8 @@ csoh.org/
 ├── about-shawn-nunley.html     # Founder bio (Person / ProfilePage schema, E-E-A-T)
 ├── code-of-conduct.html        # Community Code of Conduct
 ├── privacy.html                # Privacy Policy (no cookies, no cross-site trackers, no on-site ads)
+├── how-we-research.html        # Where facts come from, how AI is used, what is checked, how to report an error
+├── accessibility.html          # What works, what was tested, what is still hard to use
 ├── security-policy.html        # Security disclosure policy page
 ├── google66d489593949bd4c.html # Google Search Console verification token
 │
@@ -890,7 +916,7 @@ csoh.org/
 │   └── src/                    # One Markdown source (YYYY-MM-DD.md) per recap still in its pull request; not published
 ├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
 ├── homelab/                    # Deep command-line home-lab walkthroughs
-├── howto/                      # 25 how-to guides: policy, query and SIEM detection languages
+├── howto/                      # 29 how-to guides: policy, query and SIEM detection languages
 │
 │  ── Shared assets ──
 ├── style.css                   # Main stylesheet (responsive design + dark mode)
@@ -929,6 +955,7 @@ csoh.org/
 │  ── Feeds & machine-readable files ──
 ├── feed.xml                    # News RSS feed (auto-generated by update_news.py)
 ├── recaps.xml                  # Meeting-recap RSS feed (tools/generate_recaps_rss.py)
+├── whats-new.xml               # Feed of new pages on this site (tools/sync_whats_new.py)
 ├── sitemap.xml                 # XML sitemap for search engines
 ├── robots.txt                  # Crawling rules (all major crawlers, with the AI/LLM crawlers allowed by name)
 ├── llms.txt                    # Site summary for LLM crawlers
@@ -990,7 +1017,7 @@ csoh.org/
 │   ├── weekly-docs-review.yml  # Weekly accuracy review that opens a pull request with its fixes
 │   └── QA_PIPELINE_README.md   # Guide to the QA pipeline (deploy-qa.yml and promote-qa.yml)
 ├── .github/                    # The rest of the GitHub configuration
-│   ├── ISSUE_TEMPLATE/         # Issue forms: bug report, feature request, kill chain request, resource suggestion
+│   ├── ISSUE_TEMPLATE/         # Issue forms: bug report, feature request, kill chain request, resource suggestion, content correction
 │   ├── actions/sticky-issue/   # Shared action that keeps one tracking issue per report, edited in place
 │   ├── CODEOWNERS              # Who is asked to review a pull request, by path
 │   ├── PULL_REQUEST_TEMPLATE.md # The description a new pull request opens with, to fill in
@@ -1080,6 +1107,10 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `sync_beginner_links.py` | Points the breach hub pages (timeline, lessons, threat research, deck page, year-in-review pages) at each kill chain's beginner version, and adds the "Technical version" line to its timeline card | docstring |
 | `sync_page_finder.py` | Stamps the "Find on this page" field into the contents box of the long guides it lists and above every kill chain | docstring |
 | `sync_attack_maps.py` | Copies the attack map from each beginner kill chain onto its technical page, above the "Find on this page" field | docstring |
+| `sync_kill_chain_index.py` | Writes the lists on `breach-kill-chain-index.html` (kill chains by platform, actor, topic and ATT&CK technique) and the "Kill chains on this topic" block on the topic pages | docstring |
+| `kill_chain_facets.py` | The hand-written tables behind that index: what each breach ran on, who was behind it, and which labs and how-tos go with which topic page. Add a line here with every new kill chain, lab or how-to | docstring |
+| `sync_whats_new.py` | Writes the list on `whats-new.html`, the short list on the home page and the feed `whats-new.xml` from each page's publication date | docstring |
+| `sync_news_archive.py` | Copies cloud headlines from `news.html` into `news-archive.html`, by month, and drops the ones older than its limit | docstring |
 | `card_finder.py` | Shared markup for a card finder (search field plus a year-grouped index of a page's cards), used by both index generators above; `card-finder.js` reads everything it needs from this markup | docstring |
 | `glossary_terms.py` | Shared headword parsing behind both cross-linkers, so there is one answer to "what strings link to this `<dt>`?" and no second copy to drift | docstring |
 | `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `check_all_site_urls.py`, `sync_chrome.py`, `sync_counts.py`, `sync_glossary_usage.py`, `sync_attack_maps.py`, `run_seo_audit.py`, `docs_review.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
@@ -1405,7 +1436,7 @@ Builds the site from one commit, then publishes it active/active to three cloud 
 published, plus what the build reads:
 - The pages and assets `site-update-deploy.yml` watches (`**.html`, CSS, JS, `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, images, screenshots, `csoh.ics`)
 - `slides/**`, the deck PDFs. Housekeeping does not watch them, because none of its steps acts on a PDF
-- `feed.xml`, `recaps.xml`, `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json`, `security.txt`, `.well-known/**`
+- `feed.xml`, `recaps.xml`, `whats-new.xml`, `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json`, `security.txt`, `.well-known/**`
 - `meetings-search-index.json`, `preview-mapping.json`, `email-screenshots/**`, and `search-synonyms.json` (a build *input* to the search index and not a published file, but an edit to it still has to reach production)
 - The five images that live at the repo root and not under `img/`: `favicon.png`, `banner.png`, `banner.webp`, `apple-touch-icon.png`, `apple-touch-icon-precomposed.png`. `img/**` does not reach them, so they are listed by name
 - `Dockerfile`, `nginx.conf`, `nginx-security-headers.conf`, `infra/**`, `tools/stage_site.sh`, `tools/site-publish.filter`, and `.github/workflows/deploy.yml` itself
@@ -1561,11 +1592,11 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 - ✅ **Article** / **NewsArticle**: pillar pages and the news index, with `datePublished`, `dateModified`, `author`, `publisher`
 - ✅ **HowTo** + **HowToStep**: step-by-step content (the learning path, the home lab guide, AI learning)
 - ✅ **Course** + **CourseInstance**: learning-path roadmap and certifications comparison (Google Course rich result eligible)
-- ✅ **FAQPage** + **Question** / **Answer**: <!--count:faq_pages-->67<!--/count--> pages with structured Q&A for featured snippets
+- ✅ **FAQPage** + **Question** / **Answer**: <!--count:faq_pages-->82<!--/count--> pages with structured Q&A for featured snippets
 - ✅ **CollectionPage**: resource hub pages eligible for sitelinks rich results
 - ✅ **Event** + **VirtualLocation** + **Schedule**: weekly Friday Zoom session
 - ✅ **VideoObject**: each YouTube talk on `presentations.html` and meeting recaps
-- ✅ **DefinedTermSet**: the glossary, with <!--count:glossary_terms-->517<!--/count--> individual terms
+- ✅ **DefinedTermSet**: the glossary, with <!--count:glossary_terms-->545<!--/count--> individual terms
 
 **Entity schema.** Who/what is responsible for the content:
 - ✅ **Organization**: CSOH itself, with founding date, contact point, sameAs links, search action
@@ -1577,25 +1608,25 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 ### Author authority (E-E-A-T)
 
 - ✅ Dedicated bio page at `/about-shawn-nunley.html` with full Person schema
-- ✅ Visible "About the author" card at the bottom of all pillar articles (<!--count:author_card_pages-->124<!--/count--> pages and counting)
+- ✅ Visible "About the author" card at the bottom of all pillar articles (<!--count:author_card_pages-->145<!--/count--> pages and counting)
 - ✅ Visible byline + footer "Founded by" link site-wide
 - ✅ `rel="author"` on every author link
 - ✅ `sameAs` external profile links (LinkedIn, GitHub, csoh.org)
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->449<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->471<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
 - ✅ **`security.txt`** (RFC 9116) for vulnerability disclosure, at both `/.well-known/security.txt` and `/security.txt`
 - ✅ Site-wide **canonical URLs** to consolidate ranking signals
-- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->517<!--/count--> terms auto-linked to the glossary across the top-level guides, breach pages, meeting recaps and how-to guides; `homelab/` and `portfolio/` are left out on purpose, and the beginner kill chain pages in `breaches/beginner/` carry only the glossary links written into them by hand ([tools/crosslink_pages.py](tools/crosslink_pages.py))
+- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->545<!--/count--> terms auto-linked to the glossary across the top-level guides, breach pages, meeting recaps and how-to guides; `homelab/` and `portfolio/` are left out on purpose, and the beginner kill chain pages in `breaches/beginner/` carry only the glossary links written into them by hand ([tools/crosslink_pages.py](tools/crosslink_pages.py))
 
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->350<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->370<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)
