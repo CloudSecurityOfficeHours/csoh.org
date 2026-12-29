@@ -23,6 +23,10 @@ Where each fact comes from:
     topics                        "Related defense topics" on the chain's page
     techniques                    the technique links on the chain's steps
     technique names               tools/attack_technique_names.json
+    beginner page                 whether breaches/beginner/<slug>.html exists
+
+A name opens the chain's beginner page. A chain with no beginner page yet
+opens its technical page until one is added.
 
 A chain belongs to a topic when its own page lists the topic page, when the
 topic names a platform the chain ran on, or when TOPICS lists the chain as an
@@ -33,9 +37,9 @@ their own list first, newest first among equals, because a chain that puts
 Only a technique link on a step counts. An ID named in a step's prose is
 usually there to say the technique does not fit.
 
-When to run it: after adding or renaming a kill chain, changing its topics
-box, its steps or its row on breach-lessons.html, or editing either data
-file. --check and --self-test run in validate-html.yml.
+When to run it: after adding or renaming a kill chain, adding its beginner
+page, changing its topics box, its steps or its row on breach-lessons.html, or
+editing either data file. --check and --self-test run in validate-html.yml.
 
 The block stays out of three other tools' way: tools/crosslink_pages.py holds
 the marked regions out whole, tools/build_search_index.py drops the block so
@@ -98,6 +102,7 @@ class Info(NamedTuple):
     order: int       # place on the timeline, newest first
     topics: tuple[str, ...]
     techniques: tuple[str, ...]
+    beginner: bool   # breaches/beginner/<slug>.html is on disk
 
 
 class Problem(Exception):
@@ -135,7 +140,8 @@ def load(root: Path, chains: dict[str, facets.Chain]) -> dict[str, Info]:
         order, year, month = cards[slug]
         out.append(Info(slug, *lessons[slug], year, month, order,
                         tuple(dict.fromkeys(BOX_LINK_RE.findall(box.group(1)))),
-                        tuple(sorted(set(STEP_LINK_RE.findall(chain.group(0)))))))
+                        tuple(sorted(set(STEP_LINK_RE.findall(chain.group(0))))),
+                        (root / "breaches" / "beginner" / f"{slug}.html").is_file()))
     if errors:
         raise Problem("\n".join(errors))
     return {i.slug: i for i in sorted(out, key=lambda i: i.order)}
@@ -159,9 +165,20 @@ def topic_anchor(page: str) -> str:
     return "topic-" + page.removesuffix(".html")
 
 
-def beginner_links(info: Info) -> str:
-    return (f'<a href="breaches/beginner/{info.slug}.html">{info.name}</a> <span class="chain-meta">{info.year}, '
-            f'<a href="breaches/{info.slug}.html" data-technical aria-label="{html.escape(plain(info.name))}, technical version">technical</a></span>')
+def both_links(info: Info, when: str, label: str, tag: str = "") -> str:
+    """The name, opening the beginner page, then the date and a link to the
+    technical page. A chain with no beginner page yet opens the technical one,
+    so a new chain never links to a page that does not exist."""
+    left, right = (f"<{tag}>", f"</{tag}>") if tag else ("", "")
+    if not info.beginner:
+        return (f'{left}<a href="breaches/{info.slug}.html" data-technical>{info.name}</a>{right} '
+                f'<span class="chain-meta">{when}, {label}</span>')
+    return (f'{left}<a href="breaches/beginner/{info.slug}.html">{info.name}</a>{right} <span class="chain-meta">{when}, '
+            f'<a href="breaches/{info.slug}.html" data-technical aria-label="{html.escape(plain(info.name))}, technical version">{label}</a></span>')
+
+
+def list_links(info: Info) -> str:
+    return both_links(info, info.year, "technical")
 
 
 def plain(fragment: str) -> str:
@@ -169,7 +186,7 @@ def plain(fragment: str) -> str:
 
 
 def chain_list(infos: list[Info], indent: str) -> str:
-    return "\n".join([f'{indent}<ul class="chain-list">'] + [f"{indent}  <li>{beginner_links(i)}</li>" for i in infos] + [f"{indent}</ul>"])
+    return "\n".join([f'{indent}<ul class="chain-list">'] + [f"{indent}  <li>{list_links(i)}</li>" for i in infos] + [f"{indent}</ul>"])
 
 
 def plural(n: int, word: str = "kill chain") -> str:
@@ -204,7 +221,7 @@ def actors_html(infos: dict[str, Info], chains: dict[str, facets.Chain], pad: st
             c = chains[i.slug]
             lead = f"<strong>{esc(c.actor)}</strong>: " if c.actor else ""
             note = f' <span class="chain-note">{esc(c.note[:1].upper() + c.note[1:])}.</span>' if c.note else ""
-            out.append(f"{pad}  <li>{lead}{beginner_links(i)}{note}</li>")
+            out.append(f"{pad}  <li>{lead}{list_links(i)}{note}</li>")
         out.append(f"{pad}</ul>")
     return "\n".join(out)
 
@@ -290,12 +307,11 @@ def block_html(page: str, topic: facets.Topic, found: list[Info], guides: list[f
     if found:
         shown = found[:SHOWN]
         lead = "Real breaches where this topic mattered, step by step." if len(found) > 1 else "A real breach where this topic mattered, step by step."
-        out += [f"{p}  <p>{lead} Each name opens the plain-language version.</p>", f'{p}  <ul class="topic-chain-list">']
+        opens = "the plain-language version" + ("" if all(i.beginner for i in shown) else ", where there is one")
+        out += [f"{p}  <p>{lead} Each name opens {opens}.</p>", f'{p}  <ul class="topic-chain-list">']
         for i in shown:
             out += [f"{p}    <li>",
-                    f'{p}      <strong><a href="breaches/beginner/{i.slug}.html">{i.name}</a></strong> '
-                    f'<span class="chain-meta">{i.month} {i.year}, <a href="breaches/{i.slug}.html" data-technical '
-                    f'aria-label="{html.escape(plain(i.name))}, technical version">technical version</a></span>',
+                    f'{p}      {both_links(i, f"{i.month} {i.year}", "technical version", "strong")}',
                     f'{p}      <span class="topic-chain-vector">Way in: {i.vector}</span>',
                     f"{p}    </li>"]
         out.append(f"{p}  </ul>")
@@ -359,8 +375,9 @@ def plan(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS, top
 # Self-test
 # ---------------------------------------------------------------------------
 
-def _site(root: Path, **over: str) -> None:
-    (root / "breaches").mkdir()
+def _site(root: Path, **over: str | None) -> None:
+    """A small site in `root`. A file given as None is left out."""
+    (root / "breaches" / "beginner").mkdir(parents=True)
     def chain(topics: str, steps: str) -> str:
         links = "".join(f'<a class="src-link" href="../{t}.html">x</a>' for t in topics.split())
         techs = "".join(f'<a class="mt mt-ca" href="u">{t} - Whatever</a>' for t in steps.split())
@@ -370,6 +387,8 @@ def _site(root: Path, **over: str) -> None:
     files = {
         "breaches/old-one.html": chain("iam ci-cd", "T1078 T1078.004"),
         "breaches/new-one.html": chain("ci-cd iam", "T1078"),
+        "breaches/beginner/old-one.html": "<main></main>",
+        "breaches/beginner/new-one.html": "<main></main>",
         LESSONS: "<table>" + "".join(
             f'<tr>\n<td><a href="breaches/beginner/{s}.html">{n}</a></td>\n<td>{v}</td>\n<td>c</td>\n</tr>'
             for s, n, v in (("old-one", "Old &amp; One", "phish"), ("new-one", "New One", "token"))) + "</table>",
@@ -382,7 +401,8 @@ def _site(root: Path, **over: str) -> None:
         "lab.html": "<main></main>",
     } | over
     for name, text in files.items():
-        (root / name).write_text(text, "utf-8")
+        if text is not None:
+            (root / name).write_text(text, "utf-8")
 
 
 def self_test() -> int:
@@ -398,7 +418,7 @@ def self_test() -> int:
         if not ok:
             failures.append(what)
 
-    def build(change: dict[str, str] | None = None, **kw: object) -> dict[str, tuple[str, str]]:
+    def build(change: dict[str, str | None] | None = None, **kw: object) -> dict[str, tuple[str, str]]:
         with tempfile.TemporaryDirectory() as d:
             _site(Path(d), **(change or {}))
             return plan(Path(d), **({"chains": chains, "topics": topics, "guides": guides, "names": names} | kw))
@@ -426,6 +446,15 @@ def self_test() -> int:
     expect("stale" not in out["plain.html"][1], "a block on a page with nothing to show stays")
     expect(re.search(r"</section>\n +<!-- kill-chains:end -->\n\n +<aside", iam) is not None, "the block is not right before the author card")
     expect(cicd.index(BLOCK_END) < cicd.index('id="faq"'), "the block is between a closing FAQ and the author card")
+    expect("Each name opens the plain-language version.</p>" in iam, "the lead is wrong when every chain has a beginner page")
+    # A chain whose beginner page is not written yet.
+    early = build({"breaches/beginner/new-one.html": None})
+    for where in (PAGE, "iam.html"):
+        text = early[where][1]
+        expect("breaches/beginner/new-one.html" not in text, f"{where} links to a beginner page that is not on disk")
+        expect('<a href="breaches/new-one.html" data-technical>New One</a>' in text, f"{where} does not open the technical page instead")
+        expect("breaches/beginner/old-one.html" in text, f"{where} drops the beginner link of a chain that has the page")
+    expect("version, where there is one.</p>" in early["iam.html"][1], "the lead promises a beginner page that is missing")
     # Stability: the output, read back, is what a second run writes.
     again = build({PAGE: index, "iam.html": iam, "ci-cd.html": cicd, "plain.html": out["plain.html"][1]})
     expect(all(a == b for a, b in again.values()), "a second run changes the pages")
