@@ -73,8 +73,8 @@ Durable rules learned from Shawn's past agent sessions. They add to CLAUDE.md an
   ```
 - **`gh run list --commit` needs the full 40-character SHA.** A short SHA returns an empty list, which looks like "CI didn't run".
 - **In `update-news.yml` the App token authors the PR and `CSOH_PAT` approves it.** Never make the PAT the author, even when a Copilot PR suggests it. A blank create-PR failure is transient, so retry it.
-- **Weekly docs-review and SEO findings are leads, not facts.** Grep the whole site, check `origin/main` (another session may already have fixed it), and re-verify claims about live infrastructure against the provider.
-- **Docs-review PRs go stale and can revert main.** Rebuild the still-needed fixes on current main instead of merging the PR as written.
+- **Weekly docs-review and SEO findings are leads, not facts, and so are the docs review's own fixes.** Grep the whole site, check `origin/main` (another session may already have fixed it), and re-verify claims about live infrastructure against the provider.
+- **Dated docs-review PRs (`docs-review/<date>`) go stale and can revert main.** Rebuild the still-needed fixes on current main instead of merging the PR as written. `docs-review/weekly` is rebuilt on main each Monday, so check only what has landed since its last run, and don't push your own commits to it.
 - **Close the monthly reading-list staleness issue last,** after pushing checker edits. Closing it first makes the re-run open a duplicate.
 - **After "push", Shawn often wants the work verified on production.** Wait for deploy.yml, then sample the changed pages on all three origins.
 - **Clean up after merges:** delete merged branches, remove task worktrees, and fast-forward the main checkout. Do this when asked; it is a routine end-of-task step.

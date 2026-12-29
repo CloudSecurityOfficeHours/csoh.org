@@ -794,6 +794,15 @@ accuracy item, naming the publishing body, or `Source: UNVERIFIED - <why>`.
 **Read the `Source:` line first.** A wrong correction costs more than a missed
 one: it makes the page less accurate than before review.
 
+The review ends in a pull request on `docs-review/weekly` with the fixes
+applied, and what it could not fix is a checklist in the description. Ticking an
+item declines it for good; the rest carry over through the `docs-review-state`
+artifact, not through the description. The branch is rebuilt on `main` every
+week, so a commit pushed to it by hand is lost at the next run: merge first, or
+move the work to another branch. The rules on what it may edit are `vet()` in
+`tools/docs_review.py`. Change them there, with a planted case that is refused
+and one that is allowed, and run `python3 tools/docs_review.py self-test`.
+
 Settle enumerated standards from the canonical source. For the OWASP LLM Top
 10, the directory listing encodes IDs and titles:
 

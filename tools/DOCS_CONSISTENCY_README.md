@@ -1,7 +1,8 @@
 # `check_docs_consistency.py`
 
 The mechanical half of the weekly documentation review. The judgment half lives
-in `.github/workflows/weekly-docs-review.yml`; the standard both check against is
+in `.github/workflows/weekly-docs-review.yml` and
+[`docs_review.py`](DOCS_REVIEW_README.md); the standard both check against is
 [`docs/EDITORIAL_STANDARDS.md`](../docs/EDITORIAL_STANDARDS.md).
 
 ```bash

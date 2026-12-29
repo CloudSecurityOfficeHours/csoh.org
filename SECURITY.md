@@ -377,7 +377,7 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 | `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
 | `normalize-urls.yml`, `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
 | `rebuild-recaps.yml` | `csoh-ci` App | n/a | no: one commit to the `publish-meeting-recaps` pull request branch, which a human reviews and merges |
-| `weekly-docs-review.yml` | `csoh-ci` App for the mechanical fixes; the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` for the model job; `issues: write` for the tracking issue | n/a | PR that a human reviews and merges |
+| `weekly-docs-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the two model jobs; `csoh-ci` App in the separate `open-pr` job, and in `mechanical` on a push | n/a | PR that a human reviews and merges |
 | `security-impact-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the review job; `pull-requests: write` in the separate comment job | n/a | no |
 | `deploy.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` for OIDC, in the three publish jobs only) | keyless OIDC under `environment: production` (GCP WIF, AWS IAM role, Azure federated credential), plus the stored Cloudflare purge token | no |
 | `deploy-qa.yml` | auto-injected `GITHUB_TOKEN` (`id-token: write` in the publish job only) | keyless OIDC under `environment: qa`, GCP only | no |
@@ -400,7 +400,7 @@ Three workflows run a model over input nobody here controls:
 | Workflow | Untrusted input | Tools the model may use without asking | Credentials in the model's job | How a result can reach the repo |
 |---|---|---|---|---|
 | `update-resources.yml` (`research` job) | pages fetched from the open web | `Read,Edit,Glob,Grep,WebSearch,WebFetch` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | the eight category pages are handed to a second job as an artifact; that job mints the `csoh-ci` token and opens a PR, auto-merged unless the model also changed other files |
-| `weekly-docs-review.yml` (`judgment` job) | pages fetched from the open web | `Read,Glob,Grep,WebSearch,WebFetch,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | none: a later step asserts the review changed nothing, and a separate job posts its report to the tracking issue |
+| `weekly-docs-review.yml` (`judgment` job) | pages fetched from the open web | `Read,Glob,Grep,WebSearch,WebFetch,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | its report goes to the `fix` job as an artifact. Two more sessions there, with `Read,Glob,Grep` only and no web access, return text replacements as JSON. A third job applies the ones `tools/docs_review.py` allows, mints the `csoh-ci` token and opens a PR that nothing here approves or merges |
 | `security-impact-review.yml` (`review` job) | a contributor's pull request title, body and diff, fetched as data | `Read,Glob,Grep,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | none: a separate job with `pull-requests: write` posts the report as a comment |
 
 These properties keep that from becoming an arbitrary-code-execution or
@@ -424,7 +424,7 @@ credential path, and **none may be relaxed**:
    trades the job's OIDC token for an installation token of the Claude GitHub
    App, which can write contents, pull requests and issues, and exports it into
    the model's environment. With it, the session holds the job's read-only
-   token. None of the three jobs holds `id-token: write`, so there is no OIDC
+   token. None of the jobs holds `id-token: write`, so there is no OIDC
    token to trade, and none declares an `environment:`, which is what every
    cloud's trust condition matches on. To confirm a run, read the step log: it
    should say `Using provided GITHUB_TOKEN for authentication` and must not say
@@ -443,6 +443,12 @@ credential path, and **none may be relaxed**:
    this. What is reachable during the research pass is
    `CLAUDE_CODE_OAUTH_TOKEN`, which buys model usage and grants nothing in this
    repo or in any cloud account, and the job's read-only token.
+   `weekly-docs-review.yml` keeps the same separation: `open-pr` takes the
+   report, the proposed edits and the verdicts as data, and every script it runs
+   comes from its own checkout. The edits pass `vet()` in
+   `tools/docs_review.py`, which refuses anything but replacement text on an
+   ordinary page, a link the finding does not name, and text shaped like a
+   credential, because the pull request is public.
 4. **`persist-credentials: false` on the model jobs' `actions/checkout`.** By
    default checkout leaves whatever token it used on disk for the remainder of
    the job (since v6 in a file under `$RUNNER_TEMP`, before that in

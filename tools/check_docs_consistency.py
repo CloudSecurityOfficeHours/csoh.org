@@ -19,7 +19,7 @@ Two classes of finding, and the distinction drives the exit code:
   REPORT    - wrong or suspicious, but the correct value is not in the repo (a
               real authoring date, a missing image asset, whether a term earns
               its place). Never auto-applied, never fails CI. These flow into
-              the weekly tracking issue and wait for a human.
+              the weekly review pull request and wait for a human.
 
 `--check` deliberately ignores REPORT findings. A gate that fails on something
 CI cannot fix would block every push forever.
