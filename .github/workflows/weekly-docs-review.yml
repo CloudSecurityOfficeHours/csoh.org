@@ -1,9 +1,16 @@
 # =============================================================================
 # Weekly documentation review
 # -----------------------------------------------------------------------------
-# Every Monday: review a slice of the site, fix what can be fixed, and open one
-# pull request. What cannot be fixed is a checklist in that pull request's
-# description, and it carries over from week to week.
+# Every Monday: review a slice of the site (a rotating share of its pages plus
+# the ones changed in the last week) against docs/EDITORIAL_STANDARDS.md, fix
+# what can be fixed, and open one pull request on the branch
+# docs-review/weekly. What cannot be fixed is a checklist in that pull
+# request's description, and it carries over from week to week. A week with
+# nothing to edit opens no pull request: its list is on the run's summary page
+# and carries over the same way.
+#
+# The "model" below is Claude, run by anthropics/claude-code-action. The jobs
+# of a weekly run, in order, then the one job a push runs:
 #
 #   carry-forward  reads what last week's run left: open findings, edits still
 #                  waiting in an open pull request, findings a person declined.
@@ -14,10 +21,22 @@
 #                  writes. The first proposes edits as data. The second, which
 #                  sees only the finding and both versions, passes or fails each.
 #   open-pr        no model. tools/docs_review.py applies the edits that passed,
-#                  one finding at a time with the site gates after each, and this
-#                  is the only weekly job that holds a write token.
-#   mechanical     on a push only: the script's own date fixes, as a small pull
-#                  request. The weekly run makes the same fixes in open-pr.
+#                  one finding at a time with the site gates after each (the
+#                  checks from validate-html.yml that an edit to page text
+#                  can break), and this is the only weekly job that holds a
+#                  write token: one minted from the csoh-ci GitHub App, the
+#                  identity this repo's automation pushes branches and opens
+#                  pull requests as.
+#   mechanical     on a push only: the date fixes that
+#                  tools/check_docs_consistency.py --fix makes by rule (a
+#                  visible date that disagrees with the page's own JSON-LD or
+#                  `<time>` attribute), as a small pull request. The weekly
+#                  run makes the same fixes in open-pr.
+#
+# What one week leaves for the next travels as a run artifact (files attached
+# to a workflow run) named docs-review-state: open-pr uploads it and the next
+# carry-forward downloads it. tools/DOCS_REVIEW_README.md describes the pull
+# request and the rules an edit must pass.
 #
 # THE SPLIT IS A SECURITY CONTROL. `judgment` reads pages it does not control,
 # the same threat model that makes update-resources.yml mint its App token in a
@@ -43,9 +62,9 @@ on:
         required: false
         default: ''
         type: string
-  # Editing the checker, the standard it enforces, the review tool, or this file
-  # changes what the review concludes, so those pushes run the parts that need
-  # no model.
+  # Editing the checker, the standard it enforces, the review tool (or
+  # deai_segments.py, the voice check it imports), or this file changes what
+  # the review concludes, so those pushes run the parts that need no model.
   #
   # A push runs the `mechanical` job only: claude-code-action rejects the push
   # event outright with "Unsupported event type: push".
@@ -105,7 +124,8 @@ jobs:
       - name: Apply mechanical fixes
         run: python3 tools/check_docs_consistency.py --fix
 
-      # Nothing to do if the CI gate has been doing its job all week, which is
+      # Nothing to do if the CI gate (the same script with --check, in
+      # validate-html.yml) has been doing its job all week, which is
       # the expected steady state. `git ls-files --others` is included for the
       # same reason update-resources.yml includes it: create-pull-request commits
       # the whole working tree, so a scope check reading only the diff could
@@ -163,13 +183,13 @@ jobs:
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
           token: ${{ steps.app-token.outputs.token }}
-          # Under docs-review/, matching the existing docs-review/<date>
-          # branches. NOT docs-consistency/mechanical: git refs are paths, so a
+          # Under docs-review/, beside the weekly run's docs-review/weekly.
+          # NOT docs-consistency/mechanical: git refs are paths, so a
           # branch literally named `docs-consistency` makes `docs-consistency/
           # anything` unpushable ("directory file conflict"). There is no bare
           # `docs-review` branch, and this name means there never should be.
           branch: docs-review/mechanical
-          # Reuse one branch. A weekly run that finds the same drift should
+          # Reuse one branch. A later push that finds the same drift should
           # refresh the open PR rather than open a second one beside it.
           delete-branch: true
           title: 'chore: mechanical documentation consistency fixes'
@@ -199,11 +219,12 @@ jobs:
   # is what stops an open finding from disappearing because its page's turn had
   # not come round again, or because a week had nothing to put in a pull request.
   #
-  # A separate job to keep the token out of the model's job. Of the pull request
-  # only the state and the DESCRIPTION are read, never the comments: this
-  # workflow writes the description and only a maintainer can edit it, whereas
-  # comments are writable by anyone and would be untrusted input flowing
-  # straight into a prompt.
+  # A separate job, so the token that reads workflow runs, issues and pull
+  # requests is never in the model's job. Of the pull request only the state
+  # and the DESCRIPTION are read, never the comments: this workflow writes the
+  # description and only a maintainer can edit it, whereas comments are
+  # writable by anyone and would be untrusted input flowing straight into a
+  # prompt.
   # ---------------------------------------------------------------------------
   carry-forward:
     name: Fetch what last week left open
@@ -336,8 +357,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # Need history to work out what changed recently. 200 commits covers a
-          # week comfortably at this repo's rate.
+          # Need history to work out what changed recently: the slice step
+          # below reads the last seven days of commits, and it sees only the
+          # commits fetched here. In a week with more than 200 commits, the
+          # changes older than the 200th are not seen. That step takes the
+          # newest changes first and seldom has room for all of them, and the
+          # rotation reaches the rest.
           fetch-depth: 200
           # Without this, checkout leaves the token in a file on the runner
           # for the whole run, which turns "can read a file"
@@ -345,61 +370,130 @@ jobs:
           persist-credentials: false
 
       # Bound the cost, and do it deterministically in shell so the model never
-      # chooses its own scope. Three sources, unioned:
+      # chooses its own scope. A run reviews at most CAP pages, taken from
+      # three sources in this order:
       #
-      #   1. A rotating quarter of the site, keyed on ISO week -> full coverage
-      #      every four weeks.
-      #   2. Pages changed in the last week, EXCLUDING sweep commits. A chrome or
-      #      SRI re-stamp touches every page at once, and without this filter
-      #      one sweep would drag the entire site into a single week's slice.
-      #      The same effect makes git useless for "when did this page's content
-      #      last change" - every page shares a last-commit date.
-      #   3. The pages that always matter.
+      #   1. The pages that always matter.
+      #   2. This week's share of a rotation over every page of the site. The
+      #      site is cut into `shares` equal parts, as many as it takes to
+      #      keep one part at ROTATE pages or fewer, and each week takes the
+      #      next part. One pass over the site takes `shares` weeks, so a
+      #      growing site makes the pass longer and leaves the weekly list
+      #      the size it was.
+      #   3. Pages changed in the last week, newest change first, for as long
+      #      as there is room under CAP. Sweep commits are EXCLUDED: a chrome
+      #      or SRI re-stamp touches every page at once, and without this
+      #      filter one sweep would fill the list. The same effect makes git
+      #      useless for "when did this page's content last change", because
+      #      every page shares a last-commit date.
+      #
+      # Sources 1 and 2 together are always under CAP, so the cap can only
+      # trim source 3, and a page trimmed there still comes round in the
+      # rotation.
+      #
+      # Two designs that look right leave pages that are never reviewed,
+      # while every run reads as healthy:
+      #
+      #   - Joining the sources into one sorted list and cutting it at CAP
+      #     drops the same late-sorting pages every week.
+      #   - Dealing the shares out of an alphabetical list moves every page
+      #     that sorts after a new page into a later share. On a site that
+      #     adds pages steadily, a page can stay one share ahead of the
+      #     rotation for good.
+      #
+      # The shares are cut from the pages in checksum order for the second
+      # reason. A new page lands at an arbitrary place in that order, so it
+      # moves only the few pages that sit beside a boundary between shares.
       - name: Compute the review slice
         id: slice
         run: |
           set -euo pipefail
-          week=$(date -u +%V | sed 's/^0//')
-          bucket=$(( week % 4 ))
+          export LC_ALL=C
+          CAP=60
+          ROTATE=45
 
-          # Every published page, in a stable order.
-          git ls-files '*.html' \
-            | grep -vE '^(dist|vendor|node_modules|seo-audits)/' \
-            | sort > all-pages.txt
+          # Working files stay out of the checkout. The two lists the prompt
+          # reads, review-slice.txt and recent-recaps.txt, are written there.
+          work="$RUNNER_TEMP/slice"
+          mkdir -p "$work"
 
-          awk -v b="$bucket" 'NR % 4 == b' all-pages.txt > slice.txt
+          # Every page of the site, from the list every other "all pages"
+          # tool uses. Recaps are left out: they are read as evidence
+          # (recent-recaps.txt below), not reviewed.
+          python3 -s -B tools/site_pages.py | grep -v '^meetings/' | sort > "$work/all-pages.txt"
+          total=$(wc -l < "$work/all-pages.txt")
 
-          # Recently changed, ignoring any commit that touched more than 25
-          # files - that is a sweep, not an edit.
+          # 1. Always reviewed. A name that is not a page any more is a
+          # rename nobody carried over to this list, so say so.
+          printf '%s\n' index.html about.html what-is-cloud-security.html \
+            glossary.html code-of-conduct.html > "$work/always.txt"
+          while read -r page; do
+            grep -Fxq "$page" "$work/all-pages.txt" \
+              || echo "::warning::$page is on the always-review list but is not a page of the site."
+          done < "$work/always.txt"
+
+          # 2. The rotation. Put the pages in the order of a checksum of
+          # their path (cksum gives the same number on every machine), then
+          # take this week's run of that list. The week number counts
+          # Mondays since 1970, so it does not start again at New Year the
+          # way an ISO week number does, and a manual run later in the week
+          # repeats that week's share. When the site grows past a multiple
+          # of ROTATE the number of shares goes up by one and the runs are
+          # cut afresh; a page can then wait up to two passes, that once.
+          while read -r page; do
+            printf '%s %s\n' "$(printf '%s' "$page" | cksum | cut -d' ' -f1)" "$page"
+          done < "$work/all-pages.txt" | sort -k1,1n -k2,2 | cut -d' ' -f2- > "$work/checksum-order.txt"
+          shares=$(( (total + ROTATE - 1) / ROTATE ))
+          week=$(( ($(date -u +%s) / 86400 + 3) / 7 ))
+          share=$(( week % shares ))
+          awk -v k="$shares" -v b="$share" -v n="$total" \
+            'int((NR - 1) * k / n) == b' "$work/checksum-order.txt" > "$work/rotation.txt"
+
+          # 3. Recently changed, newest commit first, ignoring any commit that
+          # touched more than 25 pages: that is a sweep, not an edit.
+          : > "$work/recent.txt"
           for sha in $(git log --since='7 days ago' --format=%H); do
             n=$(git show --name-only --format= "$sha" | grep -c '\.html$' || true)
             if [ "$n" -gt 0 ] && [ "$n" -le 25 ]; then
-              git show --name-only --format= "$sha" | grep '\.html$' >> slice.txt || true
+              git show --name-only --format= "$sha" | grep '\.html$' >> "$work/recent.txt" || true
             fi
           done
-
-          # Always reviewed, regardless of rotation.
-          printf '%s\n' index.html about.html what-is-cloud-security.html \
-            glossary.html code-of-conduct.html >> slice.txt
 
           # Twelve most recent recaps carry the "what members are discussing now"
           # signal. Named separately so the prompt can treat them as evidence
           # rather than as pages under review.
           git ls-files 'meetings/*.html' | sort | tail -12 > recent-recaps.txt
 
-          # Cap the slice, but SAY what the cap dropped. A step that prints
-          # "reviewing 60 pages" and silently discards the rest reads as full
-          # coverage.
-          sort -u slice.txt | grep -v '^meetings/' > candidates.txt
-          head -60 candidates.txt > review-slice.txt
-          total=$(wc -l < candidates.txt)
+          # Join the three in priority order, keep the first mention of each
+          # page, and keep only real pages (a recently changed file can be a
+          # recap, a deleted page, or an image template under tools/). The cap
+          # cuts the tail of that list, which is the oldest of the recent
+          # changes. The kept pages are then sorted so the list reads the
+          # same way from week to week.
+          cat "$work/always.txt" "$work/rotation.txt" "$work/recent.txt" | awk '!seen[$0]++' \
+            | { grep -Fx -f "$work/all-pages.txt" || true; } > "$work/candidates.txt"
+          head -n "$CAP" "$work/candidates.txt" | sort > review-slice.txt
+          tail -n +"$(( CAP + 1 ))" "$work/candidates.txt" > "$work/over-cap.txt"
+
+          # Prove the guarantee instead of trusting the arithmetic: every
+          # always page that exists and every page of this week's share must
+          # be in the list. This fails if ROTATE is raised until sources 1
+          # and 2 no longer fit under CAP.
+          cat "$work/always.txt" "$work/rotation.txt" | sort -u \
+            | { grep -Fx -f "$work/all-pages.txt" || true; } > "$work/must-review.txt"
+          missing=$(comm -23 "$work/must-review.txt" review-slice.txt)
+          if [ ! -s "$work/rotation.txt" ] || [ -n "$missing" ]; then
+            echo "::error::This week's share is empty, or the review slice leaves out pages it must hold:"
+            printf '%s\n' "$missing"
+            exit 1
+          fi
+
           kept=$(wc -l < review-slice.txt)
-          echo "Bucket $bucket of 4. Reviewing $kept of $total candidate pages."
-          if [ "$total" -gt "$kept" ]; then
-            echo "::notice::Slice capped at $kept; $(( total - kept )) candidate pages deferred to a later week."
-            # review-slice.txt is the first $kept lines of the sorted
-            # candidates, so the remainder is simply everything after them.
-            tail -n +$(( kept + 1 )) candidates.txt | sed 's/^/  deferred: /'
+          echo "Share $(( share + 1 )) of $shares. One pass over the site's $total pages takes $shares weeks."
+          echo "Reviewing $kept pages: the always list, $(wc -l < "$work/rotation.txt") from the rotation, and the newest of the recently changed."
+          if [ -s "$work/over-cap.txt" ]; then
+            echo "::notice::$(wc -l < "$work/over-cap.txt") recently changed pages did not fit under the cap of $CAP. The rotation reaches each of them within $shares weeks."
+            sed 's/^/  not this week: /' "$work/over-cap.txt"
           fi
           cat review-slice.txt
 
@@ -596,7 +690,7 @@ jobs:
             exit 1
           fi
           stray=$(git ls-files --others --exclude-standard \
-                  | grep -vE '^(judgment\.md|review-slice\.txt|recent-recaps\.txt|all-pages\.txt|slice\.txt|candidates\.txt|previous-findings\.md|already-fixed\.md|declined\.md|carry\.json)$' || true)
+                  | grep -vE '^(judgment\.md|review-slice\.txt|recent-recaps\.txt|previous-findings\.md|already-fixed\.md|declined\.md|carry\.json)$' || true)
           if [ -n "$stray" ]; then
             echo "::error::The review wrote files it should not have:"
             echo "$stray"
@@ -821,7 +915,8 @@ jobs:
   # job that holds a write token.
   #
   # Of the earlier jobs it takes four JSON and Markdown files, as data, into the
-  # runner's temp folder. Every script it runs comes from its own checkout.
+  # runner's temp folder: carry.json, judgment.md, fixes.json and
+  # verdicts.json. Every script it runs comes from its own checkout.
   # ---------------------------------------------------------------------------
   open-pr:
     name: Apply the fixes and open the pull request
@@ -924,8 +1019,8 @@ jobs:
 
       # One branch, rebuilt on main every week, so an unmerged pull request is
       # refreshed and never goes stale. Its fixes come back from the saved state.
-      # A commit somebody pushed to the branch by hand does not: the
-      # description says so.
+      # A commit somebody pushed to the branch by hand is not in that state,
+      # so the rebuild replaces it (tools/DOCS_REVIEW_README.md says so).
       #
       # Never add an approval or auto-merge step here. A model wrote this text.
       - name: Open or refresh the pull request
