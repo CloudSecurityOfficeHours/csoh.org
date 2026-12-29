@@ -1,16 +1,19 @@
 // Page finder: a "Find on this page" field inside a long guide's "On this
-// page" box (.toc), or at the top of a breach kill chain (.kill-chain).
-// tools/sync_page_finder.py stamps the field into those pages. An external
-// file because the site's CSP (`script-src 'self'`) blocks inline <script>.
+// page" box (.toc), or above the chain (.kill-chain) on a breach kill chain
+// page, which walks through one attack step by step (every page under
+// breaches/). tools/sync_page_finder.py stamps the field into those pages.
+// An external file because the site's CSP (`script-src 'self'`) blocks
+// inline <script>.
 //
 // Typing highlights every match in the article and, in a guide, narrows the
 // box's list to the sections holding one, each with its count. Enter or the
-// down arrow steps to the next match, Shift+Enter or the up arrow to the
-// previous one, and choosing a section in the narrowed list jumps to its
-// first match. Escape clears. The first step goes to the first match below
-// the top of the window, as a browser's own find does. While a search is on,
-// the field carries .is-finding, which pins it under the header on a kill
-// chain (breach-timeline.css), where no box lists the steps.
+// field's down-arrow button steps to the next match, Shift+Enter or its
+// up-arrow button to the previous one, and choosing a section in the narrowed
+// list jumps to its first match. Escape clears. The first step goes to the
+// first match below the top of the window, as a browser's own find does.
+// While a search is on, the field carries .is-finding, which pins it under
+// the header on a kill chain (breach-timeline.css), where no box lists the
+// steps.
 //
 // Matching ignores case and starts at the beginning of a word, so "sso" finds
 // "SSO" but not "lesson". The words of a query match as a phrase with any
@@ -19,7 +22,7 @@
 //
 // Highlights use the CSS Custom Highlight API (::highlight in style.css), so
 // the page's markup is never rewritten. In a browser without it the list
-// still narrows and the arrows still scroll; nothing is painted.
+// still narrows and the arrow buttons still scroll; nothing is painted.
 //
 // The field is in the page's HTML and visible from the first paint, so the
 // script running moves nothing. noscript.css hides it from readers without

@@ -15,8 +15,9 @@ with a topic page class and topic generated slides. This module adds:
   howto_deck_render.code_box, the how-to decks' code box, with the tab the
   how-to build would print for the same excerpt (the page's language
   label, or the file a heredoc writes);
-- cover art: the page's hero illustration, or its tile from topics.html
-  when it has none;
+- cover art: the page's hero illustration, or, when it has none, its tile
+  (the image on its topics.html card, or the one EXTRA_PAGES in
+  build_topic_decks.py gives a page with no card);
 - the words of the generated how-to and closing slides, set on its page
   class; the slides themselves are breach_deck_render.py's.
 
@@ -33,7 +34,11 @@ rendered again; delete the directory to render everything afresh.
 
 build_topic_decks.py imports this module only on its --build and
 --self-test-render paths, so its --self-test and --check need neither
-python-pptx nor Playwright.
+python-pptx nor Playwright. To render a deck run
+`build_topic_decks.py --build SLUG`. To run the cases at the foot of this
+file run `build_topic_decks.py --self-test-render`, or run this file itself.
+beginner_deck_render.py draws a beginner deck's map slide with this module's
+figure code (render_figure_pngs, _render_figure) and shares its PNG cache.
 """
 
 from __future__ import annotations
@@ -509,7 +514,8 @@ def verify_pptx(path: Path, deck, pictures: bool = True, page_html: str | None =
 
 
 # ---------------------------------------------------------------------------
-# Render cases. They need python-pptx and PIL; the last needs Playwright.
+# Render cases. They need python-pptx and PIL, and
+# render_png_cached_and_checked needs Playwright with Chromium.
 # build_topic_decks.py --self-test-render runs them.
 # ---------------------------------------------------------------------------
 
@@ -949,8 +955,8 @@ def _case_code_too_tall(tmp: Path) -> None:
 def _case_heading_wrap_moves_content(tmp: Path) -> None:
     """A heading Google Slides wraps gets two lines' height on a topic text
     slide and a code slide, so the prose and the code box start below its
-    second line rather than under it. The heading wrapped in Slides at 36
-    pt across the 12.1 in box (build_breach_decks.py's
+    second line rather than under it. Google Slides wraps this heading at
+    36 pt across the 12.1 in box (build_breach_decks.py's
     heading_lines_measured case holds the measurements)."""
     wraps = "ignore_changes can quietly unmanage a resource"
     line = r._line_h(STYLE["heading_pt"], heading=True)

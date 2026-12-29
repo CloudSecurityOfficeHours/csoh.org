@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Update SRI (Subresource Integrity) hashes in HTML files.
 
+SRI is the browser check behind an integrity="sha384-..." attribute: the
+browser hashes the script or stylesheet it downloaded and refuses the file
+when the hash differs from the one in the page.
+
 Calculates SHA-384 SRI hashes for the shared JS/CSS assets listed in ASSETS
 below and stamps the integrity attribute on every HTML file (rglob, all
 subdirectories). It also appends a ?v=<hash> cache-busting query to each asset
@@ -10,6 +14,25 @@ The ?v= key is not cosmetic: nginx.conf serves every *.css / *.js with
 `expires 1y; Cache-Control: public, immutable`, so an asset referenced without
 one is pinned in browser caches for a year and edits to it never reach
 returning visitors. Any shared asset a page links to belongs in ASSETS.
+
+Run it with no options after editing an asset:
+
+    python3 update_sri.py
+
+It reads the assets and rewrites the pages in place, and a second run changes
+nothing. Until it runs, a local preview drops the edited file, because the
+pages still carry the hash of the previous copy.
+
+Who else runs it: deploy.yml (in its build job and again in the job that
+builds the GCP image), deploy-qa.yml and pr-preview.yml each stamp their own
+checkout before they build, so the pages they publish match the assets beside
+them. Housekeeping (site-update-deploy.yml) runs it after a push to main and
+commits the result. check-mobile-layout.yml stamps its checkout before it
+renders pages.
+
+A new asset needs a line in ASSETS and an entry in the `paths:` filters of
+deploy.yml and site-update-deploy.yml. tools/UPDATE_SRI_README.md explains
+the rest.
 """
 
 import argparse
@@ -27,7 +50,9 @@ from typing import Dict, List, Tuple
 ASSETS: List[Tuple[str, str, str]] = [
     ('style.css', 'link', 'href'),
     ('main.js', 'script', 'src'),
-    # Deferred, in <head>. Stamps data-theme from localStorage so a visitor
+    # Deferred, in <head>, ahead of every other script. It turns the analytics
+    # counter off for a visitor who sends Do Not Track or Global Privacy
+    # Control, and it stamps data-theme from localStorage so a visitor
     # whose stored theme differs from their OS preference gets the right one
     # before the toggle is interactive. Deferred to avoid blocking the parser;
     # the CSS media-query default handles the no-preference case without JS,
@@ -41,12 +66,14 @@ ASSETS: List[Tuple[str, str, str]] = [
     # The card finder (search field + index above a page's cards) on
     # breach-kill-chain-decks.html and breach-timeline.html.
     ('card-finder.js', 'script', 'src'),
-    # "Find on this page" in the contents box of the long guides that
-    # tools/sync_page_finder.py lists.
+    # "Find on this page": in the contents box of the long guides that
+    # tools/sync_page_finder.py lists, and above the chain on every page in
+    # breaches/.
     ('page-finder.js', 'script', 'src'),
     ('404.js', 'script', 'src'),
-    # resources.html hub: cross-category search + forwarding for the old
-    # /resources.html#card-<slug> deep links the category split left behind.
+    # resources.html hub: cross-category search, and forwarding of a
+    # /resources.html#card-<slug> deep link to the category page that holds
+    # the card.
     ('resources-hub.js', 'script', 'src'),
     # Rules that apply only when JavaScript is off. Referenced from a
     # <noscript> link rather than an inline block, because CSP drops
@@ -60,8 +87,13 @@ ASSETS: List[Tuple[str, str, str]] = [
     ('search-init.js', 'script', 'src'),
     # GoatCounter's analytics loader, vendored from https://gc.zgo.at/count.js
     # and served first-party (/vendor/) so the strict CSP (script-src 'self')
-    # needs no remote script origin. Re-vendor that file and rerun this
-    # script to pick up upstream updates.
+    # needs no remote script origin. Our copy carries local privacy patches,
+    # listed in vendor/README.md. To pick up an upstream update, re-vendor the
+    # file, re-apply those patches, and rerun this script.
+    #
+    # vendor/minisearch-7.1.2.min.js is not listed on purpose: its version is
+    # in its filename, so it needs no ?v= key, and search.html carries its
+    # integrity value by hand.
     ('vendor/goatcounter-count.js', 'script', 'src'),
 ]
 

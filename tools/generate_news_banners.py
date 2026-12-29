@@ -7,6 +7,17 @@ as preview banners for use in news article cards. Each capture is resized
 to 400x300 to match the resource-preview card, and a .webp sibling is
 written alongside each .jpg.
 
+Run it by hand after adding a news source; no workflow runs it. For a new
+source, first give it a slug (a short file-safe name) in SOURCE_SLUGS in
+update_news.py and a row for that slug in SOURCES below, then run this and
+commit the two files it writes. tools/check_news_banners.py, run by the
+housekeeping workflow, fails when news.html names a banner that is missing.
+
+Reads: SOURCES below, and the homepage each row names (over the network).
+Writes: img/news-banners/<slug>.jpg and <slug>.webp.
+Needs Playwright with its Chromium build for the captures. Without Pillow
+the screenshots are kept at full size and no .webp is written.
+
 Usage:
     python3 tools/generate_news_banners.py          # generate all missing
     python3 tools/generate_news_banners.py --force   # regenerate all
@@ -20,7 +31,8 @@ from pathlib import Path
 BANNER_DIR = Path(__file__).parent.parent / "img" / "news-banners"
 BANNER_DIR.mkdir(parents=True, exist_ok=True)
 
-# Unique source sites - slug to homepage URL
+# Unique source sites: slug to homepage URL. The slugs are the values of
+# SOURCE_SLUGS in update_news.py, which is how a card finds its banner.
 # Shared domains (The Register × 2, CISA × 3) map to a single slug.
 SOURCES = {
     "aws-security-blog":      "https://aws.amazon.com/blogs/security/",

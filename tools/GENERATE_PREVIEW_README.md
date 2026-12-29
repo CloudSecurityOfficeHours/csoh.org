@@ -6,14 +6,14 @@
 
 Nothing. Add the card and open the pull request. The pull request does not need a preview image or a change to `preview-mapping.json`. `submit_resource.py` and `submit_ctf.py` offer to generate one on your machine; that step is optional.
 
-Previews are made after merge. [`site-update-deploy.yml`](../.github/workflows/site-update-deploy.yml), the housekeeping workflow, runs on a push to `main` and on manual dispatch. It does not run on a pull request and it does not commit to a pull request branch. Unless the pull request carried the image, a new card's image is missing from the live site until the housekeeping commit has been deployed.
+Previews are made after merge. [`site-update-deploy.yml`](../.github/workflows/site-update-deploy.yml), the housekeeping workflow (it refreshes generated files and commits them to `main`), runs on a push to `main` that touches a file its `paths:` filter lists (pages, images, the shared CSS and JavaScript, and a few others), and on manual dispatch. It does not run on a pull request and it does not commit to a pull request branch. Unless the pull request carried the image, a new card's image is missing from the live site until the housekeeping commit has been deployed.
 
 ## What housekeeping runs
 
 The preview steps run in this order, in one job:
 
 1. `python3 tools/generate_preview.py --check` lists the card URLs that have no preview.
-2. `python3 tools/generate_preview.py --batch-auto` captures them, if the list is not empty.
+2. `python3 tools/generate_preview.py --batch-auto` captures them, if the list is not empty. `--self-test` runs first in the same step, and if a planted case fails the step stops before any page is loaded.
 3. `jpegoptim` recompresses the JPEGs this run created or changed.
 4. `python3 tools/generate_webp.py img/previews` gives each preview a `.webp` sibling.
 5. `python3 tools/generate_preview.py --fix-html` points each card's image at the file the mapping names, and adds the image to a card that has a preview and no `<img>`.

@@ -18,10 +18,10 @@ Per URL inside `<section id="newsletters|blogs|podcasts|youtube">`:
    - If absent, probe common feed paths (`/feed/`, `/rss.xml`, `/atom.xml`, `/index.xml`, etc.) walking from the URL's own directory up to the site root. Each candidate must respond with content that starts with `<rss`, `<feed`, or `<rdf` to count.
 3. **Parse the feed** with `xml.etree.ElementTree`, then take the newest `<pubDate>` / `<updated>` / `<published>` across all entries. Dates are parsed via `email.utils.parsedate_to_datetime` (RFC 822, what RSS uses) and `datetime.fromisoformat` (ISO 8601, what Atom uses) and normalized to UTC.
 4. **Classify** the URL into one of:
-   - **Stale** - feed parsed; newest entry older than `--max-age-days`
-   - **No feed** - page loaded but no feed could be discovered
-   - **Unreachable** - page or feed returned an error (HTTP 4xx/5xx, DNS, decode failure)
-   - **Healthy** - feed parsed and newest entry within the threshold
+   - **Stale**: feed parsed; newest entry older than `--max-age-days`
+   - **No feed**: page loaded but no feed could be discovered
+   - **Unreachable or unparseable**: page or feed returned an error (HTTP 4xx/5xx, DNS, decode failure), or the feed loaded and held no date that could be read
+   - **Healthy**: feed parsed and newest entry within the threshold
 
 The books, people, and papers sections are intentionally excluded - they're one-shot links with no feed to check.
 
@@ -67,7 +67,7 @@ Exit codes:
 ## When to run
 
 - **Locally**: any time you're considering an edit to the reading list, to see which entries are due for a refresh.
-- **Automated**: `.github/workflows/check-reading-list-staleness.yml` runs it on the **1st of each month at 07:00 UTC**, plus on demand. The workflow uploads the markdown report as an artifact and opens (or refreshes) a sticky GitHub issue labeled `reading-list-staleness` with the contents. Close the issue when you've made your decisions - the next monthly run will reopen it if anything is still flagged.
+- **Automated**: `.github/workflows/check-reading-list-staleness.yml` runs it on the **1st of each month at 07:00 UTC**, on demand, and on a push to `main` that changes this script or the workflow. The workflow uploads the markdown report as an artifact and opens (or refreshes) a sticky GitHub issue labeled `reading-list-staleness` with the contents. "Sticky" means one issue that is rewritten in place, run after run. Close the issue when you've made your decisions. The next run opens a new one with that run's report, whether or not anything is flagged. If your decisions include an edit to this script, push the edit before you close the issue: that push starts a run, and a run that finds no open issue opens a new one.
 
 ## Known limitations
 

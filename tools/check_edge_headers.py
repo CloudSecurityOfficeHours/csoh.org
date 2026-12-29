@@ -4,12 +4,17 @@ CI gate: the security headers served at the edge must match the ones in Git.
 
 WHY THIS EXISTS
 ---------------
+Visitors reach csoh.org through Cloudflare (the edge), which passes each
+request to one of three origins that hold a copy of the site: AWS
+S3/CloudFront, Azure Blob and GCP Cloud Run.
+
 `infra/terraform/cloudflare/rules.tf` declares the csoh-security-headers
-ruleset - HSTS, CSP, X-Frame-Options and the rest. It is the ONLY source of
-those headers for the Azure origin, because Azure Blob static websites cannot
-emit custom response headers at all. The GCP/nginx origin sets them itself via
-nginx-security-headers.conf, and the S3/CloudFront origin does too via
-`aws_cloudfront_response_headers_policy.security` in aws/cloudfront.tf - though
+ruleset, which sets HSTS, CSP, X-Frame-Options and the rest on every response
+at the edge. It is the ONLY source of those headers for the Azure origin,
+because Azure Blob static websites cannot emit custom response headers at
+all. The GCP/nginx origin sets them itself via nginx-security-headers.conf,
+and the S3/CloudFront origin does too via
+`aws_cloudfront_response_headers_policy.security` in aws/cloudfront.tf, though
 that policy only takes effect once `terraform -chdir=infra/terraform/aws apply`
 has run.
 
@@ -32,6 +37,22 @@ instead of going unnoticed.
 Remove this script when the cloudflare v5 provider upgrade lands and the
 `ignore_changes` workaround can be deleted, at which point Terraform manages
 the ruleset for real again.
+
+IN CI
+-----
+The `purge-cloudflare` job in deploy.yml runs it twice on every deploy, after
+all three origins are published and the edge cache is purged:
+
+  1. against https://csoh.org/ with the default samples (the edge);
+  2. against the CloudFront origin's own hostname with `--samples 1`. That
+     hostname is public and does not pass through Cloudflare, so the edge run
+     cannot see a missing or stale CloudFront policy.
+
+Both runs take their expected values from rules.tf. Nothing in CI checks
+nginx-security-headers.conf: after editing it, run this by hand with `--url`
+set to the Cloud Run hostname and `--samples 1`.
+
+The script reads rules.tf, sends GET requests and writes nothing.
 
 USAGE
 -----

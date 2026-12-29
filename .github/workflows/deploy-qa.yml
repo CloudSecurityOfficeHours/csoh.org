@@ -1,10 +1,20 @@
 # =============================================================================
 # Deploy the `qa` branch to the QA origin
 # -----------------------------------------------------------------------------
-# Production (deploy.yml) builds from one commit and fans out to three clouds. This does
-# one thing: build the site into the same container image and roll it out to the
-# csoh-site-qa Cloud Run service, reachable at https://qa.csoh.org behind a
-# Cloudflare Access login.
+# QA is a staging copy of the site: a place to look at a change on a real
+# server before it reaches csoh.org. This workflow runs on every push to the
+# `qa` branch, and on a manual run. It reads the repo at that commit, pushes a
+# container image to Artifact Registry and rolls it out to one Cloud Run
+# service. It changes nothing in production and never commits to the repo.
+# QA_PIPELINE_README.md in this directory describes the whole pipeline.
+# deploy.yml explains each GitHub Actions key and each build step in detail;
+# the comments here cover what differs from it.
+#
+# Production (deploy.yml) builds from one commit and fans out to three clouds.
+# This does one thing: build the site into the same container image and roll
+# it out to the csoh-site-qa Cloud Run service, reachable at
+# https://qa.csoh.org behind a Cloudflare Access login (Cloudflare's sign-in
+# gate, which lets through only the email addresses on a list).
 #
 #   push to `qa` ─► validate ─► publish-qa (build + Trivy + push + Cloud Run)
 #
@@ -18,18 +28,26 @@
 #
 # HOW PROMOTION WORKS, and why this workflow is what makes it safe. The image is
 # tagged csoh-site:<short-sha> in the SAME Artifact Registry repo production
-# uses, and deploy.yml's push step skips a tag that already exists. So when a
-# commit tested here is later fast-forwarded onto `main`, production computes the
-# identical tag, finds it already present, resolves it to a digest, and deploys
-# THE EXACT BYTES THIS WORKFLOW PUSHED rather than rebuilding them. Tags in that
-# repo are mutable (retention requires it; see
-# infra/terraform/gcp/artifact_registry.tf), so the guarantee is the digest both
-# workflows deploy by.
+# uses, and deploy.yml's publish-gcp job looks for that tag before it builds
+# anything. So when a commit tested here is later fast-forwarded onto `main`
+# (promote-qa.yml does that), production computes the identical tag, finds it
+# already present, pulls it, scans it again, resolves it to a digest, and
+# deploys THE EXACT BYTES THIS WORKFLOW PUSHED rather than rebuilding them.
+# Tags in that repo are mutable (retention requires it; see
+# infra/terraform/gcp/artifact_registry.tf), so the guarantee is the digest
+# both workflows deploy by.
 # Promotion is therefore "ship the artifact you tested", not "rebuild and hope".
+# The exception is an image the registry's cleanup policies have already
+# deleted (same file): deploy.yml then finds no tag and rebuilds the commit
+# from source.
 #
 # That property is load bearing, and it breaks the moment this workflow and
 # publish-gcp stop producing identical images. If you change the build here,
-# change it there too.
+# change it there too. One build step differs: publish-gcp stamps the next
+# session date (tools/sync_next_session.py) before it builds, and this workflow
+# does not. A QA image, and a production deploy that reuses it, carries the
+# session date committed in the checkout until a later deploy builds its own
+# image.
 # =============================================================================
 name: Deploy QA - publish the qa branch to the QA origin
 
@@ -64,11 +82,12 @@ concurrency:
   # assets first and HTML second across three origins; a cancel between those
   # passes leaves an origin serving new CSS beside HTML naming the old hash, and
   # SRI then blocks the asset and the site renders unstyled. None of that shape
-  # exists here: a Cloud Run rollout is one atomic revision switch, Artifact
-  # a half-finished push cannot corrupt a tag (a push publishes atomically), and
-  # there is no edge cache to poison (rules.tf bypasses cache for qa.csoh.org).
-  # So superseding an in-flight QA deploy is safe, and while iterating you want
-  # the newest push to win rather than queue behind two stale ones.
+  # exists here: a Cloud Run rollout is one atomic revision switch, a
+  # half-finished push to Artifact Registry cannot corrupt a tag (a push
+  # publishes atomically), and there is no edge cache to poison (rules.tf
+  # bypasses cache for qa.csoh.org). So superseding an in-flight QA deploy is
+  # safe, and while iterating you want the newest push to win rather than
+  # queue behind two stale ones.
   cancel-in-progress: true
 
 jobs:
@@ -123,20 +142,27 @@ jobs:
           python3 tools/check_private_invites.py --check
 
   # ---------------------------------------------------------------------------
-  # Build the image and roll out a QA revision. Mirrors deploy.yml's publish-gcp
-  # step for step, with three things changed: the service name, the deploy
-  # identity, and the GitHub Environment.
+  # Build the image and roll out a QA revision. The build, scan, push and
+  # deploy steps mirror deploy.yml's publish-gcp, which explains each one.
+  # What differs: the service name, the deploy identity and the GitHub
+  # Environment. This job also always builds, where publish-gcp first asks
+  # whether the image is already in the registry and pulls it if so, and it
+  # has no "Stamp the next session date" step.
   # ---------------------------------------------------------------------------
   publish-qa:
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # REQUIRED, and the single easiest thing to get wrong here. The WIF provider
-    # in infra/terraform/gcp/wif.tf accepts a token only when its `sub` claim is
-    # `repo:<owner>/<repo>:environment:production` OR
-    # `repo:<owner>/<repo>:environment:qa`. Without this line the job's token
-    # carries neither, GCP rejects it, and the failure names the token exchange
-    # rather than the missing environment.
+    # REQUIRED, and the single easiest thing to get wrong here. WIF (Workload
+    # Identity Federation) is GCP's keyless sign-in: the job presents a
+    # short-lived token signed by GitHub, and GCP trades it for temporary
+    # credentials. The WIF provider in infra/terraform/gcp/wif.tf accepts that
+    # token only when its `sub` claim names one of three GitHub Environments:
+    # `repo:<owner>/<repo>:environment:production`, `...:environment:qa` or
+    # `...:environment:pr-preview`. Only the `qa` subject may act as the QA
+    # deployer. Without this line the job's token carries none of them, GCP
+    # rejects it, and the failure names the token exchange rather than the
+    # missing environment.
     #
     # The `qa` environment must also carry a deployment branch policy limiting it
     # to the `qa` branch, mirroring how `production` is limited to `main`. That
@@ -175,11 +201,13 @@ jobs:
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77  # v3
         with:
           workload_identity_provider: projects/23727240440/locations/global/workloadIdentityPools/github-pool/providers/github-provider
-          # The QA deploy identity, NOT csoh-deployer. Its roles stop at the
-          # csoh-site-qa service (run.admin scoped to that one service, plus
-          # read-only run.viewer), so this workflow cannot deploy production
-          # even though both identities live in the same project and come
-          # through the same WIF pool. See infra/terraform/gcp/service_accounts.tf.
+          # The QA deploy identity, NOT csoh-deployer. Its Cloud Run roles stop
+          # at the csoh-site-qa service (run.admin on that one service, plus
+          # read-only run.viewer on the project), so this workflow cannot
+          # deploy production even though both identities live in the same
+          # project and come through the same WIF pool. It can also push to
+          # the csoh-containers image repository and run a service as the
+          # runtime account. See infra/terraform/gcp/service_accounts.tf.
           service_account: csoh-deployer-qa@csoh-org-495800.iam.gserviceaccount.com
 
       # Gated on `outcome`, not `conclusion`: continue-on-error rewrites
@@ -245,6 +273,9 @@ jobs:
             --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             .
 
+      # Trivy is an open-source scanner for known vulnerabilities in a
+      # container image. Same pinned version and checksum as deploy.yml; bump
+      # the two together.
       - name: Install Trivy
         run: |
           set -euo pipefail
@@ -257,12 +288,12 @@ jobs:
           rm /tmp/trivy.tar.gz
           trivy --version
 
-      # Scanning in QA is not redundant with production's scan - it is the one
-      # that covers the bytes production will actually run, because production
-      # skips the push when the tag already exists and therefore deploys THIS
-      # image. A HIGH/CRITICAL finding here stops a vulnerable image from ever
+      # Scanning in QA is not redundant with production's scan. Production
+      # reuses a tag that already exists, so THIS image is the one it will run,
+      # and a HIGH/CRITICAL finding here stops a vulnerable image from ever
       # entering the registry, which is the only moment it can still be stopped
-      # cheaply.
+      # cheaply. Production pulls the stored image and scans it again when the
+      # commit is promoted, which catches a CVE published in between.
       - name: Trivy scan (fail on HIGH/CRITICAL)
         run: |
           trivy image \

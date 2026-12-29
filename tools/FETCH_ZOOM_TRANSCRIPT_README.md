@@ -2,6 +2,8 @@
 
 Pulls the VTT transcript of a CSOH meeting from your Zoom cloud recording, ready to hand to Claude (or another summarizer) for turning into a [`meetings.html`](../meetings.html) entry via [`add_meeting.py`](add_meeting.py).
 
+This is the by-hand route to a recap, and no workflow runs it. The weekly publish workflow builds recaps from Zoom's own AI Companion summaries instead: see [BACKFILL_ZOOM_SUMMARIES_README.md](BACKFILL_ZOOM_SUMMARIES_README.md), which also compares the two tools. `backfill_zoom_summaries.py` imports this script for its Zoom sign-in and file-handling code, so a change to those functions here changes the weekly run too.
+
 ## One-time setup
 
 ### 1. Create the Server-to-Server OAuth app
@@ -20,14 +22,15 @@ Pulls the VTT transcript of a CSOH meeting from your Zoom cloud recording, ready
 
 ### 2. Store the credentials
 
-Copy `.env.example` to `.env` at the repo root and fill in the three values:
+Create a file named `.env` at the repo root with the three values from the app's credentials page:
 
-```bash
-cp .env.example .env
-# edit .env with your Account ID, Client ID, Client Secret
+```
+ZOOM_ACCOUNT_ID=your-account-id
+ZOOM_CLIENT_ID=your-client-id
+ZOOM_CLIENT_SECRET=your-client-secret
 ```
 
-`.env` is gitignored - don't commit it.
+`.env` is gitignored. Don't commit it. The script reads only these three keys from the file, and a variable already set in your shell wins over the file.
 
 ### 3. Confirm Zoom has cloud recording + auto-transcription enabled
 
@@ -100,10 +103,10 @@ The client secret and the access token are sent only over https, and only to `zo
 
 | Problem | Cause / Fix |
 |---|---|
-| `Missing env vars: ZOOM_*` | `.env` not present at repo root, or values blank. Run `cp .env.example .env` and fill in. |
+| `Missing env vars: ZOOM_*` | `.env` not present at repo root, or values blank. Create it as step 2 of the one-time setup shows. |
 | `Zoom OAuth failed: HTTP 400 invalid_request` | Account ID, Client ID, or Client Secret mismatch. Copy-paste from the app settings page again. |
 | `Zoom OAuth failed: HTTP 400 unsupported_grant_type` | The app isn't **activated**. Go back to the Zoom Marketplace app settings and click Activate. |
-| `HTTP 403` on recordings list | Missing scope. Add `recording:read` to the app and re-activate. |
+| `HTTP 403` on recordings list | Missing scope. Add the recording scopes listed in step 1 of the one-time setup to the app and re-activate. |
 | `No recording with a transcript found for YYYY-MM-DD` | Either the meeting wasn't cloud-recorded, transcription is off, or Zoom hasn't finished processing it. Try again later or run `--list` to see what's actually available. |
 | `Refusing to send Zoom credentials to ...` | The API returned a download address that is not https on `zoom.us`. The token was not sent. Run `--list` and try again; if it repeats, the response is wrong, not your setup. |
 | `... exists and is not a directory owned by this user` | Something other than your own directory is at `/tmp/csoh-transcripts` (or `/tmp/csoh-backfill`). Remove it and run again. |

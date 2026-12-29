@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Fetch a CSOH meeting transcript from Zoom cloud recordings.
 
+Run by hand, when a recap is to be written from what was said on the call.
+The transcript is a VTT file (timed captions with the speakers' names); a
+person or an AI assistant summarizes it into a note for tools/add_meeting.py.
+No workflow runs this script. The weekly publish-recaps.yml takes Zoom's own
+AI Companion summaries instead, through tools/backfill_zoom_summaries.py,
+which imports this module for its Zoom sign-in, API and private-file helpers
+(load_dotenv, get_access_token, api_get, private_dir, write_private).
+
 Uses a Server-to-Server OAuth app (account-level). Credentials come from
 environment variables, optionally loaded from a `.env` file at the repo root:
 
@@ -47,7 +55,8 @@ to zoom.us or a host under it. A redirect to plain http is refused, and a
 redirect to any other host is followed without the Authorization header (see
 _TokenStaysWithZoom).
 
-Required Zoom app scopes: `recording:read`, `user:read`, `meeting:read`.
+Required Zoom app scopes: FETCH_ZOOM_TRANSCRIPT_README.md lists them, by
+their exact names, under its one-time setup.
 """
 
 from __future__ import annotations

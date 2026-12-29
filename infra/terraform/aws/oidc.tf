@@ -26,10 +26,10 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
 
   # A "thumbprint" is a fingerprint (SHA-1 hash) of the TLS certificate that
-  # secures the issuer URL above - historically AWS used it to pin who it was
-  # talking to. GitHub's OIDC certs now chain to a CA AWS already trusts, so
-  # these values are no longer security-load-bearing - but the API field is
-  # still mandatory, hence the two published GitHub intermediate thumbprints
+  # secures the issuer URL above. It gives AWS a way to pin who it is talking
+  # to. GitHub's OIDC certificates chain to a CA AWS already trusts, so these
+  # values are not security-load-bearing. The API field is still mandatory,
+  # hence the two published GitHub intermediate thumbprints
   # below.
   thumbprint_list = [
     "6938fd4d98bab03faadb97b34396831e3780aea1",
@@ -114,10 +114,10 @@ resource "aws_iam_role" "publisher" {
 # This is the role's PERMISSIONS policy (what it may DO once assumed), as
 # opposed to the trust policy above (who may assume it). "Least privilege" is
 # the security principle of granting only the exact actions and exact targets a
-# job needs and nothing more - here: write objects to the one bucket, list it
-# (for `aws s3 sync` delete reconciliation), and invalidate this one
-# distribution. So even if this token leaked, it could only touch this one
-# site's bucket and CDN, not the rest of the account.
+# job needs and nothing more. Here: write and delete objects in the one bucket,
+# list it (`aws s3 sync` and tools/prepare_s3_sync.py both read the listing),
+# and invalidate this one distribution. So even if this token leaked, it could
+# only touch this one site's bucket and CDN, not the rest of the account.
 data "aws_iam_policy_document" "publisher" {
   # Statement 1: everything needed to publish the files to S3.
   statement {

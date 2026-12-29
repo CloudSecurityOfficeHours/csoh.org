@@ -1,4 +1,7 @@
-"""Tests for the gate runner. The runner is tested on tiny planted scripts; the real table is checked for existence and a green baseline."""
+"""Tests for the gate runner. The runner is tested on tiny planted scripts; the real table is checked for existence and a green baseline.
+
+Run with: python3 tools/edit_site.py --self-test test_gates
+"""
 
 from __future__ import annotations
 

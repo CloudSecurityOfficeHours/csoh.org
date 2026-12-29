@@ -2,7 +2,7 @@
 
 Structural SEO audit of every indexable page, plus `robots.txt`, `sitemap.xml`, `manifest.json` and `feed.xml`. Writes a dated Markdown report under `seo-audits/` and appends a row to the Internal SEO audit table in `seo-audits/SCORECARD.md`. No API and no LLM.
 
-It covers what a script can decide. Whether a page answers what people search for is the job of the [weekly SEO review](../docs/weekly-seo-review.md), and speed on a real connection is measured by [`check_pagespeed.py`](CHECK_PAGESPEED_README.md).
+SEO is search engine optimization. This audit covers what a script can decide: whether each page carries the structure a search engine reads. Whether a page answers what people search for is the job of the [weekly SEO review](../docs/weekly-seo-review.md), and speed on a real connection is measured by [`check_pagespeed.py`](CHECK_PAGESPEED_README.md).
 
 ## What it checks
 
@@ -47,6 +47,8 @@ Each check takes points from its category according to the share of pages affect
 
 The maximum is 60 for a critical check and 20 for a warning. The square root keeps a problem on a few pages visible while a site-wide one stops at the maximum. Scores round down, so 100 means nothing was found.
 
+There are five categories: Technical, On-Page, Content, Performance, and Mobile & Accessibility. The overall score is their average, rounded down.
+
 Performance and Mobile & Accessibility are each the lower of this audit's own score and the latest mobile PageSpeed score. PageSpeed loads the home page only, so it can lower those scores but cannot vouch for the other pages. The report gives the date of the PageSpeed run and says so when it is stale.
 
 **Changing the checks or the scoring?** Change `METHOD_LABEL` too. It becomes the link text in the scorecard, and a run is only compared with rows that carry the same label, so a stricter audit does not open a false regression issue.
@@ -71,6 +73,10 @@ python3 tools/run_seo_audit.py --quiet
 python3 tools/run_seo_audit.py --self-test
 ```
 
+`--quiet` changes what is printed, not what is written: it still writes the report and the scorecard row. Add `--dry-run` to write nothing.
+
+The report is `seo-audits/YYYY-MM-DD.md`. When that day already has one, the next is `YYYY-MM-DD-auto-1.md`, then `-auto-2`, and so on.
+
 Exit codes:
 
 - `0`: no regression, or no earlier row with the same label
@@ -83,7 +89,11 @@ Every page from `site_pages()` in [`site_pages.py`](site_pages.py), so a new dir
 
 ## When it runs
 
-`.github/workflows/run-seo-audit.yml` runs it every Monday at 14:15 UTC, opens a PR with the report and the scorecard row, and files an issue on a regression. Run it with `--dry-run` locally after changing titles, schema, headings or social cards.
+`.github/workflows/run-seo-audit.yml` runs it every Monday at 14:15 UTC, opens a PR with the report and the scorecard row, and files an issue on a regression. The same workflow runs from the Run workflow button and when a push to `main` changes the script or the workflow. The PR is approved and merged without a person when nothing outside `seo-audits/` changed. That directory is not published, so the merge changes nothing on the live site.
+
+The `self-tests` job in `.github/workflows/lint.yml` runs `--self-test` on every pull request and push to `main`, so a broken check is caught before Monday.
+
+Run it with `--dry-run` locally after changing titles, schema, headings or social cards.
 
 ## Requirements
 

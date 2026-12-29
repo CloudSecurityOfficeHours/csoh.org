@@ -147,13 +147,15 @@ resource "google_service_account_iam_member" "deployer_act_as_runtime" {
 # Cloud Run service, and that service is not production.
 #
 # Note what this does NOT isolate, because it is easy to over-read. QA and
-# production share one Artifact Registry repo (on purpose - it is what makes
+# production share one Artifact Registry repo (on purpose: it is what makes
 # promoting a tested image possible rather than rebuilding it), so an image
 # pushed by QA is an image production may later run. That is inherent to the
-# promotion model and is gated by the human merge to `main`, the validate job,
-# and the Trivy scan, not by this identity split. What the split buys is that a
-# compromised QA workflow cannot *deploy* to production - it can only offer
-# bytes that a later, separately-gated production run chooses to pick up.
+# promotion model and is gated by the person who starts the promotion
+# (promote-qa.yml moves `main` to the tested commit), by deploy.yml's validate
+# job, and by its Trivy scan of the stored image, not by this identity split.
+# What the split buys is that a compromised QA workflow cannot *deploy* to
+# production. It can only offer bytes that a later, separately-gated
+# production run chooses to pick up.
 resource "google_service_account" "deployer_qa" {
   project = var.project_id
   # ID -> email csoh-deployer-qa@csoh-org-495800.iam.gserviceaccount.com.
@@ -199,8 +201,9 @@ resource "google_project_iam_member" "deployer_qa_run_viewer" {
 #
 # The production deployer holds `roles/artifactregistry.writer` at project
 # scope (see above); this uses the repository-scoped resource type instead, so
-# the QA identity can write to csoh-containers and to no other repo that may
-# exist in this project later. Same role, tighter blast radius.
+# the QA identity can write to csoh-containers and to no other repo in this
+# project (csoh-previews, in preview.tf, is one). Same role, tighter blast
+# radius.
 resource "google_artifact_registry_repository_iam_member" "deployer_qa_ar_writer" {
   project    = google_artifact_registry_repository.containers.project
   location   = google_artifact_registry_repository.containers.location
@@ -213,8 +216,9 @@ resource "google_artifact_registry_repository_iam_member" "deployer_qa_ar_writer
 #
 # Same requirement, and same single-service-account scoping, as
 # `deployer_act_as_runtime` above: to deploy a service that RUNS AS the runtime
-# SA, the deployer must be allowed to use that SA. Both Cloud Run services run
-# as the same zero-role runtime account, so this points at the same target.
+# SA, the deployer must be allowed to use that SA. Every Cloud Run service in
+# this stack runs as the same zero-role runtime account, so this points at the
+# same target.
 resource "google_service_account_iam_member" "deployer_qa_act_as_runtime" {
   service_account_id = google_service_account.cloud_run_runtime.name
   role               = "roles/iam.serviceAccountUser"

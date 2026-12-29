@@ -7,13 +7,26 @@ one portrait page per slide with the notes on it, and places the slide above
 them, as vector text with its links. It reads the published deck and never the
 outline, so slide and notes are always from the same version.
 
+It covers the breach, beginner and topic decks: every deck in the
+published.json mappings that deck_notes.KINDS names. How-to decks are left
+out, because their notes hold only a link to the guide. Each PDF goes to
+slides/<kind>/, which is published with the site. Its hash, and the id and
+hashes of the deck it was made from, go to tools/decks/notes.json. Commit
+both with the mapping. The deck tools read notes.json when they write a
+deck's links, and offer the PDF only for a presentation id it lists.
+
     python3 tools/build_deck_notes.py --build            # every missing or out-of-date PDF
-    python3 tools/build_deck_notes.py --build topics/ai-learning
+    python3 tools/build_deck_notes.py --build topics/ai-learning   # one deck, named KIND/SLUG
     python3 tools/build_deck_notes.py --check            # the CI gate, standard library only
-    python3 tools/build_deck_notes.py --self-test
+    python3 tools/build_deck_notes.py --self-test        # planted cases for the gate and the links
 
 Run --build after a deck tool's --record, then that tool's --stamp, which
-writes the links. Building needs pypdf, python-pptx and Playwright's Chromium.
+writes the links, and for a breach or beginner deck
+tools/sync_breach_deck_index.py, whose deck list links the PDF too. Building
+needs the network, pypdf, python-pptx and Playwright's Chromium, so it is
+done by hand. validate-html.yml runs --self-test and --check, which compare
+hashes and download nothing: a deck recorded without rebuilding its PDF
+fails there.
 """
 from __future__ import annotations
 
@@ -47,6 +60,10 @@ class BuildError(Exception):
     """This deck's PDF could not be built; the message says why."""
 
 
+# The deck's public export as fmt ("pdf" or "pptx"), downloaded from Google
+# without signing in. The answer is checked by its first bytes: a deck that
+# is not shared with anyone who has the link answers with a web page, not a
+# file. A failed download is tried again after a growing wait.
 def fetch(pres_id: str, fmt: str) -> bytes:
     url = f"https://docs.google.com/presentation/d/{pres_id}/export/{fmt}"
     magic = {"pdf": b"%PDF", "pptx": b"PK"}[fmt]
@@ -90,6 +107,10 @@ def note_html(text: str) -> str:
     return "".join(map(para, paras)) or '<p class="none">This slide has no speaker notes.</p>'
 
 
+# The page Chromium prints: one US Letter section per slide, holding an
+# empty box as tall as the slide (assemble lays the slide's own PDF page over
+# it), the notes under it and a footer. The site's fonts are inlined as data
+# URLs, so the page loads nothing.
 def notes_page_html(title: str, notes: list[str], slide_h: float) -> str:
     def font(family: str, weight: int, name: str) -> str:
         data = base64.b64encode((dn.ROOT / "fonts" / name).read_bytes()).decode()
@@ -122,6 +143,8 @@ def notes_page_html(title: str, notes: list[str], slide_h: float) -> str:
             f"<style>{css}</style></head><body>{pages}</body></html>")
 
 
+# Runs in the page: sets each notes block to the first of the sizes at which
+# it fits its box, and returns the size used per block, 0 where none fits.
 FIT_JS = """sizes => [...document.querySelectorAll('.notes')].map(el => {
   for (const s of sizes) {
     el.style.fontSize = s + 'pt';
@@ -131,6 +154,8 @@ FIT_JS = """sizes => [...document.querySelectorAll('.notes')].map(el => {
 })"""
 
 
+# The notes pages as a PDF, printed by headless Chromium. Raises BuildError
+# naming each slide whose notes do not fit at the smallest of NOTE_SIZES.
 def print_notes(title: str, notes: list[str], slide_h: float) -> bytes:
     from playwright.sync_api import sync_playwright
 
@@ -254,6 +279,10 @@ def write_record(record: dict) -> None:
     (dn.ROOT / dn.RECORD).write_text(text, encoding="utf-8")
 
 
+# Build the named decks' PDFs, or every one out_of_date lists when none is
+# named. notes.json is rewritten after each PDF, so a run that stops partway
+# keeps what it finished, and entries for decks that are not published are
+# dropped from it.
 def build(keys: list[str]) -> int:
     live = dn.published()
     unknown = [k for k in keys if k not in live]

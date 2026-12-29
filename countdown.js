@@ -1,5 +1,7 @@
 // countdown.html: a split-flap countdown to the weekly session, Friday 10:00 US Eastern. It holds at zero
 // for the hour the session runs, then counts down to the next Friday. Everything runs in the browser.
+// The hour is written by hand here and in main.js (07:00 Pacific there, the same instant). csoh.ics holds
+// the schedule that tools/sync_next_session.py stamps into the pages, so a new session time is a change to each.
 (() => {
   const TZ = "America/New_York";
   const HOLD_MS = 60 * 60 * 1000;   // stays at zero 10:00 to 11:00 Eastern

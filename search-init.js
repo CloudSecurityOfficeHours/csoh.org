@@ -1,15 +1,18 @@
 /* CSOH site search frontend.
  *
- * Lazy-loads /search-index.json on first keystroke, builds an in-memory
- * MiniSearch index, runs the query with field weights + prefix + fuzzy
- * matching, expands tokens through a synonyms map, and renders results
- * that deep-link to the matching #section anchor.
+ * Loads /search-index.json (built by tools/build_search_index.py) when
+ * the search field takes focus, which this script gives it on arrival, or
+ * on the first keystroke. It then builds an in-memory index with
+ * MiniSearch (a client-side full-text search library), runs the query
+ * with field weights + prefix + fuzzy matching, expands tokens through a
+ * synonyms map, and renders results that deep-link to the matching
+ * #section anchor.
  *
  * Loaded after /vendor/minisearch-7.1.2.min.js via two <script defer>
  * tags in /search.html, so the global `MiniSearch` is available here.
  *
- * Kept out of /main.js because main.js loads on every page; search only
- * matters on /search.html and pre-loading the bundle elsewhere would
+ * Kept out of /main.js because main.js loads on nearly every page; search
+ * only matters on /search.html and pre-loading the bundle elsewhere would
  * waste bandwidth.
  */
 (function () {
@@ -228,9 +231,9 @@
             // 0.2 catches typos without producing nonsense hits.
             prefix: function (term) { return term.length > 2; },
             fuzzy: function (term) { return term.length > 3 ? 0.2 : false; },
-            // OR-combine - any token match contributes; AND would be
+            // OR-combine: any token match contributes. AND would be
             // too restrictive for short queries that hit the synonym
-            // expansion ("nhi" expanded to 6 alternates).
+            // expansion ("nhi" expands to several alternates).
             combineWith: 'OR'
         });
 

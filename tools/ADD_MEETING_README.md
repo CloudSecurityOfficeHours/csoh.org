@@ -2,6 +2,8 @@
 
 Publish a new CSOH meeting recap from a saved Apple Notes note.
 
+Every recap on the site is written by this script, whoever starts it. The weekly publish workflow ([`publish-recaps.yml`](../.github/workflows/publish-recaps.yml)) runs it once per new session through [`backfill_zoom_summaries.py`](BACKFILL_ZOOM_SUMMARIES_README.md), with Zoom's summary as the note. [`rebuild_recaps.py`](REBUILD_RECAPS_README.md) runs it again when a reviewer edits a recap that is still in its pull request. This page covers the script itself and running it by hand.
+
 ## Quick Start
 
 ```bash
@@ -80,7 +82,7 @@ Body paragraph.
 - `--tag "Foo"` - topical tag for the filter bar (repeatable). Example: `--tag AI --tag Conferences --tag "Supply Chain"`. A month tag (`YYYY-MM`) is always added automatically from the meeting date.
 - `--write-source`: also write the recap to `meetings/src/YYYY-MM-DD.md`. That file is where a recap under review is edited; see [The source file](#the-source-file).
 - `--meetings-file path/to/meetings.html`: accepted, but it has no effect. The script always reads and writes the `meetings.html` at the repo root, so do not rely on this flag to test against a copy.
-- `--self-test`: runs the planted cases for the attendee-roster guard and exits. It needs no note path and publishes nothing.
+- `--self-test`: runs the planted cases and exits. They cover the attendee-roster guard, the email scrub, the escaping for JSON-LD, backslashes in recap text, and the source file reading back as written. It needs no note path and publishes nothing.
 
 ### Tag conventions
 
@@ -111,6 +113,8 @@ One paragraph.
 
 The file is written after the cleanup in [What the script removes or escapes](#what-the-script-removes-or-escapes), so it holds the text the page holds. It is itself a valid note: run `add_meeting.py` on it and the page is rendered from it again.
 
+Under the `Tags:` line the script also writes an HTML comment that repeats these rules for whoever opens the file. It is not recap text: everything under the `# CSOH` heading other than the `Headline:` and `Tags:` lines is ignored.
+
 - `Headline:` and `Tags:` are read only from the lines under the `# CSOH` heading. The same words lower down are recap text.
 - `--headline` and `--tag` on the command line win over the file. With neither, the headline is the first topic heading and the recap has no topical tags.
 - An empty `Headline:` or `Tags:` line counts as absent.
@@ -124,16 +128,16 @@ The note must contain:
 
 - An `<h1>` (or `# ...`) with the exact pattern `CSOH YYYY-MM-DD` somewhere.
 - An `<h2>` (or `## ...`) titled **Quick recap** followed by the recap paragraph.
-- One or more `<h2>` subsections, each followed by a paragraph.
+- One or more `<h2>` subsections, each followed by a paragraph. In Markdown a topic heading can be `##` or `###`.
 
-An empty `<h2>Summary</h2>` placeholder (as produced by some Apple Notes transcription tools) is ignored.
+An empty `<h2>Summary</h2>` placeholder (as produced by some Apple Notes transcription tools) is ignored. A `Summary` section that has text is read as the quick recap when no `Quick recap` section came before it.
 
 ## What the script removes or escapes
 
 Recap text comes from a transcript summary, so the script does not trust it:
 
 - **Email addresses** are replaced with "one attendee" (Zoom shows some people by their address). Names in any script are covered. `@csoh.org` addresses are kept.
-- **A participant roster** is dropped, with a warning. It is recognised after a horizontal rule (`--- **Attendees:** ...`, with or without a count such as `(14)`, with a colon or a dash), as a bold label with a colon, as a bare capitalised `Attendees:` or `Participants:` at the start of a sentence when a list of names follows, and as a whole section headed `Attendees` or `Participants` whose body is a list of names. The guard deletes the rest of the paragraph, so it is biased toward missing a roster: a lower-case "attendees:" in the middle of a sentence is prose and is left alone, and `Present:` is never treated as a roster.
+- **A participant roster** is dropped, with a warning. It is recognised after a horizontal rule (`--- **Attendees:** ...`, with a colon or a dash), as a bold label with a colon, as a bare capitalised `Attendees:` or `Participants:` at the start of a sentence when a list of names follows, and as a whole section headed `Attendees` or `Participants` whose body is a list of names. The label can also be `Attendee list`, `Participant list` or `In attendance`, and in each case it may carry a count such as `(14)`. The guard deletes the rest of the paragraph, so it is biased toward missing a roster: a lower-case "attendees:" in the middle of a sentence is prose and is left alone, and `Present:` is never treated as a roster. The comment above `ROSTER_RE` in the script is the full rule.
 - **Markup characters** are escaped for HTML where the text is shown, and separately for JSON-LD through `tools/jsonld_safe.py`.
 - **Backslashes** (a Windows path, a regular expression) are written as they stand.
 
@@ -141,7 +145,9 @@ Recap text comes from a transcript summary, so the script does not trust it:
 
 ## What doesn't happen automatically
 
-- **OG card generation.** The new meeting page initially uses `banner.png` as its `og:image` fallback. Run `python3 tools/generate_meeting_og_images.py --pages meetings/YYYY-MM-DD.html` to render a per-meeting 1200×630 card and rewrite the meta tags. See [GENERATE_MEETING_OG_IMAGES_README.md](GENERATE_MEETING_OG_IMAGES_README.md).
+The weekly publish workflow and the rebuild workflow ([`rebuild-recaps.yml`](../.github/workflows/rebuild-recaps.yml)) do the first four items below for the recaps they handle. They are listed here for a recap published by hand with this script alone.
+
+- **OG card generation.** The new page is copied from the newest recap with the date swapped, so its `og:image` already names `img/og/meetings/YYYY-MM-DD.jpg`. That picture does not exist until it is drawn: run `python3 tools/generate_meeting_og_images.py --pages meetings/YYYY-MM-DD.html` to render the per-meeting 1200×630 card (the picture shown when the page is shared). See [GENERATE_MEETING_OG_IMAGES_README.md](GENERATE_MEETING_OG_IMAGES_README.md).
 - **Topic-page link injection.** Optional pass to wrap cloud-security keywords in the recap body with links to topic pages (e.g. "disaster recovery" → `../backup-dr.html`). Run `python3 tools/inject_meeting_topic_links.py --pages meetings/YYYY-MM-DD.html`. See [INJECT_MEETING_TOPIC_LINKS_README.md](INJECT_MEETING_TOPIC_LINKS_README.md).
 - **"From the Friday sessions" block refresh.** The reverse of the above: topic pages carry a block listing the most recent recaps that discussed that topic. Those lists are recency-ordered, so a new recap should displace the oldest entry on any topic it covers, and they go stale until refreshed. Run:
 
@@ -150,12 +156,14 @@ Recap text comes from a transcript summary, so the script does not trust it:
   ```
 
   **Why rebuild the index first.** `add_meeting.py` does insert a record for the new recap into `meetings-search-index.json`, so the injector will see it either way. The catch is that the record is built from the *parsed note*, while `build_meetings_search_index.py` rebuilds from the *rendered pages*. Any hand-edit you make to a recap page after publishing (and the review checklist in [BACKFILL_ZOOM_SUMMARIES_README.md](BACKFILL_ZOOM_SUMMARIES_README.md) tells you to make several: headline, mis-transcribed names, sensitive framing) leaves the index holding the pre-edit text. Since scoring runs against that text, a recap can be selected or skipped on wording you already removed. Rebuilding is fast and always safe, so just do it first. See [INJECT_SESSION_BLOCKS_README.md](INJECT_SESSION_BLOCKS_README.md).
-- **Commits and pushes.** Stage and commit the changes yourself. The script never touches git. Affected files: `meetings/YYYY-MM-DD.html` (new), `meetings.html`, `meetings-search-index.json`, `recaps.xml`, `sitemap.xml`, `sessions.html`, and the neighbouring meeting pages whose pagers were patched. If you also ran the two optional passes above, add the topic pages they touched.
+- **Counts and glossary usage lists on other pages.** The number of recaps appears on other pages, and the glossary lists the pages that use each term. Run `python3 tools/sync_counts.py` and then `python3 tools/sync_glossary_usage.py`; `validate-html.yml` fails a pull request whose usage lists are out of date. One command runs this step and the two before it in the order they depend on each other: `python3 tools/rebuild_recaps.py --downstream meetings/YYYY-MM-DD.html`. See [REBUILD_RECAPS_README.md](REBUILD_RECAPS_README.md#what-it-runs).
+- **Commits and pushes.** Stage and commit the changes yourself. The script never touches git. Affected files: `meetings/YYYY-MM-DD.html` (new), `meetings.html`, `meetings-search-index.json`, `recaps.xml`, `sitemap.xml`, `sessions.html`, the neighbouring meeting pages whose pagers were patched, and `meetings/src/YYYY-MM-DD.md` when `--write-source` was given. If you also ran the passes above, add the pages they touched.
 - **Removing meetings.** To remove a stale meeting, delete `meetings/YYYY-MM-DD.html`, the matching card in `meetings.html`, the search-index record, and the sitemap entry. Fix the pager on neighboring meeting pages by hand. If it was the newest recap, run `python3 tools/sync_latest_recap.py` so `sessions.html` stops linking it.
 - **Renaming/redating.** If you got the date wrong, delete the old page and re-run the tool with the corrected note.
 
 ## Requirements
 
 - [Python version and how tools are run](README.md#running-the-tools)
+- Python 3.13 or later for this script: it regenerates `recaps.xml` with the interpreter it is run under, and an older one writes each double quote in the feed's text as `&quot;`, which rewrites every feed item that holds one.
 - Standard library only
 - Run from the repo root or anywhere - the script resolves `meetings.html` relative to its own location.

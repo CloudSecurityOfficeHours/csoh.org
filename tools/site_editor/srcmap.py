@@ -55,6 +55,11 @@ class Run:
     skip: int = 0            # leading characters the served comment goes after (see annotate)
 
 
+# One page's source and the runs found in it. `ok` is False when the page
+# could not be mapped, and `why` says what stopped it. Such a page has no
+# runs: it is served without run comments, the editor shows `why`, and
+# apply_edits refuses every edit to it. `locks` holds the reason for each
+# kind of locked text on the page; a locked run's `lock` is an index into it.
 @dataclass
 class PageMap:
     source: str

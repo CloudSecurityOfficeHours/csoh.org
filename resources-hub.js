@@ -1,5 +1,7 @@
-/* resources.html hub behaviour: cross-category search, and forwarding for the
-   deep links the category split left behind.
+/* resources.html hub behaviour. The hub lists the resource categories; the
+   cards themselves are on the resources-<category>.html pages. This file adds
+   a search across every category, and forwards a link to the hub that names
+   a card (#card-<slug>) or a category (?category=) to the page that holds it.
 
    Why a separate file rather than an inline <script>: the production CSP is
    `script-src 'self'` with no 'unsafe-inline', no nonce and no hash, so an
@@ -7,8 +9,9 @@
    an inline version would work in every local check and exist only as a
    production bug. See CLAUDE.md.
 
-   Both features read resources-index.json, a compact {slug, page, name, text}
-   row per card that build_search_index.py writes beside search-index.json.
+   The search and the #card- forwarding read resources-index.json, one compact
+   row per card (keys s, p, n, t: slug, page, name, text) that
+   tools/build_search_index.py writes beside search-index.json.
    The full search index is several megabytes and would be an absurd thing to
    fetch in order to answer a redirect; this one is fetched lazily, and only
    when something actually needs it. */

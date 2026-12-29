@@ -1,10 +1,13 @@
 """The notes PDFs: which decks have one, where it is, and whether it is current.
 
-A published deck whose slides carry a script has two PDFs. The slides-only one is Google's own export of
-the public deck. The one with speaker notes is built by
-tools/build_deck_notes.py and published under slides/. This module is the part
-the deck tools share: they call notes_href() when they write a deck's links,
-and CI calls check(). Standard library only.
+A published deck whose speaker notes carry a script (a breach, beginner or
+topic deck) has two PDFs. The slides-only one is Google's own export of the
+public deck. The one with speaker notes is built by
+tools/build_deck_notes.py, published under slides/ and recorded in
+tools/decks/notes.json with the hashes of the deck it was made from. This
+module is the part the deck tools share: they call notes_link() when they
+write a deck's links, and build_deck_notes.py --check, which CI runs, calls
+check(). Standard library only.
 """
 from __future__ import annotations
 

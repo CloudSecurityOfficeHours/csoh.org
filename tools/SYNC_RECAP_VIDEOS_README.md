@@ -35,10 +35,9 @@ without the other. That is also what `--check` asserts.
 
 `.meeting-recording` carries **no CSS of its own**, deliberately. The styling
 is all on the inner `.card-action`, which already has `[data-theme="dark"]`
-rules, so this needed no stylesheet change and therefore no SRI re-stamp and no
-`sync_dark_branch.py` run. The class is a generator hook: it is what the tool
-matches on to replace its own output, and it is there if anyone later wants to
-style the row.
+rules, so the link needs no rule of its own in `style.css`, in light or dark
+mode. The class is a generator hook: it is what the tool matches on to replace
+its own output, and it is there if anyone later wants to style the row.
 
 ## Source of truth
 
@@ -51,8 +50,9 @@ and a stale schema block on the presentations page cannot propagate into the
 recaps.
 
 Matching is by date. A card titled `September 18, 2026: ...` belongs to
-`meetings/2026-09-18.html`. Cards whose date has no recap page (three today,
-all non-Friday sessions) are **reported on every run**, not skipped silently.
+`meetings/2026-09-18.html`. Cards whose date has no recap page (a session held
+on a day other than Friday, for example) are **reported on every run**, not
+skipped silently.
 
 ## The owned region
 
@@ -103,6 +103,7 @@ looks exactly like a healthy repo.
 | `deploy.yml`, "Regenerate derived files" | fixer | the published artifact is self-consistent whatever the repo holds |
 | `site-update-deploy.yml` | fixer, commits | before the meetings search index, which reads the recap bodies this edits |
 | `validate-html.yml` | `--check` gate | a PR that forgets to run it fails |
+| the local site editor ([`edit_site.py`](EDIT_SITE_README.md)) | `--check` after a save, fixer on request | drift shows before the edit reaches CI |
 
 Both `tools/sync_recap_videos.py` and `tools/update_presentations_schema.py`
 are in `deploy.yml`'s and `validate-html.yml`'s `paths:` filters. Editing either

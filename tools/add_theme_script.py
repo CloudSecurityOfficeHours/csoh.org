@@ -24,12 +24,19 @@ to keep:
   file holds the rules that apply only with scripts off: it reveals the nav
   that <body class="js-enabled"> hides behind the hamburger at phone and
   tablet widths, and hides the "Find on this page" field and the empty slide
-  preview frames, which do nothing without scripts. A page with any of those
-  and no link leaves a reader without scripts no way to reach the nav.
+  preview frames, which do nothing without scripts. The check looks for those
+  three things (NOSCRIPT_NEEDS). A page with one of them and no link shows a
+  reader without scripts a nav that cannot be opened, a search field that
+  does nothing or an empty frame.
 
 `--check` runs `self_test()` first and refuses to report a clean result unless
 each detector fires on planted bad input and stays quiet on planted good
 input. Adding a detector means adding its planted case.
+
+validate-html.yml runs `--check` ("Assert every page loads theme.js"), so a
+pull request with a page that lacks the tag or breaks either rule fails
+there. No workflow runs the inserting mode; run it by hand after adding a
+page.
 
 Usage:  python3 tools/add_theme_script.py [--check]
 """

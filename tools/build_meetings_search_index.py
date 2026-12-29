@@ -2,16 +2,45 @@
 """
 Build a static search index over the full text of every per-meeting page.
 
-Output: /meetings-search-index.json - a JSON array, one entry per meeting:
+Output: /meetings-search-index.json, a JSON array with one entry per meeting:
   {"id": "meeting-2026-04-17", "text": "lowercased plain-text body…"}
 
-The meetings.html search reads this file lazily (on first keystroke) and
-intersects matches against the card list. Without this, search only
-matches against card summaries - which miss most speaker mentions and
-topical detail buried in the full recap.
+Input: every meetings/*.html recap page (a recap is the written summary of
+one Friday session). The text is what sits inside <main>, or <body> on a page
+with no <main>, minus scripts, styles, nav, header and footer.
+
+Two things read the file:
+
+  * meetings.js, for the search box on meetings.html. It fetches the index
+    the first time the reader focuses or types in the box, and adds each
+    recap's full text to what its card is matched against. Without this,
+    search only matches against card summaries, which miss most speaker
+    mentions and topical detail buried in the full recap.
+  * tools/inject_session_blocks.py, which scores recaps against topic
+    keywords with it.
+
+Who runs it:
+
+  * deploy.yml, in the `build` job, whose output is what AWS and Azure
+    serve, so that index matches the recaps whatever the commit holds. The
+    GCP image is built from its own checkout without this step and carries
+    the committed file.
+  * site-update-deploy.yml, the housekeeping workflow that tidies main after
+    a push, which commits the result.
+  * tools/rebuild_recaps.py (the recap workflows), before the two injectors
+    that read the index.
+
+add_meeting.py also writes one record into the file for the recap it has just
+published, built from the meeting notes. This tool rebuilds every record from
+the rendered pages, so it also picks up hand edits made to a recap since.
 
 Idempotent: re-running with no meeting changes leaves the file untouched.
-Safe to wire into the deploy workflow.
+There is no --check gate. tools/README.md ("What a run changes") asks a
+hand-made pull request to leave the rebuilt file out, because the pipeline
+rebuilds it on main.
+
+Usage:
+    python3 tools/build_meetings_search_index.py
 """
 
 from __future__ import annotations
@@ -92,8 +121,8 @@ def main() -> int:
         text = extract_text(path.read_text(errors="replace"))
         entries.append({"id": f"meeting-{date}", "text": text})
 
-    # Pretty-print with sorted keys for stable diffs, but keep on one line
-    # per entry to avoid bloating with whitespace.
+    # One entry per line, in filename (date) order, so a new or edited recap
+    # changes one line of the diff.
     payload = "[\n" + ",\n".join(
         json.dumps(e, ensure_ascii=False) for e in entries
     ) + "\n]\n"

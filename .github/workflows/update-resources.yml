@@ -1,19 +1,21 @@
 # =============================================================================
 # Update Resources
 # -----------------------------------------------------------------------------
-# Once a week, asks Claude Code to research and add 2-3 new resources to each
-# resources-<category>.html page (CTF, Labs, Tools, Certifications, AI
-# Security, Job Search, Newsletters). tools/vet_new_resources.py then fetches
-# every new card's link and drops the card when the link does not load or the
-# resource is listed in tools/removed_resources.json. Opens a PR that
-# auto-approves and auto-merges.
+# Once a week, asks Claude Code (Anthropic's AI coding agent) to research and
+# add 2-3 new resources to each resources-<category>.html page (CTF, Labs,
+# Tools, Certifications, AI Security, Job Search, Newsletters, GitHub
+# Projects). tools/vet_new_resources.py then fetches every new card's link
+# and drops the card when the link does not load or the resource is listed in
+# tools/removed_resources.json. Opens a pull request (PR) that is approved
+# and merged automatically.
 #
 # Two jobs, on two machines. The first runs the model and holds no credential
 # that can change this repo. The second holds the write token and never runs
-# the model. The only thing that crosses from the first to the second is the
-# content of the eight category pages: any other file the model wrote stays
-# behind on a machine that is thrown away. If the model did write anything
-# else, the PR is opened without auto-merge so a person reads the diff.
+# the model. The only files that cross from the first to the second are the
+# eight category pages: any other file the model wrote stays behind on a
+# machine that is thrown away. One true-or-false value crosses with them,
+# saying whether the model wrote anything else. If it did, the PR is opened
+# without approval or auto-merge, so a person reads the diff.
 #
 # Requires repo secret: CLAUDE_CODE_OAUTH_TOKEN. Generate locally with
 # `claude setup-token` (one-time) - it mints a long-lived OAuth token tied
@@ -41,8 +43,9 @@ on:
   # cron is the classic Unix time format: five fields meaning
   #   minute  hour  day-of-month  month  day-of-week.
   # `0 14 * * 1` = minute 0, hour 14, any day-of-month, any month, weekday 1
-  # (Monday). So: every Monday at 14:00 UTC (10:00 ET / 09:00 CT). GitHub
-  # always interprets cron in UTC.
+  # (Monday). So: every Monday at 14:00 UTC, which is 10:00 US Eastern in
+  # summer and 09:00 in winter. GitHub always interprets cron in UTC, so the
+  # local time moves with daylight saving.
   schedule:
     - cron: '0 14 * * 1'
   # `workflow_dispatch:` adds a "Run workflow" button in the Actions tab so a
@@ -82,8 +85,9 @@ permissions:
 concurrency:
   # A constant group name (NOT one keyed on `${{ github.ref }}`) means EVERY
   # run of this workflow shares the single lock, regardless of branch. That is
-  # what we want here: this workflow edits one shared file and one shared PR
-  # branch, so overlapping runs must be serialized, not run in parallel.
+  # what we want here: this workflow edits one shared set of pages and one
+  # shared PR branch, so overlapping runs must be serialized, not run in
+  # parallel.
   group: update-resources
   # `false` = a new run WAITS for the in-flight one to finish instead of
   # canceling it. We never want to interrupt a half-finished resource edit
@@ -108,9 +112,10 @@ jobs:
   # Two things follow.
   #
   # Every credential present while the model runs is one a prompt injection
-  # can try to reach: `Read` accepts absolute paths, so /proc/self/environ and
-  # any file the runner wrote are in scope, and `WebFetch` can carry whatever
-  # it finds to an arbitrary URL.
+  # (text on a fetched page, written to steer the model) can try to reach:
+  # `Read` accepts absolute paths, so /proc/self/environ and any file the
+  # runner wrote are in scope, and `WebFetch` can carry whatever it finds to
+  # an arbitrary URL.
   #
   # And every file the runner's user can write has to be treated as one the
   # model can write. Its `Edit` rule has no path, and a rule with no path
@@ -121,10 +126,13 @@ jobs:
   # So this job holds nothing that can change the repo, and nothing it
   # produces is trusted except the bytes of the eight category pages, which
   # the `open-pr` job copies by name onto its own fresh checkout. The csoh-ci
-  # App token (repo write, and its App is on the Main ruleset's bypass_actors
-  # list) and CSOH_PAT exist only in that second job. A step added to this job
+  # App token and CSOH_PAT exist only in that second job. The App token can
+  # write to the repo, and the App is on the bypass list of the Main ruleset
+  # (the rules GitHub enforces on the `main` branch), so it can push there
+  # directly, with no pull request and no review. A step added to this job
   # after the model step must not be given a secret, and the second job must
-  # not read anything from this one except those eight files.
+  # not read anything from this one except those eight files and the
+  # `strayed` flag described under `outputs:` below.
   research:
     # `runs-on:` picks the type of machine GitHub spins up for the job.
     # `ubuntu-latest` = a clean, throwaway Linux VM, discarded after the run.
@@ -164,10 +172,10 @@ jobs:
       # duplicates against existing cards, and edits the category pages in
       # place.
       - name: Run Claude Code to add new resources
-        # This first-party Anthropic action is pinned to an exact commit SHA
-        # (the trailing `# vX.Y.Z` just notes which release that SHA is),
-        # same as the third-party actions above. Bump the SHA deliberately to
-        # adopt a newer version - it will not move on its own.
+        # This action, published by Anthropic, is pinned to an exact commit
+        # SHA (the trailing `# vX.Y.Z` notes which release that SHA is), as
+        # every action in this file is. Bump the SHA deliberately to adopt a
+        # newer version: it will not move on its own.
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         with:
           # The credential the action uses to talk to Claude. It's the OAuth
@@ -502,7 +510,9 @@ jobs:
       # this one fails the job instead of running whatever arrived. Untracked
       # files are listed WITHOUT --exclude-standard: a git-ignored file is
       # still on Python's import path. `-B` stops either tool leaving bytecode
-      # behind.
+      # behind. `-s` and `-E` tell Python to ignore the per-user packages
+      # folder and the PYTHON* environment variables, two other ways code
+      # from outside the checkout could be loaded.
       #
       # The vetter runs first. The model's choices are proposals: it can name
       # a site that is gone, and it has no memory of what was taken out of the
@@ -622,7 +632,7 @@ jobs:
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
           # Push/PR with the App token (not the default one) so opening this
-          # PR is allowed to trigger the downstream deploy CI.
+          # PR is allowed to start the checks that run on a pull request.
           token: ${{ steps.app-token.outputs.token }}
           # Commit these paths and no others. Left out, the action commits
           # EVERYTHING in the working tree, brand-new files included. The

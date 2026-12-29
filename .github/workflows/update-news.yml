@@ -2,14 +2,17 @@
 # Update News
 # -----------------------------------------------------------------------------
 # Every 3 hours, pulls fresh items from the RSS/Atom feeds configured in the
-# FEEDS list at the top of update_news.py and
-# rewrites the news.html cards + JSON-LD schema, feed.xml, and the sitemap
-# lastmod dates. If anything changed, opens a PR and - only when the diff is
-# confined to those news files - auto-approves and auto-merges it.
+# FEEDS list at the top of update_news.py (in the repo root) and rewrites the
+# news.html cards + JSON-LD schema, feed.xml, and the sitemap lastmod dates.
+# If anything changed, opens a pull request (PR). When the diff is confined to
+# those three files, the PR is approved and merged automatically; otherwise it
+# waits for a person.
 #
 # The merge is a push to main touching *.html, which independently triggers
-# BOTH site-update-deploy.yml (housekeeping: SRI, sitemap, previews) and
-# deploy.yml (the job that actually publishes to the three origins).
+# BOTH site-update-deploy.yml (housekeeping: the chores that follow a content
+# change, such as integrity hashes, sitemap dates and preview images) and
+# deploy.yml (which publishes the site to its three origins: the copies on
+# AWS, Azure and GCP that Cloudflare serves from).
 # =============================================================================
 
 # This whole file is one "workflow": a set of automated steps GitHub runs for
@@ -19,7 +22,8 @@ name: Update News
 
 # -----------------------------------------------------------------------------
 # §1 - Triggers (matches "Anatomy / §1" on github-actions.html)
-# Runs every 3 hours on a timer, on demand, or when update_news.py changes.
+# Runs every 3 hours on a timer, on demand, or when a push to main changes
+# update_news.py or this file.
 # -----------------------------------------------------------------------------
 # `on:` lists the events that START this workflow. Any one of them is enough;
 # they are independent triggers.
@@ -46,9 +50,9 @@ on:
     branches:
       - main
     # …and only when one of these files changed. The workflow file itself is
-    # listed too - same pattern as every sibling workflow - so an edit to the
-    # PR/approve/merge logic here gets exercised on the next push instead of
-    # waiting up to 3 hours for the schedule.
+    # listed too, as it is in most workflows here that start on a push, so an
+    # edit to the PR/approve/merge logic here gets exercised on the next push
+    # instead of waiting up to 3 hours for the schedule.
     paths:
       - 'update_news.py'
       - '.github/workflows/update-news.yml'
@@ -63,10 +67,11 @@ on:
 # security best practice: if this token leaked, it could do nothing but read.
 # Read-only on the auto-injected GITHUB_TOKEN. Every step that needs write
 # access (push commits, open PRs, enable auto-merge) uses an installation
-# token from the csoh-ci GitHub App. CSOH_PAT (a fine-grained org-scoped
-# PAT) drives the auto-approve step because GitHub's auto-merge feature
-# does NOT honor the App's ruleset bypass when evaluating the "1 required
-# approval" rule (see the "Mint installation token" step comments).
+# token from the csoh-ci GitHub App. CSOH_PAT (a fine-grained personal
+# access token, or PAT, limited to this repo) drives the auto-approve step
+# because GitHub's auto-merge feature does NOT honor the App's ruleset
+# bypass when evaluating the "1 required approval" rule (see the "Mint
+# installation token" step comments).
 permissions:
   # `contents: read` = may clone/read the repo, but may not push.
   contents: read
@@ -119,15 +124,19 @@ jobs:
       # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
       # App. The App holds contents, pull-requests and workflows write on this
       # repo only, and it is on the bypass list of the ruleset that protects
-      # `main`. So this token can change `main`, workflow files included, for
-      # as long as it lives: treat it as a production credential, mint it as
-      # late as the job allows, and keep it away from steps that read
-      # untrusted input. CSOH_PAT below is still a PAT: GitHub blocks
-      # self-approval, AND GitHub's auto-merge feature does NOT honor the
-      # ruleset bypass list for the approval requirement (with checks green
-      # and the App on bypass, auto-merge stays BLOCKED on REVIEW_REQUIRED).
-      # So a second identity approving
-      # the PR is the only way to drive auto-merge to completion.
+      # `main`. The token minted here asks for less (see the `permission-*`
+      # inputs below), so it cannot change a workflow file. It can still push
+      # to `main` for as long as it lives, so treat it as a production
+      # credential. It is minted first because the checkout below clones with
+      # it, which means it is on this machine while update_news.py reads the
+      # feeds.
+      #
+      # The approval further down uses a second credential, CSOH_PAT, for two
+      # reasons: GitHub blocks self-approval, AND GitHub's auto-merge feature
+      # does NOT honor the ruleset bypass list for the approval requirement
+      # (with checks green and the App on bypass, auto-merge stays BLOCKED on
+      # REVIEW_REQUIRED). So a second identity approving the PR is the only
+      # way to drive auto-merge to completion.
       # `name` is just the step's label in the run log.
       - name: Mint installation token
         # `id` gives this step a handle so later steps can read its outputs -
@@ -292,15 +301,15 @@ jobs:
           delete-branch: true                            # clean up after merge
           labels: automated, content
 
-      # Approve our own PR using a fine-grained org-level PAT (different
-      # identity), because GitHub won't let an actor approve a PR it opened.
-      # CSOH_PAT belongs to a separate identity for this single purpose
-      # and should be scoped to csoh.org with permissions limited to
-      # `Pull requests: Read & Write`. Note: the `csoh-ci` App is on the
-      # main-branch ruleset bypass list, but auto-merge does not consult
-      # the bypass list when checking the approval requirement - only
-      # direct API merges do. So this approval step is still needed to
-      # drive auto-merge below to completion.
+      # Approve the App's PR with CSOH_PAT, because GitHub won't let an actor
+      # approve a PR it opened. CSOH_PAT is a fine-grained personal access
+      # token on the repo owner's own account, stored as an org-level secret
+      # and kept for this single purpose. It should be scoped to csoh.org
+      # with permissions limited to `Pull requests: Read & Write`. The
+      # `csoh-ci` App is on the main-branch ruleset bypass list, but
+      # auto-merge does not consult the bypass list when checking the
+      # approval requirement (only direct API merges do), so this approval
+      # step is needed to drive auto-merge below to completion.
       - name: Auto approve
         # Two conditions, and the second one matters. Skip unless the create-PR
         # step actually produced a PR number (an empty string `''` means no PR

@@ -1,7 +1,8 @@
 # =============================================================================
 # csoh.org static-publish filter (rsync --filter merge file)
 # -----------------------------------------------------------------------------
-# The one definition of what is public, for all three origins.
+# The one definition of what is public, for all three origins (the hosts
+# that serve the site behind Cloudflare).
 #
 # tools/stage_site.sh copies the repo through this filter into a staging
 # directory. That directory is uploaded as-is to the object-storage origins
@@ -18,8 +19,16 @@
 # THIS IS A DENY-LIST: anything no rule names is published. A new kind of
 # internal file needs a rule here before it is committed.
 #
+# HOW TO READ A RULE: `+ pattern` publishes and `- pattern` drops. A leading
+# `/` pins the pattern to the repo root (`/tools/` is the top-level directory
+# only). Without one the pattern matches at any depth (`*.py` drops every
+# Python file). A trailing `/` matches directories only.
+#
 # Rules are evaluated top-to-bottom, FIRST MATCH WINS, so every allow rule
 # must sit above the deny rule it is an exception to.
+#
+# To see what a change publishes, stage into a scratch directory and look:
+#   tools/stage_site.sh /tmp/dist && find /tmp/dist -type f | sort
 # =============================================================================
 
 # --- /.well-known/ is public, whatever it holds ---
@@ -72,6 +81,8 @@
 - *.pem
 - *.key
 - *.crt
+#     Reports that the URL-safety and URL-normalization runs write into the
+#     checkout, such as url-safety-report.txt and normalize-report.txt.
 - *-report.txt
 
 # --- Terraform working files ---
@@ -92,6 +103,8 @@
 - /dist/
 
 # --- Config / docker / lint / license files at repo root ---
+#     The last two are scratch output that steps of site-update-deploy.yml
+#     leave in the checkout.
 - /Dockerfile
 - /docker-compose.yml
 - /nginx.conf

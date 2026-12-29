@@ -18,10 +18,11 @@ Usage:
     python3 tools/sync_latest_recap.py --check      # report drift, exit 1
     python3 tools/sync_latest_recap.py --self-test  # prove the machinery works
 
---check runs in validate-html.yml. Unlike the next-session date, this link
-goes stale only when a recap is added, so a failure always has a cause in the
-diff: a recap page written without add_meeting.py, or the hook removed from
-sessions.html.
+--check runs in validate-html.yml, straight after --self-test, and in the
+local site editor (tools/edit_site.py) after a save. Unlike the next-session
+date, this link goes stale only when a recap is added, so a failure always has
+a cause in the diff: a recap page written without add_meeting.py, or the hook
+removed from sessions.html.
 """
 
 from __future__ import annotations

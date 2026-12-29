@@ -2,11 +2,66 @@
 """
 Beginner kill chain slide decks: the beginner kind of the shared deck builder.
 
-Each page in breaches/beginner/ can have a slide deck, written as an outline
-in tools/decks/beginner/<slug>.deck and built with
-tools/beginner_deck_render.py. The parser, style limits, mapping, stamping,
-staleness and build loop are build_breach_decks.py's, run with the BEGINNER
-DeckKind; this module adds the beginner page model and the page gate.
+A beginner page (breaches/beginner/<slug>.html) is the plain-language
+version of the kill chain page breaches/<slug>.html: the same breach, told
+step by step with each new word explained. Each beginner page can have a
+slide deck, written as an outline in tools/decks/beginner/<slug>.deck and
+built with tools/beginner_deck_render.py. The parser, style limits, mapping,
+stamping, staleness and build loop are build_breach_decks.py's, run with the
+BEGINNER DeckKind; this module adds the beginner page model and the page
+gate. tools/DECKS_README.md describes the whole deck system, including the
+upload and review steps no tool does.
+
+Usage, in the order a deck goes through the modes:
+
+    python3 tools/build_beginner_decks.py --extract SLUG
+        Print the beginner page's parts in page order (summary, stats,
+        ideas, route, steps, defenses, sources): the text an outline is
+        written from. Writes nothing.
+    python3 tools/build_beginner_decks.py --check
+        The gate described below, on every outline, every beginner page's
+        deck line and the breach-timeline.html strips. Exits 1 on any
+        finding. Writes nothing.
+    python3 tools/build_beginner_decks.py --build SLUG [SLUG ...]
+        Render the named outlines to tools/decks/beginner/build/<slug>.pptx
+        (git-ignored) and verify each saved file. An outline with any
+        --check finding is refused. Needs python-pptx and Pillow, and
+        Playwright's Chromium to render the page's map when its picture
+        is not already cached.
+    python3 tools/build_beginner_decks.py --record SLUG PRES_ID
+        Once the deck is public on Google Slides: write its presentation
+        id, the outline and page hashes and today's date into the mapping
+        (tools/decks/beginner/published.json), then stamp as --stamp does.
+        An outline with any --check finding is refused and nothing is
+        written.
+    python3 tools/build_beginner_decks.py --stamp
+        Rewrite the deck links from the mapping: the deck line on each
+        beginner page and the strips on breach-timeline.html. It plans
+        every file first and writes none when one cannot be stamped.
+    python3 tools/build_beginner_decks.py --stale [--published-only]
+        List each published deck whose outline or page changed since
+        --record, and each outline never published (--published-only
+        leaves those out). Exits 0 whether or not a deck is stale.
+    python3 tools/build_beginner_decks.py --status
+        List each beginner page with whether it has an outline and a
+        published deck.
+    python3 tools/build_beginner_decks.py --self-test
+    python3 tools/build_beginner_decks.py --self-test-render
+        Run the built-in cases, which plant defects and assert that each is
+        reported. --self-test-render runs beginner_deck_render.py's cases
+        and needs what --build needs.
+
+--self-test, --check and --extract use the standard library only.
+.github/workflows/validate-html.yml runs --self-test and --check and fails
+on either. It also runs --stale --published-only, as a step that reports each
+stale deck as a warning and never fails.
+
+After --record, run tools/build_deck_notes.py --build, which makes the PDF
+with speaker notes under slides/ and lists it in tools/decks/notes.json;
+then --stamp, since the deck links name that PDF only once notes.json lists
+it under the deck's presentation id; then tools/sync_breach_deck_index.py,
+which rewrites the deck list on breach-kill-chain-decks.html from this
+mapping and the technical decks'; and --check last.
 
 Outline format (what differs from a breach outline):
 
@@ -46,39 +101,29 @@ there is one step slide per page step, in the page's order, each phase:
 the step's label; the ideas and defense labels are the page's, all of
 them, in order, and where the page gives one label to several defenses,
 each line pairs with a different one of them, in order, by the words they
-share (a writer shortens a defense, so not word for word); the route has as many points as the map legend; every
-word is one the page defines or a glossary.html term; the one figure
-slide shows the map with no caption; every link is a Primary Source, the
-technical page or a csoh.org page in the tree, and one links the
-technical page; there is a question slide and an answer slide; slide text
-and, separately, notes read at Flesch-Kincaid grade GRADE_LIMIT or lower
-with no sentence over SENTENCE_LIMIT words, measured as the
-add-beginner-kill-chain skill's check_page.py measures the page; and the
-Wiz disclosure rule of the topic decks.
+share (a writer shortens a defense, so not word for word); the route has as
+many points as the map legend; every word is one the page defines or a
+glossary.html term; the one figure slide shows the map with no caption;
+every link is a Primary Source, the technical page or a csoh.org page in
+the tree, and one links the technical page; there is a question slide and
+an answer slide; slide text and, separately, notes read at Flesch-Kincaid
+grade GRADE_LIMIT or lower with no sentence over SENTENCE_LIMIT words,
+measured as the add-beginner-kill-chain skill's check_page.py measures the
+page; and the Wiz disclosure rule of the topic decks.
 
---stamp writes the deck line (data-beginner-deck) on its own line at the
-end of the page's inc-header, after the stats, and rewrites the
-breach-timeline.html strips through build_breach_decks.timeline_plan, which
-reads both mappings: a chain's beginner deck leads its strip and the
-technical deck's PDF follows.
+--stamp writes the deck line (a <p> carrying data-beginner-deck) on its own
+line at the end of the page's inc-header, the header block at the top of the
+page, after the stats. It also rewrites the breach-timeline.html strips (the
+two lines carrying data-breach-hub-deck on a card) through
+build_breach_decks.timeline_plan, which reads both mappings: a chain's
+beginner deck leads its strip and the technical deck's PDF follows.
+build_breach_decks.py writes the strips through the same function, so either
+tool's --stamp or --record leaves them the same.
 
 published.json maps each slug to its id, outline_sha256, page_sha256 and
 the publish date. The page hash covers the page's visible main text
 without its deck line, reading-level switch, page finder, pager or glossary
 link markup, so a cross-linking run never marks a deck stale.
-
---self-test, --check and --extract use the standard library only.
-
-Usage:
-    python3 tools/build_beginner_decks.py --self-test
-    python3 tools/build_beginner_decks.py --check
-    python3 tools/build_beginner_decks.py --extract SLUG
-    python3 tools/build_beginner_decks.py --build SLUG [SLUG ...]
-    python3 tools/build_beginner_decks.py --self-test-render
-    python3 tools/build_beginner_decks.py --stale [--published-only]
-    python3 tools/build_beginner_decks.py --status
-    python3 tools/build_beginner_decks.py --stamp
-    python3 tools/build_beginner_decks.py --record SLUG PRES_ID
 """
 
 from __future__ import annotations
@@ -164,9 +209,9 @@ STRAIGHTEN = str.maketrans({"\u201c": '"', "\u201d": '"', "\u2018": "'", "\u2019
 BEGINNER_DECK_LINE_RE = bbd.deck_line_re(BEGINNER_DECK_ATTR)
 PRIMER_ICON_RE = re.compile(r"<span\b[^>]*" + btd._class_re("primer-icon") + r"[^>]*>.*?</span\s*>", re.S | re.I)
 LABEL_SPAN_RE = re.compile(r"<span\b[^>]*" + btd._class_re("plain-label") + r"[^>]*>(.*?)</span\s*>", re.S | re.I)
-# "Step 3: Looking Around Inside", once its icon is dropped.
 # The one label a deck's why panel can carry.
 WHY_WORKED = "Why it worked"
+# "Step 3: Looking Around Inside", once its icon is dropped.
 STEP_LABEL_RE = re.compile(r"Step\s+(\d+)\s*:\s*(.+)")
 LI_RE = re.compile(r"<li\b[^>]*>(.*?)</li\s*>", re.S | re.I)
 DT_DD_RE = re.compile(r"<dt\b[^>]*>(.*?)</dt\s*>\s*<dd\b[^>]*>(.*?)</dd\s*>", re.S | re.I)
@@ -382,9 +427,10 @@ def glossary_terms(root: Path) -> set[str]:
 
 
 # ---------------------------------------------------------------------------
-# Reading level. syllables, sentences, WORD_RE and grade are copied from
+# Reading level. syllables and sentences are copied from
 # ~/.claude/skills/add-beginner-kill-chain/scripts/check_page.py, which
-# measures the page; they must stay the same measure, so the slides are
+# measures the page; WORD_RE and grade are the word pattern and the formula
+# of its running_grade. They must stay the same measure, so the slides are
 # held to the reading level the page is. The skill's folder is in no
 # repository, so CI cannot import it.
 # ---------------------------------------------------------------------------
@@ -2135,6 +2181,9 @@ def self_test_render() -> int:
     return _run_cases(beginner_deck_render.RENDER_CASES, "self-test-render")
 
 
+# The command line is the breach deck tool's plus --extract. --extract and
+# --check run this module's own functions; every other mode is
+# build_breach_decks.run_mode with the BEGINNER kind.
 def main() -> int:
     ap = bbd.arg_parser(BEGINNER, __doc__.split("\n\n")[0])
     ap.add_argument(

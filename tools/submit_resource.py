@@ -7,7 +7,34 @@ This script helps contributors add new resources to the site with:
 - Automatic URL safety validation
 - HTML generation
 - Git branch creation and commit
-- GitHub PR creation (optional)
+- An optional push, and the link that opens the pull request (the script
+  does not open the pull request itself)
+
+A contributor runs it by hand; no workflow does. It needs a clean git working
+tree, because it commits every file that changed while it ran.
+
+What it reads and changes:
+- The card is appended to the resource grid of resources-<category>.html,
+  the page of the category picked at the prompt. resources.html is a hub
+  that sync_counts.py rebuilds, and holds no cards.
+- The URL check is check_url_safety.py's static rules: a blocklisted host or
+  a scheme other than http/https is refused, and anything else it flags is
+  a warning the contributor can accept. The URL is not requested. The list
+  of resources taken out of the catalog on purpose
+  (tools/removed_resources.json) is not consulted, so check it by hand.
+- A URL that a resources-*.html page already links is refused.
+- With the contributor's yes, generate_preview.py captures a preview image
+  into img/previews/. That needs Pillow, and Playwright to screenshot a page
+  that names no social-card image (og:image) of its own. Without a local
+  capture, the housekeeping workflow (site-update-deploy.yml, which runs
+  when a page changes on main) captures it after the pull request merges.
+- stamp_card_ids.py gives the card its id and sync_counts.py refreshes the
+  counts across the site (see run_generators).
+- It creates a branch named add-<name> and one commit of every changed path.
+
+create_resource_html() and insert_card() are also what
+resource_issue_to_card.py builds a card with, for a resource suggested through
+the issue form. A change to the card template here changes those cards too.
 
 Usage:
     python3 tools/submit_resource.py
@@ -181,7 +208,11 @@ def select_tags():
             print("  ❌ Invalid selection. Please use numbers separated by commas.\n")
 
 def create_resource_html(name, url, description, tags, tooltip='', category_id=None):
-    """Generate the HTML for a resource card, matching the category pages."""
+    """Generate the HTML for a resource card, matching the category pages.
+
+    Every value passed in is HTML-escaped. resource_issue_to_card.py relies
+    on that: it passes text from an issue anyone can file through here.
+    """
     def esc(text):
         return html.escape(text, quote=True)
 
@@ -198,10 +229,11 @@ def create_resource_html(name, url, description, tags, tooltip='', category_id=N
     tooltip_attr = f' data-tooltip="{esc(tooltip)}"' if tooltip else ''
 
     # Predict the preview filename with generate_preview.py's own logic. The
-    # image may not exist yet; CI captures it. No onerror= fallback: the
-    # production CSP is script-src 'self', which blocks inline handlers, so
-    # it never ran there anyway. A bare <img> rather than <picture>, because
-    # no WebP exists yet; generate_webp.py + wrap_img_webp.py add it.
+    # image may not exist yet; the housekeeping workflow captures it. No
+    # onerror= fallback: the site's Content Security Policy (the header that
+    # tells a browser which scripts may run) is script-src 'self', which
+    # blocks every inline handler. A bare <img> rather than <picture>,
+    # because no WebP exists yet; generate_webp.py + wrap_img_webp.py add it.
     img_filename = _predict_preview_filename(url)
 
     return (

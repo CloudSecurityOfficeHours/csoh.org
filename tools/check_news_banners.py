@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
 """Validate that every news source slug has an on-disk banner image.
 
-news.html cards reference img/news-banners/{slug}.jpg and .webp, where
-{slug} comes from SOURCE_SLUGS in update_news.py. If a new feed gets
-added to that map but the matching banner file is never committed, the
+A banner is the picture at the top of a news card: a screenshot of the
+source's own site. news.html cards reference img/news-banners/{slug}.jpg and
+.webp, where {slug} comes from SOURCE_SLUGS in update_news.py. If a new feed
+gets added to that map but the matching banner file is never committed, the
 card silently renders with a broken image.
 
-This check fails CI when:
-  - any slug used in SOURCE_SLUGS lacks a .jpg or .webp on disk, OR
-  - any banner reference in news.html points at a missing file.
+A slug counts as present only when both its .jpg and its .webp are on disk.
+Two things are checked, and they differ in weight:
+  - a banner that news.html references is missing: exit 1. That card is
+    broken on the page.
+  - a slug in SOURCE_SLUGS has no banner but no card uses it yet: a warning,
+    exit 0. The feed has not produced an article so far.
+
+Run by the housekeeping workflow (.github/workflows/site-update-deploy.yml)
+after a push to main. Reads update_news.py, news.html and img/news-banners/;
+writes nothing.
 
 Generate missing banners with: python3 tools/generate_news_banners.py
 
 Usage:
-    python3 tools/check_news_banners.py        # exits 1 if anything missing
+    python3 tools/check_news_banners.py
 """
 
 from __future__ import annotations
@@ -32,8 +40,8 @@ NEWS_HTML = REPO_ROOT / "news.html"
 def load_source_slugs() -> set[str]:
     """Pull SOURCE_SLUGS = {...} out of update_news.py without importing it.
 
-    Parsing the AST avoids dragging in update_news.py's network-heavy imports
-    just to read one dict.
+    Parsing the AST (Python's own parse of the source text) reads the one
+    dict without running any of update_news.py.
     """
     tree = ast.parse(UPDATE_NEWS.read_text())
     for node in ast.walk(tree):

@@ -5,17 +5,27 @@
 # (390x844) in headless Chromium and asserts the things that only break
 # visually, where no parser or linter looks:
 #
-#   0. Every stylesheet loaded and nothing was refused under SRI (otherwise
-#      the page is reported once and its layout checks are skipped).
-#   1. No horizontal overflow at the body or document level.
-#   2. With the hamburger menu OPEN - every nav link inside the viewport, every
+#   0. Every stylesheet loaded and nothing was refused under SRI (Subresource
+#      Integrity: each page carries an `integrity=` hash for every script and
+#      stylesheet, and the browser refuses a file whose bytes do not match).
+#      Otherwise the page is reported once and its layout checks are skipped.
+#   1. No horizontal overflow at the body or document level, and nothing in a
+#      sideways-scrolling box starting left of the box's edge, where scrolling
+#      cannot reach it.
+#   2. With the hamburger menu OPEN: every nav link inside the viewport, every
 #      tap target >= 40px tall, and sibling rows in a dropdown sharing a
 #      padding-left and a height, so the menu doesn't look jagged.
 #   3. The hero h1 doesn't visually overflow.
 #
+# It runs on every pull request, on a push to main that touches a page, a
+# stylesheet, a script or one of the tools listed under `paths:`, every
+# Monday, and by hand (§1). It commits nothing; when a check fails it uploads
+# screenshots of the failing run.
+#
 # tools/check_mobile_layout.py holds the actual assertions and serves the repo
-# itself, so there is no build step here - it is `pip install`, re-stamp the
-# SRI hashes (see that step), then run.
+# itself, so there is no build step here: it is `pip install`, re-stamp the
+# SRI hashes (see that step), then run. To run it on your own machine, with
+# Playwright installed: `python3 tools/check_mobile_layout.py`.
 #
 # WHY THIS IS ITS OWN WORKFLOW AND NOT A STEP IN validate-html.yml
 # ----------------------------------------------------------------
@@ -53,9 +63,11 @@ on:
   # on a push producing a check run, so this trigger keeps its `paths:` filter.
   #
   # Note `**.html` and not `*.html`: GitHub's `*` does not match `/`, so the
-  # single-star form means root-level pages ONLY and would miss breaches/,
-  # meetings/, portfolio/ and homelab/ entirely. The sample below includes breaches/capital-one.html and meetings/2026-04-17.html, so the
-  # single-star form would genuinely skip pages this workflow tests.
+  # single-star form means root-level pages ONLY and would miss every page in
+  # a subdirectory (breaches/, meetings/, howto/ and the rest). The sample in
+  # the checker (DEFAULT_PAGES) includes breaches/capital-one.html and
+  # meetings/2026-04-17.html, so the single-star form would skip pages this
+  # workflow tests.
   push:
     branches:
       - main
@@ -117,6 +129,8 @@ jobs:
           # The change-detection step below diffs this PR against its base
           # commit, and both commits have to be present for that. checkout
           # defaults to depth 1, which would make the diff fail on a bad object.
+          # The step's `if` would then take its else branch and report nothing
+          # to render, on every pull request.
           fetch-depth: 0
 
       # Decide whether anything in this run can move the rendered layout.
@@ -176,14 +190,15 @@ jobs:
 
       # Re-stamp SRI hashes and ?v= cache-busts before rendering, as deploy.yml
       # does before it publishes. A CSS or JS edit can reach main before the
-      # pages' integrity= values are updated; housekeeping corrects them later
-      # in a commit with a CI-skip marker, which never re-runs this check. With
-      # a stale hash the browser refuses the stylesheet, every page renders
-      # unstyled, and the run fails on measurements that say nothing about the
-      # layout that will ship. Deploy re-stamps the same way, so this renders
-      # the pages as they will be served. A stylesheet or script still refused
-      # after this step (an asset missing from ASSETS in update_sri.py, say)
-      # fails the checker on its own, with a message naming it.
+      # pages' integrity= values are updated; housekeeping (the
+      # site-update-deploy.yml workflow) corrects them later in a commit with
+      # a CI-skip marker, which never re-runs this check. With a stale hash
+      # the browser refuses the stylesheet, every page renders unstyled, and
+      # the run fails on measurements that say nothing about the layout that
+      # will ship. Deploy re-stamps the same way, so this renders the pages as
+      # they will be served. A stylesheet or script still refused after this
+      # step (an asset missing from ASSETS in update_sri.py, say) fails the
+      # checker on its own, with a message naming it.
       - name: Re-stamp SRI hashes
         if: steps.layout.outputs.changed == 'true'
         run: |
@@ -197,7 +212,7 @@ jobs:
       # The script serves the repo from a throwaway localhost port itself, so
       # there is nothing to build or start first. Exit 1 on any failed
       # assertion fails the job; exit 2 means Playwright is missing, which the
-      # step above would have to have failed silently for.
+      # install step above would have to have failed silently for.
       #
       # Screenshots are written on every run but only uploaded on failure (next
       # step). Capturing them during the failing run rather than re-running with

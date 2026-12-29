@@ -13,13 +13,21 @@ glossary usage lists.
     python3 tools/rebuild_recaps.py 2026-12-25      # the recaps named
     python3 tools/rebuild_recaps.py --og            # and their social cards
 
-A recap is under review while its page is absent from the base ref
-(origin/main). Once the page has merged, the page is the text of record: it
-collects hand edits, topic links and recording links that a rebuild from an
-old source would undo. So a rebuild with no dates leaves merged recaps alone,
-and --prune deletes their source files.
+rebuild-recaps.yml runs it with no arguments when a push to the recap pull
+request's branch (publish-meeting-recaps) changes a source file, and commits
+what it wrote back to that branch. The tool writes by running add_meeting.py
+on each source and then the scripts in DOWNSTREAM. It only reads from git;
+the workflow does the commit and the push.
 
-The other modes serve the workflows (see REBUILD_RECAPS_README.md):
+A recap is under review while its page is absent from the base ref
+(origin/main, or the ref named with --base). Once the page has merged, the
+page is the text of record: it collects hand edits, topic links and recording
+links that a rebuild from an old source would undo. So a rebuild with no
+dates leaves merged recaps alone, and --prune deletes their source files.
+
+The other modes serve the workflows (see REBUILD_RECAPS_README.md). The
+weekly publish-recaps.yml uses --downstream, --carry-over, --prune and
+--edit-links, rebuild-recaps.yml uses --list-pages, and Lint runs --self-test:
 
     --downstream PAGE...   run only the steps that follow add_meeting.py
     --carry-over REF       copy the sources of unpublished recaps from REF

@@ -1,12 +1,26 @@
 #!/usr/bin/env python3
 """
-URL Safety Checker for CSOH Chat Resources
+URL Safety Checker for CSOH
 
-Validates URLs before adding them to chat-resources.html by checking:
+The site's shared rules for judging a URL before it goes onto a page. They
+read how the URL is written and where its redirects end. This is static
+analysis: no malware database or reputation service stands behind it.
+
+Run it by hand on one URL, on a file of URLs or interactively (see Usage).
+Other tools import it: check_all_site_urls.py (the site-wide scan the
+workflows run), normalize_urls.py, resource_issue_to_card.py, and the submit
+tools submit_resource.py, submit_ctf.py and submit_news_source.py.
+
+It checks:
 - URL format and structure
 - Suspicious patterns (phishing indicators)
 - Redirect resolution (follows redirects to check final destination)
-- Domain reputation
+- The host against three lists in this file: BLOCKLIST, WHITELIST (trusted
+  hosts) and SHORTENER_DOMAINS
+
+A URL is UNSAFE, an error, when it is empty, cannot be parsed, is not http
+or https, has no host, or ends on a host in BLOCKLIST. Everything else the
+checks find is a warning, and the URL is reported as SUSPICIOUS.
 
 Usage:
     python3 tools/check_url_safety.py <url>
@@ -14,6 +28,13 @@ Usage:
     python3 tools/check_url_safety.py --interactive
     python3 tools/check_url_safety.py --no-resolve <url>
     python3 tools/check_url_safety.py --self-test
+
+By default the URL is requested and its redirects are followed, so the final
+destination is what gets judged. --no-resolve skips that request, for one
+URL or for a --batch file; --interactive always makes it. The tool reads
+what it is given and writes no file. It exits 1 when a URL is unsafe (or an
+argument or the batch file is missing) and 0 when every URL is safe or only
+suspicious.
 """
 
 import queue
@@ -26,7 +47,17 @@ import urllib.error
 from urllib.parse import urljoin, urlparse
 from typing import Dict, List, Optional, Tuple
 
-# Suspicious patterns that might indicate malicious URLs
+# Suspicious patterns that might indicate malicious URLs. Each one is
+# searched for, ignoring case, in the whole URL and not only in the host. A
+# match is a warning, never an error, and a host on WHITELIST skips these
+# patterns. What three of them match in practice:
+#   - `$` is the end of the URL, so the TLD pattern matches only a URL that
+#     ends at the host, and the executable pattern only a URL that ends with
+#     the extension (nothing after it, a query string included).
+#   - The IP pattern matches four dotted numbers anywhere in the URL, a
+#     version number in a path included.
+#   - The phishing pattern matches paypal, amazon, microsoft or google
+#     anywhere in the URL; "apple" needs "login" after it.
 SUSPICIOUS_PATTERNS = [
     r'@',  # @ symbol in URL (phishing technique)
     r'\.tk$|\.ml$|\.ga$|\.cf$|\.gq$',  # Free/suspicious TLDs
@@ -37,13 +68,18 @@ SUSPICIOUS_PATTERNS = [
     r'-{10,}',  # Excessive dashes (obfuscation technique)
 ]
 
-# Domains known to be URL shorteners/redirectors - checked by exact domain match
+# Domains known to be URL shorteners/redirectors. Matched against the
+# hostname as whole domains (see host_in): an entry matches that domain and
+# its subdomains.
 SHORTENER_DOMAINS = [
     'bit.ly', 'goo.gl', 'tinyurl.com', 'ow.ly', 't.co',
     'is.gd', 'buff.ly', 'rebrand.ly', 'cutt.ly', 'shorturl.at',
 ]
 
-# Known malicious or spam domains (add to this list as needed)
+# Known malicious or spam domains (add to this list as needed). This is the
+# one list that makes a URL unsafe: a host here, or a subdomain of one, is an
+# error. The first two entries are stand-ins; the blocked-URL example in
+# CHECK_URL_SAFETY_README.md uses the first.
 BLOCKLIST = [
     'malicious-example.com',
     'spam-domain.tk',
@@ -52,7 +88,10 @@ BLOCKLIST = [
     'survey-smiles.com',
 ]
 
-# Whitelist of trusted domains (won't trigger warnings, skip redirect resolution)
+# Whitelist of trusted domains, matched as whole domains (see host_in). A
+# trusted host skips the shortener, pattern, length and subdomain checks, and
+# resolve_urls_concurrent() does not request it. It still gets the plain-HTTP
+# warning, and the single-URL and interactive modes still follow its redirects.
 WHITELIST = [
     'github.com',
     'youtube.com',
@@ -136,7 +175,8 @@ def resolve_url_chain(url: str, timeout: int = 5) -> Tuple[str, Optional[str], L
     The chain is empty when nothing redirected, and also when the request
     failed, so an empty chain never means "permanent".
 
-    Uses HEAD first; falls back to GET if HEAD gets 405 Method Not Allowed.
+    Uses HEAD first; falls back to GET if HEAD gets any HTTP error status
+    (405 Method Not Allowed and the rest: many hosts answer HEAD unreliably).
 
     SECURITY: only http/https schemes are accepted. urllib.request.urlopen
     will happily handle file://, ftp://, gopher://, etc., which would let a
@@ -356,7 +396,7 @@ class URLSafetyChecker:
         is_whitelisted = host_in(host, WHITELIST)
 
         if not is_whitelisted:
-            # Check if it's a URL shortener (exact domain match)
+            # Check if it's a URL shortener (the domain or a subdomain of it)
             if is_shortener_domain(check_target):
                 self.warnings.append(f"URL shortener domain: {domain}")
 

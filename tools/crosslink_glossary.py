@@ -2,15 +2,27 @@
 """Cross-link glossary.html.
 
 Reads glossary.html (at the repo root, one level up from tools/) and:
-  1. Adds an `id="term-..."` to every <dt> element (idempotent).
-  2. For every <dd>, wraps the first occurrence of any glossary term it
-     mentions in an <a class="glossary-link" href="#term-...">.
+  1. Adds an `id="term-..."` to every <dt> element that has none
+     (idempotent). A <dt> keeps an id it already has, so renaming a
+     headword does not move its anchor.
+  2. In every definition <dd>, wraps each mention of another glossary term
+     in an <a class="glossary-link" href="#term-...">.
 
 Skips text that is already inside an <a> tag (so we don't double-link
 external references like "see <a href=...>Breach Kill Chains</a>").
-Also skips self-references (a term doesn't link to its own dt) and only
-links the first occurrence of each term per dd group to keep things
-readable.
+Also skips self-references (a term doesn't link to its own dt), links an
+entry at most once per sentence to keep things readable (counted within
+each run of text between tags), and leaves each <dd class="term-usage">
+alone: those "Used on N pages" lists belong to tools/sync_glossary_usage.py.
+
+Run it by hand from the repo root after adding or editing a glossary entry.
+It takes no options and rewrites glossary.html in place:
+
+    python3 tools/crosslink_glossary.py
+
+No workflow runs it. The gate on its output is
+tools/check_glossary_coverage.py, which validate-html.yml runs.
+tools/CROSSLINK_GLOSSARY_README.md lists every step of adding a term.
 
 Re-runnable, but rebuild-idempotent rather than preservation-idempotent:
 main() STRIPS every existing <a class="glossary-link"> wrapper and relinks
@@ -99,7 +111,8 @@ def link_dd(
     key_to_original: dict[str, str],
     self_slug: str,
 ) -> str:
-    """Return inner with every term mention wrapped in <a>.
+    """Return inner with its term mentions wrapped in <a> (_link_text below
+    has the once-per-sentence rule).
 
     Protects existing <a>...</a> regions (and any tag content) so we don't
     nest anchors or rewrite attribute strings. Skips self-links (a term

@@ -10,9 +10,17 @@ and before the "Find on this page" field. The beginner page is the source:
 edit the map there and re-run this tool. An edit made between the markers on a
 technical page is overwritten.
 
+A kill chain is one breach told step by step. Its technical page is
+breaches/<slug>.html, and its beginner page, breaches/beginner/<slug>.html,
+retells the same chain for newcomers. A chain with no beginner page has no
+map.
+
     python3 tools/sync_attack_maps.py              # write
     python3 tools/sync_attack_maps.py --check      # exit 1 if any page differs
     python3 tools/sync_attack_maps.py --self-test  # planted controls
+
+Run it after editing a beginner page's map and after adding a beginner page.
+`--self-test` and `--check` run in validate-html.yml.
 
 What changes on the way across:
 

@@ -8,12 +8,45 @@ of those recaps on the matching topic page, turning a static page into evidence
 that a community is still working the problem, and giving the reader a reason to
 show up on Friday.
 
-Scoring uses the full recap text (from meetings-search-index.json); display copy
-comes from the curated cards in meetings.html, so the blurb a reader sees is the
-same one the recap index shows.
+A recap is the written summary of one Friday session, a page under meetings/.
+A topic page is one of the root pages named in TOPIC_KEYWORDS (iam.html,
+kubernetes.html and so on).
 
-Idempotent: the block is delimited by SESSION_BLOCK markers and replaced whole on
-every run, so re-running after new meetings land just refreshes the list.
+What it reads
+-------------
+- meetings-search-index.json: the full text of every recap, used for scoring.
+  tools/build_meetings_search_index.py writes it, so run that first when a
+  recap page has changed.
+- meetings.html: the curated recap cards, for the date, headline and summary
+  shown in the block, so the blurb a reader sees is the same one the recap
+  index shows.
+- meetings/YYYY-MM-DD.html: the recap's own sections, quoted when the card
+  summary does not name the topic.
+
+What it writes
+--------------
+The block between the SESSION_BLOCK markers on each page in TOPIC_KEYWORDS,
+and nothing else on the page. The block is replaced whole on every run, so
+running again after new recaps land refreshes the list, and a run with
+nothing new changes nothing. A page with fewer than two qualifying recaps
+gets no block, and loses one it already carries.
+
+Who runs it
+-----------
+tools/rebuild_recaps.py, after it rebuilds the search index. That covers the
+weekly publish-recaps.yml workflow, and rebuild-recaps.yml, which runs when a
+reviewer edits a recap that is still in its pull request. add_meeting.py does
+not call it, so after publishing a recap by hand run the index builder and
+then this tool. There is no --check gate.
+
+Usage
+-----
+    python3 tools/inject_session_blocks.py              # every topic page
+    python3 tools/inject_session_blocks.py --dry-run    # report, write nothing
+    python3 tools/inject_session_blocks.py --pages iam.html kubernetes.html
+
+--pages with no page after it means every topic page.
+INJECT_SESSION_BLOCKS_README.md explains the scoring and how to tune it.
 """
 from __future__ import annotations
 
@@ -58,10 +91,12 @@ INELIGIBLE: dict[str, str] = {
     "2025-08-08": "opens on the origins of the Trump-Russia investigation",
 }
 
-# Topic page -> phrases that mean the session covered that topic. Seeded from
-# tools/inject_meeting_topic_links.py (which solves the mirror-image problem:
-# linking OUT of a recap INTO a topic page). Deliberately excludes bare tokens
-# like "AWS" or "IAM" that match nearly every session.
+# Topic page -> phrases that mean the session covered that topic.
+# tools/inject_meeting_topic_links.py keeps a similar table for the
+# mirror-image job (linking OUT of a recap INTO a topic page). The two tables
+# are separate and tuned separately: editing one does not change the other.
+# This one deliberately excludes bare tokens like "AWS" or "IAM" that match
+# nearly every session.
 TOPIC_KEYWORDS: dict[str, list[str]] = {
     "ai-ml-security.html": ["prompt injection", "llm security", "ai agent", "ai agents",
                             "model security", "ai security", "ai/ml security", "ai/llm",
@@ -222,7 +257,11 @@ def _plain_links(body: str) -> str:
 
 
 def load_meetings() -> list[dict]:
-    """Display copy from the recap cards, scoring text from the search index."""
+    """Display copy from the recap cards, scoring text from the search index.
+
+    A card with no record in the index is left out: that recap is neither
+    scored nor counted in the block's "browse all N recaps" total.
+    """
     cards = {}
     for m in CARD_RE.finditer(MEETINGS_HTML.read_text(encoding="utf-8")):
         date = m.group("date")
@@ -249,13 +288,13 @@ def pick(meetings: list[dict], keywords: list[str]) -> list[dict]:
     """Recaps that clearly covered this topic, most recent first.
 
     Ineligible recaps are filtered here rather than at load time so they still
-    count toward the "browse all N recaps" total - they remain in the archive,
-    they are only barred from being promoted onto a topic page.
+    count toward the "browse all N recaps" total: they remain in the archive
+    and are only barred from being promoted onto a topic page.
 
-    A recap has to clear the bar twice: once across the whole transcript, and
-    again inside a single passage we can quote. Whole-recap scoring alone put
-    sessions on pages where the topic came up in scattered asides, under a
-    heading claiming the community worked it through.
+    A recap has to clear the bar twice: once across the whole recap text, and
+    again inside a single passage we can quote. Whole-recap scoring alone
+    would put sessions on pages where the topic came up in scattered asides,
+    under a heading claiming the community worked it through.
     """
     hits = []
     for m in meetings:
@@ -321,10 +360,10 @@ def _mentions(text: str, keywords: list[str]) -> bool:
 def _excerpt(body: str, keywords: list[str]) -> str:
     """Whole sentences from `body`, starting at the first one to name the topic.
 
-    Starting at the paragraph's opening sentence is what produced the off-topic
-    blurbs: a section can spend two sentences on preamble before reaching the
-    thing the reader came for. Anchoring on the keyword is what makes "the copy
-    we display mentions the topic" true rather than merely likely.
+    An excerpt that starts at the paragraph's opening sentence can be
+    off-topic: a section can spend two sentences on preamble before reaching
+    the thing the reader came for. Anchoring on the keyword is what makes "the
+    copy we display mentions the topic" true rather than merely likely.
     """
     sentences = _sentences(body)
     start = next((i for i, s in enumerate(sentences) if _mentions(s, keywords)), 0)

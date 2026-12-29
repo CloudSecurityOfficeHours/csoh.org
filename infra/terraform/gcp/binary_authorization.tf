@@ -33,6 +33,11 @@
 # currently-serving revision running. That is the reason this ships enforcing
 # rather than in dry-run: the blast radius of getting it wrong is a failed
 # workflow run with an explicit error, not an outage.
+#
+# After a denied deploy the service's configuration names the rejected image,
+# so the service reports itself not ready until the next deploy that names an
+# admitted one. Traffic stays on the previous revision throughout, which
+# means "the site is up" does not show whether the last deploy was admitted.
 # =============================================================================
 
 # A project has exactly ONE Binary Authorization policy, and it always exists -
@@ -50,9 +55,10 @@ resource "google_binary_authorization_policy" "default" {
   # ---------------------------------------------------------------------------
   # The allowlist: images matching any pattern here are admitted outright,
   # without being evaluated against the admission rules below. This is the whole
-  # control. Everything our pipelines actually push lands inside this one
-  # repository, so allowlisting the repository and denying the rest is the exact
-  # shape of "only run what our CI built".
+  # control. Everything our pipelines push lands inside one of two
+  # repositories, so allowlisting those two and denying the rest is the exact
+  # shape of "only run what our CI built". The first pattern is csoh-containers
+  # (production and QA images); the second is csoh-previews.
   # ---------------------------------------------------------------------------
   admission_whitelist_patterns {
     # Derived rather than typed, so it cannot drift from the repository it is
@@ -86,17 +92,18 @@ resource "google_binary_authorization_policy" "default" {
     # ALWAYS_DENY is the strictest of the three modes (the others being
     # ALWAYS_ALLOW, which is the permissive default a project starts with, and
     # REQUIRE_ATTESTATION, which is the signature-checking mode discussed in the
-    # header). Combined with the allowlist above it reads as: our repository, or
-    # nothing.
+    # header). Combined with the allowlist above it reads as: our repositories,
+    # or nothing.
     evaluation_mode = "ALWAYS_DENY"
 
     # ENFORCED_BLOCK_AND_AUDIT_LOG actually blocks the deploy and writes the
     # decision to Cloud Audit Logs. The alternative, DRYRUN_AUDIT_LOG_ONLY,
-    # logs the violation and admits the image anyway - useful for measuring what
-    # a policy WOULD block before turning it on, and worth reaching for if you
-    # are retrofitting this onto a project with deploys you do not fully know.
-    # We know both of ours, and a dry-run policy is another instrument that
-    # reports success while enforcing nothing, so it does not stay here.
+    # logs the violation and admits the image anyway. That is useful for
+    # measuring what a policy WOULD block before turning it on, and worth
+    # reaching for if you are retrofitting this onto a project with deploys you
+    # do not fully know. Every deploy path here is known (production, QA and
+    # pull request previews, each a workflow in this repo), and a dry-run
+    # policy reports success while enforcing nothing, so this one enforces.
     enforcement_mode = "ENFORCED_BLOCK_AND_AUDIT_LOG"
   }
 
@@ -116,16 +123,16 @@ resource "google_binary_authorization_policy" "default" {
   # they are the non-obvious half of this file. Each service is declared with
   # Google's placeholder image, us-docker.pkg.dev/cloudrun/container/hello, with
   # the real image excluded from Terraform's diff by `ignore_changes` so CI owns
-  # it (cloud_run.tf). `ignore_changes` does not apply on CREATE - a create
-  # always uses the value written in the config - so on a from-scratch apply the
-  # services would be created with an image this policy denies, and the apply
-  # would fail. Creating them BEFORE the policy is written means they are
-  # admitted under the permissive policy every project starts with, and the
-  # first CI deploy replaces the placeholder with a real image from our own
-  # repository. Every apply after that sends the real image, because by then it
-  # is what sits in state.
+  # it (cloud_run.tf and preview.tf). `ignore_changes` does not apply on CREATE
+  # (a create always uses the value written in the config), so on a
+  # from-scratch apply the services would be created with an image this policy
+  # denies, and the apply would fail. Creating them BEFORE the policy is
+  # written means they are admitted under the permissive policy every project
+  # starts with, and the first CI deploy replaces the placeholder with a real
+  # image from one of our own repositories. Every apply after that sends the
+  # real image, because by then it is what sits in state.
   #
-  # The alternative was to allowlist the placeholder path alongside our
+  # The alternative is to allowlist the placeholder path alongside our
   # repositories. That works and is one line shorter, and it is rejected here
   # on purpose: it would make "our repositories, or nothing" no longer
   # literally true, and a policy you have to add an asterisk to when describing

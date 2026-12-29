@@ -1,3 +1,10 @@
+# This file creates the Azure copy of the site's hosting: a resource group, a
+# storage account inside it, and the "static website" setting that makes the
+# account serve its files over HTTPS. That endpoint is the Azure "origin", one
+# of the three backends Cloudflare fetches the site from. The deploy workflow
+# fills the account (`az storage blob sync` in .github/workflows/deploy.yml);
+# nothing here uploads files.
+#
 # A "resource" block tells Terraform to CREATE and manage a real cloud object
 # (contrast with a "data" source, which only READS something that already
 # exists - you'll see one of those in identity.tf). The two strings after

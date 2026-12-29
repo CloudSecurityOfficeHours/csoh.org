@@ -1,15 +1,36 @@
 #!/usr/bin/env python3
 """Generate per-meeting 1200x630 OG cards.
 
+An OG (Open Graph) card is the image a chat app or social site shows when
+someone shares a link. Each meeting recap gets its own, showing the meeting
+date and the recap's headline.
+
 Reads the date and topic summary out of each meetings/YYYY-MM-DD.html file,
-renders a CSOH-branded card via tools/og/template.html (same template the
-top-level generate_og_images.py uses), saves to img/og/meetings/<date>.jpg,
-and rewrites the page's og:image + twitter:image meta tags.
+renders a CSOH-branded card via tools/og/template.html (the same template
+tools/generate_og_images.py uses for the rest of the site), saves to
+img/og/meetings/<date>.jpg, and rewrites the page's og:image + twitter:image
+meta tags to point at that file.
+
+add_meeting.py builds a new recap from the newest existing one with the date
+swapped, so a new page already names img/og/meetings/<its date>.jpg before
+that file exists. Until this tool renders the card, the page's share image
+is a missing file.
+
+Who runs it: publish-recaps.yml for each new recap, and rebuild-recaps.yml for
+each recap it renders again, both with --pages. In both a failure is reported
+and does not stop the run. `rebuild_recaps.py --og` runs it locally. There is
+no --check gate.
+
+Needs Playwright with Chromium (pip install playwright, then
+playwright install chromium). The template is loaded from a local server the
+tool starts on a free port (tools/local_server.py).
 
 Usage:
     python3 tools/generate_meeting_og_images.py
     python3 tools/generate_meeting_og_images.py --pages meetings/2026-05-08.html
     python3 tools/generate_meeting_og_images.py --skip-html
+
+--pages with no file after it means every recap, the same as leaving it out.
 """
 
 from __future__ import annotations
@@ -67,8 +88,9 @@ def extract_meeting_meta(html: str, slug: str) -> tuple[str, str]:
     """Return (title, subtitle) suitable for the OG template."""
     title = date_string(slug)
 
-    # Prefer the dated <h2> topic summary because it's more descriptive than
-    # the hero subhead (which is the previous week's news teaser).
+    # Prefer the dated <h2>: the headline add_meeting.py writes at the top of
+    # the recap body. The hero subhead carries the same headline and is the
+    # fallback for a page whose <h2> does not match the pattern.
     m = H2_LINE_RE.search(html)
     if m:
         subtitle = strip_inline_tags(m.group(1))

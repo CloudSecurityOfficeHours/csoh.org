@@ -1,9 +1,24 @@
+# --- What this file does ---
+# It holds every Cloudflare rule for csoh.org. A "ruleset" is an ordered list
+# of rules that Cloudflare runs at one point (a "phase") while it handles a
+# request. Each ruleset here has its own banner comment:
+#   - security headers, added to every response
+#   - redirects for old addresses (www, retired pages, the old CMS tree,
+#     section directories)
+#   - page moves: a list of renamed pages, and the rule that reads the list
+#   - cache rules: how long Cloudflare and browsers keep each kind of file
+# A change here reaches Cloudflare only when someone runs `terraform apply` in
+# this directory by hand. The security-header ruleset is the exception: an
+# apply does not update it (see the `lifecycle` block on that resource).
+
 # =============================================================================
 # Response security headers - the edge equivalent of nginx-security-headers.conf
 # -----------------------------------------------------------------------------
 # Set once at Cloudflare, applied to every response regardless of which origin
-# served it. This is the single source of truth for the site's security
-# headers; keep the values in sync with nginx-security-headers.conf.
+# served it. This is the reference copy of the site's security headers:
+# tools/check_edge_headers.py compares what the site serves with the values
+# here. Two origins also set the same headers themselves, so keep the values
+# in sync with nginx-security-headers.conf (GCP) and ../aws/cloudfront.tf (AWS).
 # =============================================================================
 # A "resource" block tells Terraform to CREATE and manage a real object in a
 # cloud provider. The two quoted strings are the resource TYPE
@@ -159,8 +174,8 @@ resource "cloudflare_ruleset" "security_headers" {
 # Legacy redirects, issued at the edge so all three origins behave alike
 # -----------------------------------------------------------------------------
 # www -> apex, retired pages, the old /conc8/ CMS tree, and section
-# directories. Rules evaluate top-to-bottom; redirect is terminating. Verify with curl after apply (see the
-# cutover runbook in infra/README.md).
+# directories. Rules evaluate top-to-bottom; redirect is terminating. Verify
+# with curl after apply (see the cutover runbook in infra/README.md).
 # =============================================================================
 # A second ruleset, this time in the request-redirect phase. These rules look at
 # the INCOMING request and send the browser a redirect before any origin is hit.
@@ -234,9 +249,10 @@ resource "cloudflare_ruleset" "redirects" {
   # below: same destination, same parameters, so no separate rule.
 
   # --- Retired career pages -> consolidated guide ---
-  # Three entry-path pages were merged into breaking-into-cloud-security.html
-  # and their source files deleted. The 301s live here because only the
-  # edge sits in front of all three origins.
+  # Three entry-path pages whose content lives in
+  # breaking-into-cloud-security.html. Their own files are not in the repo, so
+  # without this rule the old addresses answer 404. The 301s live here because
+  # only the edge sits in front of all three origins.
   rules {
     ref         = "retired_career_pages"
     description = "3 retired career pages -> breaking-into-cloud-security.html"
@@ -307,9 +323,10 @@ resource "cloudflare_ruleset" "redirects" {
   }
 
   # 108 per-resource CMS pages. Each was a standalone page for one tool or link;
-  # that content now lives as cards on resources.html, so the category page is
-  # the genuine successor rather than a stand-in. Not a soft-404 pattern: the
-  # destination really does contain what the old URL described.
+  # that content lives as cards on the resource category pages
+  # (resources-<category>.html), and resources.html is the hub that links to
+  # each of them, so it is the genuine successor rather than a stand-in. Not a
+  # soft-404 pattern: the destination leads to what the old URL described.
   rules {
     ref         = "conc8_resources"
     description = "/conc8/index.php/{cloud-security-,}resources/* -> /resources.html"
@@ -375,7 +392,8 @@ resource "cloudflare_ruleset" "redirects" {
   # which origin caught the request.
   #
   # The rules below cover meetings/, breaches/, portfolio/ and homelab/.
-  # howto/ has none, because this phase is full (see the note above).
+  # howto/ and breaches/beginner/ have none, and this phase has no room for
+  # another rule (see the note above).
   #
   # They are separate rules rather than one wildcard_replace, because
   # only meetings/ follows the <dir>.html pattern. The targets come from
@@ -538,13 +556,16 @@ resource "cloudflare_ruleset" "page_moves" {
 # =============================================================================
 # Cache rules - uniform caching across all three origins
 # -----------------------------------------------------------------------------
-# The object-storage origins (S3, Azure) don't emit the same Cache-Control the
-# nginx container did, so we set caching at the edge instead. edge_ttl controls
-# Cloudflare's cache; browser_ttl sets the Cache-Control max-age sent to the
-# client. Mirrors the nginx tiers: search.html 60s, HTML/XML 1h, assets 1y.
+# The object-storage origins (S3, Azure) don't emit the Cache-Control headers
+# the nginx container (the GCP origin) does, so we set caching at the edge
+# instead, the same for all three. edge_ttl controls Cloudflare's cache;
+# browser_ttl sets the Cache-Control max-age sent to the client. Mirrors the
+# nginx tiers: search.html 60s, HTML/XML 1h, assets 1y. A last rule turns
+# caching off for qa.csoh.org.
 # =============================================================================
-# A third ruleset, in the cache-settings phase. These rules decide how long each
-# kind of file is cached - at Cloudflare's edge AND in the visitor's browser.
+# The cache ruleset, in the cache-settings phase. These rules decide how long
+# each kind of file is cached, at Cloudflare's edge AND in the visitor's
+# browser.
 resource "cloudflare_ruleset" "cache" {
   zone_id     = var.zone_id
   name        = "csoh-cache"
@@ -572,7 +593,7 @@ resource "cloudflare_ruleset" "cache" {
       edge_ttl {
         # "override_origin" = ignore whatever Cache-Control the origin sent and
         # use our "default" instead. Needed because S3/Azure don't send the
-        # Cache-Control values the old nginx origin did.
+        # Cache-Control values the nginx origin does.
         mode = "override_origin"
         # TTL ("time to live") in seconds: 60s = 1 minute.
         default = 60
@@ -618,10 +639,10 @@ resource "cloudflare_ruleset" "cache" {
     # Match by extension, PLUS the extensionless cases. That last part matters:
     # http.request.uri.path.extension is empty for "/" and for any clean URL
     # like "/about". Without the extensionless tests those match no cache rule,
-    # fall through to Cloudflare's default - which does NOT cache HTML - and
+    # fall through to Cloudflare's default, which does NOT cache HTML, and
     # return cf-cache-status: DYNAMIC, sending every home-page request to an
     # origin. "json" and "txt" cover /search-index.json, the largest file on
-    # the site, loaded by every search page.
+    # the site, which /search.html fetches each time a visitor opens it.
     #
     # ends_with() and eq are plain string functions, not regex - the zone is on
     # a Cloudflare plan without regex support in rule expressions, so `matches`
@@ -662,11 +683,11 @@ resource "cloudflare_ruleset" "cache" {
   # ON PLACEMENT: cache rules apply the LAST matching rule, not the first (see
   # the search.html exclusion in tier 3). So this does NOT rely on sitting at
   # the bottom. Every tier above carries `and http.host ne "qa.csoh.org"`,
-  # which makes their match sets
-  # DISJOINT from this one - no request can satisfy both a tier rule and this
-  # rule, so which one comes last stops mattering. Moving this block, or
-  # inserting a fourth tier below it, cannot break QA caching. Prefer that shape
-  # over a carefully ordered list; ordering is a comment that does not run.
+  # which makes their match sets DISJOINT from this one: no request can
+  # satisfy both a tier rule and this rule, so which one comes last stops
+  # mattering. Moving this block, or inserting a fourth tier below it, cannot
+  # break QA caching. Prefer that shape over a carefully ordered list;
+  # ordering is a comment that does not run.
   rules {
     ref         = "cache_qa_bypass"
     description = "qa.csoh.org - bypass cache entirely"

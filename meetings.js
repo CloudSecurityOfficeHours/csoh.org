@@ -12,9 +12,9 @@
     if (!cards.length) return;
 
     // Pull each card's filterable data once up front. `text` starts as
-    // the card-only summary; once the full-text index loads, we swap each
-    // entry's `text` for the full meeting recap so search hits speakers
-    // and topics buried in the body, not just the card summary.
+    // the card's own text; once the full-text index loads, the full recap
+    // is appended to each entry's `text`, so search hits speakers and
+    // topics buried in the recap, not just the card summary.
     const meta = cards.map(card => {
         const tags = Array.from(card.querySelectorAll('.meeting-tags .tag')).map(t => t.textContent);
         const yearMatch = card.id.match(/^meeting-(\d{4})/);

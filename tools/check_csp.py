@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """CI gate: nothing in a page that production's Content-Security-Policy drops.
 
-Production sends a strict CSP and localhost sends none. So a page that uses
-something the policy forbids looks right in every local preview and breaks
-only once it is deployed: the browser discards the offending script, style,
-image or frame without an error on the page. This gate reads the policy the
-site actually ships and fails on anything in the HTML that it would block.
+The Content-Security-Policy (CSP) is a response header that lists where a
+page may load scripts, styles, images and frames from, and the browser
+enforces it. Production sends a strict CSP and localhost sends none. So a
+page that uses something the policy forbids looks right in every local
+preview and breaks only once it is deployed: the browser discards the
+offending script, style, image or frame without an error on the page. This
+gate reads the policy the site actually ships and fails on anything in the
+HTML that it would block.
 
 What is checked, per page:
 
@@ -23,14 +26,22 @@ The policy is read from nginx-security-headers.conf, one of the three places
 the header is written (see the comment at the top of that file). If it cannot
 be read the gate fails; it never falls back to a guess.
 
-What this gate cannot see: styles and elements that JavaScript adds at run
-time (`el.style.cssText = ...`, an injected <style>), and url() references
+What this gate cannot see: what JavaScript does at run time
+(`setAttribute('style', ...)`, an injected <style>), and url() references
 inside stylesheets. Those need a browser run under the real policy.
+
+Who runs it: validate-html.yml on every run, and the `validate` job of
+deploy.yml and deploy-qa.yml before anything is published. The `self-tests`
+job in lint.yml runs `--self-test`. It writes nothing.
 
 Usage:
     python3 tools/check_csp.py              # self-test, then scan every page
     python3 tools/check_csp.py --self-test  # only prove the detectors work
     python3 tools/check_csp.py FILE ...     # scan the named files
+
+"Every page" is the list site_pages() returns (tools/site_pages.py): each
+.html file outside tools/ that git tracks or does not ignore, so a new page
+directory is scanned without being named here.
 
 Exit status is 1 on any finding, or if the self-test shows a detector is
 blind.

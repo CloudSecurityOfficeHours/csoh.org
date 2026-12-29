@@ -1,19 +1,35 @@
 #!/usr/bin/env python3
 """Inject contextual topic-page links into meeting recap bodies.
 
-For each meetings/YYYY-MM-DD.html, scans the recap prose (the <article
+A recap is the written summary of one Friday session, a page under meetings/.
+For each meetings/YYYY-MM-DD.html, this scans the recap prose (the <article
 class="section meeting-page"> region) for cloud-security topic keywords
 and wraps the first occurrence of each in a link to the matching topic
-page (e.g. "Kubernetes" → ../kubernetes.html). Caps at 3 inserts per meeting to avoid
-over-linking.
+page (e.g. "Kubernetes" → ../kubernetes.html). A recap carries at most
+MAX_LINKS_PER_MEETING topic links, counting the ones it already has, to
+avoid over-linking.
 
 Skips matches that are already inside an <a>...</a> tag, so existing
 glossary-links are preserved.
+
+It reads and writes the recap pages only. Running it again on a finished
+recap changes nothing.
+
+Who runs it: tools/rebuild_recaps.py, with --pages naming the recaps it is
+handling. That covers the weekly publish-recaps.yml workflow, and
+rebuild-recaps.yml, which runs when a reviewer edits a recap that is still in
+its pull request. add_meeting.py does not call it, so run it yourself for a
+recap published by hand. There is no --check gate.
+
+tools/inject_session_blocks.py does the reverse job: it lists recaps on the
+topic pages.
 
 Usage:
     python3 tools/inject_meeting_topic_links.py
     python3 tools/inject_meeting_topic_links.py --pages meetings/2026-05-08.html
     python3 tools/inject_meeting_topic_links.py --dry-run
+
+--pages with no file after it means every recap.
 """
 
 from __future__ import annotations
@@ -62,7 +78,9 @@ TOPIC_KEYWORDS: list[tuple[str, list[str]]] = [
     ("../breach-timeline.html",       ["Capital One breach", "SolarWinds breach", "MGM breach", "Uber breach", "LastPass breach", "Snowflake breach", "Storm-0558"]),
 ]
 
-# Words that are too generic to safely wrap - never link these.
+# Words that are too generic to safely wrap. A guard on the table above: a
+# keyword spelled exactly as one of these is skipped, even if someone adds it
+# to a row.
 DENYLIST = {"AI", "ML", "AWS", "Azure", "GCP", "S3", "EC2", "IAM"}
 
 MAX_LINKS_PER_MEETING = 3
@@ -85,8 +103,9 @@ def find_first_replaceable(body: str, keyword: str) -> int | None:
     """Return the index of the first whole-word, case-insensitive match of
     `keyword` in `body` that is NOT inside an existing anchor tag and not
     inside any HTML tag. Returns None if no safe match exists."""
-    # Whole-word boundary; tolerant of trailing s/punctuation isn't useful
-    # for our short keyword list, keep it strict.
+    # Whole words only: the keyword may not touch a letter, digit or
+    # underscore on either side. A plural is therefore a different word, which
+    # is why the table lists "AI agent" and "AI agents" separately.
     pattern = re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?!\w)", re.IGNORECASE)
     for m in pattern.finditer(body):
         start = m.start()

@@ -51,6 +51,12 @@ def _collapse(text: str) -> str:
     return re.sub(r"[ \t\n\r\f]+", " ", text).strip(" ")
 
 
+# One checkout, and the git and gh commands the editor runs in it. `root` is
+# the folder they run in. For the Repo the server keeps, that is the folder
+# the editor writes to: the edit worktree, or with --here the checkout the
+# command was started in. Every command runs with prompts turned off, so a
+# missing sign-in fails with a message instead of waiting for input nobody
+# can type.
 class Repo:
     def __init__(self, root: Path, env: dict[str, str] | None = None) -> None:
         self.root = Path(root)

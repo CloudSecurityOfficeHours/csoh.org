@@ -1,4 +1,7 @@
-"""Tests for locks: text a tool owns must be marked, and refuse an edit."""
+"""Tests for locks: text a tool owns must be marked, and refuse an edit.
+
+Run with: python3 tools/edit_site.py --self-test test_locks
+"""
 
 from __future__ import annotations
 

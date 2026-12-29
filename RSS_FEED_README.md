@@ -184,6 +184,17 @@ Services like [Blogtrottr](https://blogtrottr.com) or [IFTTT](https://ifttt.com)
 ### What if my browser opens the feed as raw XML?
 That's normal: feed URLs are meant to be opened in a feed reader, not a browser. Just copy the URL and paste it into your reader app instead.
 
+## Where the Feeds Come From
+
+This part is for people working on the site. Both files are generated, so a hand edit to either is overwritten the next time its script runs.
+
+| Feed | Written by | When |
+|------|------------|------|
+| `feed.xml` | `update_news.py`, in the same run that rewrites `news.html`, so the feed and the page list the same articles | Every 3 hours, by the workflow `.github/workflows/update-news.yml`. Guide: [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md) |
+| `recaps.xml` | `tools/generate_recaps_rss.py`, from the recap cards on `meetings.html`. It keeps the newest recaps, up to the `MAX_ITEMS` set in that script | Each time a recap is published. `tools/add_meeting.py` runs it, and the weekly workflow `.github/workflows/publish-recaps.yml` publishes through that tool, in a pull request that a person reviews and merges. Guide: [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) |
+
+The page that presents the feeds to visitors is [rss.html](https://csoh.org/rss.html). It gives both feed URLs, explains what RSS is, walks through subscribing and lists a few feed readers.
+
 ## About Cloud Security Office Hours
 
 [Cloud Security Office Hours](https://csoh.org) is a free community of cloud security professionals. We meet weekly on Zoom and maintain a collection of <!--count:resources_floor-->920+<!--/count--> curated resources, a news page and the links members share in sessions. Join us at [csoh.org](https://csoh.org).

@@ -37,7 +37,9 @@ git push
 Every push to `qa` deploys. Watch **Deploy QA** in the Actions tab, then load
 `qa.csoh.org`. Iterate freely; nothing here touches production.
 
-To ship: **Actions → Promote QA to production → Run workflow**.
+To ship: **Actions → Promote QA to production → Run workflow**. The
+promotion is an ordinary push to `main`, so `deploy.yml` starts only when the
+promoted commits touch a path in its `paths:` filter.
 
 ### Keep `qa` ahead of `main`, or promotion refuses
 
@@ -53,19 +55,33 @@ prints exactly which commits are missing. The fix is always to bring `main` into
 
 ## Why promotion ships the bytes you tested
 
-`deploy-qa.yml` builds `csoh-site:<short-sha>` and pushes it to the **same**
-Artifact Registry repo production uses, and `publish-gcp` skips the push when
-the tag already exists. So when a tested commit reaches `main`, production
-derives the identical tag, finds the image present, resolves it to a sha256
-digest, and deploys that digest - no rebuild, no artifact-passing machinery
-between the two workflows. The digest matters: the repository sets
-`immutable_tags = false`, because Artifact Registry cannot delete tagged
-artifacts while tags are immutable, and retention needs to delete them.
+`deploy-qa.yml` builds `csoh-site:<short-sha>`, scans it and pushes it to the
+**same** Artifact Registry repo production uses, and `publish-gcp` (the GCP job
+in `deploy.yml`) looks for that tag before it builds anything. So when a tested
+commit reaches `main`, production derives the identical tag, finds the image
+present, pulls it, scans it again, resolves it to a sha256 digest, and deploys
+that digest: no rebuild, no artifact-passing machinery between the two
+workflows. The digest matters: the repository sets `immutable_tags = false`,
+because Artifact Registry cannot delete tagged artifacts while tags are
+immutable, and retention needs to delete them.
+
+Retention is also the limit. The registry keeps its most recent images and
+deletes the rest once they are a day old (the cleanup policies in
+`infra/terraform/gcp/artifact_registry.tf`). If the QA image is gone by the time
+its commit is promoted, `deploy.yml` finds no tag, rebuilds the commit from
+source and scans what it built. Nothing fails, but what ships is a rebuild of
+the tested commit and not the tested bytes, so promote soon after QA passes.
 
 This only holds while the two workflows produce identical images. **Do not add
 QA-only container settings.** Anything QA-specific belongs at the Cloudflare
 edge, not in the image. Terraform keeps the two Cloud Run services'
 container settings identical for the same reason.
+
+One build step differs between the two workflows. `publish-gcp` stamps the next
+session date into the pages (`tools/sync_next_session.py`) before it builds, and
+`deploy-qa.yml` does not. A promoted image carries the session date that was
+committed in the checkout, so the GCP origin can show an older date than AWS and
+Azure until the next deploy that builds its own image.
 
 ## Decisions that look wrong and are not
 
@@ -92,10 +108,10 @@ half-finished push cannot corrupt a tag because a push publishes atomically, and
 to win.
 
 **QA is not in the Cloudflare load balancer pool.** Pool members are
-health-checked around the clock (one probe per origin every 300 seconds, the `interval` in `load_balancer.tf`), which is
-enough that a QA origin inside the pool could never scale to zero, and every
-probe is a billable request. It is a plain proxied DNS record plus a Worker
-instead.
+health-checked around the clock: three Cloudflare data centers each probe every
+origin once per `interval` in `load_balancer.tf` (300 seconds). That is enough
+that a QA origin inside the pool could never scale to zero, and every probe is
+a billable request. It is a plain proxied DNS record plus a Worker instead.
 
 ## What exists
 
@@ -104,6 +120,7 @@ instead.
 | `infra/terraform/gcp/cloud_run.tf` | `csoh-site-qa` service, scales to zero |
 | `infra/terraform/gcp/service_accounts.tf` | `csoh-deployer-qa`, scoped to that one service |
 | `infra/terraform/gcp/wif.tf` | trust for `environment:qa`, bound to the QA deployer only |
+| `infra/terraform/gcp/binary_authorization.tf` | the image policy `csoh-site-qa` opts into: Cloud Run starts only images from this project's own repositories |
 | `infra/terraform/cloudflare/qa.tf` | DNS record, Access app + policy, the Host-rewrite Worker |
 | `infra/terraform/cloudflare/rules.tf` | cache bypass for `qa.csoh.org` |
 | `.github/workflows/deploy-qa.yml` | build, scan, deploy to the QA service |
@@ -129,7 +146,7 @@ paid-plan feature. The trap is the timing: entitlement is checked only when the
 ruleset is written, so the config validates and `terraform plan` shows a clean
 create right up until apply returns `not entitled to use the HostHeader
 override`. **Plan success is not evidence that a Cloudflare feature is available
-on your plan.** A ten-line Worker does the rewrite instead.
+on your plan.** A short Worker in `qa.tf` does the rewrite instead.
 
 **The Worker route needs the trailing `/*`.** Without it only the bare hostname
 matches, so the home page proxies and every asset under it 404s - presenting as
@@ -175,9 +192,12 @@ promotion path.
 
 ## The Cloudflare token
 
-Ten permission groups, all **Edit**, listed in `infra/README.md`. Read them
-there rather than guessing; a partly-scoped token fails only the resources it
-cannot reach, so missing groups surface a couple at a time over several runs.
+This is the token Terraform runs with (`CLOUDFLARE_TF_API_TOKEN` in `.env`),
+not the cache-purge token `deploy.yml` uses. The permission groups it needs
+are listed in `infra/README.md`: every one is **Edit** except Zone → Zone,
+which is Read. Read them there rather than guessing; a partly-scoped token
+fails only the resources it cannot reach, so missing groups surface a couple
+at a time over several runs.
 
 Decode the errors, because they do not all look like scope problems:
 
@@ -270,8 +290,16 @@ TF_VAR_qa_allowed_emails='["you@example.com"]'
 curl -sS -o /dev/null -D- https://qa.csoh.org/ | grep -iE '^HTTP/|^location:'   # 302 to Access
 gcloud run services describe csoh-site-qa --project csoh-org-495800 \
   --region us-central1 --format='value(spec.template.spec.containers[0].image)'
-git rev-parse --short=12 origin/qa    # must match the image tag above
+gcloud artifacts docker images describe \
+  "us-central1-docker.pkg.dev/csoh-org-495800/csoh-containers/csoh-site:$(git rev-parse --short=12 origin/qa)" \
+  --format='value(image_summary.fully_qualified_digest)'
 ```
+
+The workflow deploys by digest, so the service names its image as
+`...csoh-site@sha256:...` with no tag in it. The last command resolves the tag
+for the head of `qa` to its digest, the same way `deploy-qa.yml` does; the two
+`@sha256:` references must be identical. The **Deploy QA** run log prints the
+same reference on its `Deploying by digest:` line.
 
 The origin's own `*.run.app` URL bypasses Cloudflare, which is useful for
 separating "the site is broken" from "the edge is broken" - and is also why

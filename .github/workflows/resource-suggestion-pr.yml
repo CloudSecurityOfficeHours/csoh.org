@@ -21,9 +21,10 @@
 #      The csoh-ci App key exists only in the `open-pr` job, on a second
 #      machine, which takes two files and four short values from the first
 #      and checks each one before it uses it.
-#   4. Nothing approves or merges the pull request. The csoh-ci App is exempt
-#      from the Security Impact Review, so a person reading the diff is the
-#      review these pull requests get.
+#   4. Nothing approves or merges the pull request. The Security Impact
+#      Review (security-impact-review.yml, which reads pull requests from
+#      outside contributors) skips the ones the csoh-ci App opens, so a
+#      person reading the diff is the review these pull requests get.
 #
 # Reuses org secrets: CSOH_CI_CLIENT_ID, CSOH_CI_PRIVATE_KEY (the GitHub App
 # that opens the pull request, same pattern as update-resources.yml).
@@ -119,7 +120,8 @@ jobs:
   # step's environment, and does not keep it off the machine. If a bug in the
   # parser or in Python's URL handling ever let a submission run code, that
   # code would be on the same machine as the App key, and the csoh-ci App is
-  # on the Main ruleset's bypass list.
+  # on the Main ruleset's bypass list: a token minted from that key can push
+  # to `main` directly, with no pull request and no review.
   #
   # This job names no secret, and its token can only read. What it hands on
   # is one page, one pull request body and four short values, and the second
@@ -192,8 +194,10 @@ jobs:
       # escaped card to one category page. It fetches the submitted link, so
       # this step is given no token at all.
       #
-      # `-s -E` keep Python from loading packages or settings from outside the
-      # checkout, and `-B` stops it leaving bytecode in the working tree.
+      # `-s` and `-E` tell Python to ignore the per-user packages folder and
+      # the PYTHON* environment variables, two ways code from outside the
+      # checkout could be loaded. `-B` stops it leaving bytecode in the
+      # working tree.
       #
       # The self-test runs first, on every run. It fails when the tool's
       # category and tag tables no longer match the issue form, which would

@@ -109,7 +109,7 @@ deploy.
 | Asset | Register in |
 |---|---|
 | CSS / JS | `ASSETS` in `update_sri.py`; `paths:` of `deploy.yml` **and** `site-update-deploy.yml` |
-| JSON | all of the above, plus `tools/site-publish.filter` and `nginx.conf` |
+| JSON | `paths:` of `deploy.yml`, plus `tools/site-publish.filter` and `nginx.conf`. `ASSETS` takes only files a `<link>` or `<script>` tag loads |
 | Anything under `/.well-known/` | nothing extra, but verify against production (see below) |
 
 `site-publish.filter` and `nginx.conf` both block `*.json` except six named
@@ -117,8 +117,9 @@ files (`manifest`, `preview-mapping`, `meetings-search-index`, `search-index`,
 `resources-index`, `glossary-usage`).
 Neither exists on localhost, so a missing entry passes every local check and
 every CI gate, and fails only in production. The tell is mixed status codes:
-404 from S3/Azure (never staged) and 403 from GCP (in the image, refused by
-nginx). A mixed 404/403 means more than one thing is saying no.
+404 from S3/Azure (never staged) and 403 from GCP (nginx refuses every other
+`.json` path, with or without a file behind it). A mixed 404/403 means more
+than one thing is saying no.
 
 ```sh
 for i in $(seq 1 12); do
@@ -148,7 +149,9 @@ say so rather than implying nginx checked it.
 ### A new page subdirectory has to be registered in several places
 
 `tools/sync_chrome.py` (`active_href_for()`: which nav item its pages
-highlight) · `.lychee.toml` ·
+highlight) · both input lists in `check-broken-links.yml`
+(`check_readme_coverage.py` fails without them) and the usage line in
+`.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
 (`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md` and the
 project tree in `README.md` (`check_readme_coverage.py` fails without either).
@@ -161,7 +164,8 @@ without reading it. Tools that mean "every page" call `site_pages()` in
 `tools/site_pages.py` instead, which asks git for every `.html` file outside
 `tools/`. `sync_chrome.py`, `check_csp.py`, `check_svg_dimensions.py`,
 `check_all_site_urls.py`, `sync_counts.py`, `sync_glossary_usage.py`,
-`sync_attack_maps.py`, `run_seo_audit.py` and `wrap_img_webp.py` do; when you touch a tool that still globs directories by
+`sync_attack_maps.py`, `run_seo_audit.py`, `wrap_img_webp.py` and
+`docs_review.py` do; when you touch a tool that still globs directories by
 name, move it over.
 
 ---
@@ -339,7 +343,8 @@ no reachable nav on a phone with scripts off.
 would drop: inline `<script>` and `<style>`, `style=` and `on*=` attributes,
 `javascript:` URLs, and scripts, stylesheets, images, frames or form actions
 from a source the policy does not list. It runs in `validate-html.yml` and in
-the preflight of both deploy workflows, and it self-tests against planted
+the `validate` job of `deploy.yml` and `deploy-qa.yml`, and it self-tests
+against planted
 cases on every run.
 
 ```sh
@@ -412,7 +417,7 @@ production CSP, and diff. Eyeballing pages finds only the pages you open.
   clears 4.5:1 on both `--white` and `--light-bg`, as text and as a surface
   under white text. Don't lighten it. If a component needs an exception to a
   token, fix the token.
-- `--text-muted` is `#5b6573` in `:root` (6.2:1 on `--light-bg`) and `#94a3b8`
+- `--text-muted` is `#5b6573` in `:root` (5.6:1 on `--light-bg`) and `#94a3b8`
   in dark mode. The dark value is written in **both** the
   `prefers-color-scheme` block and the `[data-theme="dark"]` branch by hand;
   `sync_dark_branch.py` mirrors rules, not `:root` custom properties, so
@@ -437,7 +442,7 @@ a` at (0,1,2) outranks single-class button rules like `.share-btn` at (0,1,0).
 
 The share buttons use the platforms' brand hues darkened in lightness only
 (hue unchanged) until white text clears 4.5:1: X `#0b7abf`, Bluesky `#0074de`,
-Reddit `#d83b00`; LinkedIn's own `#0a66c2` already passes. They carry text, so
+Reddit `#d83b00`; LinkedIn's `#0077b5` already passes. They carry text, so
 the bar is 4.5:1, not the 3:1 for non-text UI.
 
 ### Measuring without inventing failures
@@ -465,8 +470,9 @@ reasoning that it worked.
 
 ### The dark mirror block is generated
 
-`tools/sync_dark_branch.py` owns the `@media (prefers-color-scheme: dark)`
-block and Lint gates on `--check`. Write dark rules in the
+`tools/sync_dark_branch.py` owns the generated `@media (prefers-color-scheme:
+dark)` block, the one between the `BEGIN generated` and `END generated`
+markers in `style.css`, and Lint gates on `--check`. Write dark rules in the
 `[data-theme="dark"]` branch only. It flattens each rule onto one line, so put
 comments above the selector, never inside a rule.
 
@@ -485,7 +491,7 @@ never hand-edit the output.
 | What | Tool | Gate |
 |---|---|---|
 | Nav, footer, logo, hamburger/theme buttons | `tools/sync_chrome.py` (edit its `CANON_*` constants); `add_meeting.py` runs it on each new recap | `--check` in `validate-html.yml` |
-| Every count (`<!--count:...-->` markers) | `tools/sync_counts.py` | none: `update-counts.yml` runs the fixer weekly. Run `--check` by hand. |
+| Every count (`<!--count:...-->` markers) | `tools/sync_counts.py` | none: `update-counts.yml` runs the fixer weekly and on each push to `main` that touches a count source. Run `--check` by hand. |
 | FAQ and glossary JSON-LD | `tools/check_faq_jsonld_parity.py --fix` | `--check` in `validate-html.yml` |
 | Resource card ids | `tools/stamp_card_ids.py` | `--check` in `validate-html.yml` |
 | Next-session date and `Event` markup | `tools/sync_next_session.py` | none, runs as a fixer |
@@ -499,7 +505,7 @@ never hand-edit the output.
 | Beginner deck links (`data-beginner-deck`) on breaches/beginner/ pages; a published beginner deck leads its chain's breach-timeline.html strip (`data-breach-hub-deck`), which both deck tools write through `timeline_plan` | `tools/build_beginner_decks.py --stamp` | `--check` in `validate-html.yml`; `--stale --published-only` there warns |
 | Each breach, beginner and topic deck's PDF with speaker notes (`slides/`, `tools/decks/notes.json`) | `tools/build_deck_notes.py --build`, after every `--record` of those decks and before `--stamp` | `--check` in `validate-html.yml` |
 | Order of the cards on breach-timeline.html, latest first by each card's hand-written `data-reported` date (the day the attack was first made public), and the search field and kill chain index there (between `breach-index` markers); each entry opens the kill chain's beginner page, with a "Technical" link beside it | `tools/sync_breach_timeline_index.py`, after adding or renaming a timeline card, changing its date or adding a beginner page; then `register_kill_chain.py --fix` and `sync_breach_deck_index.py`, which take their order from the cards | `--check` in `validate-html.yml` |
-| Deck index, search field and cards on breach-kill-chain-decks.html (between `breach-decks` markers); its index entries open the kill chain pages, as the timeline's do | `tools/sync_breach_deck_index.py`, after every `build_breach_decks.py --record`, every `build_beginner_decks.py --record` and every new beginner page | `--check` in `validate-html.yml` |
+| Deck index, search field and cards on breach-kill-chain-decks.html (between `breach-decks` markers); its index entries open the kill chain pages, as the timeline's do | `tools/sync_breach_deck_index.py`, after every `build_breach_decks.py --record`, every `build_beginner_decks.py --record`, every `build_deck_notes.py --build` (the cards carry the notes PDF link) and every new beginner page | `--check` in `validate-html.yml` |
 | Where kill chain links on the breach hub pages point (timeline cards, breach-lessons.html, threat-research.html, the deck page outside its markers, the year-in-review pages): the beginner version wherever one exists, and the timeline card's "Technical version" line. An `<a>` with `data-technical` always opens the technical page | `tools/sync_beginner_links.py`, after adding a beginner page or a hub link | `--check` in `validate-html.yml` |
 | "Find on this page" field, and its script tag: in the On this page box on the pages in its `PAGES` list, and above the chain on every breaches/ page | `tools/sync_page_finder.py`, then `update_sri.py` | `--check` in `validate-html.yml` |
 | Attack map on each technical breach page that has a beginner version (between `attack-map` markers), copied from the beginner page | `tools/sync_attack_maps.py`, after editing a beginner map | `--check` in `validate-html.yml` |
@@ -538,7 +544,7 @@ cards; on our own prose cards they rarely match. So:
 
 - A card on our own pages states its glyph: `<div class="resource-card"
   data-icon="📝">`. That wins over the classifier.
-- `news.html` is regenerated weekly by `update-news.yml`, so hand-placed
+- `news.html` is regenerated every three hours by `update-news.yml`, so hand-placed
   attributes would be lost. Its cards map `data-category` to an icon, after the
   keyword classifier and before the padlock. Anything regenerated needs a rule
   keyed to what the generator emits.
@@ -795,7 +801,9 @@ accuracy item, naming the publishing body, or `Source: UNVERIFIED - <why>`.
 one: it makes the page less accurate than before review.
 
 The review ends in a pull request on `docs-review/weekly` with the fixes
-applied, and what it could not fix is a checklist in the description. Ticking an
+applied, and what it could not fix is a checklist in the description. Date
+resyncs from `tools/check_docs_consistency.py --fix` arrive in their own pull
+request, on `docs-review/mechanical`. Ticking an
 item declines it for good; the rest carry over through the `docs-review-state`
 artifact, not through the description. The branch is rebuilt on `main` every
 week, so a commit pushed to it by hand is lost at the next run: merge first, or
@@ -1281,8 +1289,8 @@ growth.
   edit still uploads, because the hash differs. `--size-only` stays unused:
   a restamp changes page bytes without changing length, and skipping those
   pages would serve stale HTML against new assets.
-- `days = 0` beside `expired_object_delete_marker = true` is correct: the
-  provider sends zero as null.
+- In a plan, `days = 0` beside `expired_object_delete_marker = true` is
+  correct: the provider sends zero as null.
 
 ```sh
 aws s3api get-bucket-lifecycle-configuration --bucket csoh-org-site-origin
@@ -1399,7 +1407,8 @@ The access token stays inside that process. Printing it, or putting it on a
 ## QA
 
 `qa.csoh.org` is deployed from the `qa` branch to a second Cloud Run service.
-`main` is production and deploys on every push. Promotion is **Actions →
+`main` is production and deploys on every push that touches a published
+file. Promotion is **Actions →
 Promote QA to production**, which fast-forwards `main`.
 
 Work on QA in `../csoh-qa`, a worktree permanently on `qa` (create it once
@@ -1480,11 +1489,11 @@ misreport layout (e.g. `clientWidth` of 0).
 ### `img/og/` and `img/thumbs/`
 
 - **`img/og/`**: 1200x630 social cards from `tools/generate_og_images.py`, for
-  unfurls (`og:image` / `twitter:image`). The homepage no longer embeds a
-  featured OG card grid; a few legacy `img/og/*.webp` siblings remain for pages
-  that still render an OG asset through `<picture>`.
+  unfurls (`og:image` / `twitter:image`). No page renders one in its body. A
+  few have a committed `.webp` sibling that no page references.
 - **`img/thumbs/`**: 3:2 glyph tiles from `tools/generate_thumbnails.py`, for
-  compact card grids (`topics.html` and `what-practitioners-think.html`),
+  compact card grids (`topics.html`, `what-practitioners-think.html` and the
+  role cards of `cloud-security-careers.html`),
   where an OG card's text is illegible.
 
 `.resource-card .resource-preview` crops to a fixed box with `object-fit:

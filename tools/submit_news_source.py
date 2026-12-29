@@ -9,6 +9,15 @@ This script helps contributors add a new RSS/Atom feed to update_news.py with:
 - Git branch creation and commit
 - PR instructions
 
+The interactive run is for a person at a terminal, and no workflow starts
+it. (The self-tests job in .github/workflows/lint.yml runs --self-test.) It
+needs a clean working tree, because it switches to a new branch named
+add-news-source-<name> and commits there. The one file it changes is
+update_news.py at the repo root, where it adds a line to the FEEDS list.
+It does not give the source a banner image: that takes an entry in
+SOURCE_SLUGS in update_news.py and a run of tools/generate_news_banners.py.
+The guide is tools/SUBMIT_NEWS_SOURCE_README.md.
+
 The name and URL are written into update_news.py as string literals built by
 json.dumps, so a quote or backslash in either stays inside its string. A name
 that holds a CI-skip marker is refused, because the name goes into the commit
@@ -97,6 +106,12 @@ def looks_like_feed(text):
     return "<rss" in lower or "<feed" in lower or "<rdf:rdf" in lower
 
 
+# Both functions below read the FEEDS list in update_news.py as text, by its
+# square brackets: parse_existing_feeds() takes everything up to the first
+# closing bracket, and insert_feed() counts brackets line by line to find the
+# list's last line, then writes the new entry on a line of its own above it.
+# A square bracket in a comment or a name inside that list would throw both
+# off.
 def parse_existing_feeds(text):
     match = re.search(rf"{FEEDS_VAR}\s*=\s*\[(.*?)\]", text, re.DOTALL)
     if not match:

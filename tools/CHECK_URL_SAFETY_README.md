@@ -28,15 +28,22 @@ Both scripts print their usage with `--help`. Run with no arguments, `check_url_
 
 ## What "safe" means here
 
-This is static analysis, not a threat-intelligence lookup. There is no malware database or reputation service behind it. `tools/check_url_safety.py` flags:
+This is static analysis, not a threat-intelligence lookup. There is no malware database or reputation service behind it. `tools/check_url_safety.py` gives each URL one of three verdicts:
 
-- structural red flags: an `@` in the URL, a raw IP address as the host, an executable file extension, a hostname padded with dashes
-- throwaway top-level domains (`.tk`, `.ml`, `.ga`, `.cf`, `.gq`)
-- brand-impersonation and account-panic wording in the path
+- **Unsafe**, which is what fails a run: the host is on the short hand-maintained `BLOCKLIST` in the same file, or the URL is not an `http` or `https` URL with a host.
+- **Suspicious**, a warning for a person to read that fails nothing: any finding in the list below.
+- **Safe**: nothing was found.
+
+The findings that make a URL suspicious:
+
+- structural red flags: an `@` in the URL, four dotted numbers that look like a raw IP address, an executable file extension at the end of the URL, a run of ten or more dashes
+- throwaway top-level domains (`.tk`, `.ml`, `.ga`, `.cf`, `.gq`), when the URL ends at the host
+- brand-impersonation and account-panic wording anywhere in the URL
 - URL shorteners and redirectors (`bit.ly`, `t.co` and the rest of `SHORTENER_DOMAINS`), which hide the real destination from a reviewer
-- a short hand-maintained `BLOCKLIST` in the same file
+- an `http://` link, an unusually long domain and a deep stack of subdomains
+- a redirect that ends on a different host, and a URL whose redirects could not be followed
 
-It also warns, without blocking, about an `http://` link, an unusually long domain and a deep stack of subdomains. Hosts on the `WHITELIST` (github.com, aws.amazon.com and similar) skip redirect resolution.
+Hosts on the `WHITELIST` (github.com, aws.amazon.com and similar) skip the pattern, shortener, length and subdomain checks, and the batch and site-wide scans do not request them to follow redirects.
 
 The blocklist, the whitelist and the shortener list hold domains and are matched against the URL's hostname as whole domains: an entry matches that domain and its subdomains, and nothing else. `github.com.account-verify.tk`, `notgithub.com` and `https://github.com@203.0.113.7/` are not github.com. `python3 tools/check_url_safety.py --self-test` proves this on planted hosts without making a request.
 
@@ -49,7 +56,7 @@ Redirects are resolved first, so the final destination is what gets judged. The 
 | Where | When | What happens on an unsafe URL |
 |---|---|---|
 | `check-url-safety.yml` | Every pull request, every Monday at 06:30 UTC, and on manual dispatch | The check fails, a comment on the pull request summarizes the findings, and the full report is kept as the `site-wide-url-safety-report` artifact |
-| `site-update-deploy.yml` | Every push to `main`, before URL normalization | The housekeeping run stops before normalization |
+| `site-update-deploy.yml` (the housekeeping workflow) | Each push to `main` that changes site files, before URL normalization | The housekeeping run stops before normalization. The deploy is a separate workflow and is not held back |
 | `normalize-urls.yml` | Before the monthly normalization pass | The run stops |
 
 The pull request workflow has no path filter, because it is a required status check and a check that never starts never reports. Its scan step runs when the pull request changes an `.html` file. On a pull request it follows redirects only for the URLs the pull request adds. The weekly run and the run on `main` follow every URL, which is how a long-standing link that starts redirecting somewhere bad gets caught.
@@ -76,31 +83,41 @@ Uncommitted and untracked pages count as added. Every URL still gets the static 
 
 ## Examples
 
+The examples pass `--no-resolve`, so their output does not depend on the network. Without it the tool requests the URL first, and a request that fails adds a "Could not resolve URL" warning. A pattern warning prints the pattern that matched, as it is written in `SUSPICIOUS_PATTERNS`.
+
 **Safe URL:**
 ```bash
-$ python3 tools/check_url_safety.py "https://github.com/org/repo"
+$ python3 tools/check_url_safety.py --no-resolve "https://github.com/org/repo"
+
 ✅ SAFE: https://github.com/org/repo
+
 ✅ This URL appears safe to add
 ```
 
 **Suspicious URL:**
 ```bash
-$ python3 tools/check_url_safety.py "http://192.168.1.1/login"
+$ python3 tools/check_url_safety.py --no-resolve "http://192.168.1.1/login"
+
 ⚠️  SUSPICIOUS (but not blocked): http://192.168.1.1/login
   WARNINGS:
     • Uses HTTP (not HTTPS) - may be insecure
-    • Suspicious pattern detected: IP address
+    • Suspicious pattern detected: [0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+
 ⚠️  Review this URL carefully before adding
 ```
 
 **Blocked URL:**
 ```bash
-$ python3 tools/check_url_safety.py "https://malicious-example.com/phishing"
+$ python3 tools/check_url_safety.py --no-resolve "https://malicious-example.com/phishing"
+
 ❌ UNSAFE: https://malicious-example.com/phishing
   ERRORS:
     • Domain 'malicious-example.com' is on blocklist
+
 ⛔ This URL should NOT be added to chat-resources.html
 ```
+
+The closing line names `chat-resources.html` whatever page the URL is meant for.
 
 ## Batch Mode
 
@@ -117,7 +134,7 @@ Then run:
 python3 tools/check_url_safety.py --batch urls.txt
 ```
 
-Output:
+The output starts with these totals, then lists each URL with its verdict:
 ```
 ============================================================
 Checked 3 URLs
@@ -139,12 +156,15 @@ Edit `tools/check_url_safety.py`:
 - `BLOCKLIST`: domains to refuse
 - `SUSPICIOUS_PATTERNS` and `SHORTENER_DOMAINS`: the patterns and the shortener list
 
+The same lists and rules are imported by `normalize_urls.py`, `resource_issue_to_card.py` and the submit tools (`submit_resource.py`, `submit_ctf.py`, `submit_news_source.py`), so a change applies to them too. Run `python3 tools/check_url_safety.py --self-test` afterwards.
+
 To change which files are scanned or how the report reads, edit `tools/check_all_site_urls.py`.
 
 ## Exit codes
 
 - `0`: every URL is safe, or has warnings only
-- `1`: at least one URL is unsafe
+- `1`: at least one URL is unsafe. `check_url_safety.py` also exits `1` when it is run with no arguments or cannot find the `--batch` file
+- `2`: `check_all_site_urls.py` was given an argument it does not know
 
 ```bash
 if python3 tools/check_url_safety.py "$url"; then

@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Stage the public site into a directory: the exact file set every origin
-# serves.
+# serves. An origin is one of the three hosts that hold a copy of the site
+# behind Cloudflare (AWS S3, Azure Blob, GCP Cloud Run).
 #
-# tools/site-publish.filter decides what is public. This script applies it and
-# then checks the result. deploy.yml uploads the output to the object-storage
-# origins (AWS S3, Azure Blob static website), and the Dockerfile's first
-# stage runs this same script to fill the nginx image for GCP, so all three
-# origins get their files from one definition.
+# tools/site-publish.filter decides what is public. This script applies it
+# with rsync and then checks the result. deploy.yml uploads the output to the
+# object-storage origins (AWS S3, Azure Blob static website), and the
+# Dockerfile's first stage runs this same script to fill the nginx image for
+# GCP, so all three origins get their files from one definition.
+#
+# It reads the repo and writes only DIST_DIR, which it deletes and recreates
+# on every run, so point it at a scratch directory. It exits 1 when a
+# secret-shaped file reached the output or when the output holds fewer than
+# 100 files. Either way the output must not be published.
 #
 # Run AFTER tools/build_search_index.py so the freshly built search-index.json
 # is included.
 #
 # Usage:  tools/stage_site.sh [DIST_DIR]   (default: ./dist)
+# Needs:  bash and rsync
 # =============================================================================
 set -euo pipefail
 

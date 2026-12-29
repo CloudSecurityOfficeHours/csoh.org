@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Generate .webp siblings for raster images (JPEG + PNG) used on the site.
 
+A sibling is the same picture beside its source: img/previews/x.jpg gets
+img/previews/x.webp. Only the files directly in each directory are read;
+subdirectories (img/og/breaches, say) are not entered.
+
 Why .webp: modern browsers send `Accept: image/webp`; serving WebP saves
 ~25-35% bandwidth at equivalent quality. Delivery is via <picture><source
-type="image/webp"> in the HTML (run tools/wrap_img_webp.py after this) - our
-object-storage origins can't negotiate on the Accept header, so the page
-has to offer both formats itself.
+type="image/webp"> in the HTML (run tools/wrap_img_webp.py after this). Two
+of the three origins that serve the site are object storage (S3 and Azure
+Blob), which can't negotiate on the Accept header, so the page has to offer
+both formats itself.
 
 Encoding: lossy WebP at quality 82 (the sweet spot - visually indistinguishable
 from the source at display size, well under half the bytes). Site images (photos
@@ -17,20 +22,24 @@ wrap_img_webp.py then leaves that <img> alone).
 Idempotent: skips files whose .webp sibling is newer than the source.
 
 `--only-existing` refreshes the .webp files that are already committed and
-creates no new ones. It exists because these directories are deliberately
-partial: img/og has .webp siblings only for pages that still render an OG
-asset through a <picture> element (a few legacy cards). The homepage no
-longer embeds a featured OG grid. Every other OG image is an og:image meta
-target, and a meta tag carries a single URL, so it can never use a
-<source srcset>. A bare run over img/og would add siblings nothing can reach.
+creates no new ones. It exists because img/og is deliberately partial. An OG
+image is an og:image meta target, and a meta tag carries a single URL, so it
+can never use a <source srcset>. A sibling there is reachable only when a
+page also shows the card through a <picture> element. A run over img/og
+without the flag (a run with no directory includes img/og) would add a
+sibling for every card, and nothing could reach them. To see which pages
+show an OG card in a <picture>: git grep -n 'srcset="[^"]*img/og/' -- '*.html'
 
 When a generator re-renders one of those JPGs, its sibling has to be re-encoded
 or the browser keeps getting the old image from <source srcset> while the
-<img> fallback carries the new one - so pair a card regeneration with
-`generate_webp.py <dir> --only-existing`.
+<img> fallback carries the new one. So pair a card regeneration with
+`generate_webp.py <dir> --only-existing`, as update-counts.yml does after it
+re-renders the count-bearing OG cards.
 
-Requires Pillow (pip install Pillow). On the deploy runner Pillow is
-already installed alongside Playwright for the preview generator.
+Requires Pillow (pip install Pillow). Housekeeping (site-update-deploy.yml,
+the workflow that tidies up after a push to main) runs this over img/previews
+after its step that captures new preview images; Pillow is installed there,
+and in update-counts.yml, alongside Playwright.
 
 Usage:
     python3 tools/generate_webp.py                   # all default dirs
@@ -46,6 +55,9 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# What a run with no directory argument covers. img/og is in the list, so
+# name a directory (or pass --only-existing) unless every OG card is meant to
+# get a sibling.
 DEFAULT_DIRS = [
     REPO_ROOT / "img" / "og",
     REPO_ROOT / "img" / "thumbs",
@@ -61,11 +73,11 @@ WEBP_QUALITY = 82
 def rel(p: Path) -> str:
     """Display path: repo-relative inside the repo, absolute outside it.
 
-    A caller may legitimately pass a directory that is not under REPO_ROOT - a
+    A caller may legitimately pass a directory that is not under REPO_ROOT: a
     scratch copy, a staging dir, anything absolute. Path.relative_to raises
-    ValueError in that case, and because these paths are only ever used for
-    progress output, that aborted an otherwise valid run partway through a
-    print rather than failing anything real.
+    ValueError in that case. These paths are only ever used for progress
+    output, so letting the error through would abort an otherwise valid run
+    partway through a print.
     """
     try:
         return str(p.relative_to(REPO_ROOT))

@@ -2,11 +2,12 @@
 """
 Point the breach hub pages at each kill chain's beginner version.
 
-A kill chain has a technical page, breaches/<slug>.html, and once someone
-writes it a beginner page, breaches/beginner/<slug>.html. The beginner page is
-the default: wherever a hub page links a kill chain that has one, the link
-opens the beginner page, and the technical page is one click away from its
-"Reading level" switch. The hub pages are:
+A kill chain (one breach told step by step) has a technical page,
+breaches/<slug>.html, and once someone writes it a beginner page,
+breaches/beginner/<slug>.html, the same chain retold for newcomers. The
+beginner page is the default: wherever a hub page links a kill chain that has
+one, the link opens the beginner page, and the technical page is one click
+away from its "Reading level" switch. The hub pages are:
 
     breach-timeline.html
     breach-lessons.html
@@ -26,7 +27,9 @@ as they are:
         their anchors
 
 On the timeline, each card whose chain has a beginner version gets a line
-under its link, before any deck strip, that opens the technical page:
+under its link that opens the technical page. It goes before any deck strip
+(the `data-breach-hub-deck` lines that tools/build_breach_decks.py and
+tools/build_beginner_decks.py write at the end of a card):
 
     <p class="breach-card-alt"><a href="breaches/<slug>.html" data-technical>Technical version →</a></p>
 
@@ -37,7 +40,20 @@ sync_breach_deck_index.py read a card's chain.
 
 The deck list between the <!--breach-decks:start--> and :end markers on
 breach-kill-chain-decks.html belongs to sync_breach_deck_index.py, which
-writes the same links itself; this tool does not touch it.
+writes the same links itself; this tool does not touch it. The kill chain
+index on the timeline (between the breach-index markers) belongs to
+sync_breach_timeline_index.py and is not skipped: its links already follow
+the rule above (each "Technical" link carries `data-technical`), so this tool
+changes nothing in an index that is current.
+
+When to run: after adding or removing a beginner page, and after writing a
+kill chain link on a hub page. A new beginner page also changes what other
+tools write, so run these as well, in any order:
+sync_breach_timeline_index.py and sync_breach_deck_index.py (the chain's
+index entries gain their "Technical" link), sync_attack_maps.py (the
+technical page gains the beginner page's map), and sync_page_finder.py
+followed by update_sri.py (the new page gets its "Find on this page" field).
+`--self-test` and `--check` run in validate-html.yml.
 
 Usage:
     python3 tools/sync_beginner_links.py              # rewrite the hub pages

@@ -5,6 +5,15 @@ This is the same idea for a package: plain functions that raise
 AssertionError, run in order, with a non-zero exit on any failure. A run
 that finds no tests fails too, because "0 failures" from an empty run reads
 as a pass.
+
+    python3 tools/edit_site.py --self-test            # every test in MODULES
+    python3 tools/edit_site.py --self-test srcmap     # names holding "srcmap"
+    python3 tools/edit_site.py --self-test --browser  # test_browser as well
+
+A test's name is "<module>.<function>", so a filter can pick a whole module
+or one test. test_browser drives Chromium through Playwright. A module that
+sets SKIP_REASON (test_browser does when Playwright is not installed) is
+skipped and says why.
 """
 
 from __future__ import annotations
@@ -24,7 +33,7 @@ def run(name_filter: str | None, browser: bool) -> int:
             mod = importlib.import_module(full)
         except ModuleNotFoundError as e:
             if e.name == full:
-                continue  # a module the build has not reached yet
+                continue  # a listed test module this checkout does not have
             raise
         skip = getattr(mod, "SKIP_REASON", None)
         if skip:

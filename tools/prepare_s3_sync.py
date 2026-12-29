@@ -1,6 +1,18 @@
 #!/usr/bin/env python3
 """Make `aws s3 sync` skip objects whose bytes are already in the bucket.
 
+The publish-aws job in deploy.yml runs this on `dist/` (the staged site, see
+tools/stage_site.sh) before its two `aws s3 sync` passes. It lists the bucket
+with the AWS CLI, so it needs credentials that can list it, and it changes
+one thing: the modification time (mtime) of files in `dist/`. It writes
+nothing to the bucket.
+
+    python3 tools/prepare_s3_sync.py dist --bucket NAME
+    python3 tools/prepare_s3_sync.py --self-test   # planted cases, no AWS call
+
+deploy.yml runs the self-test before the real run, and lint.yml runs it with
+the other tools' self-tests.
+
 `aws s3 sync` uploads a file when the local size differs or the local mtime
 is newer than the object's LastModified. A GitHub checkout, and the `dist/`
 copy made from it, gives every file the current time, so a plain sync
@@ -12,15 +24,17 @@ date) without a new commit. Those pages would keep an old commit time, look
 older than the object already in the bucket, and be skipped, leaving new
 assets beside the previous deploy's HTML.
 
-This compares each staged file's MD5 to the object's ETag and rewinds the
-mtime only on a match. SSE-S3 (what this bucket uses) stores a single-part
-upload's ETag as the MD5 of the bytes. A multipart ETag contains a hyphen and
-is not an MD5, so those objects are always uploaded. A same-size edit has a
-different MD5, so it is uploaded too. `--size-only` is not used.
+This compares each staged file's MD5 to the object's ETag (the checksum S3
+reports for an object) and rewinds the mtime only on a match. SSE-S3, the
+S3-managed encryption this bucket uses (infra/terraform/aws/s3.tf), stores a
+single-part upload's ETag as the MD5 of the bytes. A multipart ETag contains
+a hyphen and is not an MD5, so those objects are always uploaded. A same-size
+edit has a different MD5, so it is uploaded too. `--size-only` is not used.
 
-The two `aws s3 sync` passes in deploy.yml stay as they are. Assets still go
-up before HTML, and the second pass still prunes keys that are gone. A file
-this script rewound is not newer than the object, so both passes skip it.
+This script replaces neither `aws s3 sync` pass in deploy.yml. Assets still
+go up before HTML, and the second pass still prunes keys that are gone. A
+file this script rewound is not newer than the object, so both passes skip
+it.
 
 The script refuses a `dist/` that is far smaller than the bucket. The second
 pass uses `--delete`, and a partial artifact would otherwise remove the keys

@@ -62,6 +62,7 @@ Before adding the feed, the script refuses duplicates (a source name or feed URL
 - The script does a lightweight RSS/Atom check. Some feeds are valid but may not be detected.
   If that happens, you can choose to proceed anyway.
 - If you prefer manual edits, update the `FEEDS` list in `update_news.py` directly.
+- The script adds the feed to `FEEDS` and nothing else. The source's row in the tables of [Update News Automation](UPDATE_NEWS_README.md) and its banner image are added by hand; that guide lists the steps under "Want to add a new source?". Without a banner the source's cards still appear, with no image.
 - `update_news.py` is Python that runs in CI, so the name and URL are written as string literals built by `json.dumps`: a quote or backslash in either stays inside its string.
 - The source name goes into the commit subject. A name that holds a CI-skip marker (the bracketed markers GitHub reads as "run no workflows for this commit") is refused.
 - `python3 tools/submit_news_source.py --self-test` checks both rules against planted cases without prompting, running git or writing a file.

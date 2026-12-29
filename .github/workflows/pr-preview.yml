@@ -2,7 +2,8 @@
 # Pull request previews on Cloud Run
 # -----------------------------------------------------------------------------
 # Every pull request from a branch in this repo gets a live copy of the site
-# built from its head commit, at its own URL, posted as a sticky PR comment.
+# built from its head commit, at its own URL, posted as a sticky PR comment
+# (one comment, edited in place on every push).
 # The preview is removed when the PR is approved, gets a changes-requested
 # review, or is closed (merged or not). A later push brings it back.
 #
@@ -12,7 +13,11 @@
 #   daily ─► watch-startup (report runs of any workflow that GitHub rejected
 #            before a job started; not about previews, it shares the daily timer)
 #
-# HOW A PREVIEW EXISTS. One Cloud Run service, csoh-site-preview, holds every
+# A manual run (Actions tab, "Run workflow") does what the daily timer does.
+#
+# HOW A PREVIEW EXISTS. Cloud Run is Google Cloud's service for running a
+# container behind an HTTPS address, and a revision is one deployed copy of a
+# service's container. One Cloud Run service, csoh-site-preview, holds every
 # preview as a revision with zero traffic and a revision tag named pr-<n>. The
 # tag gives that revision its own hostname,
 #   https://pr-<n>---csoh-site-preview-<hash>.a.run.app
@@ -22,11 +27,16 @@
 # single service, the same way the QA deployer is.
 #
 # WHAT IS TRUSTED. Only branches in this repo (people with write access) get a
-# preview. Fork PRs are skipped: they cannot mint an OIDC token on
+# preview. The deploy signs in to Google Cloud with an OIDC token: a
+# short-lived, signed statement of which repo and environment a job is running
+# in, which GitHub issues to the job and Google Cloud accepts in place of a
+# stored key (Workload Identity Federation, WIF; infra/terraform/gcp/wif.tf
+# explains it). Fork PRs are skipped: they cannot mint an OIDC token on
 # `pull_request`, and the fix for that, `pull_request_target`, would run
 # untrusted code next to cloud credentials. Do not switch the trigger.
-# Bot-authored PRs are also skipped. Most (news, calendar, counts) are
-# approved within seconds of opening, so a preview would never be looked at.
+# Bot-authored PRs are also skipped. Most (news, calendar, the weekly SEO
+# audit and PageSpeed score rows) are approved within seconds of opening, so a
+# preview would never be looked at.
 # A resource suggestion waits for a person, and its whole change is one
 # card, which the diff shows.
 #
@@ -34,9 +44,10 @@
 # update_sri.py, the Dockerfile's RUN steps), so it happens in a job with no
 # cloud credential and no write token. The deploy job receives only the image
 # tarball and runs nothing from the PR. Anyone with write access can still edit
-# this file on their branch, which is why the `pr-preview` identity can reach
-# nothing but csoh-site-preview and the csoh-previews image repo. See the
-# pr-preview paragraph in infra/terraform/gcp/wif.tf.
+# this file on their branch, which is why the `pr-preview` identity can change
+# nothing but csoh-site-preview and the csoh-previews image repo (it can read,
+# and only read, the project's other Cloud Run services). See the pr-preview
+# paragraph in infra/terraform/gcp/wif.tf.
 #
 # NOT PROMOTED, NOT IDENTICAL. Preview images go to csoh-previews, never to
 # csoh-containers, and the build rewrites robots.txt to disallow everything
@@ -46,20 +57,35 @@
 name: 'PR preview: Cloud Run preview per pull request'
 
 on:
+  # A PR was opened, pushed to (`synchronize`), reopened or closed.
   pull_request:
     types: [opened, synchronize, reopened, closed]
+  # A review was submitted. The `remove` job acts only on an approval or a
+  # changes-requested review; a comment-only review leaves the preview up.
   pull_request_review:
     types: [submitted]
+  # Daily at 06:17 UTC (the cron fields are minute, hour, day of month, month,
+  # day of week).
   # Safety net for close events this workflow never saw (a PR opened before
   # this file existed, a failed run). Also deletes unreferenced revisions.
   # The watch-startup job runs on this timer too.
   schedule:
     - cron: '17 6 * * *'
+  # The "Run workflow" button in the Actions tab. It runs the same two jobs as
+  # the timer: the sweep in `remove`, and `watch-startup`.
   workflow_dispatch:
 
+# The default for every job: read the repo and nothing else. A job that needs
+# more says so in its own `permissions:` block.
 permissions:
   contents: read
 
+# Values every job shares. WIF_PROVIDER and DEPLOYER_SA are what the Google
+# Cloud sign-in steps name: the Workload Identity Federation provider that
+# checks the job's OIDC token, and the service account the job then acts as
+# (csoh-deployer-preview, infra/terraform/gcp/preview.tf). COMMENT_MARKER is an
+# HTML comment, invisible on the rendered page, that opens this workflow's PR
+# comment so a later run can find that comment and edit it.
 env:
   PROJECT_ID: csoh-org-495800
   REGION: us-central1
@@ -76,6 +102,8 @@ jobs:
   # that executes code from the pull request.
   # ---------------------------------------------------------------------------
   build:
+    # A PR was opened, pushed to or reopened; its branch is in this repo (a
+    # fork's head repo has another name); and its author is not a bot.
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action != 'closed' &&
@@ -83,10 +111,16 @@ jobs:
       github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # A newer push cancels a build still running for the same PR. Nothing has
+    # reached the cloud at this point, so a cancelled build leaves nothing
+    # behind.
     concurrency:
       group: pr-preview-build-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
+      # The one checkout of PR code in this workflow. `persist-credentials:
+      # false` keeps the job's token out of .git/config, where the code the
+      # next steps run could read it.
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -138,8 +172,9 @@ jobs:
           sudo tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
           rm /tmp/trivy.tar.gz
 
-      # Same gate as QA and production. A preview of an image that could never
-      # ship is not worth publishing.
+      # Trivy scans the image's packages for known vulnerabilities. Same gate
+      # as QA and production. A preview of an image that could never ship is
+      # not worth publishing.
       - name: Trivy scan (fail on HIGH/CRITICAL)
         run: |
           trivy image \
@@ -172,7 +207,8 @@ jobs:
     timeout-minutes: 20
     # Required for the WIF trust (wif.tf pins the subject to this environment).
     # The environment has no branch policy, because PR branches are arbitrary;
-    # see the header for why that is safe.
+    # see the header for why that is safe. `url:` gives GitHub the preview's
+    # address to show beside this deployment.
     environment:
       name: pr-preview
       url: ${{ steps.url.outputs.url }}
@@ -184,8 +220,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write
-      pull-requests: write
+      id-token: write        # mint the OIDC token for the Google Cloud sign-in
+      pull-requests: write   # post or update the preview comment
     env:
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -215,6 +251,9 @@ jobs:
         with:
           name: preview-image
 
+      # Push under a tag that names the PR and its commit, then resolve that
+      # tag to its sha256 digest. The deploy below names the digest, so a later
+      # push to the same tag cannot change what this revision runs.
       - name: Push image
         id: image
         run: |
@@ -293,6 +332,9 @@ jobs:
           echo "::error::Preview did not answer 200 at $URL/"
           exit 1
 
+      # The comment opens with COMMENT_MARKER. If this workflow has already
+      # commented on the PR, that comment is edited; otherwise one is created.
+      # A PR carries one preview comment however many pushes it gets.
       - name: Post or update PR comment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -315,9 +357,9 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # Remove previews. On a PR event, the one PR's tag. On the schedule, every
-  # pr-<n> tag whose PR is no longer open. Then, either way, delete revisions
-  # that no tag or traffic entry references.
+  # Remove previews. On a PR event, the one PR's tag. On the schedule or a
+  # manual run, every pr-<n> tag whose PR is no longer open. Then, either way,
+  # delete revisions that no tag or traffic entry references.
   # ---------------------------------------------------------------------------
   remove:
     if: >-
@@ -334,15 +376,21 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The same environment as `deploy`, for the same WIF trust.
     environment: pr-preview
+    # The group `deploy` uses for this PR, so a removal waits for a deploy
+    # that is still running. The timer and manual runs have no PR number and
+    # share the group ending `sweep`.
     concurrency:
       group: pr-preview-${{ github.event.pull_request.number || 'sweep' }}
       cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write
-      pull-requests: write
+      id-token: write        # mint the OIDC token for the Google Cloud sign-in
+      pull-requests: write   # read each PR's state, update the preview comment
     env:
+      # Empty on the timer and on a manual run. That is how the steps below
+      # tell a sweep from the removal of one PR's preview.
       PR: ${{ github.event.pull_request.number }}
     steps:
       - name: Authenticate to GCP via WIF
@@ -490,7 +538,10 @@ jobs:
 
       # Exit 0 with a report whether or not anything was rejected; exit 2 when
       # the run list could not be read or was not whole, which fails the job
-      # before the issue step can call a missing report healthy.
+      # before the issue step can call a missing report healthy. The report
+      # also goes to the run's summary page. `-s -B` keep Python from loading
+      # packages installed for the runner's user and from writing bytecode
+      # files into the checkout.
       - name: List runs rejected at startup
         env:
           GH_TOKEN: ${{ github.token }}

@@ -51,7 +51,7 @@ So the blurb is chosen in this order:
 3. If no section names the topic at all, the recap is **dropped from this page**.
    It came up in scattered asides, which is not what the heading claims.
 
-Two details worth keeping:
+Details worth keeping:
 
 - Sections are ranked on their **body** text alone. A section matching only in
   its heading has no sentence to quote, and the heading is never displayed.
@@ -59,9 +59,9 @@ Two details worth keeping:
   phrase ("breakfast", "planned to attend", "booth crawl", ...) are dropped
   before a section is scored or excerpted, and a card summary containing one
   is not used as-is. Venue names appear in "who's going, where's breakfast" at
-  least as often as in a debrief, so without this `conferences.html` invited
-  readers to a Black Hat breakfast weeks after it happened. Add a phrase there
-  rather than narrowing a page's keywords.
+  least as often as in a debrief, so without this `conferences.html` would
+  invite readers to a Black Hat breakfast weeks after it happened. Add a phrase
+  there rather than narrowing a page's keywords.
 - **Small talk is never quoted either.** `ASIDES` ("casual conversation",
   "humorous anecdote", "personal updates", ...) is dropped the same way. A recap
   that opens "The meeting began with casual conversation about Thanksgiving ...
@@ -120,6 +120,8 @@ python3 tools/inject_session_blocks.py
 python3 tools/inject_session_blocks.py --pages iam.html kubernetes.html
 ```
 
+`--pages` with no page after it means every topic page.
+
 Idempotent. The block is delimited by `<!-- SESSION_BLOCK_START -->` and
 `<!-- SESSION_BLOCK_END -->` and replaced whole on every run, so re-running after
 new meetings land just refreshes the list. Placement is before the
@@ -130,15 +132,30 @@ new meetings land just refreshes the list. Placement is before the
 - After adding meeting recaps (the lists are recency-ordered, so they go stale).
 - After adding a new topic page, once you add it to `TOPIC_KEYWORDS`.
 
+The recap workflows run it for you. [`rebuild_recaps.py`](REBUILD_RECAPS_README.md)
+calls it in the weekly `publish-recaps.yml`, and in `rebuild-recaps.yml` when a
+reviewer edits a recap that is still in its pull request. Both rebuild
+`meetings-search-index.json` first, because scoring reads it.
+
+`add_meeting.py` does not call it. After publishing a recap by hand, rebuild
+the index and then run this tool:
+
+```bash
+python3 tools/build_meetings_search_index.py
+python3 tools/inject_session_blocks.py
+```
+
+There is no `--check` gate for these blocks.
+
 ## Tuning
 
 Edit `TOPIC_KEYWORDS`. Two failure modes to watch:
 
-- **Keywords too specific: the page gets skipped.** The map was seeded from
-  `inject_meeting_topic_links.py`, whose phrases are tuned for prose linking and
-  are often narrower than how people actually talk on a call. "azure sentinel"
-  and "okta" match zero recaps; "azure" and "entra" match plenty. Check real
-  frequency before assuming a topic has no coverage.
+- **Keywords too specific: the page gets skipped.** The map shares many
+  phrases with the table in `inject_meeting_topic_links.py`, which is tuned for
+  prose linking, and those phrases are often narrower than how people actually
+  talk on a call. "azure sentinel" and "okta" match zero recaps; "azure"
+  matches plenty. Check real frequency before assuming a topic has no coverage.
 - **Keywords too generic: junk matches.** Avoid bare tokens that appear in nearly
   every session. A bare cloud name belongs in `PLATFORM_NAMES` so it counts only
   beside a security subject. A keyword of six characters or more still matches a

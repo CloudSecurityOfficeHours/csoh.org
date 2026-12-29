@@ -7,6 +7,10 @@ Exits non-zero on any difference. It **is a CI gate**: the `purge-cloudflare` jo
 [`deploy.yml`](../.github/workflows/deploy.yml) runs it on every deploy, so a regression
 fails the build. See [If it starts failing](#if-it-starts-failing).
 
+Two words used throughout: the **edge** is Cloudflare, which every request reaches
+first, and an **origin** is one of the three places Cloudflare fetches the site from
+(AWS S3 + CloudFront, Azure Blob, GCP Cloud Run).
+
 ## Quick Start
 
 ```bash
@@ -27,9 +31,11 @@ OK: robots.txt at https://csoh.org/robots.txt matches the repo.
 Standard library only. No `pip install`, no Cloudflare API token: it does a plain `GET`
 and compares the body against the file on disk.
 
-`--url` is the only flag, same as [`check_edge_headers.py`](check_edge_headers.py). A URL
-with no path (or a bare `/`) gets `robots.txt` appended, so the flag can be copy-pasted
-from the header-check step without silently comparing the homepage against robots.txt.
+`--url` is the only flag, and it reads the same as the `--url` of
+[`check_edge_headers.py`](check_edge_headers.py): point it at an origin's own hostname to
+check that origin instead of the edge. A URL with no path (or a bare `/`) gets
+`robots.txt` appended, so the flag can be copy-pasted from the header-check step without
+silently comparing the homepage against robots.txt.
 
 ## Why this exists: the edge rewrites the file
 
@@ -169,9 +175,18 @@ script compares a body, and a 404 body is not a robots.txt.
 
 ## In CI
 
-It runs in the `purge-cloudflare` job, immediately after `Verify live security headers
-match the repo`. That job `needs:` all three publishers and already checks out the repo
-(with `persist-credentials: false`) for `check_edge_headers.py`.
+It runs in the `purge-cloudflare` job, in the step "Verify live robots.txt matches the
+repo (edge and every origin)", after the two security-header steps. That job `needs:`
+all three publishers and already checks out the repo (with `persist-credentials: false`)
+for `check_edge_headers.py`.
+
+The step runs the script four times: against `csoh.org` (the edge, Cloudflare) and
+against each origin's own hostname, taken from the repo Variables `AWS_ORIGIN_HOST`,
+`AZURE_ORIGIN_HOST` and `GCP_ORIGIN_HOST`. The script makes one request per run, so a
+single run against `csoh.org` would test whichever origin the load balancer picked.
+`robots.txt` is ordinary published content and every origin serves its own copy, so
+naming each origin is how a copy that missed a publish is caught. The step fails unless
+all four targets were checked and matched.
 
 When adding another checker of this shape, turn the drift off and confirm the checker
 passes before making it a gate: a gate that has never passed is an outage.

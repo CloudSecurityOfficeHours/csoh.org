@@ -8,6 +8,22 @@ checking the site (or who want it piped into Slack or Teams) subscribe here.
 Unlike the news feed, every item points at a page on csoh.org, so the guid is a
 stable permalink and the pubDate is the meeting date rather than a scrape time.
 
+What it reads and writes: the recap cards on meetings.html (date, headline,
+summary, tags) go in, and recaps.xml at the repo root comes out, holding the
+newest MAX_ITEMS recaps. The file is rewritten on every run and its
+lastBuildDate is the time of the run, so a run always changes that line, even
+when no recap changed.
+
+Who runs it: add_meeting.py, after every recap it writes. That covers the
+weekly publish-recaps.yml workflow and rebuild-recaps.yml. No workflow calls
+this script directly, and there is no --check gate.
+
+Run it with Python 3.13 or later. Under an older Python, xml.dom.minidom
+writes a double quote in element text as &quot;, so every item whose title or
+summary holds one is rewritten and the diff fills with items nobody edited.
+add_meeting.py runs it with its own interpreter, and both workflows set up the
+newest Python 3.
+
 Usage:
     python3 tools/generate_recaps_rss.py
 """
@@ -40,6 +56,9 @@ def extract_recaps(meetings_html: str) -> list[dict]:
     for m in CARD_RE.finditer(meetings_html):
         date = m.group("date")
         try:
+            # 07:00 at UTC-7 on the meeting date: the session's start hour in
+            # Pacific Daylight Time. The offset is fixed, so an item from the
+            # standard-time months is stamped an hour before the session began.
             pub = dt.datetime.strptime(date, "%Y-%m-%d").replace(
                 hour=7, tzinfo=dt.timezone(dt.timedelta(hours=-7))
             )

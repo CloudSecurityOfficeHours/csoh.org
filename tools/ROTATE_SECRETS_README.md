@@ -5,13 +5,24 @@ machine.
 
 ```sh
 python3 tools/rotate_secrets.py                  # audit (default)
+python3 tools/rotate_secrets.py audit --check
 python3 tools/rotate_secrets.py list             # registry + how each one rolls
 python3 tools/rotate_secrets.py verify           # probe what .env holds, roll nothing
+python3 tools/rotate_secrets.py verify ZOOM_CLIENT_SECRET
 python3 tools/rotate_secrets.py roll PSI_API_KEY
 python3 tools/rotate_secrets.py roll --due       # everything past its cadence
 python3 tools/rotate_secrets.py roll --all
 python3 tools/rotate_secrets.py roll CLOUDFLARE_API_TOKEN --dry-run
+python3 tools/rotate_secrets.py --self-test
 ```
+
+A maintainer runs it by hand, on a machine where the `gh` command-line tool is
+signed in to GitHub. One part also runs in CI: the `secret-audit` job in
+`lint.yml` runs `audit --check`, which is the audit with an exit code of 1 when
+it finds an error (see [In CI](#in-ci)). `audit`, `list` and `verify` change
+nothing. `roll` is the only command that writes a secret or revokes a
+credential. `--self-test` checks, against planted cases, how the script masks a
+value before printing it, and contacts nothing.
 
 ## Why this exists
 
@@ -150,11 +161,17 @@ example, are repo-level.)
 
 `audit --check` exits 1 on any of:
 
-- a secret referenced by a workflow that does not exist
-- a secret that exists but no workflow reads (the `SSH_PRIVATE_KEY` class)
+- a repo-level secret that a workflow references and that does not exist
+- a repo-level secret that exists and that no workflow reads (an orphan: a live
+  credential nothing uses)
 - a secret referenced in a workflow but absent from the registry, i.e. with no
   rotation plan
 - anything past its cadence
+
+The other findings are warnings, which print and do not change the exit code: a
+registry entry that no workflow references, an org-level secret that this
+repository does not read, and a secret set at a different level (repo or org)
+from the one the registry declares.
 
 The referenced set is **derived** by scanning `.github/workflows/*.yml` for
 `${{ secrets.X }}`, never hand-listed, because a hand-maintained list drifts. Full-line YAML comments are skipped, because six workflows explain
@@ -163,7 +180,8 @@ secret.
 
 ### In CI
 
-The `secret-audit` job in `lint.yml` runs `audit --check` on every push and PR.
+The `secret-audit` job in `lint.yml` runs `audit --check` on every pull
+request, on every push to `main` and on demand.
 It enforces less than a local run, and it says so rather than implying
 otherwise.
 

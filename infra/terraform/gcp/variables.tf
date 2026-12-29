@@ -1,5 +1,5 @@
 # --- What this file does ---
-# This file declares the INPUT VARIABLES for the GCP half of the website.
+# This file declares the INPUT VARIABLES for the GCP side of the website.
 # Think of a Terraform "variable" as a named setting (like a function
 # argument): you define it once here, then the other .tf files in this folder
 # read its value with the syntax `var.NAME` (for example `var.project_id`).
@@ -35,7 +35,8 @@ variable "project_id" {
 # preview.tf, each of which names the one GitHub job subject allowed to act
 # as a deployer. Workload Identity Federation (WIF) is GCP's way of letting an
 # outside system like GitHub Actions authenticate WITHOUT a stored password or
-# key file.
+# key file. The WIF provider name in outputs.tf and the project filter of the
+# budget in budget.tf are built from the number too.
 variable "project_number" {
   description = "GCP project number (used for WIF principal)"
   type        = string
@@ -45,9 +46,10 @@ variable "project_number" {
 # A GCP "region" is a geographic cluster of data centers (here `us-central1`,
 # in Iowa). Resources live in a region, and you generally want related ones in
 # the SAME region for low latency and so they can talk cheaply. This value
-# tells both the Cloud Run service (cloud_run.tf) and the Artifact Registry
-# container repository (artifact_registry.tf) where to live, and is also fed
-# to the `google` providers in versions.tf as their default location.
+# tells the Cloud Run services (cloud_run.tf, preview.tf) and the Artifact
+# Registry container repositories (artifact_registry.tf, preview.tf) where to
+# live, and is also fed to the `google` providers in versions.tf as their
+# default location.
 variable "region" {
   description = "Primary region for Cloud Run + Artifact Registry"
   type        = string

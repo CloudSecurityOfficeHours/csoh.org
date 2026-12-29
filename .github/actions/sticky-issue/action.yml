@@ -1,13 +1,22 @@
 # =============================================================================
 # sticky-issue - open, update, or close a single labeled tracking issue
 # -----------------------------------------------------------------------------
-# Shared by the report-style workflows (check-meeting-staleness,
-# check-conference-staleness, check-reading-list-staleness, and the scheduled
-# runs of check-broken-links). This composite action is the single home for
-# the shared logic - ensure the label exists, find the open issue by exact
-# title, edit-or-create it, auto-close when healthy - so it cannot drift
-# between copies. The workflows keep only what is genuinely theirs (which checker to
-# run, the title/label/footer text, and whether the issue auto-closes).
+# "Sticky" means one issue that is edited in place, run after run. A recurring
+# report refreshes the same issue and does not open a new one each time.
+#
+# Used by the workflows and jobs that end in a report: check-meeting-staleness,
+# check-conference-staleness, check-reading-list-staleness, the weekly and
+# manual runs of check-broken-links (its pull request runs skip this step),
+# and the `watch-startup` job in pr-preview.yml. This composite action is the
+# single home for the shared logic (ensure the label exists, find the open
+# issue by exact title, edit or create it, close it when the report is
+# healthy), so it cannot drift between copies. The callers keep only what is
+# theirs: which checker to run, the title, label and footer text, and whether
+# the issue auto-closes.
+#
+# It reads the markdown report the caller wrote (`report-file`) and changes
+# only GitHub issues and labels, through the `gh` CLI. The calling job needs
+# `issues: write`.
 #
 # A "composite action" is a reusable bundle of steps that runs INSIDE the
 # calling job - same runner, same checkout, same filesystem. Workflows invoke
@@ -139,8 +148,10 @@ runs:
         if [ "$stale" -eq 1 ]; then
           # Build the issue body: a credit line, the report, then the caller's
           # footer below a rule. GitHub caps issue bodies at 65,536 chars, so
-          # cap the report at 60k and say so - the run's artifact always holds
-          # the full version.
+          # cap the report at 60k and say so. The callers that upload the
+          # report as a run artifact keep the full version there. The
+          # watch-startup job in pr-preview.yml uploads none: it writes the
+          # whole report to its run's summary page.
           body="$RUNNER_TEMP/sticky-issue-body.md"
           {
             echo "_Auto-updated by [$WORKFLOW_NAME]($RUN_URL)._"

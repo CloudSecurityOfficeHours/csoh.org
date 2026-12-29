@@ -6,9 +6,13 @@ card-finder.js reveals the field (it ships hidden) and filters the index and
 the cards together, so a reader without scripts gets a working index and no
 dead search box.
 
-Used by tools/sync_breach_deck_index.py (breach-kill-chain-decks.html) and
-tools/sync_breach_timeline_index.py (breach-timeline.html). The script needs
-no per-page code; it reads everything from the markup rendered here:
+This file is imported, not run. tools/sync_breach_deck_index.py
+(breach-kill-chain-decks.html) and tools/sync_breach_timeline_index.py
+(breach-timeline.html) call `render_finder` and write the result into their
+page with `splice`, which replaces what sits between two marker comments;
+`reported_date` reads a timeline card's `data-reported` date for both. The
+script needs no per-page code; it reads everything from the markup rendered
+here:
 
     data-finder-card      on each index entry: the id of its card. The cards are
                           found through these, so an entry's links can go
@@ -25,9 +29,14 @@ no per-page code; it reads everything from the markup rendered here:
 Filter buttons sit inside the search bar, so like the field they stay hidden
 for a reader without scripts, who could not use them.
 
-Every visible word in the box sits in a link or a `no-glossary` span, so
-tools/crosslink_pages.py never links a glossary term inside it; each tool's
---self-test runs the real cross-linker over its region to prove it.
+Every visible word in the box sits in a link, a button or a `no-glossary`
+span, so tools/crosslink_pages.py (which turns glossary terms in page text
+into links) never links one inside it; each tool's --self-test runs the real
+cross-linker over its region to prove it.
+
+After changing the markup here, re-run both tools, and run
+tools/check_card_finder_js.py, which drives card-finder.js in a browser
+against this markup.
 
 Standard library only.
 """
@@ -43,7 +52,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Entry:
-    target: str  # id of the card the entry links
+    target: str  # id of the card the entry stands for (data-finder-card)
     title: str   # plain text, unescaped
     year: str    # the year to list it under: four digits, or "" for none
     href: str = ""      # where the entry goes; "" links the card itself

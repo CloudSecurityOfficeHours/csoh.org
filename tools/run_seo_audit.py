@@ -1,13 +1,26 @@
 #!/usr/bin/env python3
 """Deterministic structural SEO audit for csoh.org.
 
-Reads every page of the site plus robots.txt, sitemap.xml, manifest.json and
-feed.xml, writes a Markdown report at seo-audits/YYYY-MM-DD.md, and appends a
-row to the Internal SEO audit table in seo-audits/SCORECARD.md.
+SEO is search engine optimization. This audit covers the part a script can
+decide: whether each page carries the structure a search engine reads (title,
+description, canonical URL, headings, social-card tags, JSON-LD, image
+attributes, sitemap entry). It calls no API and no model.
+
+Reads every page of the site (site_pages() in tools/site_pages.py) plus
+robots.txt, sitemap.xml, manifest.json and feed.xml, writes a Markdown report
+at seo-audits/YYYY-MM-DD.md (YYYY-MM-DD-auto-N.md when that day already has
+one), and appends a row to the Internal SEO audit table in
+seo-audits/SCORECARD.md. It also reads the latest PageSpeed rows of that
+scorecard, which tools/check_pagespeed.py writes.
 
 What it checks and how it scores are described in RUN_SEO_AUDIT_README.md.
 Every run first plants one defect per check in a small synthetic site and
 refuses to give a verdict if any check stays silent.
+
+Who runs it: run-seo-audit.yml, every Monday, by hand, and on a push to main
+that changes this script or that workflow. The workflow opens a pull request
+with the report and the row, and opens an issue on exit code 1. The
+`self-tests` job in lint.yml runs `--self-test`.
 
 Exit code:
   0 - no regression, or no earlier row from this scoring method to compare with
@@ -20,6 +33,9 @@ Usage:
     python3 tools/run_seo_audit.py --dry-run   # print summary, write nothing
     python3 tools/run_seo_audit.py --quiet     # just emit the markdown row
     python3 tools/run_seo_audit.py --self-test # planted cases only
+
+--quiet changes what is printed, not what is written: add --dry-run to leave
+seo-audits/ untouched.
 """
 
 from __future__ import annotations
@@ -339,8 +355,9 @@ def run_audit(root: Path, files: list[Path]) -> tuple[int, list[dict]]:
     issues = audit_site(root, pages)
     scored = 0
     for rel, page in pages.items():
-        # The other NOINDEX_OK pages never appear in search. A page that is
-        # noindexed by mistake is still audited.
+        # A NOINDEX_OK page that carries noindex never appears in search, so
+        # it gets no page checks and is not counted. A page that is noindexed
+        # by mistake is still audited.
         if rel in NOINDEX_OK and "noindex" in page.meta.get("robots", "").lower():
             continue
         scored += 1

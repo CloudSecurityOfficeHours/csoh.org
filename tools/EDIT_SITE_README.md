@@ -95,15 +95,15 @@ A save is refused, and nothing is written, when the file changed after the page 
 
 **Saved on this Mac** lists every changed file with the old and new wording of each edit. **Discard page** throws away every saved change to that one file. This cannot be undone.
 
-**Checks** shows the result of the repository's own gates, the same ones the pull request will face. They start by themselves after every save, undo, discard and fixer, and take a few seconds.
+**Checks** shows the result of the repository's own gates, the same ones the pull request will face. They start by themselves after every save, undo, discard and fixer, and take about ten seconds.
 
 **Undo last save** puts the file back, byte for byte, as it was before the most recent save. It steps back through the saves made since the editor started. Running a fixer or pushing clears that history.
 
 ### What the checks mean
 
-A check that was already failing before you edited anything is listed apart and never blocks a push.
+A check that was already failing before you edited anything is listed apart and never blocks a push. The editor learns which those are the first time it runs the checks with nothing saved. Started with edits waiting, it has no such run to compare with, and every failing check counts as caused by the edits.
 
-Many checks fail because a second copy of the text you changed is now out of step. Those have a **Run fixer** button, which runs the tool that owns the copy. Whatever the fixer changes joins your saved changes and goes into the same pull request.
+Many checks fail because a second copy of the text you changed is now out of step. Those have a **Run fixer** button, which runs the tool that owns the copy. Whatever the fixer changes joins your saved changes and goes into the same pull request. The exception is a file that is not a page, such as `glossary-usage.json`, which the glossary fixer also rewrites. It is listed with a **Discard file** button, and Push refuses while it is in the list (step 2 under [Push](#push)).
 
 | Check | Typical cause | What to do |
 |---|---|---|
@@ -121,12 +121,14 @@ Many checks fail because a second copy of the text you changed is now out of ste
 | Private meeting links | A page holds a private invite link, such as a meeting link with its passcode | Take the link out. This check has no way past it, because a pull request is public |
 | Published decks (a warning, never blocks) | A published slide deck now differs from its page | Tell whoever publishes the decks |
 
+The panel lists more checks than this table: Menu and footer, Latest recap link, Find-on-this-page boxes, Beginner page links, Content security policy and Structured data. Each guards text the editor locks or markup it cannot change, so a failure there after a text edit is unexpected. Read the output under the check, and use **Run fixer** where the panel offers one. The full table is `GATES` in `tools/site_editor/gates.py`.
+
 ## Push
 
 **Push: open a pull request** does these in order:
 
 1. Runs the checks again and waits for them. If a check fails that passed before your edits, it stops and shows which. **Open the pull request anyway** is there for when you want the pull request up regardless; its checks on GitHub will then fail the same way. The private meeting links check is the exception: it has to pass.
-2. Refuses if the saved changes include something a pull request must not carry: a file the pipeline rebuilds on `main`, a changed `?v=` or `integrity=` stamp, a file that is not a page, or an added, deleted or renamed file.
+2. Refuses if the saved changes include something a pull request must not carry: a file the pipeline rebuilds on `main`, a changed `?v=` or `integrity=` stamp, a file that is not a page (`sitemap.xml` is allowed, unless it lost a `<lastmod>` date), or an added, deleted or renamed file.
 3. Makes one commit of everything saved.
 4. If a pull request from `site-edits` is open, pushes to it. The new commit joins that pull request.
 5. Otherwise moves your commits onto the current `main`, pushes, and opens a new pull request. Its description lists each edit as old wording and new wording.
@@ -148,7 +150,7 @@ The editor never pushes to `main` and never merges anything.
 - Its pages cannot be shown in a frame by another site.
 - It serves only files that git tracks. An untracked `.env` in the folder is not reachable.
 - It writes only to tracked `.html` pages outside `tools/`. Fixers are the repository's own tools and write what they always write.
-- The pages you see carry one comment in front of each run of text, and the editor's script tag. Neither is ever written to a file.
+- The pages you see differ from the files in three ways: one comment in front of each run of text, the editor's script tag, and no `integrity=` hashes on stylesheet and script tags (a local checkout's hashes can be behind its files, and the browser would then drop the stylesheet). None of these is ever written to a file.
 
 Everything is under `tools/`, which `tools/site-publish.filter` keeps out of the published site.
 
@@ -164,7 +166,7 @@ python3 tools/edit_site.py --self-test --browser
 
 The first takes about half a minute. The second adds the tests that drive Chromium through Playwright and takes about a minute. A word after `--self-test` runs only the tests whose name contains it, for example `--self-test gitflow`.
 
-The tests build a small throwaway site with its own git remote and a stand-in for `gh`. They never contact GitHub and never touch this repository's branches. One test maps every real page of the site and checks that removing the editor's comments gives back the file exactly.
+The tests build a small throwaway site with its own git remote and a stand-in for `gh`. They never contact GitHub and never touch this repository's branches. One test maps every real page of the site and checks that removing the editor's comments gives back the file exactly. Another runs the real checks on this checkout and expects them to pass; it is skipped while a page has uncommitted changes.
 
 ## Layout
 

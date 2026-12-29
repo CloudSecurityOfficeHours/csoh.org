@@ -4,7 +4,7 @@
 
 The [Calendar page](https://csoh.org/calendar.html) is rendered **automatically from the CSOH Google Calendar**. Nobody edits the page; the organisers edit the calendar in Google, and the site catches up within six hours. In plain English:
 
-1. **GitHub Actions** runs `tools/sync_calendar.py` on a schedule ([`update-calendar.yml`](../.github/workflows/update-calendar.yml), every 6 hours) and whenever a maintainer presses "Run workflow".
+1. **GitHub Actions** runs `tools/sync_calendar.py` on a schedule ([`update-calendar.yml`](../.github/workflows/update-calendar.yml), every 6 hours), whenever a maintainer presses "Run workflow", and on a push to `main` that changes the script or the workflow.
 2. The script fetches the calendar's **public iCalendar feed**. iCalendar (`.ics`) is the plain-text format every calendar app speaks; Google publishes one for any calendar marked public, and it contains the weekly series as one entry plus a note for any week that was moved, cancelled or edited.
 3. The script **expands the series** into the next twelve occurrences, up to six months out, applying the skipped weeks, the moved weeks and the cancellations the same way a calendar app would. It does this with the Python standard library alone, so the CI job installs nothing.
 4. It **scrubs anything that must not be published**, in the title, the description and the location alike. The Zoom link is deliberately behind the mailing list, so a link to any meeting host (Zoom, Meet, Teams, Webex and the rest) becomes "(Zoom link via the CSOH mailing list)" whether it is written with `https://`, without it, or as an app link (`zoommtg:`). Description lines that look like dial-in details ("Meeting ID", "Passcode", "PW: 424242") or carry a number shaped like a meeting ID are dropped, a location holding any of those is replaced whole, and email addresses outside csoh.org are removed. Other links are kept and made clickable. An event's own URL field is linked only when it is an `http` or `https` address.
@@ -32,7 +32,7 @@ python3 tools/sync_calendar.py --limit 6       # render this many occurrences in
 
 ## What the self-test proves
 
-The self-test is run in CI before every render and refuses a clean verdict unless every planted case is handled:
+The self-test is run in CI before every render (and by `lint.yml`, with the other tools' self-tests) and refuses a clean verdict unless every planted case is handled:
 
 - a weekly series with one week removed by `EXDATE`;
 - an instance moved to another day (`RECURRENCE-ID`), which renders once, at the new time, tagged "Rescheduled";

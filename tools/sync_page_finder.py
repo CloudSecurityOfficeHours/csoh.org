@@ -5,19 +5,22 @@ of every page in PAGES and at the top of every breach kill chain, and take it
 out of every other page.
 
 On a guide in PAGES the field goes right after the box's heading; on a kill
-chain (every page in breaches/) it goes right before the chain's
-<div class="kill-chain">, between the incident header and the first step. Either way it sits between the `page-finder` marker
-comments, and the script tag goes right after main.js's. page-finder.js needs
-nothing per page: it searches the page's <main> and narrows the box's own list
-of links where there is a box. So the field's markup lives only in FINDER
-below; to change it, edit FINDER and re-run.
+chain (every page in breaches/, the beginner versions in breaches/beginner/
+included) it goes right before the chain's <div class="kill-chain">, between
+the incident header and the first step. Either way it sits between the
+`page-finder` marker comments, and the script tag goes right after main.js's.
+page-finder.js needs nothing per page: it searches the page's <main> and
+narrows the box's own list of links where there is a box. So the field's
+markup lives only in FINDER below; to change it, edit FINDER and re-run.
 
     python3 tools/sync_page_finder.py              # write
     python3 tools/sync_page_finder.py --check      # exit 1 if any page differs
     python3 tools/sync_page_finder.py --self-test  # planted controls
 
-Run update_sri.py after a write: it stamps ?v= and integrity= on the new
-script tag. --check ignores those two attributes.
+Run update_sri.py after a write: it stamps ?v= (a cache-busting version) and
+integrity= (the hash a browser checks the script against) on the new script
+tag. --check ignores those two attributes. `--self-test` and `--check` run in
+validate-html.yml.
 
 Which pages: guides with an On this page box that run long enough that a
 reader would rather search for a passage than scan for it, which in practice

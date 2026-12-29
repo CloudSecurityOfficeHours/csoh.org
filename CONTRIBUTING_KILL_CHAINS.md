@@ -79,7 +79,7 @@ Common cloud techniques:
 | Exfiltration from cloud storage | T1530 - Data from Cloud Storage |
 | Email collection (Exchange/M365) | T1114.002 - Remote Email Collection |
 | DNS-based C2 | T1071.004 - DNS |
-| Adding persistent OAuth app | T1098.001 - Additional Account Credentials |
+| Adding persistent OAuth app | T1098.001 - Additional Cloud Credentials |
 
 ---
 
@@ -87,7 +87,7 @@ Common cloud techniques:
 
 Each kill chain is its **own page** at `breaches/<incident-slug>.html` (e.g. `breaches/capital-one.html`). `breach-timeline.html` is an **index**: a grid of cards, one per breach, each linking to its page.
 
-Each chain has a **beginner version** at `breaches/beginner/<same-filename>`. That page retells the same incident in plain language, with diagrams and every term defined. A reading-level switch at the top of both pages moves between the two. The beginner pages are listed in [README.md](README.md).
+Each chain has a **beginner version** at `breaches/beginner/<same-filename>`. That page retells the same incident in plain language, with diagrams and every term defined. A reading-level switch at the top of both pages moves between the two. The beginner pages are listed in [README.md](README.md). A new chain starts as the technical page alone: no check asks for a beginner version.
 
 Adding a kill chain therefore has two parts: **(1) create the breach page**, then **(2) register it** on the timeline, in the sitemap, and in the prev/next pager.
 
@@ -96,9 +96,16 @@ Adding a kill chain therefore has two parts: **(1) create the breach page**, the
 The reliable way is to **copy the newest existing page in `breaches/`** and edit it in place. That inherits the correct `<head>`, nav, footer, shared-asset integrity hashes, and the `incident-pager` markup, so you only touch the content. In the copy, update:
 
 - `<title>`, `<meta name="description">`, `<link rel="canonical">`, the Open Graph / Twitter tags, and the OG image path.
-- The two JSON-LD blocks (`Article` and `BreadcrumbList`): change the name, description, URL, and dates. **Every JSON-LD string must use double quotes**; `tools/check_jsonld.py` (a build gate) fails on single quotes, on a breadcrumb whose last `item` is not the page's canonical URL, and on a breadcrumb that names different pages from the visible one.
-- The `<h1>` (e.g. `Capital One 2019`).
+- The two JSON-LD blocks (`NewsArticle` and `BreadcrumbList`; JSON-LD is the structured data in the `<script type="application/ld+json">` tags that search engines read): change the name, description, URL, and dates. **Every JSON-LD string must use double quotes**; `tools/check_jsonld.py` (a build gate) fails on single quotes, on a breadcrumb whose last `item` is not the page's canonical URL, and on a breadcrumb that names different pages from the visible one.
+- The `<h1>` (e.g. `Capital One 2019`) and the visible breadcrumb label above it (`<span aria-current="page">`), which carry the same name.
 - The `<main class="kc-main kc-page">` body (below).
+- The "Related defense topics" box (`<div class="src-box defense-topics-box">`, after the kill chain and before the pager): link the topic pages that fit your incident.
+
+The copy also carries blocks that belong to the chain you copied. Deal with each before you run the checks in step 2:
+
+- **The reading-level switch** (`<nav class="reading-level">`, inside `inc-header`). It links the other chain's beginner page, and no tool rewrites it on a technical page. Delete the block: your chain has no beginner page for it to link.
+- **The Slides line** (`<p ... data-breach-deck>`, below the `pm-link` source link). It links the other chain's slide deck. Delete it: `tools/build_breach_decks.py --check` fails on a deck line for a chain that has no published deck.
+- **The attack map** (between the `<!-- attack-map -->` and `<!-- /attack-map -->` comments). It is a copy of the diagram on the other chain's beginner page. Run `python3 tools/sync_attack_maps.py`, which removes the map from a page that has no beginner version. CI fails until you do.
 
 A breach page with a slide deck outline (`tools/decks/breaches/<slug>.deck`) is also gated by `tools/build_breach_decks.py --check`: an edit that removes a figure, technique, stage, phase label or link the deck quotes fails it, and each finding names the outline line to fix.
 
@@ -110,8 +117,8 @@ Everything below goes inside `<main class="kc-main kc-page" id="main-content">`.
 <div class="inc-header">
   <div class="inc-meta">
     <span class="inc-year">Month YYYY</span>
-    <span class="sev-badge sev-critical">Critical</span>   <!-- sev-critical | sev-high | sev-medium -->
-    <span class="prov-tag prov-aws">AWS</span>             <!-- prov-aws | prov-azure | prov-gcp | prov-purple (on-prem) -->
+    <span class="sev-badge sev-critical">Critical</span>   <!-- sev-critical is the only severity class with a style -->
+    <span class="prov-tag prov-aws">AWS</span>             <!-- prov-aws | prov-azure | prov-blue | prov-green | prov-purple (see below) -->
   </div>
   <h2 class="inc-title">Short Name - Step1 &rarr; Step2 &rarr; Step3 &rarr; Impact</h2>
   <p class="inc-summary">2-4 sentence plain-English summary: who did it, what went wrong, the impact.</p>
@@ -126,7 +133,7 @@ Everything below goes inside `<main class="kc-main kc-page" id="main-content">`.
 <div class="kill-chain">
 
   <!-- Repeat phase-lbl + kc-step for each step. -->
-  <!-- Phase label classes: ph-recon ph-init ph-exec ph-cred ph-priv ph-persist ph-exfil ph-disco -->
+  <!-- Phase label classes: ph-recon ph-init ph-exec ph-cred ph-priv ph-persist ph-exfil ph-disco ph-de ph-impact -->
   <!-- Step colour classes: step-r step-o step-y step-p step-b step-c step-g -->
   <!-- Phase label text: an icon, the phase, a colon, then a short title for the step. Use a colon, not " - ". -->
 
@@ -172,15 +179,18 @@ Everything below goes inside `<main class="kc-main kc-page" id="main-content">`.
 </div>
 ```
 
+The classes in this template are styled in `breach-timeline.css`, and a class with no rule there gets no colour. For the platform tag, existing pages use `prov-aws` for AWS, `prov-azure` for Azure, Entra ID and Microsoft 365, `prov-green` for package registries and CI/CD, `prov-blue` for SaaS products and identity providers, and `prov-purple` for AI platforms, open source projects and on-premises systems; there is no `prov-gcp`. Among the phase labels, `ph-de` is for the Stealth and Defense Impairment tactics, and `ph-impact` is for Impact and for the detection and response steps that close a chain.
+
 Leave the `<nav class="incident-pager">` block that the copied page already has: `tools/register_kill_chain.py --fix` rewrites its links in step 2.
 
 ### 2. Register the page
 
-- **Timeline card.** In `breach-timeline.html`, add a `<li class="breach-card" id="<slug>" data-reported="YYYY-MM-DD">`, where the date is the day the attack was first made public by anyone (for a campaign, the first report of the campaign). `tools/sync_breach_timeline_index.py` puts the card in its place by that date, latest first. Match the existing cards exactly (meta row with `inc-year` / `sev-badge` / `prov-tag`, then `breach-card-title`, `breach-card-summary`, the industries line below, and the `breach-card-cta`), linking to `breaches/<slug>.html`. Then run `python3 tools/sync_breach_timeline_index.py` so the search field, industry buttons and index above the cards list it; CI fails until you do.
-- **Industries hit.** Write this line for your own breach; never copy a neighbouring card's. Name an industry only when your page says an organization in it was compromised, lost data, money or access, or took services offline because of the attack. Being targeted, or "potentially affected", doesn't count, and a page that names no victim industry gets no line. The industries and their exact spelling are in `tools/breach_industries.py`. List them alphabetically in this exact markup, on its own line after the summary: `<p class="industries-hit"><span class="industries-hit-label" data-finder-skip>Industries hit:</span> <span class="no-glossary">Finance, Retail</span></p>`. The sync tool rejects an unknown industry, and when the order or markup is off it prints the line to paste. Run `python3 tools/sync_breach_deck_index.py` too, so a published deck for the chain picks up the line.
+- **Timeline card.** In `breach-timeline.html`, add a `<li class="breach-card" id="<slug>" data-reported="YYYY-MM-DD">`, where the date is the day the attack was first made public by anyone (for a campaign, the first report of the campaign). `tools/sync_breach_timeline_index.py` puts the card in its place by that date, latest first. Match the existing cards exactly (meta row with `inc-year` / `sev-badge` / `prov-tag`, then `breach-card-title`, `breach-card-summary`, the industries line below, and the `breach-card-cta`), linking to `breaches/<slug>.html`. A card for a chain that has a beginner version links `breaches/beginner/<slug>.html` and carries a "Technical version" line (`breach-card-alt`), and a card for a chain with a published deck carries `deck-actions` and `deck-preview` lines. Tools write those lines and that link, so write your card without them. Then run `python3 tools/sync_breach_timeline_index.py` so the search field, industry buttons and index above the cards list it; CI fails until you do.
+- **Industries hit.** Write this line for your own breach; never copy a neighbouring card's. Name an industry only when your page says an organization in it was compromised, lost data, money or access, or took services offline because of the attack. Being targeted, or "potentially affected", doesn't count, and a page that names no victim industry gets no line. The industries and their exact spelling are in `tools/breach_industries.py`. List them alphabetically in this exact markup, on its own line after the summary: `<p class="industries-hit"><span class="industries-hit-label" data-finder-skip>Industries hit:</span> <span class="no-glossary">Finance, Retail</span></p>`. The sync tool rejects an unknown industry, and when the order or markup is off it prints the line to paste. Run `python3 tools/sync_breach_deck_index.py` too. It rewrites the deck list on `breach-kill-chain-decks.html`. That list repeats the industries line of every chain that has a deck, and its opening sentence and closing note change when a chain on the timeline has no deck yet. So CI fails until you run it, even though your chain has no deck.
 - **Registration tool.** After writing the card, run `python3 tools/register_kill_chain.py --fix`. It writes the timeline's `ItemList` entry (and its `numberOfItems`), the prev/next pagers on your page and the two it now sits between, and the `sitemap.xml` entry. Then run `python3 tools/register_kill_chain.py --check`: it lists anything your chain still lacks, such as its preview image, README row, breach-lessons entry or year-in-review link, and CI fails until the list is empty. The one exception is the slide deck: the maintainer builds and publishes it, so on your pull request the "no deck" finding is expected and is cleared before merging.
 - **Nav/footer.** Run `python3 tools/sync_chrome.py` so the shared header/footer stay identical site-wide.
 - **Find on this page.** A page copied from an existing chain already has the search field above its chain, between the `page-finder` comments; leave it as it is. For a page written from scratch, run `python3 tools/sync_page_finder.py` to add the field, then `python3 update_sri.py` so the field's script tag carries the current hash. CI fails until the page has it. Commit only your own page: the deploy re-stamps the hashes on every other page, so leave those out of the pull request.
+- **Glossary usage lists.** Run `python3 tools/sync_glossary_usage.py` last. Each glossary term lists the pages that link to it, and the glossary links on your page change those lists. The tool rewrites `glossary.html` and `glossary-usage.json`; commit both. CI fails until they match.
 
 ---
 
@@ -209,7 +219,7 @@ This approach is particularly useful if you attended a Friday Zoom session where
 
 1. **Fork** the [CSOH GitHub repository](https://github.com/CloudSecurityOfficeHours/csoh.org)
 2. **Create a branch** named `kill-chain/incident-name-year` (e.g., `kill-chain/okta-2023`)
-3. **Create `breaches/<slug>.html`** and register it (timeline card and industries line, then `tools/sync_breach_timeline_index.py`, `tools/sync_breach_deck_index.py`, `tools/register_kill_chain.py --fix` and `--check`, `tools/sync_chrome.py`, and `tools/sync_page_finder.py` for a page written from scratch) following the two-step structure above
+3. **Create `breaches/<slug>.html`** and register it (timeline card and industries line, then `tools/sync_breach_timeline_index.py`, `tools/sync_breach_deck_index.py`, `tools/register_kill_chain.py --fix` and `--check`, `tools/sync_chrome.py`, `tools/sync_attack_maps.py` for a copied page, `tools/sync_page_finder.py` for a page written from scratch, and `tools/sync_glossary_usage.py` last) following the two-step structure above
 4. **Open a pull request** with the title format: `Add kill chain: [Incident Name] [Year]`
 5. In the PR description, include:
    - A one-paragraph summary of the incident

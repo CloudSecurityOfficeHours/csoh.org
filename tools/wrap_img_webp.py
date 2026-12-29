@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Wrap <img> tags in <picture> with a WebP <source> for transparent WebP delivery.
 
-Our object-storage origins (S3, Azure Blob) can't do Accept-based content
-negotiation, so we can't transparently swap a .jpg for its .webp at the edge on
-the free plan. Instead we serve WebP the origin-agnostic way: a
+An origin is one of the places Cloudflare fetches the site from. Our
+object-storage origins (S3, Azure Blob) can't do Accept-based content
+negotiation (choosing a format from the browser's Accept header), so we can't
+transparently swap a .jpg for its .webp at the edge on Cloudflare's free
+plan. Instead we serve WebP the origin-agnostic way: a
 <picture><source type="image/webp"> in the HTML. WebP-capable browsers fetch the
 ~30% smaller .webp; everything else falls back to the original <img>.
 
@@ -24,6 +26,17 @@ Usage:
     python3 tools/wrap_img_webp.py --dry-run          # report only, change nothing
     python3 tools/wrap_img_webp.py                    # every page on the site
     python3 tools/wrap_img_webp.py news.html faq.html # specific files
+
+File arguments are paths from the repo root. With none, it reads every page
+tools/site_pages.py returns. It rewrites pages in place and ends by listing
+the most-referenced local images it left bare because they have no .webp
+sibling.
+
+When it runs: housekeeping (site-update-deploy.yml, the workflow that tidies
+up after a push to main) runs it over the card pages it captures preview
+images for (its "Wrap previews" step names them), after generate_webp.py has
+made siblings for the new images. Anywhere else, run it by hand after
+generate_webp.py.
 """
 
 from __future__ import annotations
@@ -63,6 +76,8 @@ def webp_for(src: str, html_path: Path) -> str | None:
     return webp_src if webp_fs.is_file() else None
 
 
+# Wrap the eligible <img> tags on one page. Returns how many were wrapped
+# and a count, per src, of local raster images skipped for lack of a .webp.
 def process(path: Path, dry_run: bool) -> tuple[int, Counter]:
     s = path.read_text(encoding="utf-8")
     picture_spans = [(m.start(), m.end()) for m in PICTURE_RE.finditer(s)]

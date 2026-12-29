@@ -71,6 +71,26 @@ USAGE
     python3 tools/rotate_secrets.py roll CLOUDFLARE_API_TOKEN --dry-run
     python3 tools/rotate_secrets.py --self-test      # how values are shown, against planted cases
 
+WHO RUNS IT, AND WHAT IT TOUCHES
+--------------------------------
+The `secret-audit` job in .github/workflows/lint.yml runs `audit --check` on
+every pull request, on every push to main and on demand. On a runner (the
+machine GitHub starts for a job) the job's token cannot read the secrets API,
+so only the two checks that read the workflow files are enforced there. The
+Coverage section of the output says which checks ran. Every other command is
+run by hand on a maintainer's machine, where `gh` is signed in as a person.
+
+`audit` and `list` change nothing. `audit` reads the workflow files, the
+registry in this file and, through `gh api`, the name and last-updated time of
+each Actions secret. No API returns a stored secret's value. `verify` reads the
+credentials kept in `.env` and calls each provider with them. `roll` is the
+only command that writes: it sets the Actions secret with `gh secret set`,
+updates the matching key in `.env` when the credential is kept there, and
+revokes the old credential at the provider. With `--dry-run` the script writes
+no secret and revokes nothing. A GUIDED roll still asks you to create the new
+credential at the provider, and that step is real: regenerating the Zoom
+secret invalidates the one CI holds.
+
 WHAT IT CAN AND CANNOT AUTOMATE
 -------------------------------
 Not every provider will let a script create a credential, and pretending
@@ -622,7 +642,7 @@ def open_url_note(url: str, steps: Iterable[str]) -> None:
 #
 # A driver is the per-provider half: how to produce a new credential, how to
 # prove it works before anything depends on it, and how to retire the old one.
-# The mint/verify/write/revoke *ordering* is enforced by roll(), not here.
+# The mint/verify/write/revoke *ordering* is enforced by roll_one(), not here.
 # --------------------------------------------------------------------------
 
 

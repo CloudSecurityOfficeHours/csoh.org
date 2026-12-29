@@ -2,28 +2,48 @@
 # Check URL Safety
 # -----------------------------------------------------------------------------
 # Scans every external link in the site's HTML files with
-# tools/check_all_site_urls.py, which applies the heuristics in
+# tools/check_all_site_urls.py, which applies the rules in
 # tools/check_url_safety.py. This is static analysis, NOT a threat-intel
-# lookup - there is no malware database or reputation API behind it. What it
-# actually checks:
+# lookup: there is no malware database or reputation API behind it, so the
+# check depends on no outside service.
 #
-#   - structural red flags: an `@` in the URL, a raw-IP host, an executable
-#     file extension, excessive-dash obfuscation
-#   - throwaway TLDs (.tk / .ml / .ga / .cf / .gq)
-#   - brand-impersonation and account-panic phrasing in the path
+# Redirects are followed first, so the FINAL destination is what gets judged
+# (on a pull request, only for the URLs it adds; see "Run URL safety check").
+# Each link is then reported as safe, suspicious or unsafe.
+#
+# UNSAFE fails the run, and on a pull request that blocks the merge:
+#
+#   - a link whose scheme is not http, https or mailto (javascript:, data:,
+#     file:, an app scheme). The one exception is the webcal: link that
+#     subscribes to the CSOH calendar, which the tool lists in full
+#   - a link that ends, after redirects, on a domain in the small
+#     hand-maintained BLOCKLIST in check_url_safety.py
+#   - a link that cannot be read as a web address (one with no host, say)
+#
+# SUSPICIOUS is listed in the report and does NOT fail the run:
+#
+#   - structural red flags: an `@` in the URL, a raw IP address, a URL that
+#     ends in an executable file extension, a run of ten or more dashes, a
+#     very long domain, many subdomain levels
+#   - a URL that ends in a throwaway TLD (.tk / .ml / .ga / .cf / .gq)
+#   - brand-impersonation and account-panic phrasing in the URL
 #   - URL-shortener / redirector domains (bit.ly, t.co, …), which hide the
 #     real destination from review
-#   - redirect resolution, so the FINAL destination is what gets judged (on a
-#     pull request, only for the URLs it adds; see "Run URL safety check")
-#   - a small hand-maintained BLOCKLIST in check_url_safety.py
+#   - a redirect that ends on a different domain, a link that could not be
+#     followed, and a plain http link
 #
-# That catches the realistic failure mode here - someone pastes a link from
-# Zoom chat that turns out to be a shortener or a lookalike domain - without
-# taking a dependency on an external reputation service. It will not catch a
-# freshly-compromised legitimate domain; nothing static would.
+# Links to the trusted domains on the WHITELIST in check_url_safety.py are
+# not followed, and get none of the suspicious tests except the plain-http
+# one.
 #
-# Stops a PR from merging if any link trips a check, and posts a summary
-# comment so the contributor knows what to remove.
+# So a pasted shortener, or a URL built around one of the brand names the
+# patterns list, is reported in the step log and the report artifact for a
+# person to judge. It does not block a merge unless its destination is on the
+# BLOCKLIST. No static check would catch a legitimate domain that has been
+# compromised.
+#
+# When a pull request fails this check, the last step posts a summary comment
+# so the contributor knows what to remove.
 # =============================================================================
 
 # This whole file is a "workflow": a GitHub Actions automation that runs in
@@ -34,7 +54,8 @@ name: Check URL Safety
 
 # -----------------------------------------------------------------------------
 # §1 - Triggers (matches "Anatomy / §1" on github-actions.html)
-# Runs on HTML-touching PRs, a weekly timer, or on demand.
+# Runs on every PR (it scans only when the PR touches HTML), a weekly timer,
+# or on demand.
 # -----------------------------------------------------------------------------
 # `on:` lists the events ("triggers") that start this workflow. Any one of the
 # events below is enough to launch a fresh run; they are alternatives, not
@@ -49,10 +70,10 @@ on:
   # result that cannot arrive - which would hang every PR touching only Python,
   # YAML, or docs.
   #
-  # The filtering moved into the "Detect HTML changes" step below, which decides
-  # whether this PR touches any .html and gates the scan on the answer. A
-  # non-HTML PR still gets a green `check-urls` check, quickly, having scanned
-  # nothing.
+  # The filtering is done in the "Detect HTML changes" step below, which
+  # decides whether this PR touches any .html and gates the scan on the
+  # answer. A non-HTML PR still gets a green `check-urls` check, quickly,
+  # having scanned nothing.
   pull_request:
   # THERE IS DELIBERATELY NO `push:` TRIGGER. A push to main (including the
   # direct pushes the repo owner and the csoh-ci App make via the ruleset
@@ -71,8 +92,9 @@ on:
   # belongs back here.
   #
   # `schedule` runs the workflow on a timer using cron syntax. This weekly
-  # recheck catches domains that turn malicious AFTER they were originally
-  # safe to link.
+  # recheck follows every link again, so a link that has started redirecting
+  # somewhere else AFTER it was added shows up in the report, and fails the
+  # run when the new destination is on the BLOCKLIST.
   schedule:
     # A cron string has five fields: minute, hour, day-of-month, month,
     # day-of-week (`*` means "every"). This one - minute 30, hour 6, any
@@ -218,8 +240,8 @@ jobs:
           # it adds, so on a PR only those are resolved; every URL still gets
           # the static checks. The weekly run and the push-to-main gate in
           # site-update-deploy.yml re-resolve all of them, which is where a
-          # long-standing link that has started redirecting somewhere bad is
-          # caught. If the diff cannot be computed, the scanner warns and
+          # long-standing link that has started redirecting somewhere else
+          # shows up. If the diff cannot be computed, the scanner warns and
           # resolves everything.
           scope=()
           if [ "$IS_PR" = "true" ]; then

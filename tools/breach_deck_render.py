@@ -3,14 +3,22 @@
 Render a breach kill chain deck (a BDeck from build_breach_decks.py) to a
 16:9 .pptx, and reopen the saved file to verify it.
 
+This module is a library with no command line. A BDeck is one parsed
+outline (tools/decks/breaches/<slug>.deck): the slides for one kill chain
+page, the site's stage-by-stage account of a breach. build_breach_decks.py
+--build calls render_deck and then verify_pptx on each outline it is given,
+and its --self-test-render runs the render cases against both.
+tools/DECKS_README.md describes the whole deck system.
+
 The file is uploaded to Google Drive and converted to Google Slides. The
 converter keeps pictures, at their placed size and aspect ratio and with
 their alt text, but drops connectors, SmartArt, embedded fonts and autofit.
 So a breach deck draws only text boxes and these native shapes: rectangles,
 rounded rectangles, ovals, chevrons, right arrows and down arrows. A deck
-kind whose slides carry pictures (topic decks, through topic_deck_render.py)
-places pictures too. verify_pptx reports anything else it finds in the
-saved file, and reports a picture unless it is told pictures are allowed.
+kind whose slides carry pictures (topic decks, through topic_deck_render.py,
+and beginner decks, through beginner_deck_render.py) places pictures too.
+verify_pptx reports anything else it finds in the saved file, and reports a
+picture unless it is told pictures are allowed.
 
 Every height is estimated before a shape is placed, the way the how-to
 renderer does it, and an element that would end below the content limit
@@ -1670,8 +1678,9 @@ def render_deck(deck, out: Path, *, page_cls=_Page, renderers=None, cover=_rende
     deck", the outline's slides, a generated closing. Raises LayoutError
     before writing if any element would end below the room it has. Another
     deck kind passes its own page class (which words the generated slides),
-    cover and layout renderers (topic_deck_render.py adds the figure layout
-    and cover art)."""
+    cover and layout renderers: topic_deck_render.py adds the figure, code
+    and list layouts and cover art, and beginner_deck_render.py its own
+    layouts, cover label and footer."""
     prs = Presentation()
     prs.slide_width = Emu(SLIDE_W_EMU)
     prs.slide_height = Emu(SLIDE_H_EMU)
@@ -1823,8 +1832,8 @@ def verify_pptx(path: Path, deck, pictures: bool = False) -> list[str]:
     size; per slide, shape kinds (a picture only when pictures is True),
     bottoms and sides, autofit, run sizes (18 pt body, 14 pt labels),
     contrast of every run against what it sits on, dashes, the footer, the
-    notes, and the type label and source line that background and
-    discussion slides carry."""
+    notes, the type label that background and discussion slides carry, and
+    the source a background slide's credit line names."""
     prs = reopen(path)
     findings: list[str] = []
     want = len(deck.slides) + GENERATED

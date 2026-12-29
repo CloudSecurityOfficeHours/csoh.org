@@ -42,13 +42,14 @@ resource "cloudflare_load_balancer_monitor" "site" {
   # HEAD, not GET. A GET makes Cloudflare download the ENTIRE homepage from
   # every origin on every probe, multiplied by every probe source (see
   # check_regions on the pool below). Azure Blob static websites cannot gzip,
-  # so each GET ships the full uncompressed index.html (~52 KB vs ~11 KB
-  # gzipped): with an unbounded probe fan-out that is tens of GB a day of
-  # billed egress for bytes that are downloaded and discarded. HEAD returns
-  # headers only (Azure answers 200 with a 0-byte body), so it still proves the
-  # origin is alive and serving 200s. Nothing is lost because expected_body is
-  # not set, so the body is never inspected. If you ever add expected_body,
-  # this must go back to GET.
+  # so each GET ships the full uncompressed index.html, about four times the
+  # bytes of the gzipped page (compare `wc -c index.html` with
+  # `gzip -c index.html | wc -c`). With an unbounded probe fan-out at
+  # interval=60 that is tens of GB a day of billed egress for bytes that are
+  # downloaded and discarded. HEAD returns headers only (Azure answers 200
+  # with a 0-byte body), so it still proves the origin is alive and serving
+  # 200s. Nothing is lost because expected_body is not set, so the body is
+  # never inspected. If you ever add expected_body, this must go back to GET.
   method = "HEAD"
   # The URL path to request on each origin. "/" is the site's home page, which
   # every origin serves, so it is a good "are you alive?" target.

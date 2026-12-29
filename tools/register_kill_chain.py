@@ -2,13 +2,17 @@
 """
 Register every breach kill chain everywhere it must appear, and check it is.
 
-The cards on breach-timeline.html, in page order (most recently reported
-first, which tools/sync_breach_timeline_index.py keeps), are
-the single source of a chain's place. From them `--fix` writes the parts that
-follow from that order:
+A kill chain is one breach told step by step, on its own page,
+breaches/<slug>.html. The cards on breach-timeline.html, in page order (most
+recently reported first, which tools/sync_breach_timeline_index.py keeps),
+are the single source of a chain's place among the others. `--fix` writes the
+parts that follow from that order, and `--check` fails when a chain is missing
+from any place the site lists it.
 
-    the ItemList JSON-LD on breach-timeline.html (one ListItem per card,
-        named by the card title)
+`--fix` writes:
+
+    the ItemList JSON-LD on breach-timeline.html, the list of chains that
+        search engines read (one ListItem per card, named by the card title)
     the prev/next pager at the foot of every breaches/*.html page
     a sitemap.xml entry for any breach page that has none (added after the
         last breach entry; nothing is removed or reordered)
@@ -17,27 +21,35 @@ follow from that order:
 breaches/:
 
     no timeline card links it, two do, or a card links a page that does not
-        exist
+        exist (a card with no title, or that links no breach page, is a
+        finding too)
     the ItemList or the page's pager differs from what --fix would write
     sitemap.xml has no entry for it, or lists a breach page that is gone
     tools/generate_og_images.py has no tuple for it, img/og/breaches/<slug>.jpg
-        is missing, or the page's og:image points elsewhere
+        (the preview image a shared link shows) is missing, or the page's
+        og:image points elsewhere
     README.md does not link it
     breach-lessons.html lacks its list entry (an <li>) or its table row (a <tr>)
     its incident year is 2021 or later and no year-in-review page links it
         (any year's review counts: some chains are reviewed in a later year)
+    tools/decks/breaches/published.json has no deck for it
 
 On breach-lessons.html and the year pages a link to the chain's beginner
-version (breaches/beginner/<slug>.html) counts as a link to the chain:
-tools/sync_beginner_links.py points those pages at the beginner version
-wherever one exists. A timeline card that opens the beginner version still
-carries the technical href on its "Technical version" line, so cards are
-read by that href.
-    tools/decks/breaches/published.json has no deck for it
+version (breaches/beginner/<slug>.html, the same chain retold for newcomers)
+counts as a link to the chain: tools/sync_beginner_links.py points those
+pages at the beginner version wherever one exists. A timeline card that opens
+the beginner version still carries the technical href on its "Technical
+version" line, so cards are read by that href.
 
 The prose (page, card, README row, lessons entry, year-review row, preview
 tagline, deck) is written by hand; this tool writes only what follows from the
 order, and checks that the rest exists.
+
+When to run: `--fix` after a timeline card is added or renamed, or its
+data-reported date changes. Run tools/sync_breach_timeline_index.py first: it
+puts the cards in date order, and this tool reads that order. `--self-test`
+and `--check` run in validate-html.yml, so a pull request with a chain that
+is not fully registered fails.
 
 Usage:
     python3 tools/register_kill_chain.py --fix        # write ItemList, pagers, sitemap

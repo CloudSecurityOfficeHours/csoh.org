@@ -6,10 +6,16 @@ disagreeing with the page's own JSON-LD, a social card pointing at a file that
 does not exist, a count in prose that content drift left behind. A model
 rediscovering those every week costs tokens, phrases the same defect
 differently each time, and buries the findings that genuinely need a human.
-So this script owns everything decidable, and the weekly model pass (`.github/workflows/weekly-docs-review.yml`) is left with
-accuracy, neutrality, member temperature, and reading level - the things no
-regex can settle. `docs/EDITORIAL_STANDARDS.md` is the standard both halves
-check against.
+So this script owns everything decidable, and the weekly model pass
+(`.github/workflows/weekly-docs-review.yml`) is left with accuracy,
+neutrality, member temperature, reading level and voice, the things no regex
+can settle. `docs/EDITORIAL_STANDARDS.md` is the standard both halves check
+against.
+
+It reads every `.html` file outside the excluded directories and the authored
+Markdown named by `DOC_GLOBS`, plus the two copies of security.txt. The only
+thing `--fix` writes is a date inside a page's byline, the
+`<p class="page-meta">` line.
 
 Two classes of finding, and the distinction drives the exit code:
 
@@ -24,14 +30,27 @@ Two classes of finding, and the distinction drives the exit code:
 `--check` deliberately ignores REPORT findings. A gate that fails on something
 CI cannot fix would block every push forever.
 
-**This script never deletes.** It rewrites values in place and nothing else -
+**This script never deletes.** It rewrites values in place and nothing else:
 no file, section, card, or glossary entry is ever removed. Removal is a human
 decision every time (`docs/EDITORIAL_STANDARDS.md` §7).
 
+Who runs it:
+
+  * validate-html.yml runs `--check` on every pull request, and on a push to
+    main that changes a file the workflow reads.
+  * weekly-docs-review.yml runs `--fix` in its `mechanical` job when a push to
+    main changes this script, the review tools, the standard or that workflow
+    file, and opens a pull request with whatever that fixed.
+  * tools/docs_review.py, in the weekly run, calls `--fix` after each finding
+    it applies, `--check` as one of its site gates, and `--report` to copy the
+    REPORT findings into the pull request's description.
+
 Usage:
+    python3 tools/check_docs_consistency.py                  # list findings
     python3 tools/check_docs_consistency.py --check          # CI gate
     python3 tools/check_docs_consistency.py --fix            # apply
     python3 tools/check_docs_consistency.py --report r.md    # markdown report
+    python3 tools/check_docs_consistency.py --report -       # print it
 
 Exit code: 0 when no FIXABLE finding remains; 1 from --check when any does.
 """
@@ -99,9 +118,10 @@ COUNT_EXCEPTIONS = {
     ("news.html", "42"): "Unit 42 recaps its Insights blogs, not a CSOH meeting-recap count",
 }
 
-# Glossary entries nothing links to are usually a signal, but these are the
-# deliberately-unlinkable headwords check_glossary_coverage.py already records.
-# Kept in step with that file's UNREACHABLE by check 9 itself.
+# Where the deliberately unlinkable glossary headwords are recorded (the
+# UNREACHABLE map in that file). No check here reads this path: check 8
+# (check_glossary_orphans) leaves those headwords out another way, by skipping
+# every entry that yields no lookup keys under PAGE_DENYLIST.
 GLOSSARY_UNREACHABLE_SOURCE = REPO / "tools" / "check_glossary_coverage.py"
 
 
@@ -116,7 +136,7 @@ class Finding:
 
 @dataclass
 class FileEdit:
-    """One in-place rewrite. `old` and `new` are whole-file text."""
+    """One in-place rewrite. `new` is the whole file's text after it."""
     path: Path
     new: str
     notes: list[str] = field(default_factory=list)
@@ -286,9 +306,10 @@ def check_social_cards(path: Path, text: str) -> list[Finding]:
     A card that was never generated breaks the page's unfurl silently, because
     nothing else fetches the URL a meta tag advertises.
 
-    REPORT, not fixable: the correct action is to run
-    `tools/generate_meeting_og_images.py`, which needs Playwright. Inventing a
-    substitute image would hide the gap.
+    REPORT, not fixable: the correct action is to run the generator that owns
+    the card (`tools/generate_meeting_og_images.py` for a recap,
+    `tools/generate_og_images.py` for any other page), and both need
+    Playwright. Inventing a substitute image would hide the gap.
     """
     # og:image and twitter:image almost always name the same asset, so report
     # per missing FILE rather than per meta tag - otherwise every broken card
@@ -460,10 +481,11 @@ TOOL_REF = re.compile(r"\btools/([a-z0-9_]+\.py)\b")
 
 
 def check_repo_doc_refs(path: Path, text: str) -> list[Finding]:
-    """A tool README naming a script that no longer exists.
+    """A Markdown doc naming a `tools/*.py` script that does not exist.
 
-    Cheap, and it catches the documentation half of a rename - the half that
-    does not break CI and so survives for months.
+    It runs on every file in `doc_files()`. Cheap, and it catches the
+    documentation half of a rename: the half that breaks no other check, so
+    nothing else would report it.
     """
     out = []
     for m in sorted(set(TOOL_REF.findall(text))):
@@ -501,10 +523,10 @@ def check_glossary_orphans(pages: list[Path]) -> list[Finding]:
     The useful signal is narrow. "No inbound link" alone is mostly noise:
 
       * Some headwords (container, drift, subnet) yield no keys under
-        crosslink_pages.py's PAGE_DENYLIST - ordinary English words
-        deliberately never auto-linked from a page. Unlinked is the correct
-        state, as for the entries check_glossary_coverage.py lists in
-        UNREACHABLE.
+        PAGE_DENYLIST, the list in glossary_terms.py of ordinary English
+        words that crosslink_pages.py deliberately never auto-links from a
+        page. Unlinked is the correct state, as for the entries
+        check_glossary_coverage.py lists in UNREACHABLE.
       * A headword that appears nowhere in site prose is not a defect. A
         glossary is a reference, not an index of what the site discusses.
       * A term that appears only inside anchors or headings can never gain a

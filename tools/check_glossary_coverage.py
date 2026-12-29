@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """Assert the glossary's structural invariants, and that every entry is reachable.
 
-`crosslink_glossary.py` and `crosslink_pages.py` both fail quietly. A `<dt>` that
-yields no lookup keys is skipped with no message; an alias claimed by two entries
-resolves to whichever `<dt>` sits earlier in the file; a `<dt>` whose id collides
-with another's silently steals its links. None of these raise, so the glossary
-can degrade for months while every run reports success.
+Each glossary.html entry is a `<dt>` headword followed by a `<dd>` definition.
+Two tools turn mentions of a term into links to its entry:
+`crosslink_glossary.py` inside the glossary and `crosslink_pages.py` on the
+other pages. Both derive the words that match an entry (its lookup keys, or
+aliases) from the `<dt>` text, and each drops the keys on its own denylist:
+words and phrases common enough in ordinary English to link in unrelated
+senses.
+
+Both tools fail quietly. A `<dt>` that yields no lookup keys is skipped with no
+message; an alias claimed by two entries resolves to whichever `<dt>` sits
+earlier in the file; a `<dt>` whose id collides with another's silently steals
+its links. None of these raise, so the glossary can degrade for months while
+every run reports success.
 
 This is the glossary-side counterpart to `check_crosslink_coverage.py`. Hard
 failures are things that are always wrong:
@@ -21,11 +29,15 @@ Unreachable entries are handled the way the page list is: an entry that yields
 no keys can never be linked to by either tool, which is a legitimate choice for a
 headword too generic to auto-link - but it should be a recorded decision rather
 than a surprise. Known ones are listed in UNREACHABLE below with a reason; a new
-one fails until it is either fixed or added.
+one fails until it is either fixed or added, and a listed one that has become
+reachable fails until its entry is removed.
 
     python3 tools/check_glossary_coverage.py
 
-Exits non-zero and names what broke.
+It reads glossary.html and writes nothing. Exits non-zero and names what broke.
+
+Who runs it: validate-html.yml, on every run, because an edit to the term
+parser, a denylist or UNREACHABLE can break it with no HTML in the change.
 """
 
 from __future__ import annotations

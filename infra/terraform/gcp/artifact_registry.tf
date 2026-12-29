@@ -4,8 +4,12 @@
 # Google-hosted store for Docker container images. Think of it as this
 # project's own private Docker Hub. Our GCP origin runs the site as an nginx
 # container on Cloud Run, and that container image has to live somewhere Cloud
-# Run can pull it from -- this repository is that home. CI builds the image,
+# Run can pull it from: this repository is that home. CI builds the image,
 # pushes it here, then deploys it to Cloud Run.
+#
+# This repository holds the images that production and QA run. Pull request
+# preview images go to a second repository, csoh-previews, declared in
+# preview.tf with its own, simpler cleanup rule.
 #
 # "google_artifact_registry_repository" is the resource TYPE (provided by the
 # Google provider declared in versions.tf), and "containers" is the local NAME
@@ -38,23 +42,25 @@ resource "google_artifact_registry_repository" "containers" {
     # Image tags are MUTABLE here, and that is a deliberate trade rather than
     # an oversight. Artifact Registry's documentation is explicit: "If a
     # repository has immutable tags enabled, tagged artifacts can't be
-    # deleted." Every deploy pushes a NEW unique tag (the git commit SHA), so
-    # an image is tagged at birth and stays tagged forever -- which makes
-    # immutable tags and ANY deletion-based retention mutually exclusive on
-    # this repository: with immutable tags, both delete rules below are inert
-    # and the repository grows without bound. Do not re-enable it.
+    # deleted." Every newly deployed commit pushes a NEW unique tag (the first
+    # 12 characters of the git commit SHA), so an image is tagged at birth and
+    # stays tagged forever. That makes immutable tags and ANY deletion-based
+    # retention mutually exclusive on this repository: with immutable tags,
+    # both delete rules below are inert and the repository grows without
+    # bound. Keep this set to false.
     #
-    # What replaced the guarantee. Immutable tags promised that a tag could not
-    # be moved after the fact. That promise now comes from digests instead:
-    # deploy.yml and deploy-qa.yml resolve the tag to a sha256 digest and pass
-    # THAT to `gcloud run deploy`, and Binary Authorization evaluates the
+    # What gives the guarantee instead. Immutable tags promise that a tag
+    # cannot be moved after the fact. Here that promise comes from digests (a
+    # digest is the sha256 hash of an image's contents, so it names exact
+    # bytes): deploy.yml and deploy-qa.yml resolve the tag to its digest and
+    # pass THAT to `gcloud run deploy`, and Binary Authorization evaluates the
     # digest-resolved reference either way. A tag moved after a deploy cannot
     # change the bytes that are running.
     #
-    # What is genuinely weaker: a lost push race is now a silent overwrite
-    # rather than a loud rejection. Both deploy workflows check for the tag
-    # before pushing, so they do not fight in the normal case, and the digest
-    # pinning above bounds the damage when they do.
+    # What is weaker with mutable tags: a lost push race is a silent overwrite,
+    # where immutable tags would reject the second push. Both deploy workflows
+    # check for the tag before pushing, so they do not fight in the normal
+    # case, and the digest pinning above bounds the damage when they do.
     immutable_tags = false
   }
 

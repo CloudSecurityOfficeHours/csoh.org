@@ -57,6 +57,9 @@ _OUTLINE = ("A slide deck is out of step with its page. The fixer rewrites the d
 _STALE = "A published deck no longer matches its page and needs re-publishing."
 
 
+# The gate for a sync_*.py tool: `--check` is the check, and the tool run
+# with no arguments is the fixer. The id is the file name without "sync_"
+# and ".py", with hyphens.
 def _sync(tool: str, label: str, what: str, fixable: bool = True) -> Gate:
     fix = [f"tools/{tool}"] if fixable else None
     return Gate(tool.removesuffix(".py").replace("sync_", "").replace("_", "-"), label,

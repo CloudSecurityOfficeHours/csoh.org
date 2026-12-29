@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """JSON that is safe to write inside <script type="application/ld+json">.
 
+That element is a JSON-LD block: structured data in the page that describes
+it to search engines.
+
 json.dumps() makes valid JSON. That is not the same as text an HTML parser
 will leave alone. Inside a script element the parser still reacts to three
 sequences, and all three start with "<":
@@ -24,6 +27,11 @@ the HTML" does not make it safe here.
 Usage:
     from jsonld_safe import json_for_script, script_safe
     python3 tools/jsonld_safe.py --self-test
+
+This module is imported, not run: started without --self-test it prints this
+text and exits 2. The self-test also sends a hostile title through each
+writer's own function (_writer_outputs), so a new writer under tools/ needs a
+row there. The `self-tests` job in lint.yml runs it.
 """
 
 from __future__ import annotations

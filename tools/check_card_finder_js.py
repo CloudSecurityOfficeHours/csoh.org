@@ -43,6 +43,9 @@ CARDS = [("c1", "Alpha Bank Heist", ["Finance"]), ("c2", "Beta Clinic", ["Financ
 ALL = [c for c, _, _ in CARDS]
 # Index entries that open a page instead of their card. They must still filter.
 LINKS = {"c1": ("breaches/beginner/c1.html", "breaches/c1.html"), "c2": ("breaches/c2.html",)}
+# A made-up address. `handler` below answers every request to it: "/" with
+# the fixture page, anything else (style.css, card-finder.js) with the file
+# of that name in this checkout. Nothing is fetched from the network.
 BASE = "http://t.test"
 
 

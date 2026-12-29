@@ -35,7 +35,20 @@ to show for it. So, same remedy - assert it from the outside.
 
 Remove this script if Cloudflare's managed robots.txt is retired, or if the site
 ever decides it *wants* the edge to own robots.txt (in which case the repo's
-file, llms.txt, and privacy.html all need to change too).
+robots.txt and llms.txt, which both say these crawlers are welcome, need to
+change too).
+
+IN CI
+-----
+The `purge-cloudflare` job in deploy.yml runs it four times on every deploy,
+after all three origins are published and the edge cache is purged: against
+csoh.org (the edge, Cloudflare) and against each origin's own hostname (AWS,
+Azure and GCP each hold a copy of the site). This script makes one request per
+run, so the job names every origin: a copy of robots.txt that missed a publish
+would otherwise show only when the load balancer happened to pick that origin.
+
+The script reads robots.txt from the repo, sends one GET request and writes
+nothing.
 
 USAGE
 -----
@@ -69,9 +82,9 @@ ROBOTS_TXT = REPO_ROOT / "robots.txt"
 DEFAULT_URL = "https://csoh.org/robots.txt"
 
 # Cloudflare brackets its injection with these two comments. They are matched
-# case-insensitively on purpose: the live block currently opens with
+# case-insensitively on purpose: the block opens with
 # "# BEGIN Cloudflare Managed content" and closes with
-# "# END Cloudflare Managed Content" - Cloudflare's own casing is inconsistent,
+# "# END Cloudflare Managed Content". Cloudflare's own casing is inconsistent,
 # so pinning the exact string would make this detection fragile for no benefit.
 CF_BEGIN = re.compile(r"^\s*#\s*BEGIN\s+Cloudflare\s+Managed\s+content", re.IGNORECASE)
 CF_END = re.compile(r"^\s*#\s*END\s+Cloudflare\s+Managed\s+content", re.IGNORECASE)
@@ -200,13 +213,14 @@ def find_injection(edge_lines: list[str]) -> list[str] | None:
     The BEGIN/END markers bracket the rule block, but the Content-Signal
     preamble sits ABOVE the BEGIN marker with no marker of its own. So when the
     markers are present, everything from the top of the file through END is
-    treated as injected - which is exactly what the edge currently prepends.
+    treated as injected, which is what the edge prepends when the managed
+    robots.txt is switched on.
     """
     end = next((i for i, ln in enumerate(edge_lines) if CF_END.search(ln)), None)
     if end is not None:
         return edge_lines[: end + 1]
     # Markers absent or renamed: fall back to the Content-Signal preamble, which
-    # only Cloudflare emits here (the repo's file has never carried one).
+    # only Cloudflare emits here (the repo's file carries none).
     if any(CF_SIGNAL.search(ln) for ln in edge_lines):
         last = max(i for i, ln in enumerate(edge_lines) if CF_SIGNAL.search(ln))
         return edge_lines[: last + 1]

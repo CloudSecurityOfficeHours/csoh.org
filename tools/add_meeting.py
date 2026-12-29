@@ -1,28 +1,51 @@
 #!/usr/bin/env python3
-"""Publish a new CSOH meeting recap.
+"""Publish a CSOH meeting recap: write its page and add it to the recap index.
 
-Input is an Apple Notes-style export of a "CSOH YYYY-MM-DD" note, saved to
-a file (HTML or plain text). The script:
+Each weekly session gets a recap page, /meetings/YYYY-MM-DD.html. This script
+turns one note (the text of a recap, saved to a file) into that page. Three
+things run it:
 
-1. Writes a standalone per-meeting page at /meetings/YYYY-MM-DD.html (using
-   the previously-newest meeting page as the template).
-2. Inserts a card at the top of /meetings.html and updates counts plus the
-   ItemList JSON-LD.
+- tools/backfill_zoom_summaries.py, once per new session, in the weekly
+  publish-recaps.yml workflow. The note is Zoom's summary of the session.
+- tools/rebuild_recaps.py, when a reviewer edits a recap's source file,
+  meetings/src/YYYY-MM-DD.md, while the recap is in its pull request.
+- A person, with a note exported from Apple Notes or written by hand.
+
+The note's text is cleaned before anything is written: email addresses are
+replaced (scrub_emails) and an attendee roster is dropped
+(strip_participant_roster, is_roster_section). The script then:
+
+1. Writes a standalone per-meeting page at /meetings/YYYY-MM-DD.html, using
+   the newest recap page on disk as the template, and stamps the current nav
+   and footer onto it (tools/sync_chrome.py).
+2. Adds the recap's card to /meetings.html in date order, or replaces the
+   card that date already has, and updates the counts on that page and its
+   ItemList JSON-LD (the list of recaps that search engines read).
 3. Rewires the pager links on both chronological neighbors so a recap can
    be inserted anywhere in the timeline, not just appended as the newest:
    the older neighbor gets a "Newer meeting →" link to the new page and the
    newer neighbor (if any) gets an "← Older meeting" link back to it.
-4. Adds an entry to sitemap.xml and meetings-search-index.json.
-5. Regenerates recaps.xml, and points the "Latest recap" link on
-   sessions.html at the newest recap on disk (tools/sync_latest_recap.py).
+4. Adds the page to sitemap.xml if it is not listed, and adds or replaces
+   its record in meetings-search-index.json.
+5. Regenerates recaps.xml (tools/generate_recaps_rss.py), and points the
+   "Latest recap" link on sessions.html at the newest recap on disk
+   (tools/sync_latest_recap.py).
+6. With --write-source, also writes the cleaned recap to
+   meetings/src/YYYY-MM-DD.md, the file a reviewer edits.
+
+It does not draw the recap's social card, add topic links to the page,
+refresh the "From the Friday sessions" blocks on topic pages, or update
+counts and glossary usage lists on other pages. `tools/rebuild_recaps.py
+--downstream` runs those; ADD_MEETING_README.md lists them.
 
 Supported input formats:
 
-1. Apple Notes HTML export - `<div>`/`<h1>`/`<h2>` soup as returned by the
+1. Apple Notes HTML export: `<div>`/`<h1>`/`<h2>` soup as returned by the
    Apple Notes MCP `get_note_content` tool.
-2. Plain text / Markdown - lines beginning with `#` or `##` are treated as
-   headings; everything else is a paragraph belonging to the most recent
-   heading.
+2. Plain text / Markdown: lines beginning with `#`, `##` or `###` are
+   treated as headings; everything else is a paragraph belonging to the most
+   recent heading. A recap source file is this format, with optional
+   `Headline:` and `Tags:` lines under the title.
 
 Expected content:
 - An `<h1>` (or `# ...`) with the note title, e.g. `CSOH 2026-04-24`.
@@ -34,6 +57,8 @@ Usage:
     python3 tools/add_meeting.py path/to/note.html
     python3 tools/add_meeting.py path/to/note.txt --headline "Short headline" \\
         --tag AI --tag "Supply Chain"
+    python3 tools/add_meeting.py path/to/note.md --write-source
+    python3 tools/add_meeting.py --self-test   # planted cases, no publish
 
 Re-running for an existing date replaces the prior page in place.
 """
@@ -79,9 +104,11 @@ ENTITY_FIXES = [
 # Zoom's AI summaries refer to a participant by their DISPLAY NAME, and some
 # people's display name is their work email address. Left alone, that address
 # gets published verbatim in a recap paragraph and swept into the public search
-# index. Recap prose should never contain an email address; the only one that legitimately belongs on the
-# site is the project's own contact, which is stamped into page chrome by
-# sync_chrome.py rather than typed into a recap.
+# index. Recap prose should never contain an email address; the only one that
+# legitimately belongs on the site is the project's own contact, which is
+# stamped into page chrome (the nav and footer every page shares) by
+# sync_chrome.py rather than typed into a recap. scrub_emails leaves an
+# address at csoh.org as written and replaces every other one.
 #
 # The pattern is Unicode-aware on both sides of the "@". An ASCII-only local
 # part matches just the tail of an address whose name holds an accented
@@ -130,28 +157,38 @@ def scrub_emails(s: str) -> str:
 # and it renders as literal dashes and asterisks: display names, device
 # names, employer tags, and third-party notetaker bots.
 #
-# This is the same failure class as scrub_emails above - a Zoom display name
-# reaching the page - but deliberate rather than incidental: the roster is a
+# This is the same failure class as scrub_emails above (a Zoom display name
+# reaching the page), but deliberate rather than incidental: the roster is a
 # list of names and nothing else. Publishing attendees is a choice this site
-# has not made, and privacy.html says so.
+# has not made: privacy.html describes recaps as written summaries and says a
+# participant is named on a recording only if they agree.
 #
 # The guard deletes the rest of the paragraph when it fires, so it is biased
 # toward missing a roster, which shows on the page and can be fixed, over
 # cutting prose, which nobody would notice. "Attendees" and "participants" are
 # ordinary words: a session is titled "New Attendees and Wiz Implementation",
 # and a recap can say "a question for the attendees: which SIEM do you run?".
-# So a label counts only in one of three shapes:
 #
-#   1. after a horizontal rule, which is how Zoom writes it. Here the label
-#      may carry a count ("Attendees (14):") and may be followed by a dash
-#      instead of a colon.
-#   2. in bold or underscores, with a colon, without a rule.
+# The labels are "Attendees", "Participants", "Attendee list", "Participant
+# list" and "In attendance". In every shape below the label may carry a count
+# ("Attendees (14):"), and the colon may be the fullwidth one. A label counts
+# only in one of three shapes:
+#
+#   1. after a horizontal rule (three or more of "-", "*" or "_"), which is
+#      how Zoom writes it. The label may be in bold or underscores, in any
+#      letter case, and only here may a dash followed by a space stand in for
+#      the colon.
+#   2. in bold or underscores, with a colon inside or just outside the
+#      emphasis, without a rule. Any letter case.
 #   3. bare, but then only capitalised at the start of the paragraph or of a
 #      sentence, with a colon, and only when what follows reads as a list of
 #      names (looks_like_roster). A lower-case "attendees:" in mid-sentence is
 #      prose.
 #
 # "Present:" is deliberately not a label in any shape.
+#
+# A roster can also arrive as a section of its own, under a heading that is
+# nothing but the label. is_roster_section handles that case.
 _FULLWIDTH_COLON = chr(0xFF1A)
 _DASHES = "-" + chr(0x2013) + chr(0x2014)
 _ROSTER_LABEL = r"(?:Attendees|Participants|Attendee\s+list|Participant\s+list|In\s+attendance)"
@@ -242,11 +279,13 @@ def is_roster_section(heading: str, body: str) -> bool:
 #
 # The controls are the load-bearing half. This guard DELETES the tail of a
 # paragraph when it fires, so a false positive costs content silently, while
-# a missed roster is visible on the page. Every benign case below is real:
-# the first two are the wording of meetings/2024-11-22.html, whose session is
-# titled "New Attendees and Wiz Implementation", and the third and fourth are
-# live prose on what-practitioners-think-about-security-conferences.html and
-# ...-vulnerability-management.html.
+# a missed roster is visible on the page. The first four benign cases are
+# wording from the site: the first two are from meetings/2024-11-22.html,
+# whose session is titled "New Attendees and Wiz Implementation", and the
+# third and fourth are live prose on
+# what-practitioners-think-about-security-conferences.html and
+# ...-vulnerability-management.html. The later controls are written for this
+# test.
 ROSTER_CASES: list[tuple[str, str, bool]] = [
     # (label, input, must the guard cut it?)
     ("Zoom's shape: rule + bold label",
@@ -333,7 +372,9 @@ EMAIL_CASES: list[tuple[str, str, str]] = [
 
 
 def run_self_test() -> int:
-    """Prove both directions of the roster guard before anyone trusts it."""
+    """Prove both directions of the roster guard before anyone trusts it,
+    then run the other planted-case suites: roster sections and email
+    addresses, JSON-LD, backslashes in recap text, and the source file."""
     failures = []
     for label, text, should_cut in ROSTER_CASES:
         out = strip_participant_roster(text)
@@ -708,7 +749,8 @@ def parse_html_note(raw: str) -> dict:
 
 
 def parse_markdown_note(raw: str) -> dict:
-    """Parse markdown/plain-text note where lines start with # or ## headings."""
+    """Parse a markdown/plain-text note whose headings are lines that start
+    with #, ## or ###. Zoom's summaries put each topic under ###."""
     title_match = TITLE_RE.search(raw)
     if not title_match:
         raise ValueError("Could not find a `CSOH YYYY-MM-DD` title in the note.")
@@ -887,8 +929,10 @@ def render_article_body(meeting: dict, headline: str) -> str:
 
 
 def find_template_page() -> Path:
-    """Find the previously-newest per-meeting page to use as the page template
-    (preserves CSS/JS version hashes and any cross-cutting page updates)."""
+    """Find the newest recap page on disk to use as the page template
+    (preserves CSS/JS version hashes and any cross-cutting page updates).
+    When the newest recap is the one being rendered again, the template is
+    its own earlier copy."""
     candidates = sorted(
         MEETINGS_DIR.glob("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].html"),
         reverse=True,
@@ -927,6 +971,10 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
 
     template_human = human_date(template_date)
     out = out.replace(template_human, human)
+    # Swapping the template's date for this one rewrites every URL and field
+    # that carries it: the canonical link, the JSON-LD dates, and the
+    # og:image, which then names img/og/meetings/<date>.jpg. That picture
+    # does not exist until tools/generate_meeting_og_images.py draws it.
     out = out.replace(template_date, iso)
     # Every replacement below that carries recap text is a function, not a
     # template string. re.sub reads backslashes in a template as its own
@@ -1044,7 +1092,8 @@ def render_full_page(meeting: dict, headline: str, prev_iso: str, next_iso: str)
 
 
 def patch_prev_pager(prev_iso: str, new_iso: str) -> None:
-    """Add or update a 'Newer meeting →' link on the previously-newest page."""
+    """Add or update a 'Newer meeting →' link on the older neighbor's page
+    (the newest page until now, when the recap is appended as the newest)."""
     p = MEETINGS_DIR / f"{prev_iso}.html"
     if not p.exists():
         return
@@ -1296,6 +1345,10 @@ def regenerate_recaps_feed() -> None:
     Best-effort: a feed that failed to rebuild should not fail the publish, since
     the recap page itself is already written by this point. The feed can always be
     regenerated on its own with tools/generate_recaps_rss.py.
+
+    The feed is written by the interpreter this script runs under. Run it with
+    Python 3.13 or later: an older one writes each double quote in feed text
+    as &quot;, which rewrites every item that holds one.
     """
     script = Path(__file__).parent / "generate_recaps_rss.py"
     if not script.exists():

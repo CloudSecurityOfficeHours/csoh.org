@@ -1,8 +1,8 @@
 # Site Chrome Sync
 
-Stamps **one canonical** logo, header button pair, nav and footer onto every HTML page in the repo.
+Stamps **one canonical** logo, set of header buttons, nav and footer onto every HTML page in the repo.
 
-There is no templating layer. Each published HTML file carries its own copy of the chrome, and this script is what keeps those copies from diverging.
+There is no templating layer. Each published HTML file carries its own copy of the chrome (the logo, header buttons, nav and footer that every page shares), and this script is what keeps those copies from diverging.
 
 ## Quick Start
 
@@ -38,7 +38,7 @@ A new page is usually made by copying an existing one, and it starts with that p
 
 Everything is byte-identical everywhere except two legitimate differences, both applied automatically:
 
-1. **`../` path prefixes** on pages inside a subdirectory. The prefix is derived from how deep the page sits, so a new subdirectory needs nothing here.
+1. **`../` path prefixes** on pages inside a subdirectory. The prefix is derived from how deep the page sits, so a new subdirectory needs nothing here. The two error pages, `404.html` and `403.html`, get a leading `/` instead (`ROOT_ABSOLUTE_PAGES`): an origin serves them in place at whatever path was requested, so a relative link would resolve against that path.
 2. **Current-page markers**: `aria-current="page"` on the active link, plus the `active` class on its enclosing dropdown toggle. The mapping from page to dropdown is derived by scanning `CANON_NAV`, so adding a link to a menu column automatically makes that page highlight the right menu.
 
    The marker is the class and nothing else. `aria-expanded` stays `"false"` in the stamped HTML on every page, including the active one: it reports whether the menu is open *right now*, and on load it is closed. `main.js` (`initDropdownNav`) owns it from there. Stamping `"true"` to mean "current section" would announce the menu as already open to every screen reader.

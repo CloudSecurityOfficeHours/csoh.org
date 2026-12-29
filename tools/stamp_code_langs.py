@@ -12,16 +12,26 @@ Why stamp it into the HTML rather than sniff the language in JavaScript:
   - It costs nothing at page load.
 
 Only blocks of the form `<div class="code-block"><pre>` are stamped. The site
-also carries an older shape, `<div class="code-block">` holding text broken by
+also carries a second shape, `<div class="code-block">` holding text broken by
 <br>, and that shape is deliberately left alone: some of those are not code at
 all (an email template on speakers.html, a resume line on the resume guide, a
 bare feed URL on rss.html), so a language label would be a lie. They still get
 a copy button at runtime; see initCodeBlocks() in main.js.
 
+The language is worked out by classify(): a list of rules tried in order,
+with OVERRIDES naming the blocks the rules get wrong. A block the rules
+cannot place is stamped "text", which shows no label.
+
 Usage:
     python3 tools/stamp_code_langs.py            # stamp in place
     python3 tools/stamp_code_langs.py --check    # exit 1 if anything would change
     python3 tools/stamp_code_langs.py --report   # print the classification table; writes nothing
+
+Run it after adding or editing a code block on any page (every tracked .html
+file outside tools/ is read). `--check` runs in validate-html.yml, and first
+classifies the planted blocks in SELF_TEST, stopping if one comes out wrong.
+Every mode exits 1 on a language outside KNOWN and on an OVERRIDES key that
+matches no block (the block it named was edited).
 
 Idempotent: running it twice changes nothing the second time.
 """
@@ -48,18 +58,21 @@ BLOCK_RE = re.compile(
 
 DATA_LANG_RE = re.compile(r'\s*data-lang="[^"]*"')
 
-# Languages the highlighter in main.js knows. Anything else is stamped "text",
-# which still gets a label and a copy button but no tokenising. Keep this list
-# in step with LANGS in main.js.
+# Every language a block may be stamped with. A stamp outside this set fails
+# the run. Most of them have an entry in CODE_LANGS in main.js, which colours
+# the block; a language added here that main.js should colour needs its entry
+# there too. `text` and `regex` have none: a regex block gets its label and a
+# copy button but no colouring, and a text block gets the copy button alone
+# (style.css shows no label for text).
 KNOWN = {'bash', 'json', 'yaml', 'rego', 'hcl', 'sql', 'python',
          'xml', 'cedar', 'yara', 'cel', 'regex', 'text',
          # The SIEM query languages of the howto/ detection guides.
          'spl', 'kql', 'esql', 'eql', 'yara-l', 'sumo logic', 'datadog',
          # The cloud providers' own log query languages, CrowdStrike's CQL
          # and Velociraptor's VQL. main.js has no tokens for them, so like
-         # text and regex they get a label and a copy button but no
-         # colouring. VQL and CQL blocks read as SQL, SPL or shell to the
-         # heuristics, so each one is named in OVERRIDES.
+         # regex they get a label and a copy button but no colouring. VQL
+         # and CQL blocks read as SQL, SPL or shell to the heuristics, so
+         # each one is named in OVERRIDES.
          'logs insights', 'cloud logging', 'cql', 'vql',
          # Input shown for reading in a language with no tokens here: a bare
          # JMESPath expression, an Azure role assignment condition and a Sumo
@@ -85,6 +98,11 @@ SHELL_CMDS = (
 # Blocks the heuristics get wrong, keyed by a stable hash of their text.
 # Add an entry here rather than weakening a rule: a rule loosened to fix one
 # block silently re-labels every block it also matches.
+#
+# The key is block_key() of the block's text as a reader sees it: the text
+# inside <pre> with its HTML entities decoded and the blank space at each end
+# removed. Editing a block changes its key, so its entry here stops applying
+# and the run fails until the entry is given the new key or removed.
 OVERRIDES: dict[str, str] = {
     # Genuine regular-expression samples on the regex guide. No heuristic can
     # separate these from shell without also mislabelling real scripts.
@@ -218,10 +236,11 @@ def block_key(text: str) -> str:
 
 
 def _strip_leading_comments(lines: list[str]) -> list[str]:
-    """Drop leading `#` / `//` comment and blank lines.
+    """Drop leading `#`, `//` and `-- ` comment lines, blank lines and a
+    `---` line.
 
-    45 of the blocks on this site open with a comment, so classifying on the
-    first line alone would call almost half of them the same thing.
+    Many blocks on this site open with a comment, so classifying on the
+    first line alone would give all of those the same label.
     """
     out = list(lines)
     # '-- ' with the space is a SQL comment; '--flag' without one is a shell
@@ -388,8 +407,8 @@ def classify(raw: str) -> str:
 
     # --- shell heredocs win outright ---------------------------------------
     # `cat > demo.yar <<'EOF'` is a bash command whose payload happens to be
-    # YARA. Classifying on the payload labelled the block yara and hid the
-    # fact that the reader is meant to run it.
+    # YARA. Classifying on the payload would label the block yara and hide
+    # the fact that the reader is meant to run it.
     if re.search(r'<<-?\s*[\'"]?\w+[\'"]?\s*$', text, re.M) and \
        re.match(r'^\s*(cat|tee|read)\b', text, re.M):
         return 'bash'
@@ -477,8 +496,8 @@ def classify(raw: str) -> str:
         return lang
 
     # SQL needs FROM as well as the leading verb. Without it, `with:` in a
-    # GitHub Actions workflow matched the case-insensitive WITH and labelled
-    # every workflow YAML block as SQL.
+    # GitHub Actions workflow matches the case-insensitive WITH, and every
+    # workflow YAML block is labelled SQL.
     if re.search(r'^\s*(SELECT|WITH)\b', body_text, re.M | re.I) and \
        re.search(r'\bFROM\b', body_text, re.I):
         return 'sql'
@@ -528,16 +547,19 @@ def classify(raw: str) -> str:
     if '$(' in body_text:
         return 'bash'
 
-    # There is deliberately no heuristic for `regex`. Every rule tried here
-    # (short block, contains backslash or ^ or $) also matched shell scripts,
-    # scanner output, and a directory tree. Genuine regex blocks are named in
-    # OVERRIDES instead, where the choice is visible and reviewable.
+    # There is deliberately no heuristic for `regex`. A rule loose enough to
+    # catch one (a short block, one holding a backslash, ^ or $) also matches
+    # shell scripts, scanner output, and a directory tree. Genuine regex
+    # blocks are named in OVERRIDES instead, where the choice is visible and
+    # reviewable.
 
     if re.search(r'[|$>]|\s--?\w', body_text):
         return 'bash'
     return 'text'
 
 
+# Every .html file git tracks, outside tools/ (whose templates are never
+# served).
 def target_files() -> list[Path]:
     out = subprocess.run(['git', 'ls-files', '*.html'],
                          capture_output=True, text=True, cwd=REPO).stdout.split()

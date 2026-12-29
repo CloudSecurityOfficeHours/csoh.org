@@ -1,24 +1,34 @@
 #!/usr/bin/env python3
 """Flag a stalled meeting-recap cadence.
 
+A recap is the written summary of one Friday session, published as
+meetings/YYYY-MM-DD.html.
+
 The weekly Friday recap is the site's only guaranteed-weekly fresh content
 and its strongest freshness signal for search crawlers and AI answer engines.
-faq.html promises uninterrupted weekly sessions and the homepage advertises
-"updated weekly", so a gap between the newest recap and today quietly breaks
-a published promise.
+faq.html and the homepage both say the community meets every week, so a gap
+between the newest recap and today quietly contradicts what the site says.
 
 This checker finds the newest meetings/YYYY-MM-DD.html page, compares its
-date against today, and - if the gap exceeds --max-age-days (default 14, i.e.
-two missed Fridays) - writes a short markdown report meant to be pasted into
-a tracking issue. It never edits the site.
+date against today, and writes a short markdown report. The report's Status
+line reads STALE when the gap exceeds --max-age-days (default 14, i.e. two
+missed Fridays) and OK otherwise. It never edits the site.
 
 It exits 0 whether or not the archive is stale (this is a report, not a gate);
 it exits non-zero only on an internal error (e.g. no recaps found).
+
+Who runs it: check-meeting-staleness.yml, every Monday. The workflow hands the
+report to the sticky-issue action (.github/actions/sticky-issue), which keeps
+one tracking issue: opened or updated while the Status line reads STALE, and
+closed once it reads OK.
 
 Usage:
     python3 tools/check_meeting_staleness.py
     python3 tools/check_meeting_staleness.py --max-age-days 21
     python3 tools/check_meeting_staleness.py --output staleness.md
+    python3 tools/check_meeting_staleness.py --today 2026-12-28
+
+--today sets the date the age is measured from, for testing.
 """
 
 from __future__ import annotations

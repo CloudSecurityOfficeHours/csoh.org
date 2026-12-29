@@ -1,8 +1,10 @@
 # Cloud Monitoring dashboard for the csoh.org Cloud Run origin.
 #
-# Surfaces what's worth watching now that Cloud Run is a direct Cloudflare
-# origin (no GCLB in front): request rate by response class, request latency
-# percentiles, and active instance count.
+# Cloud Run is a direct Cloudflare origin, with no Google Cloud load balancer
+# in front, so the service's own metrics are the ones worth watching: request
+# rate by response class, request latency percentiles, and active instance
+# count. Every chart filters on the service name "csoh-site" (production). The
+# QA and pull request preview services are not charted.
 #
 # Find it at: GCP Console → Monitoring → Dashboards → "csoh.org Origin".
 #

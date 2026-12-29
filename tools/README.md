@@ -7,10 +7,10 @@ Every script in this directory, and the two kept at the repo root, with one line
 ## Running the tools
 
 - **From the repo root.** Run a tool as `python3 tools/<name>.py`. Two scripts live at the root itself: `python3 update_news.py` and `python3 update_sri.py`.
-- **Python 3.11 or later.** That is the version `pyproject.toml` targets (`target-version = "py311"`), and the linter checks every script against it.
+- **Python 3.11 or later.** That is the version `pyproject.toml` targets (`target-version = "py311"`), and the linter checks every script against it. The tools that write the recap feed, `add_meeting.py` and `generate_recaps_rss.py`, need 3.13 or later: an older interpreter writes each double quote in `recaps.xml` as `&quot;`, which rewrites feed items nobody edited.
 - **Standard library first.** Most tools need nothing installed. The exceptions name what they need in their docstring: the screenshot and image tools need Playwright and Pillow, and the slide deck renderers need python-pptx.
 - **Tools import each other by bare module name**, for example `from sync_counts import canonical_counts`. That works because Python puts the directory of the script it was asked to run on its import path. So run a tool as a file, as above, and put a shared helper in `tools/` beside the scripts that use it. To import a tool from a Python prompt or a scratch script, add `tools/` to `sys.path` first.
-- **Some files are imported, not run.** `site_pages.py`, `jsonld_safe.py`, `commit_markers.py`, `local_server.py`, `glossary_terms.py`, `card_finder.py`, `breach_deck_render.py` and `howto_deck_render.py` hold shared code. Started on their own they do nothing, or only run their self-test.
+- **Some files are imported, not run.** `site_pages.py`, `jsonld_safe.py`, `commit_markers.py`, `local_server.py`, `glossary_terms.py`, `card_finder.py`, `deck_notes.py`, `breach_industries.py` and the `*_deck_render.py` files hold shared code. Started on their own they do nothing, print their usage, or run their self-test. `site_pages.py` is the exception: it prints the list of pages.
 
 ## What a run changes
 
@@ -36,7 +36,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 
 | Script | What it does | Docs |
 |---|---|---|
-| `submit_resource.py` | Interactive resource submission with URL validation + PR creation | [README](SUBMIT_RESOURCE_README.md) |
+| `submit_resource.py` | Interactive resource submission: validates the URL, adds the card, commits on a new branch, and offers to push and print the link that opens the pull request | [README](SUBMIT_RESOURCE_README.md) |
 | `submit_news_source.py` | Interactive news-source (RSS/Atom feed) submission | [README](SUBMIT_NEWS_SOURCE_README.md) |
 | `submit_ctf.py` | Interactive cloud-CTF submission for `ctfs.html` | [README](SUBMIT_CTF_README.md) |
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](ADD_MEETING_README.md) |
@@ -53,7 +53,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 |---|---|---|
 | `sync_chrome.py` | Stamps one canonical nav, header buttons and footer onto every page. `--check` is a gate in CI | [README](SYNC_CHROME_README.md) |
 | `sync_counts.py` | Recomputes every count on the site (JSON-LD `numberOfItems`, count markers, OG subtitles) from the real cards. `--check` reports drift and writes nothing; no workflow runs it, so run it yourself | [README](SYNC_COUNTS_README.md) |
-| `crosslink_glossary.py` | Adds `id="term-…"` to glossary `<dt>`s and links every term mention inside `<dd>`s | [README](CROSSLINK_GLOSSARY_README.md) |
+| `crosslink_glossary.py` | Adds `id="term-…"` to glossary `<dt>`s and links the other glossary terms a definition mentions, each at most once per sentence | [README](CROSSLINK_GLOSSARY_README.md) |
 | `crosslink_pages.py` | Links the first occurrence of each glossary term across the rest of the site | [README](CROSSLINK_PAGES_README.md) |
 | `sync_glossary_usage.py` | Lists, under each glossary entry, every page that links to it ("Used on N pages") | docstring |
 | `sync_breach_timeline_index.py` | Sorts the breach cards on `breach-timeline.html` by the date each attack was first reported, and renders the search field, industry buttons and kill chain index from them | docstring |
@@ -68,9 +68,9 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `sync_attack_maps.py` | Copies the attack map from each beginner kill chain onto its technical page, above the "Find on this page" field | docstring |
 | `card_finder.py` | Shared markup for a card finder (search field plus a year-grouped index of a page's cards), used by both index generators above; `card-finder.js` reads everything it needs from this markup | docstring |
 | `glossary_terms.py` | Shared headword parsing behind both cross-linkers, so there is one answer to "what strings link to this `<dt>`?" and no second copy to drift | docstring |
-| `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `check_all_site_urls.py`, `sync_chrome.py`, `sync_counts.py`, `sync_glossary_usage.py`, `sync_attack_maps.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
-| `jsonld_safe.py` | Writes JSON so it is safe inside `<script type="application/ld+json">`: every `<` becomes the escape `\u003c`, so text that reached a title cannot close the script element or open a comment. Every tool that writes a JSON-LD block uses it | docstring |
-| `commit_markers.py` | Finds a CI-skip marker in text that is about to become a commit message. The three submit tools import it and refuse a name that holds one, because GitHub runs no workflow for such a commit and nothing reports it | docstring |
+| `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `check_all_site_urls.py`, `sync_chrome.py`, `sync_counts.py`, `sync_glossary_usage.py`, `sync_attack_maps.py`, `run_seo_audit.py`, `docs_review.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
+| `jsonld_safe.py` | Writes JSON so it is safe inside `<script type="application/ld+json">`: every `<` becomes the escape `\u003c`, so text that reached a title cannot close the script element or open a comment. Every tool in `tools/` that writes a JSON-LD block uses it; `update_news.py` applies the same escape in its own code | docstring |
+| `commit_markers.py` | Finds a CI-skip marker in text that is about to become a commit message. The three submit tools import it and refuse a name that holds one, and `resource_issue_to_card.py` declines a suggestion whose name holds one, because GitHub runs no workflow for such a commit and nothing reports it | docstring |
 | `local_server.py` | A throwaway static file server on 127.0.0.1, started by the tools that drive a browser (`check_mobile_layout.py` and the image generators) | docstring |
 | `inject_meeting_topic_links.py` | Injects contextual topic-page links into recap bodies | [README](INJECT_MEETING_TOPIC_LINKS_README.md) |
 | `inject_session_blocks.py` | Stamps a "From the Friday sessions" block onto topic pages | [README](INJECT_SESSION_BLOCKS_README.md) |
@@ -88,17 +88,17 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 
 | Script | What it does | Docs |
 |---|---|---|
-| `build_search_index.py` | Builds `search-index.json` (one entry per `<section id>` + glossary term) | docstring |
-| `stamp_card_ids.py` | Stamps a deep-link `id` on every resource card, so a search result lands on the card and not at the top of its category page | docstring |
+| `build_search_index.py` | Builds `search-index.json` (one entry per `<section id>`, glossary term and resource card) and `resources-index.json`, the rows the search box on `resources.html` filters | docstring |
+| `stamp_card_ids.py` | Stamps a deep-link `id` on every resource card, so a search result lands on the card and not at the top of its category page. Run it after adding a card by hand: `--check` is a gate in CI | docstring |
 | `stamp_code_langs.py` | Stamps `data-lang` on every `<div class="code-block"><pre>` block, which drives the language label (rendered from CSS, so it survives JavaScript being off) and the syntax highlighting in `main.js` | docstring |
 | `build_meetings_search_index.py` | Builds `meetings-search-index.json` over full recap text | docstring |
 | `generate_recaps_rss.py` | Builds `recaps.xml`, the meeting-recap RSS feed | docstring |
-| `generate_og_images.py` | 1200×630 social cards for top-level pages | docstring |
+| `generate_og_images.py` | 1200×630 social cards for every page in its `PAGES` list: the top-level pages and the pages in `breaches/`, `howto/` and `portfolio/` | docstring |
 | `generate_meeting_og_images.py` | 1200×630 social cards for meeting recaps | [README](GENERATE_MEETING_OG_IMAGES_README.md) |
 | `generate_thumbnails.py` | 3:2 glyph tiles for the compact card grids (`img/thumbs/`) | docstring |
 | `generate_news_banners.py` | Banner images for news sources | docstring |
 | `generate_preview.py` | Screenshot previews for resource cards | [README](GENERATE_PREVIEW_README.md) |
-| `generate_webp.py` | `.webp` siblings for every raster image | docstring |
+| `generate_webp.py` | `.webp` siblings for the JPEG and PNG images in its default image directories, or in the directories named on the command line. `--only-existing` refreshes the siblings that are already committed and creates none | docstring |
 | `wrap_img_webp.py` | Wraps `<img>` in `<picture>` with a WebP `<source>` | docstring |
 
 ### Slide decks and editorial passes
@@ -116,7 +116,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 
 | Script | What it does | Docs |
 |---|---|---|
-| `check_all_site_urls.py` | Site-wide URL safety scan (phishing patterns, suspicious TLDs, shorteners) | [README](CHECK_URL_SAFETY_README.md) |
+| `check_all_site_urls.py` | Site-wide URL safety scan. Fails on an unsafe link (a blocklisted destination, a scheme other than http(s), an unreadable address) and reports shorteners, suspicious TLDs and phishing-style patterns without failing | [README](CHECK_URL_SAFETY_README.md) |
 | `check_url_safety.py` | The single-URL validator `check_all_site_urls.py` is built on | [README](CHECK_URL_SAFETY_README.md) |
 | `check_jsonld.py` | Every JSON-LD block must be valid JSON, and every breadcrumb trail must end at its own page and name the same pages as the visible breadcrumb | docstring |
 | `check_csp.py` | Nothing in a page that production's Content-Security-Policy would drop: inline script or style, `style=` and `on*=` attributes, `javascript:` URLs, and sources the policy does not list. Reads the policy from `nginx-security-headers.conf` | docstring |
@@ -128,7 +128,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `check_faq_jsonld_parity.py` | FAQPage answers and glossary DefinedTerm names and descriptions must match the visible text they copy, word for word, and every visible glossary term must have a DefinedTerm. The JSON-LD copy is the text a search engine shows, so a correction made only to the visible text never reaches search results. `--fix` regenerates every copy from its page; `--check` for CI. Self-tests before reporting | docstring |
 | `check_news_banners.py` | Every news source has an on-disk banner image | docstring |
 | `check_news_dates.py` | No publish date in `news.html` or `feed.xml` lies in the future. A future date taken from a feed pins its card to the top slot and re-stamps itself on every news run; `update_news.py` clamps these at ingest, and this gate covers hand edits and restored backups | docstring |
-| `check_private_invites.py` | No private join link (Signal group or contact links, private Telegram and WhatsApp invites) in anything published. Public Discord invites and public `t.me/<name>` channels are allowed. Runs in `validate-html.yml` and both deploy workflows | docstring |
+| `check_private_invites.py` | No private join link (Signal group or contact links, private Telegram and WhatsApp invites, Zoom join links) in anything published. Public Discord invites and public `t.me/<name>` channels are allowed. Runs in `validate-html.yml` and both deploy workflows | docstring |
 | `add_theme_script.py` | Stamps the deferred `theme.js` tag into every page's `<head>`, above the stylesheet and ahead of every other script. A page that misses it ignores a visitor's stored theme and their Do Not Track or Global Privacy Control signal. `--check` for CI also fails a page that loads the analytics counter without `theme.js` ahead of it, or that hides the nav behind scripts without linking `noscript.css` | docstring |
 | `sync_dark_branch.py` | Keeps `style.css`'s two dark branches in step: the `[data-theme="dark"]` toggle branch and the `prefers-color-scheme` system branch, which is what a dark-OS visitor renders through before `main.js` runs (and permanently, with JS off). `--check` for CI | docstring |
 | `check_mobile_layout.py` | Mobile layout regression check | docstring |
@@ -138,7 +138,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `check_pagespeed.py` | Google PageSpeed Insights, mobile and desktop. Writes a scorecard row | [README](CHECK_PAGESPEED_README.md) |
 | `check_lighthouse.py` | Lighthouse SEO / a11y / perf threshold check | [README](CHECK_LIGHTHOUSE_README.md) |
 | `check_edge_headers.py` | Asserts the live security headers match `rules.tf`. The Cloudflare ruleset ignores changes to its rules after creation, so Terraform cannot catch drift | [README](CHECK_EDGE_HEADERS_README.md) |
-| `check_robots_parity.py` | Asserts the live `robots.txt` matches the repo, catching an edge-injected managed `robots.txt` | [README](CHECK_ROBOTS_PARITY_README.md) |
+| `check_robots_parity.py` | Asserts the live `robots.txt` matches the repo, catching an edge-injected managed `robots.txt`. The last job of the deploy runs it against the edge and each origin | [README](CHECK_ROBOTS_PARITY_README.md) |
 | `check_reading_list_staleness.py` | Flags reading-list sources that stopped publishing | [README](CHECK_READING_LIST_STALENESS_README.md) |
 | `check_meeting_staleness.py` | Flags a stalled meeting-recap cadence | docstring |
 | `check_conference_staleness.py` | Flags conference "Next:" dates that have gone stale | docstring |
@@ -152,9 +152,9 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `prepare_s3_sync.py` | Before `aws s3 sync`, rewinds the mtime of each staged file whose MD5 matches the object's ETag, so unchanged files are not re-uploaded. A same-size edit still uploads. Refuses a `dist/` that is far smaller than the bucket, because the HTML pass deletes missing keys |
 | `site-publish.filter` | The rsync filter `stage_site.sh` applies: the one definition of which files are public. It is a deny-list, so anything no rule names is published |
 | `url_resolution_cache.json` | CI-seeded redirect cache for `normalize_urls.py` (never commit a local copy) |
-| `removed_resources.json` | Resources taken out of the catalog on purpose, each with its reason. `vet_new_resources.py` drops a new card that matches an entry, and the weekly refresh reads the list before it proposes anything. Add an entry when you remove a card for good |
+| `removed_resources.json` | Resources taken out of the catalog on purpose, each with its reason. `vet_new_resources.py` drops a new card that matches an entry, `resource_issue_to_card.py` declines a suggestion that matches one, and the weekly refresh reads the list before it proposes anything. Add an entry when you remove a card for good |
 | `awesome-list-submissions.md` | Tracking notes for awesome-list outreach |
-| `rotate_secrets.py` | Inventories, audits, and rolls the short tail of long-lived credentials that cannot federate. Everything else in the deploy path is OIDC or App tokens that expire in ~1h; this tail is the part with no forcing function, because nothing breaks and nothing warns as those tokens age | docstring |
+| `rotate_secrets.py` | Inventories, audits, and rolls the short tail of long-lived credentials that cannot federate. Everything else in the deploy path is OIDC or App tokens that expire in ~1h; this tail is the part with no forcing function, because nothing breaks and nothing warns as those tokens age. Guide: [ROTATE_SECRETS_README.md](ROTATE_SECRETS_README.md) |
 
 ## Writing or changing a tool
 

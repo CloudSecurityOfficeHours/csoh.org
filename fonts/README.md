@@ -1,7 +1,9 @@
 # Self-hosted fonts
 
-Served first-party under `/fonts/` so CSP (`default-src 'self'`) never needs a
-font CDN. All three families are SIL Open Font License 1.1.
+Served first-party under `/fonts/`. The site's Content-Security-Policy (CSP),
+the response header that tells a browser what a page may load, allows fonts
+from the site's own address only (`font-src 'self'`), so a font CDN would be
+blocked. All three families are SIL Open Font License 1.1.
 
 | File | Family | Weight | Style |
 |---|---|---|---|
@@ -10,4 +12,10 @@ font CDN. All three families are SIL Open Font License 1.1.
 | `source-serif-4-*-italic.woff2` | Source Serif 4 | 400, 600 | italic |
 
 Latin subsets only. Re-download from the fontsource mirror on jsDelivr if you
-bump versions, then confirm `fonts/**` remains in both deploy path filters.
+bump versions, then confirm `fonts/**` remains in the `paths:` filters of
+`deploy.yml` and `site-update-deploy.yml`. A file that no filter matches does
+not deploy on its own.
+
+The `@font-face` rules at the top of `style.css` load these files by name. A
+renamed or added file needs its rule changed there. Run `python3 update_sri.py`
+afterwards, because every page names the stylesheet's hash.

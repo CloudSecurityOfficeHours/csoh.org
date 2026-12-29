@@ -38,7 +38,8 @@ terraform {
     # in beta / preview and not yet in the stable "google" provider. It is a
     # separate plugin, so it must be declared separately even though it
     # mirrors the same cloud. Resources that need a beta-only feature set
-    # "provider = google-beta" to use this one instead of the stable one.
+    # "provider = google-beta" to use this one instead of the stable one. No
+    # resource in this stack does: it is declared so that one can.
     google-beta = {
       source = "hashicorp/google-beta"
       # Kept on the same major line as the stable provider so the two stay
@@ -52,8 +53,10 @@ terraform {
   # created (IDs, settings, etc.). The "backend" decides WHERE that state
   # file lives. "gcs" means store it in a Google Cloud Storage bucket
   # (Google's object storage, like AWS S3) instead of on one laptop. A
-  # shared remote backend lets CI and every teammate read/write the same
-  # state and prevents two runs from clobbering each other.
+  # shared remote backend lets everyone who runs Terraform read/write the
+  # same state and prevents two runs from clobbering each other. (Terraform
+  # is run by hand here. No workflow applies this stack; see the note above
+  # the provider block below.)
   backend "gcs" {
     # The Cloud Storage bucket that holds the state file. This bucket is
     # created/managed outside this config (a "bootstrap" step) - a backend

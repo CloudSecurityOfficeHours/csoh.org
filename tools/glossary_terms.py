@@ -5,10 +5,18 @@
 links them from every other page. Both need the same answer to one question:
 given a `<dt>` headword, what strings should link to it?
 
+A glossary entry is a <dt> headword followed by its <dd> definition. The
+strings that link to an entry are its "keys": the headword, its alternatives
+and its aliases, as derive_keys() reads them out of the <dt>.
+
 One module, imported by both, so the two linkers can never disagree about
 which strings a headword owns (two copies of `derive_keys` would drift apart,
 each fixing bugs the other still has). The denylists stay separate on
-purpose - see below.
+purpose (see below). `check_glossary_coverage.py` imports the same parser and
+both denylists, so the gate judges the keys the linkers use.
+
+This file is a library. Nothing runs it directly, and it reads and writes no
+file: edit it, then re-run the two linkers and `sync_glossary_usage.py`.
 """
 
 from __future__ import annotations
@@ -90,6 +98,9 @@ PAGE_EXTRA_DENYLIST = {
 PAGE_DENYLIST = BASE_DENYLIST | PAGE_EXTRA_DENYLIST
 
 
+# The anchor id for a headword's first key: "IAM" gives "term-iam", "Zero
+# Trust" gives "term-zero-trust". Only a <dt> with no id gets one from here;
+# a <dt> keeps the id it already has, whatever its headword says.
 def slugify(text: str) -> str:
     text = unescape(text)
     text = re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-").lower()
@@ -133,11 +144,15 @@ def match_key(word: str) -> str:
 
 
 def is_acronym(key: str) -> bool:
-    """All-uppercase, 2-8 chars, no spaces - match these case-sensitively.
+    """All-uppercase, 2-8 chars, no spaces: match these case-sensitively.
 
-    Lets "AI" the acronym link while "ai" inside "aim" or "rain" does not, and
-    "KEV" link while the name "Kev" does not. Both cross-linkers consult this;
-    a key that satisfies it is only ever matched against text of the same case.
+    Lets "CD" the acronym link while the shell command "cd" does not, and
+    "KEV" link while the name "Kev" does not. (A key never matches inside a
+    longer word in either case: the linkers' patterns refuse a letter or
+    digit on either side.) Both cross-linkers reach this through
+    is_case_sensitive(); a key that satisfies it is only ever matched against
+    text of the same case. Digits and punctuation count as uppercase, so
+    "S3" and "CI/CD" qualify.
     """
     return (
         2 <= len(key) <= 8
@@ -176,15 +191,31 @@ def is_case_sensitive(key: str) -> bool:
 # word "Cloud") is covered twice over: "cloud" is in BASE_DENYLIST, so it
 # cannot become an alias regardless; and any headword that does claim a term
 # belonging to another entry trips the duplicate-key
-# check in CROSSLINK_PAGES_README.md, which names both entries instead of
-# silently preferring whichever appears first. A precise check plus a denylist
-# entry beats a heuristic that cannot tell "K8s" from "Cloud".
+# check in check_glossary_coverage.py (run by validate-html.yml; the same
+# check is a snippet in CROSSLINK_PAGES_README.md), which names both entries
+# instead of silently preferring whichever appears first. A precise check plus
+# a denylist entry beats a heuristic that cannot tell "K8s" from "Cloud".
 
 
 def derive_keys(dt_inner_html: str, denylist: set[str] | None = None) -> list[str]:
     """Return the lookup keys for a <dt>, primary first.
 
     `denylist` defaults to BASE_DENYLIST; pass PAGE_DENYLIST for page prose.
+
+    Tags are dropped and entities unescaped first. Then:
+
+      "IAM (Identity &amp; Access Management)"
+          -> ["IAM", "Identity & Access Management"]
+      "SASE / SSE"                    -> ["SASE", "SSE"]
+      "ISO/IEC 42001"                 -> ["ISO/IEC 42001", "IEC 42001"]
+      "ACR - Azure Container Registry"
+          -> ["ACR", "Azure Container Registry"]
+
+    The third loses "ISO" to the denylist. A key that is denied, or that
+    repeats an earlier key of the same headword (case ignored), is left
+    out, so a headword made only of denied words returns an empty list and
+    nothing links to it. The first key names the entry: slugify() turns it
+    into the id of a <dt> that has none.
     """
     if denylist is None:
         denylist = BASE_DENYLIST
@@ -220,6 +251,9 @@ def derive_keys(dt_inner_html: str, denylist: set[str] | None = None) -> list[st
                     if piece:
                         keys.append(piece)
 
+    # The text outside the parentheses goes through add_alternatives().
+    # Each parenthesis then gives aliases: inside one, any slash separates
+    # them, spaced or not, and the whole is not kept.
     def add_with_parens(s: str) -> None:
         base = re.sub(r"\s*\([^)]*\)", "", s).strip()
         add_alternatives(base)

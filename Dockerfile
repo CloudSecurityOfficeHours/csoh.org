@@ -1,4 +1,14 @@
 # The container for the GCP (Cloud Run) origin: nginx serving the static site.
+# An origin is one of the three hosts that hold a copy of the site behind
+# Cloudflare; the other two (AWS S3, Azure Blob) are file stores and run no
+# container.
+#
+# Who builds it: `docker build .` in deploy.yml (production), deploy-qa.yml
+# (QA) and pr-preview.yml (pull request previews). Each of them first rebuilds
+# search-index.json in the checkout and re-stamps the SRI hashes (the
+# integrity= value a page carries for each shared script and stylesheet).
+# docker-compose.yml builds the same image from your working tree for a local
+# preview, without those two steps.
 #
 # Two stages. The first selects the public files; the second is the image that
 # ships. Only the second stage's layers are pushed, so a file the first stage
@@ -31,6 +41,8 @@
 # file decides what is public on all three origins. The script also refuses to
 # continue if a secret-shaped file reached the output.
 FROM nginx:1.31-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865 AS public
+# stage_site.sh is a bash script that copies with rsync. The base image ships
+# neither, and this stage is discarded, so they never reach the shipped image.
 RUN apk add --no-cache bash rsync
 # .dockerignore keeps secrets, git metadata and bulk out of this COPY. It is a
 # guard on the build context, not the definition of what is published.
@@ -60,6 +72,10 @@ COPY nginx-security-headers.conf /etc/nginx/conf.d/security-headers.conf
 RUN rm -rf /usr/share/nginx/html/*
 COPY --from=public /public/ /usr/share/nginx/html/
 
+# nginx.conf listens on port 80. Cloud Run is told the same port in
+# infra/terraform/gcp/cloud_run.tf, and docker-compose.yml maps it to 8080.
 EXPOSE 80
 
+# `daemon off` keeps nginx in the foreground. A container stops when its main
+# process exits, and nginx's default is to hand off to a background process.
 CMD ["nginx", "-g", "daemon off;"]

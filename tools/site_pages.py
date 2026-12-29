@@ -16,6 +16,16 @@ Run it to see the list:
 
     python3 tools/site_pages.py            # one path per line
     python3 tools/site_pages.py --dirs     # page count per directory
+
+It reads the file list from git and changes nothing. To see which tools use
+it:
+
+    grep -l site_pages tools/*.py
+
+A tool that reads pages and is not in that output keeps its own list of
+pages or directories, and a new page directory has to be added to it by hand
+("A new page subdirectory has to be registered in several places" in
+CLAUDE.md names them).
 """
 
 from __future__ import annotations

@@ -3,18 +3,20 @@
 CI gate: every JSON-LD block on the site must be valid JSON, and every
 BreadcrumbList must be a trail Google can read.
 
-Strict schema.org parsers (Google, Bing, and the LLM crawlers) reject an
-entire <script type="application/ld+json"> block when it contains invalid
-JSON - a single-quoted string, a trailing comma, an unescaped quote. The
+JSON-LD is structured data: a <script type="application/ld+json"> block that
+describes the page to search engines. Strict schema.org parsers (Google,
+Bing, and the LLM crawlers) reject an entire block when it contains invalid
+JSON (a single-quoted string, a trailing comma, an unescaped quote). The
 block then contributes *no* structured data, silently. The weekly SEO audit
-only checks that a block is *present*, so it cannot catch this.
+(tools/run_seo_audit.py) also reports a block that does not parse, but only
+in a report on pages that have already shipped. This gate stops the page
+before it merges or deploys.
 
-Valid JSON is not enough for a breadcrumb. resources-github-projects.html
-shipped a BreadcrumbList whose entries were the page's own resource cards,
-each carrying `url` where a breadcrumb needs `item`. It parsed, so this gate
-passed it, and Search Console's Breadcrumbs report flagged the `item` field.
-Each trail is therefore also held to Google's rules and to the shape every
-trail on the site shares:
+Valid JSON is not enough for a breadcrumb. A BreadcrumbList whose entries are
+the page's own resource cards, each carrying `url` where a breadcrumb needs
+`item`, parses as JSON, and Search Console's Breadcrumbs report still flags
+the missing `item` field. Each trail is therefore also held to Google's rules
+and to the shape every trail on the site shares:
 
   - each entry is a ListItem, numbered 1..n in order, with a name;
   - each entry but the last has an `item`: an absolute https://csoh.org/ page
@@ -23,15 +25,14 @@ trail on the site shares:
   - the trail ends at the page it sits on: a last `item` must equal the
     page's <link rel="canonical">.
 
-A well-formed trail can still misdescribe the page. Two pages carried trails
-that skipped the middle level their visible breadcrumb shows, and eight
-resource category pages showed a breadcrumb that skipped the level their
-markup had. So each BreadcrumbList must also name the same pages, in the same
-order, as the visible <nav aria-label="Breadcrumb">, with hrefs resolved
-against the page and index.html read as its directory. Labels are not
-compared: many pages show a short label ("Careers") where the markup names the
-page in full ("Cloud Security Careers"). A page with one trail and not the
-other fails, unless it is in VISIBLE_TRAIL_ONLY.
+A well-formed trail can still misdescribe the page: the markup can skip a
+level the visible breadcrumb shows, or the visible breadcrumb can skip a
+level the markup has. So each BreadcrumbList must also name the same pages,
+in the same order, as the visible <nav aria-label="Breadcrumb">, with hrefs
+resolved against the page and index.html read as its directory. Labels are
+not compared: many pages show a short label ("Careers") where the markup
+names the page in full ("Cloud Security Careers"). A page with one trail and
+not the other fails, unless it is in VISIBLE_TRAIL_ONLY.
 
 Valid JSON is also not enough for the HTML parser. Inside a script element
 "<!--" opens a comment state, and a later "<script" in it makes a browser skip
@@ -46,6 +47,13 @@ refuses a verdict if one stays silent.
 
 This gate parses every block with json.loads and exits non-zero on any
 failure, printing file:line for each offender.
+
+It reads every .html file under the repo root, except in the directories
+named in EXCLUDE_DIRS and in dot-directories, and writes nothing.
+
+Who runs it: validate-html.yml (skipped on a pull request that touches no
+.html file), and the `validate` job of deploy.yml and deploy-qa.yml before
+anything is published.
 
 Usage:
     python3 tools/check_jsonld.py
@@ -312,9 +320,9 @@ def parity_offenders(pages=None,
 
 
 def self_test() -> list[str]:
-    """Prove every breadcrumb detector fires on a planted page, and that a
-    well-formed trail stays clean. A detector that cannot fire would pass the
-    next broken trail exactly as the syntax-only gate passed the last one."""
+    """Prove every detector fires on a planted block or page, and that an
+    acceptable block and a well-formed trail stay clean. A detector that
+    cannot fire passes a broken trail the way a syntax-only check does."""
     here = f"{SITE}x.html"
     broken_blocks: list[str] = []
     comment_then_script = "Why <" + "!-- and <" + "script> still bite"

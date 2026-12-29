@@ -1,9 +1,19 @@
 # --- What this file does ---
-# It defines the Google Cloud (GCP) half of the website. The site is served
-# from THREE clouds at once (AWS, GCP, Azure) behind one Cloudflare edge; on
-# GCP the static site runs as a tiny web-server container on "Cloud Run".
-# Cloud Run runs a container for you on demand and can scale all the way down
-# to zero copies when no one is visiting (so it costs nothing while idle).
+# It defines the Cloud Run services on the Google Cloud (GCP) side of the
+# website. The site is served from THREE clouds at once (AWS, GCP, Azure)
+# behind one Cloudflare edge; on GCP the static site runs as a tiny web-server
+# container on "Cloud Run". Cloud Run runs a container for you on demand and
+# can scale all the way down to zero copies when no one is visiting (so it
+# costs nothing while idle).
+#
+# Two services are declared here, each followed by the IAM binding that lets
+# the public reach it:
+#   - csoh-site: production, one of the three origins behind csoh.org.
+#   - csoh-site-qa: the QA copy behind qa.csoh.org (second half of the file).
+# A third service, csoh-site-preview, holds pull request previews and lives
+# in preview.tf. Terraform creates each service and its settings. The
+# container image a service runs is put there by GitHub Actions: deploy.yml
+# for production, deploy-qa.yml for QA.
 #
 # Terraform concept: a "resource" block describes one real cloud object you
 # want to exist. Terraform compares this description to what is actually in
@@ -214,10 +224,11 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 }
 
 # --- The QA service -----------------------------------------------------------
-# A second, identical Cloud Run service that the `qa` branch deploys to, so a
-# change can be viewed on a real origin before it is promoted to `main` and
-# fanned out to all three clouds. Reached at qa.csoh.org, behind Cloudflare
-# Access (see infra/terraform/cloudflare/qa.tf).
+# A second Cloud Run service, with the same container settings as production,
+# that the `qa` branch deploys to, so a change can be viewed on a real origin
+# before it is promoted to `main` and fanned out to all three clouds. Reached
+# at qa.csoh.org, behind Cloudflare Access, a sign-in page Cloudflare puts in
+# front of a hostname (see infra/terraform/cloudflare/qa.tf).
 #
 # WHY CLOUD RUN, RATHER THAN A FOURTH STATIC BUCKET. This is the only one of the
 # three production origins that actually runs nginx.conf and
@@ -232,8 +243,9 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 # service is deliberately NOT added to the Cloudflare load balancer pool in
 # infra/terraform/cloudflare/load_balancer.tf. Pool members are health-checked
 # around the clock (three data centers, one probe about every 100 seconds),
-# which is enough to keep a scale-to-zero service from ever reaching zero. A QA origin behind a monitor
-# would never be idle, so it gets a plain proxied DNS record instead.
+# which is enough to keep a scale-to-zero service from ever reaching zero. A
+# QA origin behind a monitor would never be idle, so it gets a plain proxied
+# DNS record instead.
 #
 # THE IMAGE IS THE SAME IMAGE. Production and QA pull from the one Artifact Registry
 # repo at the tag csoh-site:<short-sha>. deploy.yml's push step skips a tag that
@@ -247,7 +259,8 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 resource "google_cloud_run_v2_service" "site_qa" {
   project = var.project_id
   # Distinct service name, hence a distinct *.run.app URL. Everything else
-  # about this service matches production on purpose.
+  # about this service matches production on purpose, apart from the lower
+  # instance ceiling in template.scaling below.
   name     = "csoh-site-qa"
   location = var.region
 

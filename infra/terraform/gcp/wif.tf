@@ -11,9 +11,21 @@
 # badge came from GitHub, checks it matches rules we set, and in return hands
 # back a temporary GCP access token. The temporary token expires in minutes,
 # so there is no long-lived secret to steal. This trust is set up in two
-# pieces - a "pool" (a container for external identities) and a "provider"
-# (the specific trust rule for one external issuer, here GitHub) - then a
-# permission grant connects the trusted GitHub identity to the deployer SA.
+# pieces: a "pool" (a container for external identities) and a "provider"
+# (the specific trust rule for one external issuer, here GitHub). Then a
+# permission grant connects one trusted GitHub identity to one deployer
+# service account (SA).
+#
+# There are three such identities, one per GitHub Environment. A GitHub
+# Environment is a named deployment target in the repo's settings. A job
+# enters one by declaring `environment: <name>`, and GitHub writes that name
+# into the job's OIDC token.
+#   environment   workflow         SA the job may act as   grant
+#   production    deploy.yml       csoh-deployer           Step 3 below
+#   qa            deploy-qa.yml    csoh-deployer-qa        Step 4 below
+#   pr-preview    pr-preview.yml   csoh-deployer-preview   preview.tf
+# What each SA may do is in service_accounts.tf (the first two) and
+# preview.tf (the third).
 #
 # Terraform reminders used throughout this file:
 #   - A `resource` block describes one real cloud object Terraform should
@@ -30,7 +42,7 @@
 #     referenced object first, so ordering is automatic.
 
 # STEP 1 - the WIF POOL. Workload Identity Federation lets GitHub Actions
-# impersonate the deployer SA without long-lived JSON keys (the OIDC token
+# impersonate a deployer SA without long-lived JSON keys (the OIDC token
 # GitHub mints for the workflow run is exchanged for a short-lived GCP access
 # token). A pool is just a named container that groups external (non-Google)
 # identities so they can be referenced by GCP IAM. Nothing is trusted yet;

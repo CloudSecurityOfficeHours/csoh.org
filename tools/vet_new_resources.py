@@ -31,6 +31,11 @@ addresses are contacted, at every redirect hop. Before any card is judged a
 control address is fetched; if that fails the run stops with an error rather
 than dropping every card for a network fault.
 
+resource_issue_to_card.py, which builds a card from a Resource Suggestion
+issue, imports the checks in this file: the fetch and its retry, the control
+fetch, the removed-list lookup and the card parser. A change to one of them
+also changes what a suggested resource has to pass.
+
 Usage:
     python3 tools/vet_new_resources.py              # vet, drop, report
     python3 tools/vet_new_resources.py --dry-run    # report, change nothing
@@ -72,7 +77,7 @@ REMOVED_LIST = Path(__file__).resolve().parent / "removed_resources.json"
 
 # Fetched before any card is judged. If this fails, the network is at fault.
 CONTROL_URL = "https://csoh.org/"
-TIMEOUT = 20          # seconds per request
+TIMEOUT = 20          # seconds for a connect or one read, not a whole request
 RETRY_PAUSE = 10      # seconds before the one retry
 WORKERS = 8
 # A weekly refresh adds two or three cards to each of eight pages.

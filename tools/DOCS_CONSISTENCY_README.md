@@ -12,6 +12,22 @@ python3 tools/check_docs_consistency.py --fix      # apply
 python3 tools/check_docs_consistency.py --report r.md
 ```
 
+`--report -` prints the Markdown report instead of writing a file. `--check`
+and `--fix` cannot be combined. The only thing `--fix` writes is a date in a
+page's byline, and nothing else in the repository changes.
+
+What runs it:
+
+- `validate-html.yml` runs `--check` on every pull request, and on a push to
+  `main` that changes a file the workflow reads.
+- `weekly-docs-review.yml` runs `--fix` in its `mechanical` job when a push to
+  `main` changes this script, `docs_review.py`, `deai_segments.py`, the
+  standard or the workflow file, and opens a pull request
+  (`docs-review/mechanical`) with whatever that fixed.
+- `docs_review.py`, in the weekly run, calls `--fix` after each finding it
+  applies, `--check` as one of its site gates, and `--report` to copy the
+  "needs a human" list into the weekly pull request's description.
+
 ## Why it exists
 
 Most documentation defects need no judgment. Paying a model to rediscover them
@@ -52,6 +68,7 @@ this from the outside as well.
 | `count-drift` | reported | A prose inventory number that is false |
 | `glossary-orphan` | reported | A term in linkable prose that carries no glossary link |
 | `dead-tool-ref` | reported | A doc naming a `tools/*.py` that no longer exists |
+| `security-txt` | reported | `security.txt` missing, different from its `.well-known/` copy, without a readable `Expires:` line, expired, expiring within 60 days, or dated more than a year ahead |
 
 ## Things that look like bugs and are not
 
@@ -79,11 +96,11 @@ falsehood. So these are reported, never resynced.
 
 ## Known exceptions
 
-`COUNT_EXCEPTIONS` records numbers that look like inventory claims and are not -
-RSA's ~600 exhibitors on `conferences.html`, the README's per-section subtotal,
-a market statistic quoted in a recap, a news card that scores someone
-else's vendors, and a Unit 42 news blurb whose recap verb follows that
-vendor name, not a meeting-recap count.
+`COUNT_EXCEPTIONS` records numbers that look like inventory claims and are not:
+RSA's ~600 exhibitors on `conferences.html`, the sentence in this file's Notes
+about vendors listed under more than one category, a market statistic quoted
+in a recap, a news card that scores someone else's vendors, and a Unit 42 news
+blurb whose recap verb follows that vendor name, not a meeting-recap count.
 Same idea as `UNREACHABLE` in `check_glossary_coverage.py`: a silently skipped
 false positive gets rediscovered by the next reader, while one listed with a
 reason is an argument you can disagree with. Add to it rather than widening a

@@ -18,11 +18,17 @@ over a megabyte and grow with every recap, and Googlebot reads only the first
 
 It reads the links rather than matching term text itself, so "uses the term"
 has one definition on the site: the linker's, with its denylist, case rules
-and skip zones. The lists therefore see only what the linker sees. A page the
-linker skips (DELIBERATELY_UNLINKED in crosslink_pages.py, homelab/,
-portfolio/) does not appear, and neither does a term mentioned only in a
-heading or a code block. A hand-written link to a glossary entry counts the
-same as a generated one.
+and skip zones. A term mentioned only in a heading or a code block is not
+listed, because the linker links nothing there. A hand-written link to a
+glossary entry counts the same as a generated one. So a page the linker
+skips (DELIBERATELY_UNLINKED in crosslink_pages.py, homelab/, portfolio/,
+breaches/beginner/) is listed only when someone has written a glossary link
+on it by hand. The breaches/beginner/ pages are: each links its terms where
+it defines them.
+
+It reads every page tools/site_pages.py returns (each .html file git tracks
+or would track, outside tools/), the glossary itself excepted, so a page in
+a new directory is counted without being registered here.
 
 Each list item is labelled with the page's <h1>, or for a session recap with
 its date and the session title from its first <h2>. Leading emoji are dropped
@@ -31,11 +37,12 @@ listed as "Frequently Asked Questions" and "AWS Security - The Complete Guide"
 as "AWS Security: The Complete Guide".
 
 Everything inside <dd class="term-usage">, and all of glossary-usage.json, is
-owned by this tool: edit the pages or the glossary, then re-run it. The definition stays the first <dd>
-after its <dt>, which is all check_faq_jsonld_parity.py and
-build_search_index.py read. glossary.js keeps the lists out of the page's
-filter text, and crosslink_glossary.py leaves them unlinked. noscript.css hides
-the disclosure when there is no script to fill it.
+owned by this tool: edit the pages or the glossary, then re-run it. The
+definition stays the first <dd> after its <dt>, which is all
+check_faq_jsonld_parity.py and build_search_index.py read. glossary.js keeps
+the lists out of the page's filter text, and crosslink_glossary.py leaves
+them unlinked. noscript.css hides the disclosure when there is no script to
+fill it.
 
 Usage:
     python3 tools/sync_glossary_usage.py              # write (default)
@@ -44,7 +51,9 @@ Usage:
 
 Run it after crosslink_pages.py, after adding, removing or renaming a glossary
 entry, and after changing the heading of a page that links to the glossary.
---check runs in validate-html.yml.
+--self-test and --check run in validate-html.yml on every pull request.
+update-counts.yml runs the writer after sync_counts.py, because a count rule
+can change a page heading that these lists quote.
 """
 
 from __future__ import annotations
@@ -231,6 +240,9 @@ def lists_by_term(glossary: str) -> dict[str, int]:
     return out
 
 
+# The whole job, returning the exit code. With check=True it writes nothing
+# and returns 1 when glossary.html or glossary-usage.json differs from what a
+# write would produce. `root` is the repo, or the self-test's temporary tree.
 def run(check: bool, root: Path = REPO_ROOT) -> int:
     path = root / GLOSSARY
     try:

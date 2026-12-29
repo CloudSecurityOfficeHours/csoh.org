@@ -3,11 +3,12 @@
 
 WHY THIS EXISTS
 ---------------
-The site repeats visible prose inside structured data. Most guide pages carry
-an FAQPage block whose answers restate the visible FAQ, and glossary.html
-repeats every definition as a DefinedTerm description. Kept by hand, the two
-copies drift: a correction lands in the visible prose and never reaches its
-JSON-LD copy.
+The site repeats visible prose inside structured data: JSON-LD, a
+<script type="application/ld+json"> block that describes the page to search
+engines. Most guide pages carry an FAQPage block whose answers restate the
+visible FAQ, and glossary.html repeats every definition as a DefinedTerm
+description. Kept by hand, the two copies drift: a correction lands in the
+visible prose and never reaches its JSON-LD copy.
 
 The JSON-LD copy matters more than it looks: it is the text a search engine
 lifts into a snippet, so the stale version is the one a reader is most likely
@@ -71,6 +72,10 @@ Adding a detector or a rewrite means adding its planted case.
     python3 tools/check_faq_jsonld_parity.py --check      # exit 1 on any difference (CI)
     python3 tools/check_faq_jsonld_parity.py --json out.json
     python3 tools/check_faq_jsonld_parity.py --self-test  # self-test only
+
+It reads every tracked .html file (git ls-files) except the pages in EXCLUDE
+and the templates under tools/. Only --fix changes a page. --json writes the
+findings to the path given as well as printing the report.
 """
 
 from __future__ import annotations

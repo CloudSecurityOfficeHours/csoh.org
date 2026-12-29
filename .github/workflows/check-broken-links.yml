@@ -13,11 +13,13 @@
 # otherwise "no report" and "clean report" are indistinguishable to everything
 # downstream.
 #
-# Findings go to ONE place: a sticky tracking issue maintained by the weekly
-# cron (and manual runs), same pattern as the staleness checkers, which
-# auto-closes once a crawl comes back clean. PR runs post nothing. They would
-# list every broken link on the site, not the PR's, on every PR, including the
-# news bot's; their results stay in the run's summary and artifact.
+# Findings go to ONE place: a sticky tracking issue, meaning one issue that
+# is updated in place run after run instead of a new one each time. The weekly
+# cron and manual runs maintain it, in the same pattern as the staleness
+# checkers, and it closes itself once a crawl comes back clean. PR runs post
+# nothing. They would list every broken link on the site, not the PR's, on
+# every PR, including the news bot's; their results stay in the run's summary
+# and artifact.
 #
 # Only the weekly/manual crawl requests every link. It saves the links that
 # worked, and PR runs skip those, so a PR requests only links that are new
@@ -35,12 +37,12 @@ name: Check Broken Links
 
 # -----------------------------------------------------------------------------
 # §1 - Triggers (matches "Anatomy / §1" on github-actions.html)
-# Runs on PRs that touch HTML, on a weekly timer, or on demand.
+# Runs on PRs that touch HTML or Terraform, on a weekly timer, or on demand.
 # -----------------------------------------------------------------------------
 # `on:` lists the events that start this workflow. Any one of them triggers it;
 # they are alternatives, not requirements.
 on:
-  # Validate links on any PR that touches an HTML file.
+  # Validate links on any PR that touches an HTML or Terraform file.
   # A "PR" (pull request) is a proposed code change someone wants to merge.
   # `paths:` narrows the trigger so this only runs when the change touches a
   # matching file - no point re-crawling links if only CSS changed.
@@ -80,8 +82,8 @@ on:
 permissions:
   # Allow reading repository contents (needed to fetch the HTML to scan).
   contents: read
-  # Allow managing issues (needed for the sticky tracking issue that surfaces
-  # findings from the weekly cron, where there is no PR to comment on).
+  # Allow managing issues (needed for the sticky tracking issue that carries
+  # the findings of the weekly and manual crawls).
   issues: write
 
 
@@ -191,13 +193,14 @@ jobs:
           # unaffected;
           # --verbose prints per-URL detail; --no-progress silences the live
           # progress bar (noise in CI logs); --max-concurrency 20 hits servers
-          # in parallel (be polite); --glob-ignore-case so we catch
-          # HTML/Html/HTM equally.
+          # in parallel (be polite); --glob-ignore-case matches the globs
+          # whatever the case of a file's name, so a page saved as .HTML or
+          # .Html is crawled like one saved as .html.
           # The globs cover every published page: the root pages plus each
-          # page subfolder (all flat). tools/check_readme_coverage.py fails
-          # if a subfolder that holds pages is missing from this list. The
-          # tooling template tools/og/template.html has no real links, so
-          # it's deliberately left out.
+          # page subfolder, one glob per folder. tools/check_readme_coverage.py
+          # fails if a subfolder that holds pages is missing from this list.
+          # The image templates under tools/og/ are deliberately left out:
+          # tools/ is never published, and they hold no links.
           #
           # The last glob covers the published Terraform. Those .tf files ship
           # to the origins like any page, and they are deliberately

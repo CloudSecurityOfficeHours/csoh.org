@@ -11,7 +11,8 @@ Two consumers, and they have to agree:
     so what this tool writes is what a reader with JavaScript off sees, and
     what a crawler sees before it runs any script.
 
-  * The `Event` JSON-LD on sessions.html, whose `startDate` and `endDate`
+  * The `Event` JSON-LD on sessions.html (structured data in a <script>
+    block that search engines read), whose `startDate` and `endDate`
     Google requires (developers.google.com/search/docs/appearance/structured-
     data/event). `startDate` is a REQUIRED property; a recurring `eventSchedule`
     is not a substitute and appears nowhere in Google's documentation.
@@ -31,9 +32,20 @@ Usage:
 
 --check is deliberately NOT wired into CI. The committed date goes stale every
 Friday on its own, with no commit to blame, so a gate on it would fail weekly
-for a reason nobody caused, and a gate that cries wolf gets muted. The freshness guarantee comes from running this as a
-fixer in the deploy build instead, so whatever is published carries the date
-that was next at publish time.
+for a reason nobody caused, and a gate that cries wolf gets muted. The
+freshness guarantee comes from running this as a fixer (it writes) instead:
+
+  * deploy.yml runs it twice: in the `build` job, whose output goes to the
+    AWS and Azure origins, and in `publish-gcp`, which builds the GCP image
+    from its own checkout. Whatever is published carries the date that was
+    next at publish time. `publish-gcp` skips the step when the image already
+    exists, as on a promotion from QA, so that origin can carry an older date
+    until the next ordinary deploy.
+  * site-update-deploy.yml, the housekeeping workflow that tidies main after
+    a push, runs it and commits the result, so the repository's copy does not
+    sit a week behind what the site serves.
+
+--self-test runs in lint.yml.
 """
 
 from __future__ import annotations
@@ -62,6 +74,9 @@ WEEKDAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
 # Intl.DateTimeFormat({weekday:'long', month:'long', day:'numeric'}) and then
 # appends " at H:MM AM PT", so a no-JS reader and a JS reader see the same
 # sentence rather than two spellings of it.
+#
+# The pattern finds the hook on a <p> or a <span>, the two tags the pages use.
+# A hook placed on any other tag is not stamped.
 VISIBLE_RE = re.compile(
     r'(<(?P<tag>p|span)\b[^>]*\bdata-next-session\b[^>]*>)(?P<text>.*?)(</(?P=tag)>)',
     re.DOTALL,

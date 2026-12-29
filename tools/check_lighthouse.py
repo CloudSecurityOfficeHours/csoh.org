@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Run Lighthouse against a sample of pages and assert SEO/a11y/perf thresholds.
 
-Wraps the `lighthouse` CLI (Node.js). Picks a representative sample -
-homepage, a pillar page, a card page, a per-breach page - runs each in headless Chrome, parses the JSON report, and prints
-a pass/fail table.
+Wraps the `lighthouse` CLI (Node.js), Google's page-audit tool. Picks a
+representative sample (homepage, a pillar page, a card page, a per-breach
+page; DEFAULT_SAMPLE below), runs each in headless Chrome, parses the JSON
+report, and prints a pass/fail table. It reads pages over HTTP and writes
+nothing to the repo.
 
 Targets (override via flags):
   SEO           >= 95
@@ -18,11 +20,16 @@ Install once:
 Usage:
     python3 tools/check_lighthouse.py                  # default sample
     python3 tools/check_lighthouse.py --base https://csoh.org
-    python3 tools/check_lighthouse.py --pages index.html resources.html
+    python3 tools/check_lighthouse.py --pages / /resources.html
     python3 tools/check_lighthouse.py --seo 90 --perf 70  # relax thresholds
 
-Exit code is non-zero if any sampled page misses any threshold. This is a
-hand tool for checking several pages, or a local server, before a deploy.
+Each `--pages` value is a path that starts with `/`, which is appended to
+`--base` (default https://csoh.org), or a full URL, which is used as given.
+
+Exit code is 1 if any sampled page misses any threshold or Lighthouse fails
+on it, and 2 if neither `lighthouse` nor `npx` is on the PATH. This is a hand
+tool for checking several pages, or a local server, before a deploy: no
+workflow runs it.
 The weekly automated check is tools/check_pagespeed.py, which measures the
 home page through the PageSpeed Insights API.
 """

@@ -1,3 +1,9 @@
+// chat-resources.html: search with suggestions, and category, contributor
+// and date filters, over the cards for links shared in the weekly sessions'
+// chat. The page loads this file in place of main.js, so the header controls
+// (theme toggle, hamburger, nav dropdowns) and the card tooltips are wired
+// here too. An external file because the site's CSP (`script-src 'self'`)
+// blocks inline <script>.
 document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('searchInput');
     const showAllBtn = document.getElementById('showAllBtn');

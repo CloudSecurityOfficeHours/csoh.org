@@ -5,7 +5,11 @@
 # defined in a sibling .tf file in this same folder, or stitches together a
 # string from those attributes and the input variables in variables.tf.
 # These outputs exist mainly to feed the GitHub Actions deploy workflows and
-# the variables of the Cloudflare stack.
+# the variables of the Cloudflare stack. Nothing reads them automatically: a
+# person runs `terraform output` and copies the value across. The provider
+# name and the service account emails are written into the workflow files,
+# and the *.run.app hostnames go into the Cloudflare stack's variables
+# (infra/README.md shows the commands).
 
 # The public HTTPS address Google assigned to the Cloud Run service (looks
 # like https://csoh-site-xxxx.run.app). Cloudflare uses this hostname as the

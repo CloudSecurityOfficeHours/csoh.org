@@ -6,9 +6,11 @@ link. This carries it back to `meetings/YYYY-MM-DD.html`, so a reader who
 lands on the recap of a recorded session has a route to the recording. It
 writes both, from the one source:
 
-- a visible `<p class="meeting-recording">` link under the quick-recap callout;
-- a `VideoObject` JSON-LD block in `<head>`, same shape and same serializer as
-  the one `update_presentations_schema.py` emits on the presentations page.
+- a visible `<p class="meeting-recording">` link under the quick-recap callout
+  (the summary paragraph at the top of the recap);
+- a `VideoObject` JSON-LD block in `<head>` (structured data that search
+  engines read), same shape and same serializer as the one
+  `update_presentations_schema.py` emits on the presentations page.
 
 Both come from the same parsed card, in the same pass. Neither is hand-edited.
 That pairing is the point rather than a convenience: Google's structured-data
@@ -51,6 +53,19 @@ Two dates could share a card one day, and a branch that has never executed is
 a branch that does not work. `@graph` handles one video and N through the same
 code, and `--check`'s self-test exercises the N case in memory so the path is
 covered rather than merely present.
+
+Where it runs
+-------------
+- deploy.yml, in the `build` job's "Regenerate derived files" step, as a
+  fixer (it writes). That job's output is what AWS and Azure serve, so those
+  copies of the site are in step whatever the commit holds. The GCP image is
+  built from its own checkout without this step and carries the committed
+  pages.
+- site-update-deploy.yml, the housekeeping workflow that tidies main after a
+  push, as a fixer that commits what it changed.
+- validate-html.yml, with `--check`, as the gate on pull requests.
+- The local site editor (tools/edit_site.py) runs `--check` after a save and
+  offers this tool as the fix.
 
 Usage
 -----

@@ -9,7 +9,7 @@ This tool guides you through the entire process of adding a resource:
 1. ✅ **Collects all required information**: interactive prompts for name, URL, description, tooltip, category, tags
 2. 🔒 **Validates URL safety**: automatic checks using our URL safety validator
 3. 🔁 **Refuses a duplicate**: a URL that already has a card on any `resources-<category>.html` page is rejected
-4. 🖼️ **Generates a preview image (optional)**: captures one on your machine if you say yes and have Pillow installed. If you skip it, housekeeping generates the preview after your pull request is merged
+4. 🖼️ **Generates a preview image (optional)**: captures one on your machine if you say yes and have Pillow installed. If you skip it, the housekeeping workflow (`site-update-deploy.yml`, which runs when a page changes on `main`) generates the preview after your pull request is merged
 5. 📝 **Generates the HTML**: a resource card in the format the category pages use
 6. 🔧 **Adds the card to the category page**: the card is appended to the resource grid of `resources-<category>.html`, the page for the category you chose. `resources.html` is a generated hub and holds no cards
 7. 🔢 **Stamps the card id and refreshes the counts** by running `stamp_card_ids.py` and `sync_counts.py`
@@ -47,7 +47,7 @@ If you cloned the main repository and have no write access, the push in the last
 python3 tools/submit_resource.py
 ```
 
-Run it from inside the clone. The script takes no arguments.
+Run it from inside the clone. The script takes no arguments, apart from `--self-test`, which checks its rules against planted cases and exits (see Git Integration below).
 
 ### Interactive Workflow
 
@@ -67,6 +67,8 @@ URL (must start with http:// or https://): https://example.com/cloud-lab
 ```
 
 The check reads the URL's text (scheme, blocklist, shortener domains, suspicious patterns) and does not request the page. A URL with errors is refused. A URL with warnings asks whether to proceed. A URL that already has a card is refused, and the script names the page it is on.
+
+The script does not read `tools/removed_resources.json`, the list of resources that were taken out of the catalog on purpose. Look there before you add something that may have been listed before.
 
 #### Step 3: Description
 ```
@@ -159,7 +161,8 @@ The commit holds every file the run changed: the category page, the pages and do
 
 #### Step 10: Push and PR
 ```
-1. Push your branch to GitHub:
+1. Push your branch to GitHub. Without write access to the repository,
+   fork it on GitHub first and push to your fork:
    git push origin add-example-cloud-lab
 
 2. Go to GitHub and create a Pull Request:
@@ -175,15 +178,15 @@ Answer `y` and the script runs `git push -u origin <branch>`. Then open the pull
 
 ### 🔒 Automatic URL Safety Validation
 
-Every URL is checked against:
-- **Suspicious patterns** - Phishing indicators, URL shorteners, malware signatures
-- **Security best practices** - HTTPS usage, domain legitimacy
-- **Blocklists** - Known malicious domains
-- **Whitelists** - Trusted sources (GitHub, AWS, Microsoft, etc.)
+Every URL is checked by `tools/check_url_safety.py`, which reads how the URL is written. It looks nothing up in a malware database or a reputation service. It checks:
+- **Suspicious patterns**: phishing indicators (an `@` in the URL, a raw IP address, brand or account-panic wording), an executable file extension, URL shorteners
+- **Security best practices**: HTTPS usage, an unusually long domain, a deep stack of subdomains
+- **Blocklist**: a short hand-maintained list of domains in the same file
+- **Whitelist**: trusted sources (GitHub, AWS, Microsoft, etc.), which skip the pattern checks
 
 If a URL fails validation:
-- ❌ **Errors** - Blocks submission (unsafe URL detected)
-- ⚠️ **Warnings** - Prompts for confirmation (suspicious but not blocked)
+- ❌ **Errors**: block the submission. A blocklisted domain is an error, and so is a URL that is not `http` or `https`
+- ⚠️ **Warnings**: prompt for confirmation (suspicious but not blocked). Everything else the check finds is a warning
 
 ### What CI does with your pull request
 
@@ -192,7 +195,7 @@ On the pull request, `check-url-safety.yml` scans the URLs again and `validate-h
 After merge, on `main`:
 
 - the housekeeping workflow generates the preview image for the new card and commits it;
-- the deploy build stamps the SRI hashes and publishes the site.
+- the deploy build stamps the SRI hashes (the integrity values each page carries for its CSS and JavaScript files) and publishes the site.
 
 You do not need to run any SRI or preview script yourself.
 

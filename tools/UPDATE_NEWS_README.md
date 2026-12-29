@@ -5,13 +5,13 @@
 The [News page](https://csoh.org/news.html) is updated **automatically every 3 hours** - no one has to manually add articles. The script also generates an **RSS feed** (`feed.xml`) so subscribers get updates automatically. Here's how it works in plain English:
 
 1. **GitHub Actions** (a free automation service built into GitHub) runs a Python script on a schedule - every 3 hours.
-2. The script visits **<!--count:feeds-->63<!--/count--> news sources** and checks for new articles using something called **RSS feeds**. An RSS feed is like a news wire - it's a machine-readable list of recent articles that a website publishes so other tools can easily pull in headlines, dates, and summaries. Fetching the feeds and following each article's redirects both run in parallel, which is what keeps a run to about two minutes; done one at a time the same work took over twenty.
+2. The script visits **<!--count:feeds-->63<!--/count--> news sources** and checks for new articles using something called **RSS feeds**. An RSS feed is like a news wire: it's a machine-readable list of recent articles that a website publishes so other tools can easily pull in headlines, dates, and summaries. Fetching the feeds and following each article's redirects both run in parallel, which is what keeps a run to about two minutes; done one at a time, the same work takes over twenty.
 3. The script filters those articles for **cloud security topics** (looking for keywords like "AWS", "Azure", "Kubernetes", "vulnerability", "breach", etc.) and throws out duplicates. A feed marked `"general": True` covers technology at large, where those broad keywords would also match product and policy news, so its articles must instead match the narrower `SECURITY_KEYWORDS` ("vulnerab", "breach", "malware", ...) and never take part in the top-up in step 5.
 4. **Existing cards on `news.html` are preserved across runs.** RSS feeds are rolling windows, so today-dated articles from earlier runs would otherwise get dropped when feeds rotate. The script parses the current `news.html`, then merges in whatever new items this run's feeds surfaced, sorted by date and capped at 120 articles.
 5. If after that merge fewer than **10 today-dated articles** are on the page, the script tops up from a **relaxed-filter pool** - today-dated items from the same security feeds that didn't hit the strict keyword filter. The target is tunable with `--today-target`.
 6. No single source may take more than **12 of the 120 cards** (`--per-source-cap`, 0 disables). Some feeds re-publish their whole back catalog under a handful of recent dates, which on a plain newest-first cut hands one vendor a fifth of the page. If the cap can't be met because too few sources are reporting, the over-cap items backfill rather than leaving the page short, so a quiet day still fills. Sources held back are named on stderr - one appearing far over the cap is usually re-stamping old posts rather than genuinely publishing that much.
 7. It then writes fresh article cards to `news.html` (title, date, summary, source, link), regenerates `feed.xml` (the RSS feed), rebuilds the `CollectionPage`/ItemList JSON-LD block on `news.html` (the top 20 articles as `NewsArticle` items), and refreshes `<lastmod>` dates in `sitemap.xml` (delegated to `tools/update_sitemap.py`, best-effort).
-8. Instead of pushing changes directly, it **creates a Pull Request** (a proposed change) so a maintainer can review it before it goes live.
+8. Instead of pushing changes directly, the workflow **creates a Pull Request** (a proposed change) so a maintainer can review it before it goes live.
 9. If the only files changed are `news.html`, `feed.xml`, and `sitemap.xml`, the PR is **automatically merged** - no human review needed for routine news updates.
 10. The merge is a push to `main` touching `*.html`, which independently starts several workflows. Two do most of the work: **site-update-deploy.yml** (housekeeping - SRI hashes, sitemap dates, previews) and **deploy.yml**, which builds the site from one commit and publishes it active/active to the AWS, GCP, and Azure origins behind Cloudflare, then purges the edge.
 
@@ -120,6 +120,11 @@ Want to **add a new source**? You have two options:
 
 If the submit script stops with an error, see [Common Errors](SUBMIT_NEWS_SOURCE_README.md#common-errors) in its guide.
 
+Either way, two things are still done by hand:
+
+- **A row in the tables above.** They are written by hand, so add the source to the group it belongs in. The feed counts on the site and in the docs are not: `tools/sync_counts.py` derives them from `FEEDS`.
+- **A banner image, if the source should have one.** A news card shows a banner (a screenshot of the source's site) only when the source has a slug in `SOURCE_SLUGS` in `update_news.py` and the files `img/news-banners/<slug>.jpg` and `.webp` exist. Add the slug there, add a row for it to `SOURCES` in `tools/generate_news_banners.py`, run `python3 tools/generate_news_banners.py` (it needs Playwright and Pillow), and commit the two files. A source without a slug still gets cards. They have no banner and no entry among the page's "Filter by Source" buttons. The housekeeping workflow runs `tools/check_news_banners.py`, which fails when `news.html` names a banner file that is missing.
+
 ---
 
 ## How the GitHub Actions Workflow Works
@@ -172,6 +177,8 @@ You don't need GitHub Actions to run the script:
 python3 update_news.py
 ```
 
+Run it from the repo root. It fetches every feed and rewrites `news.html`, `feed.xml` and `sitemap.xml` in your checkout.
+
 Optional arguments, shown with their default values:
 
 ```bash
@@ -221,6 +228,10 @@ The script avoids posting the same article twice by comparing normalized URLs ag
 - Existing entries already in `news.html` (these are also preserved, see below)
 - Any URL linked from the resources hub or a category page. `--resources-file` names the hub (the default is `resources.html`), and the script also reads every `resources-<category>.html` page beside it, which is where the curated resource cards are.
 
+A link is compared after redirects are followed and with its query string, fragment and trailing slash removed. That form is also the address the card links to.
+
+**The same story from two outlets.** Different URLs can report one event, so after the merge the script compares the words of each title and summary with those of the cards it has already kept, newest first, and drops an article that overlaps heavily with one of them (`is_near_duplicate()` in the script lists the four tests). The newest report of a story is the one that stays. The log line shown under [Today-Target Top-Up](#today-target-top-up) counts what was dropped.
+
 **Preservation logic.** Each run parses the cards already on `news.html` and carries them forward. New feed items are layered on top, the combined set is sorted by date (newest first), and the result is capped at `--max-articles`. This means:
 
 - Today-dated articles surfaced in a morning run are still on the page after an afternoon run, even if the source feeds have since rotated them off.
@@ -250,6 +261,7 @@ If the page still falls short of the target after the top-up, the script prints 
 | Log shows `Warning: Only N sources available; expected at least M.` | Too many feeds are down or unreachable. The run continues and still writes the page. | Usually temporary. Wait for the next scheduled run. |
 | No PR created | No new articles found since last run | Normal - means news is already up to date |
 | PR not auto-merging | A file other than `news.html`, `feed.xml` and `sitemap.xml` changed | Review the PR manually. The script may have been updated. |
+| PR approved and still open | Auto-merge waits for the pull request's required checks. One of them failed or is still running, for example the future-date gate (`tools/check_news_dates.py`) in `validate-html.yml`. | Open the PR's Checks tab and read the failing step. The next scheduled run updates the same PR. |
 | Site not deployed after merge | The `deploy.yml` run failed or did not start | Check the `deploy.yml` run in the Actions tab and resolve any errors |
 
 ---
@@ -262,7 +274,7 @@ The workflow authenticates to GitHub via two credentials, both stored as **organ
    - `CSOH_CI_CLIENT_ID` - the App's Client ID (`Iv23.*`)
    - `CSOH_CI_PRIVATE_KEY` - the App's RSA private key (PEM, multi-line)
 
-   The App is on the main-branch ruleset bypass list so its direct pushes (from `site-update-deploy.yml`) are accepted, and it has `contents: read+write` and `pull-requests: read+write` permissions scoped to this repo only. Tokens minted from the App are short-lived (~1h) and rotate automatically.
+   The App is on the main-branch ruleset bypass list so its direct pushes (from `site-update-deploy.yml`, `update-counts.yml` and `promote-qa.yml`) are accepted. It holds `contents`, `pull-requests` and `workflows` write on this repo only, and this workflow asks for less: the `permission-*` inputs on its "Mint installation token" step limit the token to `contents` and `pull-requests`. Tokens minted from the App are short-lived (~1h) and rotate automatically.
 
 2. **`CSOH_PAT` fine-grained Personal Access Token** - used only to approve PRs the App opened. GitHub blocks self-approval, and empirically GitHub's auto-merge feature does not consult the App's ruleset bypass when checking the approval requirement, so a second-identity PAT is required to drive auto-merge to completion.
 
@@ -275,5 +287,7 @@ The workflow authenticates to GitHub via two credentials, both stored as **organ
    5. **Repository permissions:** **Pull requests: Read and write**. Leave everything else at "No access."
    6. Generate, approve via the org PAT-approval flow if prompted, copy the `github_pat_*` value.
    7. Replace the `CSOH_PAT` org-level Actions secret with the new value.
+
+   `python3 tools/rotate_secrets.py roll CSOH_PAT` walks through the same rotation and tests the new token before it is stored. [ROTATE_SECRETS_README.md](ROTATE_SECRETS_README.md) is its guide.
 
 For the full authentication model and rationale, see [SECURITY.md → CI/CD Authentication](../SECURITY.md#cicd-authentication).

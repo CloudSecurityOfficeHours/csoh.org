@@ -11,6 +11,10 @@
 # CloudFront distribution as the "AWS origin" and forwards visitor requests
 # to it; CloudFront in turn fetches the files from S3.
 #
+# Three resources, in this order: the access control object, the distribution,
+# and a response headers policy that makes CloudFront send the site's security
+# headers itself (the banner comment above that resource says why).
+#
 # This first resource is an Origin Access Control (OAC): the mechanism that
 # lets CloudFront - and ONLY this CloudFront distribution - read the
 # otherwise-private S3 bucket. OAC is the modern replacement for the older
@@ -214,9 +218,11 @@ resource "aws_cloudfront_distribution" "site" {
 # that origin still depends on the edge; see the note in ../cloudflare/rules.tf.
 #
 # KEEP IN STEP: these values must match the ones in ../cloudflare/rules.tf and
-# ../../../nginx-security-headers.conf. tools/check_edge_headers.py asserts the
-# public edge against rules.tf on every deploy; if you change a header, change
-# it in all three places.
+# ../../../nginx-security-headers.conf. On every deploy, deploy.yml runs
+# tools/check_edge_headers.py twice, against the public edge and against this
+# distribution's own hostname, and compares both with rules.tf. If you change
+# a header, change it in all three places, then apply this stack by hand: the
+# deploy checks this policy and does not apply it.
 # =============================================================================
 resource "aws_cloudfront_response_headers_policy" "security" {
   name    = "csoh-security-headers"

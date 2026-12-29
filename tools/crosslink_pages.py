@@ -3,30 +3,61 @@
 
 For each content page, finds the first occurrence of each glossary term
 and wraps it in <a class="glossary-link" href="glossary.html#term-...">.
+A glossary term is a <dt> headword in glossary.html. The strings that link
+to it (its keys) are worked out by tools/glossary_terms.py.
+
+Which pages: the root pages named in TARGET_PAGES, plus every page that
+SUBDIR_PATTERNS matches (breaches/, meetings/, howto/). The root pages in
+DELIBERATELY_UNLINKED and the directories breaches/beginner/, homelab/ and
+portfolio/ are left out on purpose; the comments beside those two lists say
+why.
+
+Run it by hand from the repo root. No workflow runs it:
+
+    python3 tools/crosslink_pages.py
+
+It takes no options and writes pages in place. A run rebuilds the links on
+every target page and writes each page whose result differs, so after a
+glossary edit its diff can reach pages that have nothing to do with the
+change. To relink only some pages, call crosslink_page() on them (step 5 of
+tools/CROSSLINK_GLOSSARY_README.md has the snippet). Afterwards run
+tools/sync_glossary_usage.py: it rebuilds the glossary's "Used on N pages"
+lists from the links written here, and validate-html.yml fails while the
+two disagree.
 
 Skip zones (no linking inside any of these):
   - existing <a>...</a> elements
+  - <head>, <title>, <button>
   - <code>, <pre>, <script>, <style>
   - <h1>-<h6>
   - <header>, <footer>, <nav>
   - <div>/<span>/<tspan> with class code-block, tag-example or no-glossary
-  - deck lines: a <p> (or a topic deck's <details> preview) carrying
-    data-breach-deck, data-howto-deck, data-topic-deck or
-    data-topic-hub-deck
+  - deck lines: a <p>, or the <details> slide preview of a how-to or topic
+    deck, carrying data-breach-deck, data-howto-deck or data-topic-deck, or
+    the -hub-deck form of one (the deck strip on a hub page's card)
+  - the attack map between the attack-map markers on a breach page
   - HTML comments
   - HTML attribute values
   - JSON-LD blocks
 
 Idempotent: existing <a class="glossary-link" href="glossary.html#..."> links
 are stripped and rebuilt on every run, so changing the rules or adding
-glossary terms is safe.
+glossary terms is safe. A link added by hand in that shape does not survive
+a run.
 
 Per-page rules:
   - Only the first occurrence per page (across the whole body) is linked,
     to keep prose readable.
-  - Terms in DENYLIST (overlap with ordinary English) are skipped, just as
-    in crosslink_glossary.py.
-  - The glossary page itself is not processed (it has its own script).
+  - Keys in PAGE_DENYLIST (words that overlap with ordinary English) never
+    link. crosslink_glossary.py uses the shorter BASE_DENYLIST;
+    tools/glossary_terms.py holds both and says why they differ.
+  - Acronyms and lowercase-led stylings (flAWS, eBPF) match only in their
+    own case. Every other key matches in any case.
+  - The glossary page itself is not processed (crosslink_glossary.py owns
+    it).
+
+tools/CROSSLINK_PAGES_README.md has the full rules and two checks to run
+after editing glossary headwords.
 """
 
 from __future__ import annotations
@@ -56,8 +87,8 @@ def derive_keys(dt_inner_html: str) -> list[str]:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GLOSSARY_FILE = REPO_ROOT / "glossary.html"
 
-# Pages we cross-link. The glossary is excluded (its own script handles it),
-# and pages with no useful prose (404, sitemap, login forms) are excluded too.
+# The root-level pages to cross-link. Root pages left out on purpose are in
+# DELIBERATELY_UNLINKED below, each with its reason.
 TARGET_PAGES = [
     "index.html",
     "resources.html",
@@ -144,8 +175,10 @@ TARGET_PAGES = [
     "cloud-security-platform-engineer.html",
     "cloud-security-sales-engineer.html",
     "cloud-security-customer-success-engineer.html",
-    # Nothing errors when a page is missing from this list - it is simply
-    # never visited - so check this file whenever a top-level page is added.
+    # This script does not report a page that is missing from this list: the
+    # page is never visited. The gate is tools/check_crosslink_coverage.py
+    # (see the comment above DELIBERATELY_UNLINKED), so add each new
+    # top-level page here or there.
     "mcp-security.html",
     "non-human-identity.html",
     "human-risk.html",
@@ -187,7 +220,9 @@ TARGET_PAGES = [
 
 # Every other root-level page is out on purpose, so that a page missing from
 # TARGET_PAGES is a decision rather than an oversight. To keep it that way,
-# tools/check_crosslink_coverage.py fails if a root page is in neither list.
+# tools/check_crosslink_coverage.py fails if a root page is in neither list,
+# or if either list names a page that is not at the repo root.
+# validate-html.yml runs it on every pull request.
 #
 #   glossary.html                 crosslink_glossary.py owns it (intra-page links)
 #   news.html                     rebuilt by update_news.py every 3h; links would be wiped
@@ -196,12 +231,12 @@ TARGET_PAGES = [
 #   google66d489593949bd4c.html   Search Console verification stub
 #   countdown.html                stand-alone countdown clock, no prose
 DELIBERATELY_UNLINKED = {
-    # Navigational index, not a destination prose would name. It exists because
-    # the Learn menu stopped listing all 40 subject pages and needed somewhere
-    # to send people; it is reached from that menu's hub row, from search, and
-    # from the "where next" blocks on the pages it indexes. There is no natural
-    # sentence on any page that wants an inline link to "topics", and inserting
-    # one would compete with the specific topic link that sentence should carry.
+    # Navigational index, not a destination prose would name. The Learn menu
+    # links to it in place of listing every subject page; it is reached from
+    # that menu's "Browse every topic" row, from search, and from the "where
+    # next" blocks on the pages it indexes. There is no natural sentence on
+    # any page that wants an inline link to "topics", and inserting one would
+    # compete with the specific topic link that sentence should carry.
     "topics.html",
     # Rendered from the Google Calendar feed by tools/sync_calendar.py on
     # every refresh. Links stamped into the cards would be overwritten by
@@ -222,15 +257,23 @@ DELIBERATELY_UNLINKED = {
 
 # Subdirectory pages (per-breach, per-meeting) are auto-discovered rather
 # than listed individually - there are ~100 meeting pages and the set
-# grows as new sessions get added. Subdir pages need a "../" prefix to reach
-# glossary.html; the GLOSSARY_LINK_HREF_PREFIX is computed per-file based
-# on each path's depth (see crosslink_page below).
+# grows as new sessions get added. The how-to guides in howto/ are found the
+# same way. Each pattern is a glob from the repo root, and `*` does not cross
+# a `/`, so "breaches/*.html" does not reach breaches/beginner/. A page in a
+# subdirectory needs a "../" prefix to reach glossary.html;
+# _glossary_prefix_for() below works it out from the page's depth.
 #
 # breaches/beginner/ is left out on purpose. A beginner page links each term
 # by hand at the place it defines the term (its idea cards and "New words in
 # this step" boxes). This script strips every glossary link on a page it
 # visits and re-links first occurrences, which would move those links off
 # the definitions and into the surrounding prose.
+#
+# homelab/ and portfolio/ are left out on purpose too (CLAUDE.md, "A new
+# page subdirectory has to be registered in several places"), so their pages
+# carry no generated glossary links. A new page directory is cross-linked
+# only once a pattern for it is added here: nothing reports a directory this
+# list does not name.
 SUBDIR_PATTERNS = [
     "breaches/*.html",
     "meetings/*.html",
@@ -262,9 +305,9 @@ SKIP_BLOCK_TAGS = (
     "title",
 )
 
-# Default href prefix for glossary cross-links (root-level pages).
-# For pages in subdirectories (e.g. breaches/), we compute "../glossary.html#..."
-# instead - see _glossary_prefix_for() below.
+# The href prefix a root-level page uses. Nothing reads this constant:
+# _glossary_prefix_for() below works out the prefix for every page, root or
+# subdirectory (e.g. "../glossary.html#" under breaches/), from its depth.
 GLOSSARY_LINK_HREF_PREFIX = "glossary.html#"
 
 
@@ -278,9 +321,9 @@ def _glossary_prefix_for(rel_path: str) -> str:
 
 
 def _existing_link_pattern_for(prefix: str) -> re.Pattern[str]:
-    """Strip-existing pattern needs to know which prefix to look for so we
-    can re-link with a possibly different one. Used by unwrap_existing_links
-    when called per-page."""
+    """A pattern matching the glossary links that carry one given href
+    prefix. Nothing in the repo calls it: unwrap_existing_links() strips
+    links at any depth with a single pattern."""
     return re.compile(
         rf'<a\s+class="glossary-link"\s+href="{re.escape(prefix)}[^"]+">([^<]+)</a>',
         re.IGNORECASE,
@@ -291,6 +334,9 @@ def load_glossary_terms() -> tuple[dict[str, str], list[str]]:
     """Parse glossary.html and return:
       - key_to_slug:   lowercased-key -> slug
       - original_keys: original-case spellings (for is_case_sensitive checks)
+
+    A slug is the entry's anchor id (term-iam). A key that two entries derive
+    goes to the <dt> that comes first in the file.
     """
     content = GLOSSARY_FILE.read_text(encoding="utf-8")
     key_to_slug: dict[str, str] = {}
@@ -373,8 +419,9 @@ def mask_skip_zones(content: str) -> tuple[str, list[str]]:
     # 1. HTML comments
     content = re.sub(r"<!--.*?-->", stash, content, flags=re.DOTALL)
 
-    # 2. Block-level skip tags (script, style, code, pre, headings,
-    #    header, footer, nav). DOTALL across multiple lines.
+    # 2. Every tag in SKIP_BLOCK_TAGS, with its contents (head, script,
+    #    style, code, pre, headings, header, footer, nav, button). DOTALL
+    #    across multiple lines.
     for tag in SKIP_BLOCK_TAGS:
         content = re.sub(
             rf"<{tag}(\s[^>]*)?>.*?</{tag}>",
@@ -399,17 +446,20 @@ def mask_skip_zones(content: str) -> tuple[str, list[str]]:
             flags=re.DOTALL | re.IGNORECASE,
         )
 
-    # 2c. Deck lines. tools/build_breach_decks.py, build_howto_decks.py and
+    # 2c. Deck lines: the line on a page that links to its slide deck.
+    #     tools/build_breach_decks.py, build_howto_decks.py and
     #     build_topic_decks.py --stamp write each one whole, and their
     #     --check fails a page whose deck line is not exactly that text, so a
     #     glossary link inside one would fail CI. A deck line opens and closes
     #     on one line, so the match stops at the line's end: a line missing
     #     its </p> is left for --check to report rather than masking prose
-    #     below it. A topic deck's preview panel is a <details> deck line,
-    #     and the deck strips on the topics.html, cloud-security-careers.html,
-    #     cloud-security-how-to.html and breach-timeline.html cards are deck
-    #     lines marked data-topic-hub-deck, data-howto-hub-deck and
-    #     data-breach-hub-deck.
+    #     below it. The slide preview panel of a how-to or topic deck is a
+    #     <details> deck line, and the deck strips on the topics.html,
+    #     cloud-security-careers.html, cloud-security-how-to.html and
+    #     breach-timeline.html cards are deck lines marked
+    #     data-topic-hub-deck, data-howto-hub-deck and data-breach-hub-deck.
+    #     (A beginner deck's own line, data-beginner-deck, sits on a
+    #     breaches/beginner/ page, which this script never visits.)
     content = re.sub(
         r"<(p|details)\b[^>\n]*\bdata-(?:breach|howto|topic)(?:-hub)?-deck\b[^>\n]*>[^\n]*?</\1>",
         stash,
@@ -425,8 +475,9 @@ def mask_skip_zones(content: str) -> tuple[str, list[str]]:
         flags=re.DOTALL | re.IGNORECASE,
     )
 
-    # 4. Any remaining HTML tag (so we never touch attribute values).
-    #    Tags don't get mutated; we only modify text between tags.
+    # 4. Any remaining HTML tag needs no mask. link_text_segments() copies
+    #    every tag through unchanged and links only the text between tags,
+    #    so attribute values are never touched.
 
     return content, placeholders
 
@@ -493,9 +544,9 @@ def _link_chunk(
     patterns and, among matches starting there, the LONGEST. Link it when its
     slug is unlinked; otherwise emit the whole matched span unchanged and skip
     past it. Claiming the full longest span (even when its slug is already
-    linked or denylisted) stops a shorter acronym from grabbing the leftover of
-    a longer term - e.g. linking "SOC" out of an already-linked "SOC 2", or
-    "IAM" out of "IAM Access Analyzer"."""
+    linked) stops a shorter acronym from grabbing the leftover of a longer
+    term: linking "SOC" out of an already-linked "SOC 2", or "IAM" out of
+    "IAM Access Analyzer"."""
     if not text:
         return text
     out: list[str] = []
@@ -575,6 +626,14 @@ def crosslink_text(
     return final, removed, linked_words
 
 
+# Rebuild the glossary links on one page, writing the file only when the
+# result differs. `path` is an absolute path under REPO_ROOT; `patterns` and
+# `key_to_slug` come from build_term_regexes() and load_glossary_terms().
+# Every glossary link on the page is rebuilt, not only the link to one term.
+# Returns the file name, the number of links stripped and written, the words
+# linked, and whether the file changed. main() calls this for every target
+# page; call it directly to relink a few pages and leave the rest of the
+# site alone.
 def crosslink_page(
     path: Path,
     patterns: list[tuple[re.Pattern[str], bool]],
@@ -616,9 +675,9 @@ def main(argv: list[str] | None = None) -> int:
 
     patterns = build_term_regexes(original_keys)
 
-    # Combine the explicit TARGET_PAGES list with any auto-discovered
-    # subdirectory pages (per-breach, per-meeting). Sort discovered pages
-    # for stable ordering across runs.
+    # Combine the explicit TARGET_PAGES list with the subdirectory pages
+    # that SUBDIR_PATTERNS discovers. Sort discovered pages for stable
+    # ordering across runs.
     import glob as _glob
     all_targets = list(TARGET_PAGES)
     for pattern in SUBDIR_PATTERNS:

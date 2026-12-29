@@ -12,6 +12,13 @@ The page is hand-curated and opinionated; we deliberately do NOT touch its
 content. The output is a markdown report meant to be pasted into a tracking
 issue so a human can decide whether to drop, replace, or keep each entry.
 
+check-reading-list-staleness.yml runs this on the first of each month, on
+demand, and on a push to main that changes this file or that workflow. It
+posts the report as the body of a tracking issue labeled
+reading-list-staleness: each run rewrites the open one, or opens a new one
+when it was closed. A run requests the pages and feeds on the list over the
+network and writes nothing but the report.
+
 Usage:
     python3 tools/check_reading_list_staleness.py
     python3 tools/check_reading_list_staleness.py --max-age-days 365
@@ -52,8 +59,9 @@ READING_LIST_PATH = "cloud-security-reading-list.html"
 # papers sections are by nature one-shot links - no feed to check.
 FEED_SECTIONS = ("newsletters", "blogs", "podcasts", "youtube")
 
-# Pretend to be a real browser. A lot of CDNs (Cloudflare in particular) 403
-# anything that smells like a script.
+# A browser-style User-Agent that still names this checker and where it
+# comes from. A lot of CDNs (Cloudflare in particular) 403 a request that
+# carries a script library's default one.
 USER_AGENT = (
     "Mozilla/5.0 (compatible; csoh-staleness-check/1.0; "
     "+https://csoh.org/cloud-security-reading-list.html)"
@@ -85,8 +93,8 @@ FEED_OVERRIDES = {
     "https://www.wiz.io/blog": "https://www.wiz.io/feed/rss.xml",
     "https://awsteele.com/": "https://awsteele.com/feed.xml",
     "https://securitylabs.datadoghq.com/": "https://securitylabs.datadoghq.com/rss/feed.xml",
-    # Resilient Cyber moved off resilientcyber.substack.com to this custom
-    # domain (still Substack-hosted) in mid-2026; the old host 301s here.
+    # Resilient Cyber is published from this custom domain (still
+    # Substack-hosted); resilientcyber.substack.com redirects to it.
     "https://www.resilientcyber.io/": "https://www.resilientcyber.io/feed",
     # GCP threat-intel blog feed lives on the cloudblog.withgoogle.com host; the
     # cloud.google.com/blog/... path returns HTML, not a feed.
@@ -118,8 +126,8 @@ FEED_OVERRIDES = {
     # YouTube intermittently serves a consent/redirect wall to non-browser
     # clients, so the @handle page fetch sporadically yields no <link rel=alternate>
     # ("no feed discovered"). Pin the channel-id Atom feed directly. Every
-    # @handle on the reading list is pinned, so none of them can report
-    # "no feed discovered" again. Re-derive an id from the handle page with:
+    # @handle on the reading list is pinned, so none of them depends on the
+    # handle page. Re-derive an id from the handle page with:
     #   curl -s -A '<browser UA>' https://www.youtube.com/@<handle> \
     #     | grep -o '"externalId":"UC[A-Za-z0-9_-]\{22\}"'
     # The feed endpoint rate-limits rapid repeat requests with a 404, so verify
@@ -288,7 +296,7 @@ def parse_feed_latest(xml_bytes: bytes) -> Optional[dt.datetime]:
 
     date_strings: List[str] = []
 
-    # RSS 2.0 channel/item/pubDate
+    # RSS <item> and Atom <entry>: the first date element of each.
     for item in root.iter():
         if _strip_ns(item.tag) not in ("item", "entry"):
             continue

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Generate the card thumbnails used by the compact grids.
 
-Renders a CSOH-branded 480x320 (3:2) tile per card and writes it to
-../img/thumbs/<slug>.jpg at 2x, i.e. 960x640.
+Renders a CSOH-branded 480x320 (3:2) tile per entry in THUMBS and writes it
+to ../img/thumbs/<slug>.jpg at 3x, i.e. 1440x960. The tile is
+tools/og/thumb-template.html, loaded in headless Chromium through Playwright
+with the entry's icon, accent colour and label in the query string.
+
+Run it by hand after adding or changing an entry. No workflow runs it.
 
 Why this exists separately from generate_og_images.py
 -----------------------------------------------------
@@ -12,14 +16,18 @@ conflated.
 An OG image is a 1200x630 social embed: a big headline, a subtitle, a
 footer, all sized to be read at full width in a Slack or LinkedIn unfurl.
 Compact card grids (topics.html and what-practitioners-think.html)
-render their thumbnail 197-303px wide. An OG card in that slot gives a 6px subtitle and
-a headline that just repeats the <h3> directly beneath it. The homepage no
-longer uses a thumbnail or featured-OG card grid; its first screen is three
-doors and the next session.
+render their thumbnail 197-303px wide. An OG card in that slot gives a 6px
+subtitle and a headline that only repeats the <h3> directly beneath it. The
+role cards on cloud-security-careers.html use these tiles too. The homepage
+shows neither a thumbnail nor an OG card.
 
 A thumbnail at 233px has one job: be recognisable at a glance and say
 which topic this is. So these tiles carry a glyph and one category word,
 and leave the naming to the card's own heading.
+
+A few tiles double as the cover picture of a topic deck (a slide deck made
+from a page) whose page has no hero illustration: EXTRA_PAGES in
+tools/build_topic_decks.py names them.
 
 Usage:
     python3 tools/generate_thumbnails.py
@@ -32,6 +40,9 @@ Needs Playwright with Chromium. Which interpreter has it differs by machine;
 After running, regenerate the WebP siblings and re-stamp SRI:
     python3 tools/generate_webp.py img/thumbs
     python3 update_sri.py
+
+update_sri.py reads only the stylesheets and scripts in its ASSETS list, so
+it has something to stamp only when the new card came with a CSS or JS edit.
 """
 
 from __future__ import annotations
@@ -53,15 +64,20 @@ OUT_DIR = REPO_ROOT / "img" / "thumbs"
 # author to instead of one that falls out of a crop.
 THUMB_VIEWPORT = {"width": 480, "height": 320}
 # 3x, not 2x. The compact grid collapses to a single column below 768px, and
-# in the ~600-768px band that makes the tile ~613 CSS px wide - 1226 device px
+# in the ~600-768px band that makes the tile ~613 CSS px wide: 1226 device px
 # on a retina screen, which a 960px asset would have to upscale. 1440x960
-# covers it and still lands around 50KB, well under the ~121KB OG cards these
-# replaced.
+# covers it and each tile still comes to under 50KB, well under the weight
+# of a 1200x630 OG card.
 SCALE = 3
 
 # (slug, icon, accent, label)
 #
-# The accent is what separates 23 tiles from each other at thumbnail size, so
+# The slug is the output file name. The icon names a glyph in the ICONS map
+# in tools/og/thumb-template.html; a name that is not in the map draws the
+# cloud-check glyph and reports nothing, so look at the JPG after adding one.
+# The label is the one category word printed on the tile.
+#
+# The accent is what separates one tile from the next at thumbnail size, so
 # neighbours in the grid should not share one. Provider accents echo each
 # vendor's own brand hue; the rest are chosen to stay distinct from their
 # immediate neighbours in the layout. Every one of these clears 4.5:1 against
@@ -71,7 +87,8 @@ SCALE = 3
 # point the card's <img> at img/thumbs/<slug>.jpg with class
 # "resource-preview resource-preview--thumb".
 THUMBS = [
-    # ── Topic tiles (used by digest / card grids; homepage no longer embeds them)
+    # ── Topic tiles. The ones down to cspm-vs-cnapp are on topics.html (see
+    # its block below).
     ("what-is-cloud-security",     "cloud-check",     "#38bdf8", "Start here"),
     ("shared-responsibility",      "split-panel",     "#2dd4bf", "Foundations"),
     ("aws-security",               "layers",          "#ff9d2e", "AWS"),
@@ -84,6 +101,11 @@ THUMBS = [
     # thumbnail is supposed to remove.
     ("cspm-vs-cnapp",              "panels",          "#34d399", "Compare"),
 
+    # No page's markup names the tiles in this group. "careers" is the one
+    # in use: it is the deck cover for some of the career pages (EXTRA_PAGES
+    # in tools/build_topic_decks.py). A run with no --slugs still renders
+    # them all. `git grep -F "img/thumbs/<slug>."` shows whether one is in
+    # use.
     ("labs",                       "flask",           "#4ade80", "Labs"),
     ("tools",                      "wrench",          "#fbbf24", "Tools"),
     ("certifications",             "award",           "#facc15", "Certs"),
@@ -152,7 +174,8 @@ THUMBS = [
     ("cnapp-vs-xdr",               "crosshair",       "#f472b6", "XDR"),
 
     # Deck covers for pages with no hero illustration and no topics.html
-    # card (EXTRA_PAGES in tools/build_topic_decks.py).
+    # card (EXTRA_PAGES in tools/build_topic_decks.py). "careers", above, is
+    # one more.
     ("how-csoh-org-is-secured",    "shield-keyhole",  "#4ade80", "This site"),
     ("breach-lessons",             "links",           "#fb7185", "Lessons"),
     ("breach-year-in-review",      "scroll",          "#fb923c", "Year in review"),

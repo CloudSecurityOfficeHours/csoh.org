@@ -3,6 +3,22 @@
 Stamp a stable `id` onto every resource card on the card-list pages, so a
 search result can deep link to the card itself.
 
+The card-list pages are CARD_PAGES in build_search_index.py: the
+resources-<category>.html pages, ctfs.html, conferences.html and
+threat-research.html. A card is an <a class="card-link"> around a
+<div class="resource-card">. The id goes on the <a>, as
+id="card-<slug of the card's title>", and nothing else on the page changes.
+
+Who runs it
+-----------
+  - validate-html.yml runs `--check` on every pull request, so a card
+    without a current id fails the pull request.
+  - What adds a card for a resource stamps it too: submit_resource.py, and
+    the resource-suggestion-pr.yml and update-resources.yml workflows.
+    submit_ctf.py does not, so run this by hand after it.
+  - tools/docs_review.py and the local site editor (tools/site_editor/) run
+    `--check` among their gates.
+
 Why this exists
 ---------------
 build_search_index.py emits one search doc per card. A card with no id of its
@@ -24,6 +40,9 @@ the result, it does not break it. `--check` is the gate that says so out loud.
 Usage:
     python3 tools/stamp_card_ids.py            # stamp in place
     python3 tools/stamp_card_ids.py --check    # exit 1 if anything is unstamped
+
+--check writes nothing. A card counts as unstamped when it has no id, or an
+id other than the one its title gives.
 
 Idempotent: a second run changes nothing.
 """

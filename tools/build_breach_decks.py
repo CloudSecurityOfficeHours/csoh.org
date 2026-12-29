@@ -1,12 +1,73 @@
 #!/usr/bin/env python3
 """
-Parse the plain-text slide outlines in tools/decks/breaches/ and enforce the
-breach deck style limits.
+Check and build the slide deck of each breach kill chain page, and link the
+published decks from the site.
 
-Each breach kill chain page in breaches/ can have a slide deck written as an
-outline. This module reads an outline into a BDeck and reports every
-style-limit breach as a finding. It uses the standard library only, so the
-checks run in CI without python-pptx; the renderer lives in a separate module.
+A kill chain page (breaches/<slug>.html) retells one breach as numbered
+stages, grouped under attack phases (Initial Access, Credential Access and
+so on) and tagged with MITRE ATT&CK technique ids. Each page can have a
+slide deck, written as a plain-text outline in
+tools/decks/breaches/<slug>.deck. This tool reads an outline into a BDeck,
+reports as findings every style limit it breaks and everything it says that
+its page does not, and renders it to a .pptx. A person uploads that file to
+Google Slides and shares it; this tool then records the published deck and
+writes the links to it into the site. tools/DECKS_README.md describes the
+whole system, including the upload and review steps no tool does.
+
+Usage, in the order a deck goes through the modes:
+
+    python3 tools/build_breach_decks.py --check
+        The gate. Reads every outline, every breach page and the mapping of
+        published decks, and prints one finding per problem: an outline
+        that does not parse, breaks a style limit or says something its
+        page does not; a malformed mapping entry; a page or a
+        breach-timeline.html card whose deck links are not the ones --stamp
+        writes. Exits 1 on any finding, and when it finds no outlines or no
+        pages to read. Writes nothing.
+    python3 tools/build_breach_decks.py --build SLUG [SLUG ...]
+        Render the named outlines to tools/decks/breaches/build/<slug>.pptx
+        (git-ignored) and verify each saved file. An outline with any
+        --check finding is refused. Needs python-pptx.
+    python3 tools/build_breach_decks.py --record SLUG PRES_ID
+        Once the deck is public on Google Slides: write its presentation
+        id, the outline and page hashes and today's date into the mapping,
+        then stamp as --stamp does. An outline with any --check finding is
+        refused and nothing is written.
+    python3 tools/build_breach_decks.py --stamp
+        Rewrite the deck links from the mapping: the deck line on each
+        breach page and the deck strip on each breach-timeline.html card.
+        It plans every file first and writes none when one cannot be
+        stamped.
+    python3 tools/build_breach_decks.py --stale [--published-only]
+        List each published deck whose outline or page changed since
+        --record, and each outline never published (--published-only
+        leaves those out). Exits 0 whether or not a deck is stale.
+    python3 tools/build_breach_decks.py --status
+        List each breach page with whether it has an outline and a
+        published deck.
+    python3 tools/build_breach_decks.py --self-test
+    python3 tools/build_breach_decks.py --self-test-render
+        Run the built-in cases, which plant defects and assert that each is
+        reported. --self-test-render runs the renderer's cases and needs
+        python-pptx.
+
+.github/workflows/validate-html.yml runs --self-test and --check and fails
+on either. It also runs --stale --published-only, as a step that reports each
+stale deck as a warning and never fails.
+
+Tools to run around this one when a deck is published or re-published:
+
+- The chain's card has to be on breach-timeline.html already (its place in
+  the card order and in the index is tools/sync_breach_timeline_index.py's):
+  --check fails a published chain with no card to carry its strip.
+- After --record, run tools/build_deck_notes.py --build. It makes the PDF
+  with speaker notes under slides/ and lists it in tools/decks/notes.json.
+  Then run --stamp. The deck links name that PDF only once notes.json lists
+  it under the deck's presentation id, so for a deck recorded under a new id
+  the stamp --record made offers the slides alone, and --check fails until
+  the links are rewritten.
+- Then run tools/sync_breach_deck_index.py, which rewrites the deck list on
+  breach-kill-chain-decks.html from the mapping, and --check last.
 
 Outline format:
 
@@ -44,34 +105,35 @@ Publishing machinery mirrors tools/build_howto_decks.py. The mapping
 tools/decks/breaches/published.json holds, per slug, the Google Slides id,
 the outline hash, the hash of the page's <main> text and the publish date. A
 deck is stale when its outline or its page changed since it was recorded.
---stamp writes each mapped page's one deck line (data-breach-deck) right
-after the last pm-link line in inc-header, and each breach-timeline.html
-card's deck strip. The strip reads both this mapping and the beginner decks'
-(tools/decks/beginner/published.json, read from disk): where a chain's
-beginner deck is published it leads the strip and the technical deck's PDF
-follows. build_beginner_decks.py writes the strip through the same
-timeline_plan, so either tool's --stamp or --record leaves it the same.
+--stamp writes each mapped page's one deck line (a <p> carrying
+data-breach-deck) right after the last pm-link line in inc-header: the
+header block at the top of a kill chain page, where each pm-link is a link
+to a post-mortem or other source. It also writes each breach-timeline.html
+card's deck strip, two lines carrying data-breach-hub-deck: the deck's links,
+then a closed slide preview. The strip reads both this mapping and the
+beginner decks' (tools/decks/beginner/published.json, read from disk): where
+a chain's beginner deck is published it leads the strip and the technical
+deck's PDF follows. build_beginner_decks.py writes the strip through the
+same timeline_plan, so either tool's --stamp or --record leaves it the same.
+
+A published deck can be downloaded as two PDFs. The slides-only one is
+Google's own export of the public deck. The one with speaker notes is a file
+under slides/, built by tools/build_deck_notes.py. The deck line and the
+strip link it when tools/decks/notes.json lists a PDF made from the
+presentation id in the mapping (deck_notes.notes_link), and offer the slides
+alone when it does not.
 
 --build renders an outline to tools/decks/breaches/build/<slug>.pptx with
 tools/breach_deck_render.py, the one breach deck module that imports
 python-pptx. This tool imports the renderer only on the --build and
 --self-test-render paths, so --check and --self-test run without python-pptx.
 
-The machinery is shared with tools/build_topic_decks.py through DeckKind:
-every function that reads a kind-specific value (where outlines, pages and
-the mapping live, the header keys, layouts and control lines, the slide and
-notes limits, the deck line, the page gate, the renderer) takes a `kind`,
-which defaults to BREACH. A function both kinds need lives here once.
-
-Usage:
-    python3 tools/build_breach_decks.py --self-test
-    python3 tools/build_breach_decks.py --check
-    python3 tools/build_breach_decks.py --build SLUG [SLUG ...]
-    python3 tools/build_breach_decks.py --self-test-render
-    python3 tools/build_breach_decks.py --stale [--published-only]
-    python3 tools/build_breach_decks.py --status
-    python3 tools/build_breach_decks.py --stamp
-    python3 tools/build_breach_decks.py --record SLUG PRES_ID
+The machinery is shared with tools/build_topic_decks.py and
+tools/build_beginner_decks.py through DeckKind: every function that reads a
+kind-specific value (where outlines, pages and the mapping live, the header
+keys, layouts and control lines, the slide and notes limits, the deck line,
+the page gate, the renderer) takes a `kind`, which defaults to BREACH. A
+function every kind needs lives here once.
 """
 
 from __future__ import annotations
@@ -167,8 +229,8 @@ class LayoutSpec:
     max_field_words: int = MAX_FIELD_WORDS
 
 
-# Every layout either kind can use; a DeckKind's `layouts` says which of
-# them its outlines may name.
+# Every layout any kind can use; a DeckKind's `layouts` says which of them
+# its outlines may name.
 LAYOUTS: dict[str, LayoutSpec] = {
     "text": LayoutSpec({}, "required"),
     "stats": LayoutSpec({"stat": (2, 4, 3, 3)}, "optional"),
@@ -281,9 +343,11 @@ class BDeck:
 
 @dataclass(frozen=True)
 class DeckKind:
-    """What differs between the deck families that share this builder.
-    Paths are relative to the repository root and resolve against ROOT when
-    used, so _set_root moves every kind's paths together."""
+    """What differs between the deck families that share this builder:
+    BREACH below, TOPIC in build_topic_decks.py and BEGINNER in
+    build_beginner_decks.py. Paths are relative to the repository root and
+    resolve against ROOT when used, so _set_root moves every kind's paths
+    together."""
 
     name: str
     outline_dir: Path
@@ -338,14 +402,13 @@ class DeckKind:
     extra_markup_dropped: Callable[[str, str], str] | None = None
 
 
-# The callables name functions defined further down; a lambda reads the name
-# when it is called, so BREACH can be the default of every function below.
 # The breach timeline: each kill chain card whose chain has a published deck
 # ends, after its link, with the deck's links and a closed slide preview. The
 # preview is titled with the incident's name, the card title's part before
 # " - ". Where the chain's beginner deck is published it leads the strip (its
 # PDF, copy and preview) and the technical deck's PDF follows; see
-# timeline_plan.
+# timeline_plan. Each deck's PDF link is followed by its PDF with speaker
+# notes when tools/decks/notes.json lists one.
 BREACH_HUB = CardHub(
     page="breach-timeline.html",
     attr="data-breach-hub-deck",
@@ -360,6 +423,9 @@ BREACH_HUB = CardHub(
     lead_word="beginner",
 )
 
+# The breach kind. Its callables name functions defined further down; a
+# lambda reads the name when it is called, so BREACH can be the default of
+# every function below.
 BREACH = DeckKind(
     name="breach",
     outline_dir=Path("tools") / "decks" / "breaches",
@@ -915,7 +981,8 @@ def _main_html(html: str) -> str:
 
 
 def main_text(html: str) -> str:
-    """The page's <main> as plain text, with every deck line removed."""
+    """The page's <main> as plain text, with every deck line, the page
+    finder and the attack map removed."""
     return _strip_tags(_main_html(html))
 
 
@@ -935,8 +1002,10 @@ READING_LEVEL_RE = re.compile(
 
 
 def page_sha256(html: str) -> str:
-    """Hash of the page's <main> text, without its deck line, its pager or
-    its reading-level switch."""
+    """Hash of the page's <main> text, without its deck line, page finder,
+    attack map, pager or reading-level switch. A deck restates none of
+    them, so stamping a deck line, a new neighbour in the pager or a
+    rewritten finder or map never makes a published deck stale."""
     html = READING_LEVEL_RE.sub("", PAGER_RE.sub("", html))
     return hashlib.sha256(main_text(html).encode("utf-8")).hexdigest()
 
@@ -1257,6 +1326,10 @@ HEADER_OPEN_RE = re.compile(r'^([ \t]*)<div\b[^>\n]*\bclass="inc-header"[^>\n]*>
 PM_LINK_RE = re.compile(r'^([ \t]*)<a class="pm-link"[^\n]*</a>[ \t]*$')
 
 
+# The deck line --stamp writes on a page: the PDF, a link that makes an
+# editable copy, and the licence. When the deck's PDF with speaker notes is
+# listed (deck_notes.notes_link) the PDF is offered both ways, "slides only"
+# and "with speaker notes"; otherwise it is the one "download the PDF" link.
 def deck_line_html(pres_id: str, indent: str = PM_INDENT, kind: DeckKind = BREACH) -> str:
     base = f"https://docs.google.com/presentation/d/{pres_id}"
     ext = 'target="_blank" rel="noopener noreferrer"'
@@ -1504,7 +1577,8 @@ def mapping_findings(mapping: dict, outlines: set[str], pages: set[str], kind: D
 
 
 # ---------------------------------------------------------------------------
-# Modes: check, stale, status, stamp, record.
+# Modes: check, stale, status, stamp, record, build. run_mode, at the foot of
+# the file, calls one of these for the flag given, with the tool's kind.
 # ---------------------------------------------------------------------------
 
 
@@ -1551,6 +1625,13 @@ def outline_findings(path: Path, kind: DeckKind = BREACH) -> list[str]:
         return findings
 
 
+# --check. Prints every finding, then a summary line, and returns 1 when
+# there is any: what outline_findings reports for each outline, what
+# mapping_findings reports for the mapping, a page whose deck line disagrees
+# with the mapping (link_findings), and what the kind's extra_findings
+# reports (for breach and beginner decks, a breach-timeline.html card whose
+# strip is not the one --stamp writes). It also returns 1, saying nothing
+# was checked, when there are no outlines or no pages. Writes nothing.
 def check_all(kind: DeckKind = BREACH) -> int:
     problem = tree_problem(kind)
     if problem:
@@ -1637,6 +1718,9 @@ def stale_report(published_only: bool = False, kind: DeckKind = BREACH) -> int:
     return 0
 
 
+# --status. One line per page the kind gates, saying whether it has an
+# outline and whether its deck is in the mapping. It judges nothing: it
+# returns 1 only when the outlines, the pages or the mapping cannot be read.
 def status_report(kind: DeckKind = BREACH) -> int:
     problem = tree_problem(kind)
     if problem:
@@ -1704,6 +1788,10 @@ def _write_stamps(mapping: dict, label: str, save: bool, kind: DeckKind = BREACH
     return 0
 
 
+# --stamp. Rewrites the deck links from the mapping as it stands and leaves
+# the mapping alone: the deck line on every page the kind gates, and the
+# files the kind's extra_plan covers (for breach and beginner decks, the
+# strips on breach-timeline.html). _write_stamps makes it all or nothing.
 def stamp_all(kind: DeckKind = BREACH) -> int:
     problem = tree_problem(kind)
     if problem:
@@ -1716,6 +1804,14 @@ def stamp_all(kind: DeckKind = BREACH) -> int:
     return _write_stamps(mapping, "stamp", save=False, kind=kind)
 
 
+# --record SLUG PRES_ID, run once the deck is public. Adds or replaces the
+# slug's mapping entry (the presentation id, the outline's hash, the kind's
+# page state and today's date), saves the mapping and stamps as --stamp does.
+# It refuses, writing nothing, when the slug has no outline, the id is not
+# shaped like a Google Slides id, the outline has a finding --check would
+# report, or _write_stamps finds a problem in the mapping or a file it cannot
+# stamp. Nothing here contacts Google: that PRES_ID is the right deck, and
+# that it is shared, is for the person recording it to confirm.
 def record(slug: str, pres_id: str, kind: DeckKind = BREACH) -> int:
     problem = tree_problem(kind)
     if problem:
@@ -2286,8 +2382,9 @@ def _case_numbers_dotted(tmp: Path) -> None:
     assert number_tokens("from 192.168.1.1 to 10.0.0.0/8.") == {"192.168.1.1", "10.0.0.0/8"}
     assert number_tokens("Python 3.11.4, then 8.4.27/8.4.28") == {"3.11.4", "8.4.27", "8.4.28"}
     assert number_tokens("host 010.0.0.1") == {"010.0.0.1"}
-    # Controls: decimals, grouped figures and dates read as before, and a
-    # dotted run inside a word is still not a number.
+    # Controls: a decimal stays one number, a grouped figure loses its commas
+    # and a date reads as its parts, and a dotted run inside a word is not a
+    # number.
     assert number_tokens("1.4 billion, 1,500+, 2026-11-20, 11/20/2026") == {
         "1.4", "1500", "2026", "11", "20"
     }
@@ -2383,8 +2480,8 @@ def _case_phase_checked(tmp: Path) -> None:
     )
     assert phase_name("🛠️  Response") == "Response"
     assert phase_name("Credential Access: The Metadata Service") == CA
-    # The real pilot passes --check; here a slide's phase must name its stage's
-    # label, with or without a subtitle.
+    # A slide's phase must name its stage's label, with or without a
+    # subtitle.
     assert _gate(*STAGE_LINES) == []
     with_subtitle = list(STAGE_LINES)
     with_subtitle[2] = "phase: Credential Access: The Metadata Service"
@@ -3236,8 +3333,8 @@ def _case_hub_strip_lead_only(tmp: Path) -> None:
 
 
 def _case_hub_strip_own_only_unchanged(tmp: Path) -> None:
-    """With no lead deck for a card, its strip is the one the timeline has
-    always carried, whether lead is left out, None, empty or names another
+    """With no lead deck for a card, its strip is its own deck's alone (the
+    `today` below), whether lead is left out, None, empty or names another
     card."""
     plain = _tl_cards()
     m = {"aa": {"id": ID_A}}
@@ -3258,8 +3355,8 @@ def _case_hub_stamp_idempotent_with_lead(tmp: Path) -> None:
     once = BREACH_HUB.stamp(plain, m, lead=lead)
     assert BREACH_HUB.stamp(once, m, lead=lead) == once
     assert BREACH_HUB.findings(once, m, lead=lead) == []
-    # Without the lead deck the strip goes back to today's; without both
-    # decks the card goes back to plain.
+    # Without the lead deck the strip is the card's own deck alone; without
+    # both decks the card is plain.
     assert BREACH_HUB.stamp(once, m) == BREACH_HUB.stamp(plain, m)
     assert BREACH_HUB.stamp(once, {}) == plain
     lead_only = BREACH_HUB.stamp(plain, {}, lead=lead)
@@ -3320,7 +3417,8 @@ def _case_timeline_reads_beginner_mapping(tmp: Path) -> None:
         assert rc == 1 and "tools/decks/beginner/published.json" in out and _snapshot(tmp) == before, out
         rc, out = _capture(check_all, BREACH)
         assert rc == 1 and "tools/decks/beginner/published.json" in out, out
-        # Control: with no beginner mapping the strip is today's again.
+        # Control: with no beginner mapping the strip is the technical
+        # deck's alone.
         beginner.unlink()
         assert beginner_mapping() == ({}, None)
         rc, out = _capture(stamp_all, BREACH)
@@ -3539,7 +3637,9 @@ def _rslide(heading: str, layout: str = "text", **kw) -> BSlide:
 
 
 def _render_sample() -> BDeck:
-    """A deck using every layout Task 4 renders, each near its fullest."""
+    """A deck of stats, stage, background, text, question, answer, checklist
+    and links slides, each near its fullest. _diagram_sample covers the
+    diagram layouts, and _case_stage_group_render the stage-group one."""
     slides = [
         _rslide("At a glance", "stats", items={"stat": [
             ["200+", "organizations targeted", "in at least 14 countries over 11 days"],
@@ -4119,8 +4219,9 @@ def _matrix_marks(slide) -> set[tuple[str, str]]:
 def _case_render_diagrams(tmp: Path) -> None:
     import breach_deck_render as r
 
-    # Every breach layout has a renderer here; topic_deck_render.py registers
-    # the renderers of the layouts only topic decks take (figure, list).
+    # Every breach layout has a renderer here. topic_deck_render.py and
+    # beginner_deck_render.py add the renderers of the layouts only their
+    # decks take to their own RENDERERS.
     assert set(r.RENDERERS) == BREACH.layouts, set(r.RENDERERS) ^ BREACH.layouts
     deck = _diagram_sample()
     assert tuple(s.layout for s in deck.slides) == DIAGRAMS
@@ -4667,7 +4768,7 @@ def _case_timeline_lines_measured(tmp: Path) -> None:
 
     # Advance widths of whole labels, in thousandths of an em, as a browser
     # canvas measures them in Source Sans 3 Bold (fonts/source-sans-3-700.woff2)
-    # and Arial Bold. Google Slides wrapped "September 2026" at six to a row.
+    # and Arial Bold. Google Slides wraps "September 2026" at six to a row.
     em = {"September 2026": (7162, 7671), "October 13": (4807, 5224)}
     pt = r.LOOK["diagram_pt"]
     line = r._line_h(pt)
@@ -4728,8 +4829,8 @@ def _case_heading_lines_measured(tmp: Path) -> None:
 
     # Whole headings in thousandths of an em, as a browser canvas measures
     # them in Space Grotesk Bold (fonts/space-grotesk-700.woff2) with
-    # kerning. Google Slides wrapped the first at 36 pt across the 12.1 in
-    # heading box, kept the second on one line there, and kept the third on
+    # kerning. Google Slides wraps the first at 36 pt across the 12.1 in
+    # heading box, keeps the second on one line there, and keeps the third on
     # one line at 32 pt beside a stage tile. The last is this wide in a
     # browser's default shaping, whose forms around "tt" its pairs miss.
     wraps = "ignore_changes can quietly unmanage a resource"
@@ -4803,8 +4904,8 @@ def _case_unbroken_words_refused(tmp: Path) -> None:
 
     # Advance widths, in thousandths of an em, as a browser canvas measures
     # them in Source Sans 3 and in Arial, at the weight each is set in here
-    # (the flow title bold, the others regular). Google Slides broke
-    # "color-picker-universal" in a six-to-a-row timeline label.
+    # (the flow title bold, the others regular). Google Slides breaks
+    # "color-picker-universal" mid-word in a six-to-a-row timeline label.
     em = {"color-picker-universal": (9089, 9503), "Chainalysis": (4722, 5113),
           "BLOODALCHEMY": (7226, 8555)}
     sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
@@ -4838,8 +4939,8 @@ def _case_unbroken_words_refused(tmp: Path) -> None:
     caption.slides[0].paragraphs = [sha * 2]
     refused(caption, "c.deck:5", sha * 2)
 
-    # Flow box: the pilot's "BLOODALCHEMY" fits a step four to a row;
-    # twice as long does not.
+    # Flow box: "BLOODALCHEMY", a title from the vapor-panda-artex deck, fits
+    # a step four to a row; twice as long does not.
     def steps(title: str) -> BDeck:
         return _one_slide("Chain", "flow", "fl.deck:7",
                           step=[[f"0{i}", "Execution", title, "T1059"] for i in range(1, 5)])

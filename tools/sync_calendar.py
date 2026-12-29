@@ -54,12 +54,17 @@ Usage
     python3 tools/sync_calendar.py                 # fetch, render, write if changed
     python3 tools/sync_calendar.py --check         # exit 1 if the page is stale
     python3 tools/sync_calendar.py --ics FILE      # render from a saved feed
+    python3 tools/sync_calendar.py --now 2026-12-01T09:00:00-08:00   # render as of another instant
+    python3 tools/sync_calendar.py --limit 6       # this many occurrences, for one run
     python3 tools/sync_calendar.py --self-test     # prove the parser and scrubber
 
 --check is not wired into CI on purpose, for the same reason as
 sync_next_session.py: the page goes stale every Friday on its own, with no
-commit to blame. Freshness comes from update-calendar.yml running this on a
-schedule and opening a PR when the output moved.
+commit to blame. Freshness comes from update-calendar.yml running this every
+6 hours and opening a PR when the output moved. When calendar.html is the only
+file in the PR, the workflow approves it and turns on auto-merge.
+
+--self-test runs in update-calendar.yml before every render, and in lint.yml.
 """
 
 from __future__ import annotations
@@ -712,9 +717,10 @@ def render_card(occ: Occurrence, used_ids: set[str]) -> str:
 
     parts = [
         # The date is the title because it is what tells one card from the
-        # next; the time sits directly under it. Still an <h3>, because main.js
-        # reads every .resource-card's h3 for its icon pass and throws on a card
-        # without one.
+        # next; the time sits directly under it. Still an <h3>, because the
+        # icon pass in main.js reads a .resource-card's h3 and throws on a card
+        # without one. That pass skips a card that already has an icon tile,
+        # as these do, so the h3 guards the case where the tile is dropped.
         #
         # The icon tile is written here rather than left to main.js, so it can
         # show the day of the month (main.js skips a card that already has

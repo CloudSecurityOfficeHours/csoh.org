@@ -10,9 +10,16 @@ Because the site is static and hand-maintained, those concrete dates rot: the
 moment an edition's start date slips into the past, the card advertises a
 "Next" date that has already happened, which reads as neglect. This checker is
 the self-policing half of that trade-off. It scans conferences.html, pairs each
-`data-next-date` with its card's <h3> title, and - if any confirmed date is in
-the past - writes a short markdown report meant to be pasted into a tracking
-issue. It never edits the site.
+`data-next-date` with its card's <h3> title, and writes a short markdown
+report. Its Status line reads STALE when a confirmed date is in the past, or
+for the second kind of rot described below, and OK otherwise. It never edits
+the site.
+
+check-conference-staleness.yml runs it on the first of each month, on demand,
+and on a push to main that changes this file or that workflow. The workflow
+keeps one tracking issue, labeled conference-staleness: it opens or refreshes
+the issue with the report while the Status line reads STALE, and closes it
+once the line reads OK.
 
 TBA entries are not stale (nothing to rot), but they are listed separately as a
 gentle reminder to fill them in once the organizer announces dates.

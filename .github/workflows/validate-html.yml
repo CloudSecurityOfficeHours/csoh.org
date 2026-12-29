@@ -1,9 +1,17 @@
 # =============================================================================
 # Validate HTML
 # -----------------------------------------------------------------------------
-# The pull request gate for the site's pages. Every step whose name starts
-# with Reject, Require, Validate, Check or Assert is blocking. The steps named
-# "Report ..." only warn.
+# The pull request gate for the site's pages: the W3C HTML checker, plus the
+# repo's own page checks from tools/, one step each (a "gate" is a check that
+# fails the run when it finds a problem). It runs on every pull request, on a
+# push to main that touches a file listed under `paths:`, every Monday, and by
+# hand (§1). It reads the repository and never changes it; when a pull request
+# run fails it posts a comment on that pull request. To run a gate on your own
+# machine, copy the `python3 tools/...` line from its step and run it from the
+# repo root.
+#
+# Every step whose name starts with Reject, Refuse, Require, Validate, Check,
+# Assert or Self-test is blocking. The steps named "Report ..." only warn.
 #
 # The gates fall into four groups:
 #
@@ -15,14 +23,20 @@
 #       (the whole block is ignored), and HTML5 errors from the W3C checker.
 #
 #   Generated content is current
-#     - Nav and footer, counts, card ids, FAQ and glossary JSON-LD, deck
-#       links, indexes, recap links. Each has a tool that owns it; the gate
-#       runs that tool with --check and fails if it would change anything.
+#     - Nav and footer, card ids, code-block language stamps, FAQ and glossary
+#       JSON-LD, glossary usage lists, recap links, slide deck links and
+#       their notes PDFs. For the breach kill chains (a kill chain is one
+#       breach told step by step, on its own page in breaches/): the
+#       indexes, attack maps, hub links and registration. Each has a tool
+#       that owns it; the gate runs that tool with --check and fails if it
+#       would change anything.
 #
 #   Whole-site invariants
-#     - Glossary cross-linking covers every page, glossary anchors resolve,
-#       dates on a page agree with its JSON-LD, the README names every page
-#       and every Markdown link resolves.
+#     - Every root page is glossary cross-linked or listed as deliberately
+#       left out, glossary anchors resolve, dates on a page agree with its
+#       JSON-LD, every page loads theme.js, the docs that list the repository
+#       (README.md, ARCHITECTURE.md, tools/README.md) name every root page
+#       and every tool, and every Markdown link resolves.
 #
 #   Content safety
 #     - No private chat invite links, no publish dates in the future.
@@ -50,33 +64,37 @@ name: Validate HTML
 on:
   # `pull_request` fires when someone opens or updates a PR.
   #
-  # THERE IS DELIBERATELY NO `paths:` FILTER HERE, and putting one back would
-  # break more than it saves. This job is a REQUIRED STATUS CHECK on `main`, and
-  # a required check is satisfied only by a check run that actually reports. A
+  # THERE IS DELIBERATELY NO `paths:` FILTER HERE (a list of file patterns that
+  # limits a trigger to changes touching a matching file), and adding one would
+  # break more than it saves. This job is a REQUIRED STATUS CHECK on `main`:
+  # the branch's rules hold a pull request until this check reports success. A
+  # required check is satisfied only by a check run that actually reports. A
   # workflow that `paths:` filters out never starts, so it produces no check run
   # at all, so the requirement is never met and the pull request is blocked
   # forever waiting for a result that cannot arrive: every PR touching only
   # Python, YAML, or docs would hang.
   #
   # The filtering still happens, just one level down. The "Detect HTML changes"
-  # step below works out whether this PR touches any .html, and the expensive
-  # steps are gated on its output. So a non-HTML PR still gets a green
-  # `validate-html` check in a couple of seconds, having run only the two
-  # whole-repo invariant checks (~0.8s together) and skipped the rest.
+  # step below works out whether this PR touches any .html, and the three steps
+  # that read nothing but HTML (SVG dimensions, JSON-LD and the HTML5 checker)
+  # are gated on its output. So a non-HTML PR still gets its `validate-html`
+  # check run: every whole-repo gate runs, and those three are skipped.
   #
   # The `push:` trigger below keeps its `paths:` filter, because nothing depends
   # on a push producing a check run.
   pull_request:
   # `push` fires when commits land on a branch. `branches:` limits it to
-  # `main`, and `paths:` again limits which pushes matter - so both conditions
-  # must hold for this trigger to fire. This catches direct commits to main
-  # that bypass the PR flow, so we don't have to wait for the weekly cron.
+  # `main`, and `paths:` limits it to pushes that change a matching file, so
+  # both conditions must hold for this trigger to fire. This catches direct
+  # commits to main that bypass the PR flow, so we don't have to wait for the
+  # weekly cron.
   #
-  # The list is not only '**.html'. Two of the steps below check whole-repo
-  # invariants that a pure-Python change can break with no HTML in the diff:
-  # dropping a page from TARGET_PAGES, or editing the glossary parser or the
-  # UNREACHABLE map. Anything a step here reads has to be able to trigger the
-  # step.
+  # The list is not only '**.html'. Most of the steps below check whole-repo
+  # invariants that a change to a tool or a data file can break with no HTML
+  # in the diff: dropping a page from TARGET_PAGES in crosslink_pages.py, say,
+  # or editing the glossary parser. So the rule for this list is that anything
+  # a step here reads has to be able to trigger the step. A new gate adds its
+  # tool, and every file that tool reads, below.
   push:
     branches:
       - main
@@ -90,6 +108,9 @@ on:
       - 'tools/check_crosslink_coverage.py'
       - 'tools/check_glossary_coverage.py'
       - 'tools/check_docs_consistency.py'
+      # The rules on what the weekly documentation review may change, and the
+      # style-edit checker those rules import. The "Self-test the
+      # documentation review rules" step loads both.
       - 'tools/docs_review.py'
       - 'tools/deai_segments.py'
       - 'tools/check_readme_coverage.py'
@@ -117,13 +138,17 @@ on:
       # breach deck builder above.
       - 'tools/build_topic_decks.py'
       # The beginner deck gate reads its outlines (under tools/decks/**) and the
-      # beginner pages (covered by `**.html`) with this tool and its renderer,
-      # on top of the breach deck builder above.
+      # beginner pages (covered by `**.html`) with this tool, on top of the
+      # breach and topic deck builders above. Its renderer is listed with it,
+      # though the gate does not load it: the tool imports the renderer only
+      # for --build and --self-test-render.
       - 'tools/build_beginner_decks.py'
       - 'tools/beginner_deck_render.py'
       - 'tools/decks/**'
-      # The notes PDF gate compares the PDFs under slides/ with the deck
-      # mappings above, and every deck tool writes its links through it.
+      # The notes PDF gate (build_deck_notes.py) compares the PDFs under
+      # slides/ with the deck mappings above. deck_notes.py is the module it
+      # shares with the deck tools, which write each deck's notes link through
+      # it.
       - 'tools/build_deck_notes.py'
       - 'tools/deck_notes.py'
       - 'slides/**'
@@ -194,8 +219,9 @@ on:
 # -----------------------------------------------------------------------------
 # §2 - Permissions (matches "Anatomy / §2" on github-actions.html)
 # What this workflow is allowed to do.
-# `contents: read` = can read repo files. `pull-requests: write` = can post
-# review comments. Read-only on the codebase - safer than the default.
+# `contents: read` = can read repo files. `pull-requests: write` = can comment
+# on a pull request, which the last step does when a gate fails. Read-only on
+# the codebase, which is safer than the default.
 # -----------------------------------------------------------------------------
 permissions:
   contents: read
@@ -222,8 +248,10 @@ concurrency:
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
 # Each job runs on its own fresh VM ("runner"). Steps inside a job share
-# the same filesystem and run in order; a failed step fails the whole job
-# unless the step is marked `if: always()` or `continue-on-error: true`.
+# the same filesystem and run in order. When a step fails, the job fails and
+# the steps after it are skipped, unless a later step's `if:` says to run
+# anyway (`always()`, `failure()`, `!cancelled()`) or the failing step is
+# marked `continue-on-error: true`.
 # -----------------------------------------------------------------------------
 jobs:
   validate-html:
@@ -241,16 +269,17 @@ jobs:
       # this one) or runs shell commands with `run:` (see the next step).
       # `actions/checkout@<sha>` is GitHub's official action that clones the
       # repo onto the runner; without it the runner starts empty. The pinned
-      # SHA (instead of @v6) is a security best practice - it prevents a
-      # compromised tag from running malicious code on our runner.
+      # SHA (instead of a tag such as @v7) is a security best practice: it
+      # prevents a compromised tag from running malicious code on our runner.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # Needed by the next step: diffing this PR against its base commit
           # requires both commits to be present, and checkout defaults to a
-          # depth of 1. Without this the `git diff` below fails with a bad
-          # object rather than reporting no changes, which would at least be
-          # loud - but there is no reason to find out.
+          # depth of 1 (the newest commit only). Without the history the
+          # `git diff` below fails on a bad object, the `if` it sits in takes
+          # its else branch, and the step reports that no HTML changed: the
+          # three HTML-only gates would be skipped on every pull request.
           fetch-depth: 0
 
       # Decide whether this run has any HTML to validate.
@@ -333,14 +362,16 @@ jobs:
       # Step 3b - Every JSON-LD block must be valid JSON. Strict schema.org
       # parsers drop an entire block on the first syntax error (a single
       # quote, a trailing comma), so an invalid block ships no structured
-      # data at all - silently, since presence-only audits still see a
+      # data at all, and silently, since presence-only audits still see a
       # <script> tag. This gate parses each block with json.loads.
-      # Valid JSON is not a valid breadcrumb: a list of a page's own cards
-      # once shipped as its BreadcrumbList, parsed fine, and failed in
-      # Search Console. So every trail is also held to Google's rules (a
-      # ListItem with an `item` URL on every step), must end at the
-      # page's canonical URL, and must name the same pages as the visible
-      # breadcrumb it restates.
+      # Valid JSON is not a valid breadcrumb: a BreadcrumbList that lists a
+      # page's own cards parses, and Search Console still rejects it. So
+      # every trail is also held to Google's rules (each step a ListItem,
+      # with an `item` URL on every step but the last, which may omit it),
+      # must end at the page's canonical URL, and must name the same pages
+      # as the visible breadcrumb it restates. A block whose source holds
+      # "<!--" fails too: inside a script element that sequence can make a
+      # browser read past the block's closing tag.
       - name: Validate JSON-LD (structured-data gate)
         id: jsonld
         if: steps.html.outputs.changed == 'true'
@@ -425,30 +456,33 @@ jobs:
           set -o pipefail
           python3 tools/check_faq_jsonld_parity.py --check 2>&1 | tee check-faq-parity.log
 
-      # Nothing else checks a Markdown link. lychee's inputs are `*.html` and
-      # the published `*.tf`, so README.md's in-repo links are crawled by no
-      # other gate, and a root-only `*.html` sweep cannot see a page that
-      # ships inside breaches/ or meetings/.
+      # Nothing else checks a Markdown link. lychee, the link checker that
+      # check-broken-links.yml runs, reads `*.html` and the published `*.tf`,
+      # so the in-repo links in README.md and the other docs are crawled by
+      # no other gate. This step also checks that the documents that list the
+      # whole repository are complete: every root page and every page
+      # directory must appear in ARCHITECTURE.md and README.md (a documented
+      # `<placeholder>` may stand for a family of pages), and every Python
+      # script must appear in tools/README.md and README.md. The page
+      # directories are found by looking for `*.html` files, so a page that
+      # ships inside breaches/ or meetings/ is seen, which a root-only
+      # `*.html` sweep would miss. Each of those directories must also be one
+      # the link crawl in check-broken-links.yml reads.
       # It is also the only check on a published page's links into this repo
       # on GitHub (blob/main/, tree/main/): .lychee.toml excludes them and this
       # step resolves them against the checkout.
       #
-      # This one runs a self-test before it reports anything: it plants a
-      # known-bad link and a known-missing page and refuses to return clean
-      # unless both detectors fire. A silent pass from a broken checker reads
-      # exactly like a healthy repo, so here it is an error in its own right.
+      # This one runs a self-test before it reports anything: it plants bad
+      # input for each detector (a broken link, a missing page and the rest)
+      # and refuses to return clean unless every detector fires. A silent
+      # pass from a broken checker reads exactly like a healthy repo, so here
+      # it is an error in its own right.
       - name: Check README coverage and Markdown links
         id: readme-coverage
         run: |
           set -o pipefail
           python3 tools/check_readme_coverage.py --check 2>&1 | tee check-readme-coverage.log
 
-      # Every resource card needs its own id, because that is what a search
-      # result links to. Without one the result falls back to the card's
-      # category anchor, which is the coarsest kind of wrong: the link works,
-      # the page loads, and the thing the reader clicked can be thousands of
-      # pixels below the fold with nothing to say it is there. That reads as a dead link, so it
-      # gets reported as one rather than left to degrade quietly.
       # Every `<div class="code-block"><pre>` must carry a data-lang stamp.
       # The label renders from CSS attr(), so a missing stamp is a block with
       # no language shown and no highlighting - and nothing else would notice,
@@ -462,6 +496,13 @@ jobs:
           set -o pipefail
           python3 tools/stamp_code_langs.py --check 2>&1 | tee check-code-langs.log
 
+      # Every resource card needs its own id, because that is what a search
+      # result links to. Without one the result falls back to the card's
+      # category anchor, which is the coarsest kind of wrong: the link works,
+      # the page loads, and the thing the reader clicked can be thousands of
+      # pixels below the fold with nothing to say it is there. That reads as a
+      # dead link, so it gets reported as one rather than left to degrade
+      # quietly.
       - name: Assert every resource card carries a deep-link id
         id: card-ids
         run: |
@@ -513,16 +554,23 @@ jobs:
           python3 tools/sync_glossary_usage.py --self-test 2>&1 | tee check-glossary-usage.log
           python3 tools/sync_glossary_usage.py --check 2>&1 | tee -a check-glossary-usage.log
 
+      # The deck gates start here. A deck is a slide deck written as a
+      # plain-text outline under tools/decks/ and published to Google Slides;
+      # a published.json file there (the mapping) records each published
+      # deck's id, and the deck tool stamps links to that deck into the pages.
+      #
       # Each how-to guide's deck lines (data-howto-deck: the slides line and
-      # its closed preview) must agree with tools/decks/published.json, and
-      # every outline in tools/decks/ must obey the style limits and quote its
-      # guide's code and headings exactly. Deck lines with no mapping entry, a
-      # mapping entry with no lines, a second pair, or a line holding a
-      # different id points readers at the wrong deck. Unconditional: a guide edit can break an excerpt with no outline
-      # in the diff. The self-test runs first as the control. --check runs
-      # even when the self-test fails, because two self-test cases read real
-      # guide pages: a guide edit that breaks one should still show --check's
-      # finding, which names the outline line to fix.
+      # its closed preview), and the deck strip on its card on
+      # cloud-security-how-to.html (data-howto-hub-deck), must agree with
+      # tools/decks/published.json, and every outline in tools/decks/ must
+      # obey the style limits and quote its guide's code and headings exactly.
+      # Deck lines with no mapping entry, a mapping entry with no lines, a
+      # second pair, or a line holding a different id points readers at the
+      # wrong deck. Unconditional: a guide edit can break an excerpt with no
+      # outline in the diff. The self-test runs first as the control. --check
+      # runs even when the self-test fails, because two self-test cases read
+      # real guide pages: a guide edit that breaks one should still show
+      # --check's finding, which names the outline line to fix.
       - name: Assert how-to deck outlines and links
         id: howto-decks
         run: |
@@ -566,7 +614,10 @@ jobs:
           done < stale-decks-list.log
 
       # Each breach page's deck line (data-breach-deck) must agree with
-      # tools/decks/breaches/published.json, and every outline in
+      # tools/decks/breaches/published.json, and so must the deck strip on its
+      # breach-timeline.html card (data-breach-hub-deck), which also leads
+      # with the chain's beginner deck where the beginner mapping
+      # (tools/decks/beginner/published.json) has one. Every outline in
       # tools/decks/breaches/ must obey the style limits and say nothing its
       # breach page does not. A deck line with no mapping entry, a mapping
       # entry with no line, a second line, or a line holding a different id
@@ -620,13 +671,18 @@ jobs:
 
       # Topic deck outlines in tools/decks/topics/ must obey the style limits
       # and say nothing their cited page sections do not; a page that carries
-      # the Wiz disclosure must show it on the first slide that shows Wiz. A
-      # deck line with no mapping entry, a mapping entry with no line, a second
-      # line, or a line holding a different id points readers at the wrong
-      # deck. Unconditional: a page edit can move a number or a section id out
-      # from under an outline with no outline in the diff. The self-test runs
-      # first as the control, and --check runs even when it fails so the
-      # finding that names the outline line still shows.
+      # the Wiz disclosure (the line saying the site's author works at Wiz,
+      # see docs/EDITORIAL_STANDARDS.md) must show it on the first slide that
+      # shows Wiz. Each topic page's deck line (data-topic-deck), and the deck
+      # strip on its card on topics.html or cloud-security-careers.html
+      # (data-topic-hub-deck), must agree with
+      # tools/decks/topics/published.json. A deck line with no mapping entry,
+      # a mapping entry with no line, a second line, or a line holding a
+      # different id points readers at the wrong deck. Unconditional: a page
+      # edit can move a number or a section id out from under an outline with
+      # no outline in the diff. The self-test runs first as the control, and
+      # --check runs even when it fails so the finding that names the outline
+      # line still shows.
       - name: Assert topic deck outlines and links
         id: topic-decks
         run: |
@@ -705,7 +761,7 @@ jobs:
       # owner's go, so this step reports and never fails: each stale deck, with
       # what changed, is a warning on the run and a line in the job summary. A
       # tool error is itself only a warning, which includes the stale check
-      # exiting 1 while no beginner deck is published.
+      # exiting 1 when it finds no beginner outlines or pages to read.
       - name: Report published beginner decks that need review
         if: ${{ !cancelled() }}
         run: |
@@ -733,12 +789,15 @@ jobs:
           done < stale-beginner-decks-list.log
 
       # breach-kill-chain-decks.html lists every published breach deck. The
-      # list is rendered from tools/decks/breaches/published.json, each deck's
-      # outline and the order of breach-timeline.html, so a deck recorded
-      # without re-running the tool is public but missing from the list, and
-      # an outline or timeline edit changes the list with no page in the diff.
-      # Unconditional for that reason. The self-test runs first as the control;
-      # it also asserts the glossary cross-linker never edits the list.
+      # list is rendered from the breach and beginner deck mappings
+      # (published.json under tools/decks/breaches/ and tools/decks/beginner/),
+      # each deck's outline, the cards on breach-timeline.html and their
+      # order, and which beginner pages exist. So a deck recorded without
+      # re-running the tool is public but missing from the list, and an
+      # outline edit, a timeline edit or a new beginner page changes the list
+      # with no edit to this page in the diff. Unconditional for that reason.
+      # The self-test runs first as the control; it also asserts the glossary
+      # cross-linker never edits the list.
       - name: Assert the breach deck list is current
         id: breach-deck-index
         run: |
@@ -750,8 +809,13 @@ jobs:
 
       # breach-timeline.html's search field and kill chain index are rendered
       # from its hand-written cards, so a card added or renamed without
-      # re-running the tool is one the index and search cannot find. The
-      # cards' industries lines are checked against the vocabulary in
+      # re-running the tool is one the index and search cannot find. The tool
+      # also keeps the cards latest first by each card's data-reported date,
+      # the day the attack was first made public, so a card with no valid
+      # date, or out of date order, fails here. Each index entry opens the
+      # chain's beginner page where one exists, so a new file in
+      # breaches/beginner/ puts the index out of step until the tool runs.
+      # The cards' industries lines are checked against the vocabulary in
       # tools/breach_industries.py, whose self-test runs first: it asserts no
       # synonym belongs to two industries, which would otherwise be dropped
       # silently. The index self-test is the control; it also asserts the
@@ -767,10 +831,11 @@ jobs:
           exit "$status"
 
       # The "Find on this page" field (page-finder.js) is stamped into the
-      # contents box of the pages tools/sync_page_finder.py lists. A listed
-      # page without it, a hand-edited copy, or an unlisted page that took it
-      # from a copied sibling all fail here. Unconditional, because a change
-      # to the tool's list or markup changes the verdict with no page in the
+      # contents box of the pages tools/sync_page_finder.py lists, and above
+      # the chain on every page in breaches/. A listed page or a kill chain
+      # without it, a hand-edited copy, or an unlisted page that took it from
+      # a copied sibling all fail here. Unconditional, because a change to
+      # the tool's list or markup changes the verdict with no page in the
       # diff. The self-test runs first as the control; it also asserts the
       # glossary cross-linker never edits the field.
       - name: Assert the page finder is current
@@ -846,10 +911,15 @@ jobs:
           python3 tools/check_private_invites.py --self-test 2>&1 | tee check-private-invites.log
           python3 tools/check_private_invites.py --check 2>&1 | tee -a check-private-invites.log
 
-      # theme.js has to be in <head> on every page or that page flashes the
-      # wrong theme for anyone whose stored choice differs from their OS. The
-      # tag is easy to omit on a new page and impossible to notice locally,
-      # because localhost paints fast enough to hide it.
+      # theme.js has to be loaded from <head> on every page. It stamps a
+      # visitor's stored light or dark choice onto <html>, and it carries the
+      # Do Not Track / Global Privacy Control opt-out for the analytics
+      # counter. A page without the tag ignores the stored choice, and the tag
+      # is easy to omit on a new page. --check also fails when a page loads
+      # the counter without theme.js ahead of it (the opt-out would run too
+      # late), and when a page that depends on noscript.css, the rules that
+      # apply only with scripts off, does not link it inside <noscript>. It
+      # self-tests against planted pages before reporting.
       - name: Assert every page loads theme.js
         id: theme-script
         run: |

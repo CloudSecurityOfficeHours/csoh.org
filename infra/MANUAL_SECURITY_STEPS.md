@@ -243,14 +243,16 @@ large practitioner audience.
 
 ### Who actually sends as csoh.org
 
-**Two** DKIM selectors are published, not one:
+**Four** DKIM selectors are published, not one:
 
 ```bash
 dig +short TXT google._domainkey.csoh.org    # Google Workspace
-dig +short TXT default._domainkey.csoh.org   # a second sender, signs as csoh.org
+dig +short CNAME cka._domainkey.csoh.org     # the Kit newsletter, a CNAME to Kit's key
+dig +short CNAME cka2._domainkey.csoh.org    # the Kit newsletter, its second key
+dig +short TXT default._domainkey.csoh.org   # a sender not yet identified, signs as csoh.org
 ```
 
-That second selector matters. DMARC passes if **either** SPF or DKIM aligns and passes - not
+The selectors beyond Google's matter. DMARC passes if **either** SPF or DKIM aligns and passes - not
 both. So a sender that signs with a valid DKIM signature for `csoh.org` survives
 enforcement even though the SPF record lists only Google. That is what makes quarantine
 low-risk here rather than a gamble on the newsletter.
@@ -324,7 +326,7 @@ state, so this is a one-line diff and a normal review, with no import step.
 
 **SPF is a separate decision, not part of this step.** The apex is
 `v=spf1 include:_spf.google.com ~all`, and tightening `~all` to `-all` carries a different
-risk than the DMARC change: the second DKIM signer is not in the SPF record, and some
+risk than the DMARC change: the sender behind the `default` selector is not in the SPF record, and some
 receivers weight an SPF hard fail on its own, independently of DMARC. Identify that sender
 from the aggregate reports first. If it is the Kit newsletter sending as `@csoh.org`, the
 right fix is to add its SPF include, not to leave `~all` in place forever.
@@ -597,8 +599,10 @@ file, which is checked into the repo:
    another name for the same load balancer, and the policy file rides the ordinary site
    deploy from `/.well-known/mta-sts.txt` across all three origins. Universal SSL is a
    wildcard (`*.csoh.org`), so the certificate is valid for the hostname and nothing in
-   `dns_caa.tf` needs to change. `dns_mail.tf` records why the `www` redirect does
-   not catch this hostname, which would have broken the policy fetch silently.
+   `dns_caa.tf` needs to change. The `www_to_apex` redirect in `rules.tf` sends every
+   other path on this hostname to the apex and leaves `/.well-known/` alone.
+   `dns_mail.tf` records why that exception has to stay: a sender must refuse a policy
+   fetch that redirects, so a redirect there would break the policy silently.
 
 It starts at `mode: testing`, which reports failures via TLS-RPT and delivers anyway. The
 move to `mode: enforce` is outstanding: confirm the TLS-RPT reports are clean for at

@@ -13,16 +13,27 @@ organization in that industry was compromised, lost data, money or access,
 or took services offline because of the attack. A chain whose page names no
 victim industry has no line.
 
+This file is imported, and writes nothing itself.
 tools/sync_breach_timeline_index.py validates every card's line against this
-vocabulary and offers the industries as buttons in the page's card finder;
-tools/sync_breach_deck_index.py copies each line onto the chain's deck card.
+vocabulary and offers the industries as buttons in the page's card finder
+(the search field and index above the cards);
+tools/sync_breach_deck_index.py copies each line onto the chain's deck card
+and offers the same buttons there.
 The synonyms let a reader who types "bank" find the Finance cards
 (card-finder.js), so each one is a single, unambiguous word: "exchange" is
 left out because it is also Microsoft Exchange, "cloud" because it is on
 every card.
 
+To add an industry or a synonym, edit INDUSTRIES below and run the self-test,
+then both index tools: their finders carry the buttons and the synonym map.
+
 Usage:
     python3 tools/breach_industries.py --self-test   # planted controls
+
+validate-html.yml runs the self-test before it checks the timeline's index.
+It fails on a label or synonym that is not one plain word, and on a synonym
+that belongs to two industries: the synonym map holds one industry for each
+word, so such a word would find the cards of only one of them.
 
 Standard library only.
 """

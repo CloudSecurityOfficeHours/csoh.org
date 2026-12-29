@@ -2,7 +2,7 @@
 
 Rebuilds a meeting recap, and everything generated from it, from one Markdown file.
 
-A recap's text is generated into many files: the recap page, its card on `meetings.html`, `recaps.xml`, `meetings-search-index.json`, the social card, and the "From the Friday sessions" blocks on topic pages. Editing those by hand leaves them disagreeing with each other. While a recap is under review, edit its source file and let this tool write the rest.
+A recap's text is generated into many files: the recap page, its card on `meetings.html`, `recaps.xml`, `meetings-search-index.json`, the social card (the picture shown when the page is shared), and the "From the Friday sessions" blocks on topic pages. Editing those by hand leaves them disagreeing with each other. While a recap is under review, edit its source file and let this tool write the rest.
 
 ## Editing a recap in its pull request
 
@@ -12,7 +12,9 @@ The weekly publish workflow ([`publish-recaps.yml`](../.github/workflows/publish
 2. Change the `Headline:` line, the `Tags:` line, the quick recap or any topic.
 3. Commit the change to the `publish-meeting-recaps` branch.
 
-[`rebuild-recaps.yml`](../.github/workflows/rebuild-recaps.yml) then runs this tool and pushes one commit with the regenerated files. The pull request checks run again on that commit.
+[`rebuild-recaps.yml`](../.github/workflows/rebuild-recaps.yml) then runs this tool, redraws the recap's social card, and pushes one commit with the regenerated files. The pull request checks run again on that commit.
+
+If the rebuild fails, the run's error names the file and the reason, and the branch is left as you pushed it. Fix the file and commit again. To repeat a run without a new commit, use the Actions tab: Rebuild Meeting Recaps, Run workflow, with the `publish-meeting-recaps` branch selected.
 
 The file looks like this (the format is described in [ADD_MEETING_README.md](ADD_MEETING_README.md#the-source-file)):
 
@@ -33,7 +35,7 @@ One paragraph.
 
 Rules for an edit:
 
-- Keep the `# CSOH YYYY-MM-DD` title and the `## Quick recap` heading. Without them the rebuild fails, names the file, and changes nothing.
+- Keep the `# CSOH YYYY-MM-DD` title (with the date in the file's name), the `## Quick recap` heading with its text, and at least one topic. Without them the rebuild fails, names the file, and changes nothing.
 - The page `<title>` keeps the first 52 characters of the headline, cut at a word boundary. The rebuild warns when a headline is longer.
 - Each `##` heading is one topic and its text is one paragraph. To drop a topic, delete its heading and text.
 - The first rebuild normalizes the file (one line per paragraph, email addresses removed), so the commit it pushes can touch the file you edited.
@@ -76,7 +78,7 @@ For each source, `add_meeting.py <source> --write-source`, in date order. Every 
 - `--downstream PAGE...` runs the table above without `add_meeting.py`. The publish workflow uses it after the backfill has written the pages.
 - `--carry-over REF` copies the sources of unpublished recaps from another branch. The publish workflow starts from `main`; this brings in the sources from a pull request that is still open, so the backfill publishes the reviewer's text instead of fetching Zoom's again. It never overwrites a file already in the checkout.
 - `--prune` deletes the sources of recaps that have merged into the base ref.
-- `--edit-links` prints one Markdown link per recap under review, built from the date alone, for the pull request body.
+- `--edit-links` prints one Markdown link per recap under review, built from the date alone, for the pull request body. `--repo OWNER/NAME` and `--branch NAME` set the repository and branch the links point at; the defaults are `$GITHUB_REPOSITORY` (or this repository when it is unset) and `publish-meeting-recaps`.
 - `--list-pages` prints the page path of each recap under review.
 - `--self-test` runs each mode against a throwaway repository with planted files. It needs git and touches nothing in this repo. Lint runs it.
 

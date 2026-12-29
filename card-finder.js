@@ -1,7 +1,8 @@
 // Card finder: one box holding a search field and an index of a page's
-// cards (rendered by tools/card_finder.py). Typing filters the index and the
-// cards together. An external file because the site's CSP
-// (`script-src 'self'`) blocks inline <script>.
+// cards, on breach-timeline.html and breach-kill-chain-decks.html (rendered
+// by tools/card_finder.py). Typing filters the index and the cards together.
+// An external file because the site's CSP (`script-src 'self'`) blocks
+// inline <script>.
 //
 // The field ships with .is-hidden and is revealed here, so a reader without
 // scripts never sees a box that cannot work. The index is plain links
@@ -12,7 +13,8 @@
 // inside [data-finder-skip] is left out, and data-finder-noun(s) word the
 // status line.
 //
-// Optional, both rendered by tools/card_finder.py:
+// Optional, both rendered by tools/card_finder.py (on the two pages above,
+// the buttons and synonyms are the industries in tools/breach_industries.py):
 // - Buttons carrying data-finder-query sit in the search bar. Pressing one
 //   puts its query in the field; pressing it again clears the field. The
 //   button whose query is what the field holds is marked aria-pressed, so

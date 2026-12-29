@@ -3,9 +3,11 @@
 
 WHY THIS EXISTS
 ---------------
-A de-AI pass rewrites sentences that carry a section-9 pattern (dash asides,
-reversals, reveal labels, empty intensifiers, question strings) and must not
-change anything a sentence claims. Two things make that safe at scale:
+Section 9 of docs/EDITORIAL_STANDARDS.md lists the patterns that make prose
+read as generated. A de-AI pass rewrites sentences that carry a section-9
+pattern (dash asides, reversals, reveal labels, empty intensifiers, question
+strings) and must not change anything a sentence claims. Two things make that
+safe at scale:
 
 - The rewriter never touches the page. It sees one innermost prose block at a
   time (a "segment": the inner HTML of a <p>, <li>, <dd>, <td>, <th> or
@@ -18,17 +20,27 @@ change anything a sentence claims. Two things make that safe at scale:
   adversarial meaning review by a reader who sees both versions (section 9,
   "Checking a pass").
 
+WHO USES IT
+-----------
+A person or agent doing a style pass runs the commands below by hand, from
+the repo root. No workflow runs them. tools/docs_review.py imports this
+module: the weekly documentation review applies a voice fix only when check()
+here accepts it, so a change to check() changes what that review may edit.
+
 WHAT IS NEVER A SEGMENT
 -----------------------
-Headings, <head>, code and <pre>, SVG, scripts, the generated SESSION_BLOCK and
-QUOTES blocks, byline/TOC/author-card/breadcrumb/share/card chrome, and any
-block that quotes the page's own pull quote (the pull quote repeats that
-sentence, so the two would drift). Blocks shorter than six words are skipped.
+Headings, <head>, code and <pre>, SVG, scripts, styles, blockquotes, the
+generated SESSION_BLOCK and QUOTES blocks, byline/TOC/author-card/breadcrumb/
+share/card chrome, and any block that quotes the page's own pull quote (the
+pull quote repeats that sentence, so the two would drift). Blocks shorter
+than six words are skipped, and so is a block that shows none of the
+patterns in TELLS: extract returns flagged blocks only.
 
 USAGE
 -----
   extract  PAGES.txt OUT.json [--skip-intensifier-only]
-                       flagged segments, with byte offsets into each page
+                       flagged segments, with character offsets into each page
+                       (PAGES.txt holds one page path per line)
   batch    SEGMENTS.json OUTDIR N
                        N batch files of roughly equal size, each page kept whole
   check    BATCH.json REWRITES.json
@@ -56,8 +68,9 @@ shapes are converted mechanically because the replacement is unambiguous:
   looks like one (kill-chain phase titles, ATT&CK IDs inside links) is left.
 
 Neither shape is touched inside links, code, headings, SVG, scripts or the
-generated SESSION_BLOCK and QUOTES regions. glossary.html is never passed in:
-its headwords use " - " as a separator that the cross-link tooling parses.
+generated SESSION_BLOCK and QUOTES regions. glossary.html is skipped even
+when PAGES.txt lists it: a " - " in one of its headwords is a separator that
+the cross-link tooling parses (derive_keys in tools/glossary_terms.py).
 A bold term followed by " - " is not converted here, because a colon there
 makes the `<strong>X</strong>:` bullet that section 9 lists as a tell.
 
@@ -67,9 +80,10 @@ A bold term followed by " - " gets the site's run-in head instead:
 `<li><strong>Term</strong> - what it is</li>` becomes
 `<li><strong>Term.</strong> What it is</li>`. The term must open a block
 (li, p, dd, td, div), possibly after one emoji, follow a <br>, or follow the
-end of a sentence; several bold terms joined by "and", "or", "+", "/" or ","
-count as one label. A term followed by a parenthetical keeps it, and the period
-goes after the parenthetical: `<strong>GKE Sandbox</strong> (gVisor). Per-pod`.
+end of a sentence or a colon; several bold terms joined by "and", "or", "+",
+"/" or "," count as one label. A term followed by a parenthetical keeps it,
+and the period goes after the parenthetical:
+`<strong>GKE Sandbox</strong> (gVisor). Per-pod`.
 Code may sit inside the label or open the description. The
 description's first letter is capitalised unless the first word looks like an
 identifier (camelCase such as eBPF, inner dots or underscores, or a CLI name).
@@ -81,9 +95,12 @@ decimal, a percentage, a dollar amount or an ATT&CK technique ID gets
 REWRITES.json is a list of {"id": ..., "after": ...}. A segment id is
 "<page>#<n>", numbered in page order at extraction time; offsets are only
 valid against the file as it was then, and apply refuses a segment whose
-bytes have since changed.
+text has since changed. The offsets count characters of the decoded page,
+not bytes.
 
-Paths are relative to the repository root (or to CSOH_ROOT when set).
+Page paths are relative to the repository root (or to CSOH_ROOT when set).
+The list and JSON files named on the command line are relative to the
+directory the command runs in.
 """
 from __future__ import annotations
 
@@ -99,17 +116,24 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get('CSOH_ROOT', Path(__file__).resolve().parent.parent))
 
+# The tags whose inner HTML can be a segment.
 BLOCK = {'p', 'li', 'dd', 'td', 'th', 'figcaption'}
+# A BLOCK element that holds any of these is not innermost, so it is not a segment; the blocks inside it may be.
 CONTAINER = BLOCK | {'ul', 'ol', 'dl', 'dt', 'div', 'section', 'article', 'aside', 'table', 'tr', 'thead', 'tbody',
                      'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'figure', 'details', 'summary', 'nav', 'header',
                      'footer', 'form', 'main', 'svg', 'script', 'style', 'iframe', 'picture', 'video', 'blockquote'}
+# Tags that never take a closing tag (HTML void elements and SVG shapes), so elements() does not wait for one.
 VOID = {'br', 'img', 'wbr', 'input', 'source', 'hr', 'meta', 'link', 'col', 'area', 'embed', 'track', 'path',
         'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'stop', 'use'}
+# Regions no pass enters: the two generated blocks (between their marker comments), scripts, <pre>, SVG, styles and
+# blockquotes.
 PROTECTED = [r'<!--\s*SESSION_BLOCK_START.*?SESSION_BLOCK_END\s*-->', r'<!--\s*QUOTES_START.*?QUOTES_END\s*-->',
              r'<script\b.*?</script>', r'<pre\b.*?</pre>', r'<svg\b.*?</svg>', r'<style\b.*?</style>',
              r'<blockquote\b.*?</blockquote>']
+# Page chrome. extract skips an element whose class matches, with everything inside it.
 SKIP_CLASS = re.compile(r'class="[^"]*\b(?:page-meta|pull-quote|author-card|breadcrumb|toc|share-|card-meta|'
                         r'resource-card|session-block)')
+# The section-9 patterns, by name. extract keeps a block only when its text shows at least one.
 TELLS = {
     # A closing bracket, quote or % can end the text before the dash; a $, quote or bracket can open the text after.
     'dash aside': re.compile(r'[\w)\]"\'”’%.] - [\w($"\'“‘\[]'),
@@ -128,14 +152,19 @@ LINK_TEXT = re.compile(r'(<a\b[^>]*>)(.*?)(</a>)', re.S)
 
 def _sans_link_separators(h: str) -> str:
     return LINK_TEXT.sub(lambda m: m.group(1) + re.sub(r'\s+-\s+', ' ', m.group(2)) + m.group(3), h)
+# One comment, or one tag (groups: closing slash, name, attributes, self-closing slash).
 TAG = re.compile(r'<!--.*?-->|<(/?)([a-zA-Z][\w-]*)\b([^>]*?)(/?)>', re.S)
+# A number as check() compares them: "$130k", "4.5", "60%", "920+".
 NUM = re.compile(r'\$?\d[\d,.]*(?:k|%|\+)?')
+# Hedges and quantifiers. check() rejects a rewrite that changes how many times any one of them appears.
 QUANT = re.compile(r'(?i)\b(?:all|every|almost|most|mostly|many|some|few|often|usually|typically|always|never|'
                    r'rarely|only|primarily|increasingly|any|each|none|nearly|roughly|approximately|'
                    r'at least|more than|less than|fewer than)\b')
+# An em or en dash, typed as the character or as an entity.
 DASH = re.compile('[–—]|&[mn]dash;|&#821[12];|&#x201[34];', re.I)
 
 
+# The visible text of an HTML fragment: each tag becomes a space, entities are decoded, whitespace is collapsed.
 def text_of(h: str) -> str:
     return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', h))).strip()
 

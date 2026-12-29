@@ -1,4 +1,7 @@
-"""Tests for the change list and Push, against a throwaway repository and a stand-in gh."""
+"""Tests for the change list and Push, against a throwaway repository and a stand-in gh.
+
+Run with: python3 tools/edit_site.py --self-test test_gitflow
+"""
 
 from __future__ import annotations
 

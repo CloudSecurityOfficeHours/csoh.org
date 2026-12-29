@@ -2,15 +2,22 @@
 """
 Build the site-wide full-text search index used by /search.html.
 
+    python3 tools/build_search_index.py     # no options; writes both files
+
+It reads every root *.html page, the pages in the directories SUBDIR_TYPES
+names, and search-synonyms.json. It writes two files at the repo root and
+changes no page.
+
 Output, two files:
 
-  /search-index.json    read by /search.html. Two top-level fields:
+  /search-index.json    read by /search.html. Beside a version number and a
+      doc count it holds two fields:
       "synonyms": {term: [aliases...]} loaded from search-synonyms.json
       "docs": [{id, url, page, section, heading, title, text, type}, ...]
   /resources-index.json read by /resources-hub.js. One row per resource card:
-      the hub page's search box filters these rows, and an old
+      the hub page's search box filters these rows, and a
       /resources.html#card-<slug> link is forwarded to the category page
-      that now holds the card.
+      that holds the card.
 
 Each section of every content page becomes one document. The frontend
 (see /search-init.js) feeds the docs into MiniSearch, expands tokens
@@ -33,12 +40,23 @@ Design notes:
   - News, meetings, presentations, etc. that have their own search
     UX get a single page-level entry (their detail content is indexed
     elsewhere or isn't useful at the section grain).
-  - Pages excluded from the index: search itself, error pages, the
-    Google verification token file, and CTAs/landing pages that don't
-    carry substantive content.
+  - A page in a subdirectory (a breach kill chain, a meeting recap, a
+    how-to guide, a walkthrough) gets one page-level doc, typed by the
+    directory it is in. The directories are listed by name in
+    SUBDIR_TYPES, so a new one is not searchable until it has a line there.
+  - Pages excluded from the index (EXCLUDE_FILES): search itself, the
+    error pages, the Google verification token file, rss.html (a wrapper
+    around feed.xml) and the countdown clock.
 
 Idempotent: re-running with no content changes produces the same JSON.
-Safe to wire into the deploy workflow before the Docker build.
+
+Where it runs: each workflow that builds the site runs it before staging
+the files or building the image, so the index that is published is built
+from the pages published with it. Those are deploy.yml (in its build job and
+again in the job that builds the GCP image), deploy-qa.yml and
+pr-preview.yml. Both output files are also committed. Run it by hand to
+check a change; CLAUDE.md ("Meeting recaps") says when to commit what it
+wrote.
 """
 
 from __future__ import annotations
@@ -70,14 +88,14 @@ EXCLUDE_FILES: set[str] = {
 
 # Card-list pages: every entry is an <a class="card-link"> wrapping a
 # <div class="resource-card">. These pages get a page-level doc *plus* one
-# doc per card, because a single truncated page doc indexed ~3% of
-# resources.html and left 400+ resources unsearchable by name.
+# doc per card, because a page-level doc is cut at 2400 characters, a small
+# fraction of a card page, and would leave most cards unsearchable by name.
 #
 # chat-resources.html is deliberately excluded despite having the same
-# markup: its 580 cards are links pasted in chat, auto-titled from their
+# markup: its cards are links pasted in chat, auto-titled from their
 # URL slug ("theregister.com - 2017 - 09 - 19 - Viacom Exposure In Aws3
-# Bucket Blunder"). They are the bulk of the index's weight and the least
-# useful thing to match on.
+# Bucket Blunder"). Indexed one by one they would be the bulk of the index's
+# weight and the least useful thing to match on.
 CARD_PAGES: set[str] = {
     # resources.html is a hub of category pages; its category cards are
     # navigation rather than resources, so it is not a card page.
@@ -146,11 +164,13 @@ TYPE_TAGS: dict[str, str] = {
     "calendar.html": "feed",
 }
 
-# Subdirectory content that lives outside the root glob. Each page is
-# indexed as a single page-level doc so /search.html can surface a specific
-# breach kill chain or meeting recap by title, description, or body term.
-# (meetings.html also ships a dedicated full-body search; this adds the
-# recaps to the global index with their own filter chip.)
+# Subdirectory content that lives outside the root glob, as (directory,
+# result type). Each page is indexed as a single page-level doc so
+# /search.html can surface a specific breach kill chain or meeting recap by
+# title, description, or body term. (meetings.html also ships a dedicated
+# full-body search; this adds the recaps to the global index with their own
+# filter chip.) main() reads only the directories named here, so a new page
+# directory needs a line.
 SUBDIR_TYPES: list[tuple[str, str]] = [
     ("breaches", "breach"),
     # Beginner versions of kill chains. Same filter chip as the chain each
@@ -159,9 +179,10 @@ SUBDIR_TYPES: list[tuple[str, str]] = [
     ("meetings", "meeting"),
     ("howto", "guide"),
     # Walkthroughs. The root hubs (cloud-security-home-lab.html,
-    # cloud-security-portfolio-projects.html) were already indexed; the
-    # individual write-ups under these directories were not, so a search for
-    # the thing someone actually built returned nothing.
+    # cloud-security-portfolio-projects.html) are indexed by the root glob.
+    # Without these two lines the individual write-ups under these
+    # directories are not, and a search for the thing someone built returns
+    # nothing.
     ("homelab", "guide"),
     ("portfolio", "guide"),
 ]
@@ -238,17 +259,20 @@ TOOLTIP_RE = re.compile(
 # cards.
 CARD_OPEN_TAG_RE = re.compile(r"<a\b[^>]*>", re.IGNORECASE)
 
-# Anchor candidates that a card can be attributed to, so a result can deep
-# link to the card's category instead of the top of a long page. The card
-# pages each group differently:
-#   resources.html            <div class="category-section" id="ai-security">
+# Anchor candidates that a card can be attributed to, so a result can name
+# the card's group and, when the card has no id of its own, deep link to that
+# group instead of the top of a long page. The card pages each group
+# differently:
 #   ctfs / threat-research    <section class="section" id="aws-ctfs">
 #   conferences.html          <h2 id="cloud"> (cards are siblings, not nested)
-#   chat-resources.html       no grouping anchors; cards link to the page
-# `details` is here because collapsible category sections are
-# <details class="category-section">. Leaving it out is not an error anyone
-# sees: the tag simply stops matching, every card on the page loses its
-# section attribution, and the index still builds.
+#   resources-<category>      one <section class="category-section" id="...">
+#                             for the whole page. card_anchors() does not
+#                             count it (a <section> needs the class
+#                             "section"), so these cards carry no group.
+# card_anchors() also accepts a `category-section` written as a <div> or a
+# <details> (a collapsible one). A tag or class it does not accept is not an
+# error anyone sees: every card under it loses its section attribution, and
+# the index still builds.
 ANCHOR_TAG_RE = re.compile(r"<(section|div|details|h2)\b([^>]*)>", re.IGNORECASE)
 ID_ATTR_RE = re.compile(r'\bid=["\']([^"\']+)["\']', re.IGNORECASE)
 CLASS_ATTR_RE = re.compile(r'\bclass=["\']([^"\']*)["\']', re.IGNORECASE)
@@ -303,8 +327,9 @@ def short_page_title(full_title: str) -> str:
 
 
 def emit_page_level(rel_url: str, raw: str, ptype: str) -> dict | None:
-    """Build one page-level doc for a subdirectory content page (breach or
-    meeting recap) that the root glob does not reach."""
+    """Build one page-level doc for a subdirectory content page (a breach,
+    meeting recap, how-to guide or walkthrough) that the root glob does not
+    reach."""
     title = short_page_title(page_title(raw)) or rel_url
     description = page_description(raw)
     text = (description + " " + strip_html(body(raw))).strip()[:2400]
@@ -392,8 +417,9 @@ def card_anchors(main: str) -> list[tuple[int, str, str]]:
             h2 = H2_RE.search(main, m.end())
             heading = strip_html(h2.group(1)) if h2 else id_m.group(1)
         else:
-            # Some other div that merely happens to carry an id (filter
-            # widgets on chat-resources.html) - not a real card grouping.
+            # An element that carries an id and is not a card grouping:
+            # each card's own <div id="card-...">, or a <section> without
+            # the class "section".
             continue
         out.append((m.start(), id_m.group(1), heading))
     out.sort(key=lambda t: t[0])
@@ -433,9 +459,9 @@ def emit_card_docs(filename: str, main: str, page_title_: str) -> Iterable[dict]
         # Prefer the card's own id. The category anchor is a fallback that
         # is correct and nearly useless: a category can hold dozens of cards,
         # landing the reader screens away from the one they clicked. Read the
-        # id off the HTML rather
-        # than recomputing it, so an unstamped card degrades to the old
-        # category link instead of to an anchor that does not exist.
+        # id off the HTML rather than recomputing it, so an unstamped card
+        # degrades to the category link (or to the page, where there is no
+        # category anchor) instead of to an anchor that does not exist.
         url = f"/{filename}#{card_id or anchor}" if (card_id or anchor) else f"/{filename}"
         yield {
             "id": f"{filename}#card-{n}",
@@ -565,7 +591,7 @@ def load_synonyms() -> dict[str, list[str]]:
     norm: dict[str, list[str]] = {}
     for term, aliases in data.items():
         # "_comment" (any "_" key) is documentation, not a group. Iterating its
-        # string value shipped every character as an alias of "_comment".
+        # string value would ship every character as an alias of "_comment".
         if term.startswith("_"):
             continue
         # Refuse rather than skip any other malformed group: skipping would
@@ -579,11 +605,12 @@ def load_synonyms() -> dict[str, list[str]]:
 
 
 # resources.html is a hub of category pages, and needs two things the big
-# index cannot cheaply give it: a slug -> page lookup, so an old
-# /resources.html#card-<slug> link can be forwarded to whichever page now holds
+# index cannot cheaply give it: a slug -> page lookup, so a
+# /resources.html#card-<slug> link can be forwarded to whichever page holds
 # that card, and something small enough to fetch for in-page search. Reusing
-# search-index.json for either would mean pulling ~3.7 MB to answer a redirect.
-# One compact file serves both, so there is a single thing to keep in sync.
+# search-index.json for either would mean pulling several megabytes to answer
+# a redirect. One compact file serves both, so there is a single thing to
+# keep in sync.
 RESOURCES_INDEX_PATH = REPO / "resources-index.json"
 
 
@@ -636,7 +663,8 @@ def main() -> int:
                 continue
             docs.append(doc)
 
-    # Subdirectory content pages (breaches/, meetings/) - one doc each.
+    # Subdirectory content pages (each directory in SUBDIR_TYPES): one doc
+    # each.
     for subdir, ptype in SUBDIR_TYPES:
         for path in sorted((REPO / subdir).glob("*.html")):
             raw = path.read_text(encoding="utf-8", errors="replace")
@@ -651,7 +679,9 @@ def main() -> int:
         "synonyms": synonyms,
         "docs": docs,
     }
-    # Sort keys + compact separators so the file diffs cleanly day-to-day.
+    # Compact separators keep the file small. Pages are read in sorted
+    # order, so an unchanged site writes the same bytes and the file diffs
+    # cleanly day-to-day.
     OUT_PATH.write_text(
         json.dumps(out, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",

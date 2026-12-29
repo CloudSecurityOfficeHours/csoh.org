@@ -1,10 +1,35 @@
 #!/usr/bin/env python3
-"""Backfill meetings.html from Zoom AI Companion meeting summaries.
+"""Publish meeting recaps from Zoom AI Companion meeting summaries.
 
-Scans the Zoom account for all Friday ~7am-PT CSOH meeting summaries,
-cross-references with what's already on meetings.html, and for every NEW
-date fetches the summary content, infers tags, and injects a new article
-via tools/add_meeting.py.
+Zoom's AI Companion writes a summary of a meeting after it ends. This script
+lists the summaries on the Zoom account, keeps the "Cloud Security Office
+Hours" sessions that started on a Friday around 7am Pacific, and
+cross-references with what's already on meetings.html. For every NEW date
+it fetches the summary content, strips what must not be published
+(build_markdown), infers tags, and runs tools/add_meeting.py on the result.
+add_meeting.py writes the recap page, meetings/YYYY-MM-DD.html, and updates
+the files that list recaps.
+
+.github/workflows/publish-recaps.yml runs this every Saturday and opens a
+pull request with what it wrote. Run it by hand to work on the rules here.
+It needs the Zoom credentials ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID and
+ZOOM_CLIENT_SECRET, from the environment or from .env at the repo root.
+
+A recap under review has a source file, meetings/src/YYYY-MM-DD.md, that a
+reviewer may have edited. A date with a source file is published from that
+file, and Zoom is not asked for it (see plan_dates).
+
+Text that narrates the call itself (music on a screen share, microphone
+trouble) is flagged for a rewrite and still published (see CHATTER_RULES).
+--review-notes PATH writes the flagged recaps to a file, which the workflow
+puts at the top of the pull request.
+
+Each summary is staged at /tmp/csoh-backfill/csoh-YYYY-MM-DD.md, in a
+directory only the current user can read, on its way to add_meeting.py.
+
+Exit codes: 0 when every planned date was published, 1 when the Zoom
+credentials are missing, 2 when at least one date could not be published
+(the others were). publish-recaps.yml treats 0 and 2 as success.
 
 Notes on de-duplication within a single Friday: Zoom AI Companion often
 produces multiple summary records per meeting when the host stopped and
@@ -12,13 +37,15 @@ restarted the session. This script picks the LONGEST-duration summary on each
 Friday (typically the main morning block), falling back to shorter
 fragments only if the longest one has empty content.
 
-Required Zoom S2S OAuth scopes beyond the fetcher:
+Required Zoom Server-to-Server (S2S) OAuth scopes, beyond the ones
+fetch_zoom_transcript.py needs:
     meeting:read:list_summaries:admin
     meeting:read:list_meetings:admin
     meeting:read:summary:admin
 
 Usage:
-    # Dry run - list what would be added, make no changes
+    # Dry run: list what would be added and change nothing in the repo.
+    # It still signs in to Zoom and stages each summary under /tmp.
     python3 tools/backfill_zoom_summaries.py --dry-run
 
     # Full backfill (default: skip dates already on page)
@@ -30,7 +57,8 @@ Usage:
     # Replace existing dates too (will clobber Apple-Notes-sourced content)
     python3 tools/backfill_zoom_summaries.py --replace-existing
 
-    # Check tag inference and the chatter guard against planted cases (no Zoom access)
+    # Check tag inference, the chatter guard and the run plan against
+    # planted cases (no Zoom access)
     python3 tools/backfill_zoom_summaries.py --self-test
 """
 
@@ -60,10 +88,9 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 # Keywords are matched case-insensitively against overview + topic headings,
 # as whole words: see _keyword_re for what a keyword does and doesn't match.
 #
-# Whole-word matching drops the inflections a substring test used to catch by
-# accident, so the forms the published recaps actually use are listed
-# explicitly: "welcomed", "exploitation", "patching", "OpenAI", "1Password".
-# Plurals need no entry of their own.
+# Whole-word matching does not catch inflections, so the forms the published
+# recaps use are listed explicitly: "welcomed", "exploitation", "patching",
+# "OpenAI", "1Password". Plurals need no entry of their own.
 TAG_RULES: list[tuple[str, list[str]]] = [
     ("AI", ["ai", "llm", "genai", "openai", "claude", "chatgpt", "gemini", "copilot", "mythos", "generative ai"]),
     ("Supply Chain", ["supply chain", "dependency", "npm", "pypi", "dependabot", "package", "trivy", "chainguard", "maintainer"]),
@@ -85,11 +112,11 @@ TAG_RULES: list[tuple[str, list[str]]] = [
 def _keyword_re(keyword: str) -> re.Pattern[str]:
     """Whole-word pattern for one TAG_RULES keyword.
 
-    This used to be a substring test, which fired inside unrelated words:
-    "rsa" in "conversation", "universal" and "adversarial" tagged Conferences,
-    "ai" in "said", "training" and "email" tagged AI, and "rce" in "source"
-    tagged Vulnerabilities. A keyword now has to match whole words, and it
-    also matches its plural, so "conference" still finds "conferences".
+    A substring test fires inside unrelated words: "rsa" in "conversation",
+    "universal" and "adversarial" would tag Conferences, "ai" in "said",
+    "training" and "email" would tag AI, and "rce" in "source" would tag
+    Vulnerabilities. So a keyword has to match whole words. It also matches
+    its plural, so "conference" finds "conferences".
 
     Inside a keyword, a space or hyphen matches any run of spaces or hyphens,
     or none at all: "def con" matches "DEF CON", "Def-Con" and "DEFCON", and
@@ -184,12 +211,11 @@ def infer_tags(text: str, max_tags: int = 4) -> list[str]:
 
 # Planted cases for infer_tags, run by --self-test.
 #
-# Both halves are load-bearing. The "must not" cases are the substring hits
-# that mis-tagged published recaps (the September 25, 2026 recap was tagged
-# Conferences for "conversation"), and the substring test fails every one of
-# them. The "must" cases are what whole-word matching could break if it were
-# too strict: phrases, joined and hyphenated spellings, plurals, and the
-# inflections listed in TAG_RULES.
+# Both halves are load-bearing. Most "must not" cases are words that contain
+# a keyword without being one ("conversation" contains "rsa"), which a
+# substring test would tag. The "must" cases are what whole-word matching
+# could break if it were too strict: phrases, joined and hyphenated spellings,
+# plurals, and the inflections listed in TAG_RULES.
 TAG_CASES: list[tuple[str, str, str, bool]] = [
     # (label, text, tag, must the tag attach?)
     ("RSA Conference", "Planning a meetup at the RSA Conference", "Conferences", True),
@@ -220,8 +246,9 @@ TAG_CASES: list[tuple[str, str, str, bool]] = [
     ("'universal' is not RSA", "A universal logging schema", "Conferences", False),
     ("'adversarial' is not RSA", "Adversarial testing of detection rules", "Conferences", False),
     ("'anniversary' is not RSA", "The community's second anniversary", "Conferences", False),
-    # A whole word in the wrong sense. "sector" was a keyword for SecTor, and
-    # matched only "tech sector" and "cybersecurity sector" in 114 recaps.
+    # A whole word in the wrong sense. "sector" is not a keyword: it would
+    # stand for the SecTor conference, but recaps use the word in "tech
+    # sector" and "cybersecurity sector".
     ("'tech sector' is not SecTor", "Layoffs across the tech sector", "Conferences", False),
     ("'said' is not AI", "Shawn said the audit went well", "AI", False),
     ("'training' is not AI", "Security awareness training for staff", "AI", False),
@@ -490,8 +517,8 @@ def _strip_action_item_sections(markdown: str) -> str:
 # flight, and asked if anyone new wanted to introduce themselves"), so dropping
 # sentences would leave half-sentences or an empty recap that reads as
 # finished. These rules therefore FLAG rather than strip: the recap still
-# publishes, and main() lists the date at the top of the publish PR as
-# needing a rewrite.
+# publishes, and main() writes the date to the --review-notes file, which
+# publish-recaps.yml puts at the top of the publish PR as needing a rewrite.
 #
 # Each rule is (label, pattern). The label is what the PR names, and the PR
 # never quotes Zoom's text. Keep the patterns narrow: a recap that discusses a
@@ -772,9 +799,10 @@ def main() -> int:
         planned = planned[:args.limit]
         print(f"  limited to first {len(planned)}.", file=sys.stderr)
 
-    # add_meeting.py inserts each new article at the TOP of the list, so to end
-    # up with newest-first order we need to publish OLDEST first - the newest
-    # date lands on top last.
+    # Publish oldest first. add_meeting.py puts each card and pager link in
+    # place by date, so those come out the same in any order, but it adds each
+    # new record at the front of meetings-search-index.json: oldest first
+    # leaves that file newest first too.
     todo_dates = [d for d, _ in reversed(planned)]
     from_source = {d for d, reuse in planned if reuse}
 

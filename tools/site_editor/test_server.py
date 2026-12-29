@@ -1,4 +1,7 @@
-"""Tests for the server: what it serves, what it refuses, and what a save writes."""
+"""Tests for the server: what it serves, what it refuses, and what a save writes.
+
+Run with: python3 tools/edit_site.py --self-test test_server
+"""
 
 from __future__ import annotations
 

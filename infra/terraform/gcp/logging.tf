@@ -73,12 +73,14 @@ resource "google_logging_project_sink" "security" {
   # `filter` is the matching rule, written in Cloud Logging's query language;
   # only entries matching it get routed. (There are no Cloud Armor / LB
   # clauses: edge WAF + error logging live in Cloudflare's zone
-  # analytics/logs.) The `<<-EOT ... EOT` syntax is a "heredoc" - a tidy
+  # analytics/logs.) The `<<-EOT ... EOT` syntax is a "heredoc", a tidy
   # way to write a multi-line string; the leading dash lets the lines be
   # indented for readability without the indentation becoming part of the
   # string. The three OR'd clauses below match, in order:
   #   1. Cloud Run requests whose HTTP status is 400 or higher (client/server
-  #      errors) - useful signal about origin problems and probing.
+  #      errors), a useful signal about origin problems and probing. The
+  #      clause names no service, so it covers production, QA and pull
+  #      request previews alike.
   #   2. Any log produced by the IAM service (iam.googleapis.com), i.e. changes
   #      to who-can-do-what permissions.
   #   3. Audit Logs (the @type tag marks an entry as a Cloud Audit Log), which

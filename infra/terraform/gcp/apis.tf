@@ -47,13 +47,16 @@ locals {
     # results) about container images. Enabled, and used by nothing here:
     # images are scanned by Trivy in CI (see the note below).
     "containeranalysis.googleapis.com",
-    # Binary Authorization: a deploy-time gate that can require images to meet
-    # policy (e.g. be signed / scanned) before Cloud Run will run them.
+    # Binary Authorization: a deploy-time gate that makes Cloud Run refuse an
+    # image the project's policy does not admit. The policy here admits only
+    # images from this project's own repositories (binary_authorization.tf).
     "binaryauthorization.googleapis.com",
     # NOTE: Container Scanning (containerscanning.googleapis.com) is deliberately
-    # NOT enabled. Image vulnerability scanning is done by Trivy in CI
-    # (deploy.yml, publish-gcp job), which gates the push. We do not want GCP's
-    # automatic Artifact Registry scanning turned on - leave it disabled.
+    # NOT enabled. Image vulnerability scanning is done by Trivy, an
+    # open-source scanner, in every workflow that builds the image
+    # (deploy.yml, deploy-qa.yml and pr-preview.yml), and a finding fails the
+    # run before the image is pushed or deployed. We do not want GCP's
+    # automatic Artifact Registry scanning turned on: leave it disabled.
     # Secret Manager: secure storage for secrets. Enabled, and used by nothing
     # here: no resource in this configuration stores a secret in it.
     "secretmanager.googleapis.com",

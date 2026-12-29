@@ -2,7 +2,15 @@
 """Run Google PageSpeed Insights against csoh.org (mobile + desktop) and
 append a row to seo-audits/SCORECARD.md.
 
-Uses the public PageSpeed Insights v5 API. An API key is required -
+PageSpeed Insights (PSI) is Google's hosted test: it loads a public URL in a
+lab browser, runs Lighthouse on it, and returns four 0-100 scores
+(Performance, Accessibility, Best Practices, SEO) with timing metrics. The
+row this script writes holds those scores for mobile and desktop. Its Notes
+column holds the mobile lab timings, the real-user figures Google has for the
+site when there are any (CrUX), and the ID of each audit that kept
+Accessibility, Best Practices or SEO below 100.
+
+Uses the public PageSpeed Insights v5 API. An API key is required:
 anonymous requests are rejected. Get a free key in ~30 seconds:
 https://developers.google.com/speed/docs/insights/v5/get-started
 
@@ -18,8 +26,18 @@ Usage:
     # Print results, don't touch the scorecard
     python3 tools/check_pagespeed.py --dry-run
 
-    # Emit just the markdown row (useful for piping into a PR comment)
+    # Print only the markdown row. The row is still appended to the
+    # scorecard unless --dry-run is given too.
     python3 tools/check_pagespeed.py --quiet
+
+Exit code: 0 on success, 1 when the API returns an HTTP error, 2 when no API
+key was given.
+
+Who runs it: check-pagespeed.yml, every Monday, by hand, and on a push to
+main that changes this script or that workflow. The workflow opens a pull
+request with the new row, and opens an issue when a score regressed against
+the previous row (the thresholds are in the workflow). tools/run_seo_audit.py
+reads the latest day's rows for its Performance and Mobile/A11y scores.
 """
 
 from __future__ import annotations

@@ -1,6 +1,11 @@
 # =============================================================================
 # Mail authentication DNS - DMARC
 # -----------------------------------------------------------------------------
+# This file holds the mail-related DNS records Terraform manages: the DMARC
+# policy (this section) and, further down under their own banner, the MTA-STS
+# and TLS-RPT records. SPF and the DKIM keys are not managed here; the note
+# "WHY THERE IS NO SPF RESOURCE HERE" below describes both.
+#
 # csoh.org sends mail (Google Workspace, plus the Kit newsletter) and, more to
 # the point, receives it: admin@csoh.org is the RFC 9116 `Contact:` in
 # /.well-known/security.txt, so it is the address a stranger uses to report a
@@ -78,13 +83,12 @@ resource "cloudflare_record" "dmarc" {
   #                rua mailbox sits at a DIFFERENT domain than the DMARC record,
   #                that other domain must publish
   #                    csoh.org._report._dmarc.<their-domain>  TXT  "v=DMARC1"
-  #                to consent to receiving our reports. Checked before writing
-  #                this: gmail.com publishes no such record for csoh.org and
-  #                never will, so a personal Gmail address would be silently
-  #                skipped by compliant receivers - reports simply would not
-  #                arrive, with nothing to indicate why. The Cloudflare address
-  #                above works precisely because Cloudflare DOES publish that
-  #                record for its own domain (verify with
+  #                to consent to receiving our reports. gmail.com publishes no
+  #                such record for csoh.org and never will, so a personal Gmail
+  #                address would be silently skipped by compliant receivers:
+  #                reports would not arrive, with nothing to indicate why. The
+  #                Cloudflare address above works precisely because Cloudflare
+  #                DOES publish that record for its own domain (verify with
   #                `dig +short TXT csoh.org._report._dmarc.dmarc-reports.cloudflare.net`).
   #                admin@csoh.org is same-domain, so it needs no authorization
   #                at all. Any future third-party analyser (dmarcian, Postmark)
@@ -180,11 +184,12 @@ resource "cloudflare_record" "dmarc" {
 # pointed at the same place.
 #
 #   - The policy file is checked in at /.well-known/mta-sts.txt. That directory
-#     is already in the published set (`+ /.well-known/**` in
-#     tools/site-publish.filter) and `.well-known/**` is already a trigger path
-#     in deploy.yml, so the file ships on the next deploy with no workflow
-#     change. `.txt` already serves as text/plain there - verified against
-#     /.well-known/security.txt, which RFC 9116 tooling fetches the same way.
+#     is in the published set (`+ /.well-known/**` in
+#     tools/site-publish.filter) and `.well-known/**` is a trigger path in
+#     deploy.yml, so a commit that changes the file starts a deploy with no
+#     workflow change. `.txt` serves as text/plain there, as
+#     /.well-known/security.txt does (RFC 9116 tooling fetches that file the
+#     same way).
 #   - TLS is free: the Cloudflare Universal SSL certificate for this zone is a
 #     WILDCARD (SANs *.csoh.org and csoh.org), so mta-sts.csoh.org is covered
 #     the moment the record exists. No new issuance, and therefore nothing to
@@ -328,7 +333,8 @@ resource "cloudflare_record" "smtp_tls_reporting" {
 #        aspmx.l.google.com and alt1-4.aspmx.l.google.com
 #      MTA-STS matches on the certificate's identity, so this list has to track
 #      any MX change. If the MX records ever move, the policy file and the id
-#      below must change in the SAME commit as the DNS change, not after it.
+#      in cloudflare_record.mta_sts_id must change in the SAME commit as the
+#      DNS change, not after it.
 #   4. Let TLS-RPT run for at least one full max_age window (7 days, and
 #      realistically two) and read the reports. Zero failures from real senders
 #      is the bar. A large sender like Google reporting success at volume is
@@ -346,6 +352,6 @@ resource "cloudflare_record" "smtp_tls_reporting" {
 #
 # Note the split ownership one more time, because it is easy to half-ship:
 # .well-known/mta-sts.txt reaches production via a normal deploy (`.well-known/**`
-# is already in deploy.yml's paths filter, so a commit touching only that file
-# does trigger one). The three records here need `terraform apply` in
+# is in deploy.yml's paths filter, so a commit touching only that file does
+# trigger one). The three records here need `terraform apply` in
 # infra/terraform/cloudflare/. Neither half does anything useful alone.

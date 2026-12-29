@@ -4,48 +4,60 @@ Keep the deck list on breach-kill-chain-decks.html in step with the published
 breach kill chain decks.
 
 tools/decks/breaches/published.json records every breach deck that is public
-(`build_breach_decks.py --record` writes it). This tool renders an index of
-the decks, grouped by the year each attack was first reported, and one card per entry between the
-page's two marker comments:
+(`build_breach_decks.py --record` writes it; a deck is the slide version of
+one kill chain page, breaches/<slug>.html). This tool renders an index of the
+decks, grouped by the year each attack was first reported, and one card per
+entry between the page's two marker comments:
 
     <!--breach-decks:start-->
     ...generated...
     <!--breach-decks:end-->
 
-Each card takes its title, promise and as-of date from the deck's outline,
-its slide count from the outline plus the slides the renderer generates (the
-cover, "how to use this deck" and the closing), its presentation id from the
-mapping, and its incident year, platform and "Industries hit" line from the
-deck's card on breach-timeline.html. Its "Read the kill chain" link opens the
-beginner version when breaches/beginner/<slug>.html exists, with a "Technical
-version" link beside it, as tools/sync_beginner_links.py does on the rest of
-the page; otherwise it opens the technical page. The finder offers a button for each
-industry the listed decks carry (tools/breach_industries.py). Cards follow the timeline's order, most recently
-reported first, so the list reads like the hub it comes from. Above the cards sits a
-card finder (tools/card_finder.py, card-finder.js): a search field and an
-index of the decks by the year the attack was first reported (the
-timeline card's data-reported date). An index entry opens the kill chain, not
-its card: the beginner version with a "Technical" link beside it, or the
-technical page when the chain has no beginner version. The slide
-count and as-of tags carry data-finder-skip, because every card has them and
-a search for this year's number would otherwise match every deck.
+Each card takes its title, promise and as-of date from the deck's outline
+(tools/decks/breaches/<slug>.deck), its slide count from the outline plus the
+slides the renderer generates (the cover, "how to use this deck" and the
+closing), its presentation id from the mapping, and its incident year,
+platform and "Industries hit" line from the deck's card on
+breach-timeline.html. Beside the deck's PDF and copy links, a card links the
+PDF with speaker notes when the deck has one (tools/deck_notes.py, built by
+tools/build_deck_notes.py). Its "Read the kill chain" link opens the beginner
+version when breaches/beginner/<slug>.html exists, with a "Technical version"
+link beside it, as tools/sync_beginner_links.py does on the rest of the page;
+otherwise it opens the technical page. Cards follow the timeline's order,
+most recently reported first, so the list reads like the hub it comes from.
+
+Above the cards sits a card finder (tools/card_finder.py, card-finder.js): a
+search field, a button for each industry the listed decks carry
+(tools/breach_industries.py) and an index of the decks by the year the attack
+was first reported (the timeline card's data-reported date). An index entry
+opens the kill chain, not its card: the beginner version with a "Technical"
+link beside it, or the technical page when the chain has no beginner version.
+The slide count and as-of tags carry data-finder-skip, because every card has
+them and a search for this year's number would otherwise match every deck.
 
 A chain with a beginner deck (tools/decks/beginner/published.json) leads its
 card with that deck: the beginner promise, slide count, as-of date, PDF, copy
 link and preview, then the technical deck's PDF and both page links. A beginner
-entry whose chain has no listed technical deck is a finding. The line above the
-finder also says how many chains have a beginner deck.
+entry whose chain has no listed technical deck is a finding.
 
 The line above the finder says whether every kill chain on the timeline has a
 deck. While some do not, it says "so far" and a note below the cards tells
 readers a missing deck is still being written. Once every one has a deck, the
-line says so and the note is left out. The tool writes both because only it
-compares the list with the timeline, so the page cannot keep saying decks are
-on their way after the last one is published.
+line says so and the note is left out; from then on the line also counts the
+chains that have a beginner deck, when any does. The tool writes both because
+only it compares the list with the timeline, so the page cannot keep saying
+decks are on their way after the last one is published.
+
+When to run: after every `--record` of tools/build_breach_decks.py or
+tools/build_beginner_decks.py, after tools/build_deck_notes.py builds a notes
+PDF, after a beginner page is added, and after the timeline's cards change:
+their order, which tools/sync_breach_timeline_index.py sets (so run that tool
+first), or a card's year, platform or industries line.
 
 A deck that is published but has no card here is a deck readers cannot find,
-so `--check` (in validate-html.yml) fails when the list is out of step, and
-also when a mapped deck has no outline, no breach page, or no timeline card.
+so `--check` (in validate-html.yml, after `--self-test`) fails when the list
+is out of step, and also when a mapped deck has no outline, no breach page,
+or no timeline card.
 
 The generated text sits where tools/crosslink_pages.py does not link glossary
 terms (headings, links, and `no-glossary` spans), so a cross-linking run never

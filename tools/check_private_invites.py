@@ -9,6 +9,11 @@ converts "vetted, members-only" into "open to anyone who reads the page", and
 no link checker notices, because the URL resolves perfectly - that is the
 whole point of it.
 
+The gate runs in three workflows, each time straight after its own
+--self-test: validate-html.yml (on pull requests and pushes), and the
+`validate` job that has to pass before deploy.yml or deploy-qa.yml publishes
+anything. It reads the tracked files and changes nothing.
+
 A link is the same link however it is spelled, so each pattern matches the
 host with or without a scheme (`https://`, `//`, none, or the app's own such
 as `sgnl://`), and the token whether "#" or "+" is written literally, as a
@@ -38,9 +43,11 @@ So the rule is not "no chat links". It is "no unguessable join token".
 The corpus comes from `git ls-files`, never a recursive walk: `rglob` and
 `grep -r` descend into the git worktrees under `.claude/`, which hold full
 copies of the site, and a sweep that scans those reports findings that are
-not in this checkout. Files that `tools/site-publish.filter` excludes from
-the published site (`/tools/`, `*.py`, `*.md`, `*.sh`) are skipped here too,
-so a URL sitting in a local cache under `tools/` is not treated as published.
+not in this checkout. `tools/site-publish.filter` is the list of what is
+kept out of the published site. Of what it excludes, `/tools/`, `*.py` and
+`*.sh` are skipped here too, so a URL sitting in a local cache under `tools/`
+is not treated as published. Markdown outside `tools/` is scanned even though
+the filter excludes it: see UNPUBLISHED_PREFIXES.
 
 Usage:
     python3 tools/check_private_invites.py            # scan, exit 1 on hits
@@ -59,9 +66,11 @@ import sys
 from pathlib import Path
 
 # Extensions that get published and can carry a URL. Binary assets are not
-# scanned: a screenshot of a join page is a separate problem, and deleting
-# the card is what removes it (the preview file is named after the URL hash,
-# so an orphaned invite screenshot is caught by the reference check below).
+# scanned, so a screenshot of a join page is not found here, and deleting the
+# card does not delete it. What is found is the link the screenshot was taken
+# from: the files that map a card's link to its preview image
+# (chat-screenshots/url-mapping.json, preview-mapping.json) are JSON, and the
+# message printed on a finding names the image folders to clean up.
 PUBLISHED_SUFFIXES = {
     ".html", ".htm", ".json", ".xml", ".txt", ".ics",
     ".css", ".js", ".webmanifest", ".md",
@@ -171,8 +180,8 @@ def self_test() -> int:
     "find".
     """
     # Synthetic tokens only, never a real invite: this file is public on
-    # GitHub, and a real token here would republish it. URLs are assembled at runtime so a repo-wide grep for invite links does
-    # not match this file.
+    # GitHub, and a real token here would republish it. URLs are assembled at
+    # runtime so a repo-wide grep for invite links does not match this file.
     fake = "EXAMPLE0example0EXAMPLE0example0"
     group, me, tme, zoom = "signal" + ".group", "signal" + ".me", "t" + ".me", "zoom" + ".us"
     meeting, code = "8123" + "4567890", "AbCdEf" + "123456"

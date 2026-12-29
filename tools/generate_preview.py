@@ -5,6 +5,24 @@ Preview Image Generator for CSOH Resources
 Automatically captures and optimizes screenshots of resource URLs
 to use as preview images.
 
+A preview is the small picture a resource card shows: a JPEG scaled to fit
+inside 400x300 pixels, saved in img/previews/, one per card URL.
+preview-mapping.json at the repo root records which image belongs to which
+URL.
+
+Who runs it: .github/workflows/site-update-deploy.yml, the "housekeeping"
+workflow that refreshes generated files after a push to main. It runs
+--check, then --self-test and --batch-auto if a card has no preview, then
+--fix-html, and commits the images, the mapping and any rewritten card pages
+to main. submit_resource.py and submit_ctf.py can also call
+generate_preview() on a contributor's machine. The full guide is
+tools/GENERATE_PREVIEW_README.md.
+
+Reads: the card pages that card_pages() lists, and preview-mapping.json.
+Writes: images in img/previews/, a marker file in img/previews/.placeholders/
+for each placeholder, preview-mapping.json, and (--fix-html only) the card
+pages.
+
 Features:
 - Multiple capture methods, tried in order: (1) the page's own og:image
   social card, (2) a Playwright screenshot, (3) the thum.io screenshot API,
@@ -71,7 +89,7 @@ PREVIEW_MAPPING = Path(__file__).parent.parent / 'preview-mapping.json'
 TARGET_WIDTH = 400
 TARGET_HEIGHT = 300
 SCREENSHOT_TIMEOUT = 30  # seconds
-MIN_PREVIEW_SIZE_KB = 8  # Real Playwright screenshots ~10-22KB; placeholders ~3KB
+MIN_PREVIEW_SIZE_KB = 8  # Unused: is_preview_good() goes by a marker file.
 
 # A social card or a screenshot is tens to hundreds of kilobytes. Anything far
 # beyond that is not one, and the whole body is held in memory.
@@ -250,9 +268,10 @@ def is_private_invite(url: str) -> bool:
     return any(pattern.search(url) for _kind, pattern, _why in PATTERNS)
 
 
-# URLs that consistently fail to produce useful previews - bot detection,
-# JS-heavy SPAs that render blank, login walls, etc. The --check command
-# will skip these so they don't block the deploy workflow on every run.
+# URLs that consistently fail to produce useful previews: bot detection,
+# JS-heavy SPAs that render blank, login walls, etc. --check and --batch-auto
+# both skip these, so the housekeeping workflow does not try them again on
+# every run.
 PREVIEW_IGNORE_URLS = {
     'https://www.sentinelone.com/labs/',
     'https://www.ibm.com/reports/threat-intelligence',
@@ -330,8 +349,9 @@ def _is_svg(data, content_type):
     Pillow can't open SVG, so accepting one writes vector markup to a .jpg
     path: optimize_image() then fails, the raw bytes stay, and the card
     renders broken (served as image/jpeg, decoded as XML). The size guard
-    above doesn't catch it, since an SVG logo can be well over the minimum. Sniff the bytes as well as the
-    Content-Type, since some CDNs serve SVG as application/octet-stream.
+    above doesn't catch it, since an SVG logo can be well over the minimum.
+    Sniff the bytes as well as the Content-Type, since some CDNs serve SVG as
+    application/octet-stream.
     """
     if 'svg' in content_type:
         return True
@@ -553,14 +573,15 @@ def capture_with_playwright(url, output_path):
         return False, f"Playwright error: {str(e)}"
 
 def capture_with_screenshot_api(url, output_path):
-    """Capture screenshot using screenshot.guru free API (no auth needed)."""
+    """Capture screenshot using the thum.io screenshot API (no key is sent)."""
     try:
         if not is_public_web_url(url):
             return False, "Screenshot API skipped: not a public web address"
 
         print(f"  🌐 Using Screenshot API for {url}")
 
-        # screenshot.guru free API endpoint
+        # thum.io endpoint. The path asks for a capture 800 pixels wide,
+        # cropped to 600 high.
         api_url = f"https://image.thum.io/get/width/800/crop/600/{url}"
 
         # Download screenshot
@@ -590,7 +611,11 @@ def capture_with_screenshot_api(url, output_path):
         return False, f"API error: {str(e)}"
 
 def capture_with_screencapture(url, output_path):
-    """Fallback: Use macOS screencapture with Safari (macOS only)."""
+    """Placeholder for a macOS screencapture method: it captures nothing.
+
+    It always reports failure, and generate_preview() leaves it out of its
+    list of capture methods.
+    """
     try:
         print(f"  🖥️  Using macOS Safari to capture {url}")
 
@@ -771,7 +796,8 @@ def generate_preview(url, output_filename=None, force=False):
         force: Force regeneration even if exists
 
     Returns:
-        (success, image_path, message)
+        (success, image_path, message). success is True whenever the URL
+        ends up with an image, and a placeholder counts.
     """
     print(f"\n🖼️  Generating preview for: {url}")
 
@@ -798,7 +824,8 @@ def generate_preview(url, output_filename=None, force=False):
 
     # Try capture methods in order of preference. og:image first because
     # for resources that have one it's free, fast, and higher quality than
-    # a viewport screenshot. Playwright handles everything else.
+    # a viewport screenshot. Playwright handles everything else, and thum.io
+    # is tried when Playwright is not installed or its capture fails.
     methods = [
         capture_from_og_image,
         capture_with_playwright,
@@ -809,10 +836,10 @@ def generate_preview(url, output_filename=None, force=False):
     # Capture into a temp sibling and promote it only once Pillow proves it
     # decodes. Two reasons this isn't written straight to output_path:
     # a method that reports success while writing bytes Pillow can't read
-    # would otherwise leave that file on disk as the preview (an SVG og:image
-    # did exactly that), and a failed regeneration would clobber a good
-    # existing preview. The name keeps a .jpg extension because Playwright
-    # picks its output format from the path's suffix.
+    # (an SVG saved under a .jpg name, for example) would otherwise leave that
+    # file on disk as the preview, and a failed regeneration would clobber a
+    # good existing preview. The name keeps a .jpg extension because
+    # Playwright picks its output format from the path's suffix.
     tmp_path = output_path.with_name(output_path.stem + '.capture-tmp.jpg')
     marker = output_path.parent / '.placeholders' / (output_path.name + '.placeholder')
 
@@ -1108,7 +1135,11 @@ def card_pages(repo_root):
 
 
 def extract_urls_from_resources_html():
-    """Extract card-link URLs from pages that render preview images without good previews."""
+    """The card URLs on the card pages that have no good preview yet.
+
+    Leaves out the URLs in PREVIEW_IGNORE_URLS and members-only invite links.
+    --check prints this list and --batch-auto captures it.
+    """
     import re
 
     repo_root = Path(__file__).parent.parent
@@ -1117,7 +1148,7 @@ def extract_urls_from_resources_html():
     # or `<h3><a href="...">` inside a .resource-card (reading-list pattern).
     patterns = [
         # `[^>]*?` before href: stamp_card_ids.py puts id="card-..." first,
-        # and a pattern pinned to `<a href` then matched no card at all.
+        # so a pattern pinned to `<a href` would match no card at all.
         re.compile(r'<a\b[^>]*?\bhref="([^"]+)"[^>]*class="card-link"'),
         re.compile(r'<div\s+class="resource-card"[^>]*>\s*<h3>\s*<a\s+href="([^"]+)"', re.DOTALL),
     ]

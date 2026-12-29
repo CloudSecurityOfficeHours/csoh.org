@@ -1,8 +1,18 @@
 """The editor's web server: the site as it is on disk, plus a small JSON API for saving.
 
+tools/edit_site.py starts it (`main` below); tools/EDIT_SITE_README.md is
+the guide for the person editing.
+
 It listens on 127.0.0.1 only. A page is served with a comment in front of
-each run of text and one script tag added; the file itself is never changed
-by being viewed. Everything else is served as it is.
+each run of text (srcmap.py), one script tag added (static/editor.js), and
+the `integrity=` hashes taken off its stylesheet and script tags; the file
+itself is never changed by being viewed. Everything else is served as it is.
+
+The API is under /__edit__/api/: `state` (GET) reports the saved changes
+and the check results, and `save`, `undo`, `discard`, `fix` and `push`
+(POST) are the methods of `Editor` named in ROUTES. After each write the
+repo's checks run in the background (gates.py), and Push hands over to
+gitflow.py.
 
 Three checks stand between another web page in the same browser and this
 server, because a browser will send a request to 127.0.0.1 for any site
@@ -13,11 +23,12 @@ that asks it to:
   cannot read a page (and with it the token).
 - Every API call carries a random token made at start-up. It is written
   into the pages this server serves, which another origin cannot read.
-- A POST must come from this server's own origin and be JSON. A cross-site
-  form can send neither the header nor that content type.
+- A POST must carry this server's own address in `Origin` and be JSON. The
+  browser writes `Origin` itself, so a page on another site cannot claim
+  this one, and a cross-site form cannot send JSON as its content type.
 
 Only files git tracks are served, so an untracked `.env` in the checkout is
-not reachable, and only tracked pages outside tools/ can be written.
+not reachable, and a save can write only a tracked page outside tools/.
 """
 
 from __future__ import annotations
@@ -49,8 +60,10 @@ STATIC_FILES = {"editor.js": "text/javascript; charset=utf-8", "editor.css": "te
 API = "/__edit__/api/"
 MAX_BODY = 2_000_000
 
-# A local checkout's SRI stamps can be behind its assets (the deploy re-stamps
-# them). The browser would then drop the stylesheet, so the served copy carries none.
+# A local checkout's SRI stamps (the integrity= hash on each stylesheet and
+# script tag, written by update_sri.py) can be behind its assets, because the
+# deploy re-stamps them. The browser would then drop the stylesheet, so the
+# served copy carries none.
 _ASSET_TAG = re.compile(r"<(?:link|script)\b[^>]*>", re.I)
 _INTEGRITY = re.compile(r"\s+integrity=(\"[^\"]*\"|'[^']*')", re.I)
 

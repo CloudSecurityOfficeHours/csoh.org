@@ -1,9 +1,9 @@
 # --- What this file does ---
-# Pull request previews. Every open pull request from a branch in this repo
-# gets its own URL on Cloud Run, built from the PR's head commit, and the URL
-# goes away when the PR is approved, gets a changes-requested review, or is
-# closed. .github/workflows/pr-preview.yml drives it; this file holds the
-# cloud side.
+# Pull request previews. Every open pull request from a branch in this repo,
+# unless a bot opened it, gets its own URL on Cloud Run, built from the PR's
+# head commit, and the URL goes away when the PR is approved, gets a
+# changes-requested review, or is closed. .github/workflows/pr-preview.yml
+# drives it; this file holds the cloud side.
 #
 # The shape: ONE Cloud Run service, csoh-site-preview, and one *revision tag*
 # per pull request. A revision tag gives a single revision its own hostname

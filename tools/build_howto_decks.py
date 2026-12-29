@@ -1,12 +1,37 @@
 #!/usr/bin/env python3
 """
-Parse the plain-text slide outlines in tools/decks/ and enforce the deck style
-limits.
+Check, build, record and link the slide decks of the how-to guides.
 
-Each how-to guide in howto/ can have a slide deck written as an outline. This
-module reads an outline into a Deck and reports every style-limit breach as a
-finding. It uses the standard library only, so the checks run in CI without
-python-pptx; the renderer lives in a separate module.
+Each guide in howto/ can have a slide deck. A deck starts as an outline: a
+plain-text file, tools/decks/<slug>.deck, named after the guide's page. This
+tool does everything to an outline except put it on Google Slides:
+
+- It reads the outline into a Deck and reports every broken style limit
+  (slide count, words per slide, code rows, dashes) as a finding.
+- It holds each slide to its guide: a code excerpt must be whole lines of
+  one of the guide's code blocks, and a section: line must name one of its
+  headings.
+- --build renders the outline to a .pptx with tools/howto_deck_render.py. A
+  person uploads that file to Google Slides and shares it.
+- --record writes the shared deck's Google Slides id, today's date and the
+  outline's hash into the mapping, tools/decks/published.json.
+- --stamp writes each recorded deck's links and a closed slide preview onto
+  its guide page (two lines marked data-howto-deck) and onto the guide's
+  card on cloud-security-how-to.html (two lines marked data-howto-hub-deck).
+  --record stamps as well.
+
+A stamped line is never edited by hand: --check fails a page whose deck
+lines are not exactly what --stamp writes for the mapping.
+
+validate-html.yml (the pull request gate, which also runs on pushes to main)
+runs --self-test and then --check, and runs --stale --published-only as a
+step that warns and never fails. Every mode but --build and
+--self-test-render uses the standard library only, so those steps run
+without python-pptx; the renderer lives in a separate module. How-to decks
+get no PDF with speaker notes from tools/build_deck_notes.py, because their
+notes hold only a link to the guide. tools/DECKS_README.md is the full guide:
+the limits, the publishing steps and how Google Slides treats an uploaded
+file.
 
 Outline format:
 
@@ -33,14 +58,29 @@ cannot include another, so a deck's text always resolves in one pass.
 Paths resolve from the repository root (the parent of this file's directory),
 so every mode reads the same tree whatever the working directory.
 
-Usage:
+Usage, one mode per run:
     python3 tools/build_howto_decks.py --self-test
+        Run the built-in cases. Each gets a scratch directory to write in.
     python3 tools/build_howto_decks.py --check
+        The CI gate: every outline, the mapping, and the deck lines on every
+        guide page and on the hub. Writes nothing; exits 1 on any finding.
     python3 tools/build_howto_decks.py --build SLUG [SLUG ...]
+        Render the named outlines to tools/decks/build/<slug>.pptx (not
+        committed). Needs python-pptx.
     python3 tools/build_howto_decks.py --self-test-render
+        Run the renderer's cases. Needs python-pptx.
     python3 tools/build_howto_decks.py --stale [--published-only]
-    python3 tools/build_howto_decks.py --status | --stamp
+        List each published deck whose outline changed since --record, and,
+        without --published-only, each outline never published. Exits 0
+        whether or not any deck is stale.
+    python3 tools/build_howto_decks.py --status
+        List each guide with whether it has an outline and a published deck.
+    python3 tools/build_howto_decks.py --stamp
+        Rewrite the deck lines on the guide pages and the hub from the
+        mapping.
     python3 tools/build_howto_decks.py --record SLUG PRES_ID
+        After the deck is shared: write its entry into the mapping, then
+        stamp. Run --check afterwards and commit the mapping with the pages.
 """
 
 from __future__ import annotations
@@ -543,14 +583,15 @@ SLIDES_LINK = "docs.google.com/presentation"
 
 
 def preview_html(pres_id: str, attr: str, title: str) -> str:
-    """A closed slide preview carrying attr, as --stamp writes it on a topic
-    page, on a topics.html card and on a card hub's card. Its iframe names
-    Google's viewer in data-src and has no src: with scripts off a browser
-    loads every iframe at page load, closed panel and loading="lazy" or not.
-    main.js copies data-src into src when the panel opens, so nothing loads
-    from Google until a reader opens it. With scripts off, noscript.css
-    hides the empty frame and the open panel shows a link to the same viewer
-    instead."""
+    """A closed slide preview carrying attr, as the deck tools' --stamp
+    writes it: under the deck line of a guide page or a topic page, and in
+    the strip of a hub card (the guides hub, the breach timeline, topics.html
+    and the careers hub). Its iframe names Google's viewer in data-src and
+    has no src: with scripts off a browser loads every iframe at page load,
+    closed panel and loading="lazy" or not. main.js copies data-src into src
+    when the panel opens, so nothing loads from Google until a reader opens
+    it. With scripts off, noscript.css hides the empty frame and the open
+    panel shows a link to the same viewer instead."""
     src = f"https://docs.google.com/presentation/d/{pres_id}/embed"
     ext = 'target="_blank" rel="noopener noreferrer"'
     return (
@@ -590,7 +631,11 @@ class CardHub:
     page, passed to stamp, findings, plan and check as lead (slug to
     presentation id). Where a card has one, its strip leads with that deck's
     PDF, copy and preview, and links the card's own deck's PDF last, worded
-    lead_label. With no lead the strip is the card's own deck alone."""
+    lead_label. With no lead the strip is the card's own deck alone.
+
+    Either way, a deck's PDF link is followed by a link to its PDF with
+    speaker notes when deck_notes.notes_link finds one built for that
+    presentation id (tools/build_deck_notes.py builds them)."""
 
     page: str  # the hub, relative to the repository root
     attr: str
@@ -2603,8 +2648,8 @@ def _case_render_heading_measured(tmp: Path) -> None:
 
     # Whole headings in thousandths of an em, as a browser canvas measures
     # them in Space Grotesk Bold (fonts/space-grotesk-700.woff2) with
-    # kerning. Google Slides wrapped the first at 36 pt across the 12.1 in
-    # heading box and kept the second on one line.
+    # kerning. Google Slides wraps the first at 36 pt across the 12.1 in
+    # heading box and keeps the second on one line.
     em = {
         "ignore_changes can quietly unmanage a resource": (24200, 2),
         "Envelope encryption: how every cloud KMS works": (23937, 1),

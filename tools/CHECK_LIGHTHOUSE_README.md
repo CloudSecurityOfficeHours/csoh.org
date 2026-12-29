@@ -1,6 +1,8 @@
 # check_lighthouse.py
 
-Runs [Lighthouse](https://developer.chrome.com/docs/lighthouse) against a representative sample of pages and asserts SEO / accessibility / performance / best-practices thresholds. Print a pass/fail table and exit non-zero if anything misses target - wire into CI to catch regressions before they ship.
+Runs [Lighthouse](https://developer.chrome.com/docs/lighthouse) against a representative sample of pages and asserts SEO / accessibility / performance / best-practices thresholds. It prints a pass/fail table and exits non-zero if anything misses its target.
+
+It is a hand tool for checking several pages, or a local preview, before a deploy: no workflow runs it. The weekly automated check is [`check_pagespeed.py`](CHECK_PAGESPEED_README.md), which measures the home page through the PageSpeed Insights API.
 
 ## Why
 
@@ -37,7 +39,7 @@ The default sample picks one of each kind of page:
 - `/`: homepage
 - `/what-is-cloud-security.html`: pillar page
 - `/cspm-vs-cnapp.html`: comparison pillar
-- `/resources.html`: the resources hub, which links to the category pages
+- `/resources-security-tools.html`: a resources category page, made of resource cards
 - `/cloud-security-certifications.html`: pillar with FAQ schema
 - `/breaches/capital-one.html`: per-breach page
 - `/github-actions.html`: internal docs page

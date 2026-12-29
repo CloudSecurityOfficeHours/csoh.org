@@ -7,6 +7,16 @@ trigger. Such a run has no jobs and no log and posts no comment, so the
 workflow cannot report on itself. This checker reads the repository's run
 list from outside and writes a markdown report meant for a tracking issue.
 
+The `watch-startup` job in .github/workflows/pr-preview.yml runs it once a
+day, and when that workflow is started by hand. The job hands the report to
+the sticky-issue action, which keeps one GitHub issue labeled
+`workflow-startup`: opened when the report says ACTION NEEDED, rewritten with
+each new report while it does, and closed when the report reads OK. A finding
+is that issue and never a failed run: the job fails only when this tool exits
+2, which means the run list could not be read or trusted. The tool itself
+reads the run list through the GitHub API and writes the report, and changes
+nothing else.
+
 It reads every workflow, because one listing of the repository's runs covers
 them all. security-impact-review.yml is the reason it exists: that workflow
 depends on an Actions policy (CLAUDE.md, "The security review needs an
@@ -49,10 +59,13 @@ Usage:
     python3 tools/check_workflow_startup.py                 # report to stdout
     python3 tools/check_workflow_startup.py --check         # exit 1 on ACTION NEEDED
     python3 tools/check_workflow_startup.py --output startup.md
+    python3 tools/check_workflow_startup.py --repo owner/name   # another repo
     python3 tools/check_workflow_startup.py --self-test     # planted cases, no network
 
-Needs the `gh` CLI, signed in locally or given GH_TOKEN in CI. Standard
-library only.
+Without `--repo` it reads $GITHUB_REPOSITORY, and DEFAULT_REPO when that is
+unset. Needs the `gh` CLI, signed in locally or given GH_TOKEN in CI.
+Standard library only. The `self-tests` job in lint.yml runs `--self-test`
+on every pull request and every push to main.
 """
 
 from __future__ import annotations

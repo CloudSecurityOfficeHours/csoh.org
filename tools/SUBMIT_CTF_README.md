@@ -5,12 +5,27 @@ Interactive script for adding a new CTF challenge to [ctfs.html](../ctfs.html).
 ## What It Does
 
 1. ✅ Collects CTF name, URL, description, tooltip, section, tags
-2. 🔒 Validates URL safety (via `check_url_safety.py`)
+2. 🔒 Validates URL safety (via `check_url_safety.py`). The check reads the URL's text and does not request the page
 3. 📝 Generates a card in the exact format used on `ctfs.html`
-4. 🎯 Inserts it into the right section (`aws-ctfs`, `kubernetes-ctfs`, etc.)
-5. 🖼️ Optionally generates a preview screenshot (via `generate_preview.py`)
-6. 🌿 Creates a git branch and commits the change
-7. 🚀 Offers to push and gives you the PR URL
+4. 🎯 Inserts it into the right section (`aws-ctfs`, `kubernetes-ctfs`, etc.), after that section's last card
+5. 🧾 Adds the CTF to the page's JSON-LD `ItemList` (the structured data search engines read) and raises its `numberOfItems`
+6. 🖼️ Optionally generates a preview screenshot (via `generate_preview.py`)
+7. 🌿 Creates a git branch and commits `ctfs.html`
+8. 🚀 Offers to push and gives you the PR URL
+
+## What it leaves to you
+
+- **The card's id.** Every card carries `id="card-<slug of its title>"`, and the pull request check `stamp_card_ids.py --check` (in `validate-html.yml`) fails on a card without one. The script does not stamp it. Run the stamper and commit what it changed, then push. If you let the script push for you, push again afterwards:
+
+  ```bash
+  python3 tools/stamp_card_ids.py
+  git add ctfs.html
+  git commit -m "Stamp the new card's id"
+  ```
+
+- **The map at the top of the page.** The "Find a CTF by Cloud and Setup" table links to each card by that id. The script does not add the new CTF to it. If the CTF fits a cell, add it there by hand.
+- **Duplicates.** The script does not look for a card that already links the same URL. Search `ctfs.html` first.
+- **The preview image.** The commit holds `ctfs.html` only. An image you generated locally, and its `preview-mapping.json` entry, stay uncommitted. You can leave them out: after the merge, the housekeeping workflow (`site-update-deploy.yml`, which runs when a page changes on `main`) generates any missing preview.
 
 ## Requirements
 
@@ -58,14 +73,14 @@ Step 4: Tooltip Description (Optional)
 Tooltip: From Semperis. Deploys a vulnerable Entra ID environment via PowerShell + Node.js UI.
 
 Step 5: Section Placement
-  1. Standalone Wiz CTFs (always-available)
-  2. AWS CTFs
-  3. Azure CTFs
-  4. GCP CTFs
-  5. Kubernetes CTFs
-  6. Multi-Cloud CTFs
-  7. AI, Secrets, and CI/CD CTFs
-Your selection: 3
+  1. AWS CTFs
+  2. Azure CTFs
+  3. GCP CTFs
+  4. Kubernetes CTFs
+  5. Multi-Cloud CTFs
+  6. AI, Secrets, and CI/CD CTFs
+  7. Standalone Wiz CTFs (always-available)
+Your selection: 2
 
 Step 6: Tags
   1. AWS   2. Azure   3. GCP   4. Kubernetes   5. Multi-Cloud
@@ -103,7 +118,7 @@ Push now? (y/n): y
 | 6 | `specialty-ctfs` | AI/ML, Secrets, CI/CD |
 | 7 | `wiz-standalone` | Always-available Wiz CTFs |
 
-The script only offers the sections listed above; the monthly Wiz Championship block is not one of them and is edited directly in `ctfs.html`.
+The script only offers the sections listed above. Two more sections of the page hold cards and are edited directly in `ctfs.html`: the monthly Wiz Championship block (`wiz-championship`) and Reverse Engineering CTFs (`reverse-engineering-ctfs`).
 
 ## Tags
 

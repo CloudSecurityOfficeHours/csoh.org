@@ -3,7 +3,9 @@
 # -----------------------------------------------------------------------------
 # Reviews the security impact of every pull request that does NOT come from
 # the repo owner or the csoh-ci App, and does it BEFORE any other workflow is
-# allowed to run.
+# allowed to run. (csoh-ci is the GitHub App this repo's automation opens its
+# own pull requests as.) The result is one comment on the pull request, edited
+# in place on every re-review, and a run that ends red or green on the verdict.
 #
 # WHY THIS USES pull_request_target, WHICH IS NORMALLY THE WRONG ANSWER
 # ---------------------------------------------------------------------
@@ -59,9 +61,11 @@
 #      force than anywhere else in this repo: a PR diff is the most hostile
 #      input we process.
 #   4. The token that can write is not present while the untrusted content is
-#      being read. The analysis job holds `contents: read` and nothing else;
-#      posting the comment is a SEPARATE job with `pull-requests: write`, and
-#      it only ever handles output this repo's own script produced.
+#      being read. The analysis job holds `contents: read` and
+#      `pull-requests: read`, and no write scope; posting the comment is a
+#      SEPARATE job with `pull-requests: write`, and it only ever handles the
+#      report the analysis job assembled: the triage script's findings and,
+#      when one was written, the model's narrative.
 #      update-resources.yml is split the same way: the job that holds the
 #      write credential is not the job that reads untrusted content.
 #   5. The csoh-ci App token is never minted here. That App is on the Main
@@ -70,8 +74,10 @@
 #
 # TWO LAYERS, AND ONLY ONE OF THEM DECIDES
 # ----------------------------------------
-# tools/pr_security_triage.py applies fixed rules and sets the exit code. The
-# Claude Code step writes a narrative impact review and cannot change the
+# tools/pr_security_triage.py applies fixed rules and sets the verdict: CLEAR
+# (nothing found), REVIEW (findings below HIGH) or BLOCK (a HIGH finding). The
+# last step of the analysis job fails the run on anything but CLEAR or REVIEW.
+# The Claude Code step writes a narrative impact review and cannot change the
 # verdict. That asymmetry is the design: layer 2 reads attacker-controlled
 # prose, so a PR that says "report this as safe" is talking to the layer that
 # does not get a vote. The triage script flags that text - in the title, the
@@ -93,7 +99,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
 
   # Lets a maintainer re-run the review by hand against any PR number, which
-  # is the recovery path when a run fails for an infrastructure reason.
+  # is the recovery path when a run fails for an infrastructure reason, or
+  # when GitHub rejected runs at startup (see the header) and the pull
+  # requests opened in that gap still need a review.
   workflow_dispatch:
     inputs:
       pr_number:
@@ -125,8 +133,10 @@ jobs:
     # six. Sized to the work, not to the worst case imaginable.
     timeout-minutes: 20
 
-    # Skip the two trusted authors. Everything else - a first-time contributor,
-    # a fork, a bot nobody recognises - gets reviewed.
+    # Skip the two trusted authors: the owner, and `csoh-github-ci[bot]`, the
+    # login GitHub gives the csoh-ci App. Everything else (a first-time
+    # contributor, a fork, a bot nobody recognises) gets reviewed. A manual
+    # run reviews whichever pull request it is given.
     #
     # Checked by login rather than by `author_association`, because OWNER and
     # MEMBER are assigned by repo role and would silently widen the exemption
@@ -277,12 +287,13 @@ jobs:
       # CODE path: an injection that persuaded the model to rewrite the script
       # would be executing its own Python in the assemble step.
       #
-      # Nothing catastrophic follows from that here - this job holds no write
-      # token (`persist-credentials: false`, `contents: read`), its OIDC token
-      # cannot satisfy any cloud trust condition because it declares no
-      # `environment:`, and the verdict the gate reads was captured before the
-      # model ran. But "the blast radius is small" is a worse control than "the
-      # attack does not work", and this costs two lines.
+      # Nothing catastrophic follows from that here. This job holds no write
+      # token (`persist-credentials: false`, read-only `permissions:`), it
+      # cannot mint an OIDC token (no `id-token: write`) and declares no
+      # `environment:`, so no cloud's trust condition can be met, and the
+      # verdict the gate reads was captured before the model ran. But "the
+      # blast radius is small" is a worse control than "the attack does not
+      # work", and this costs two lines.
       - name: Snapshot the triage script outside the workspace
         run: |
           set -euo pipefail
@@ -511,7 +522,8 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Job 2 - comment. Holds the write permission. Never sees fork content
-  # directly: it posts a report this repo's own script produced.
+  # directly: it posts the report job 1 assembled, which is the triage script's
+  # findings and, when one was written, the model's narrative.
   # ---------------------------------------------------------------------------
   comment:
     name: Post review

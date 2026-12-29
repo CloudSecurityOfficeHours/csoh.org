@@ -38,7 +38,7 @@ python3 tools/check_pagespeed.py --dry-run
 python3 tools/check_pagespeed.py --quiet
 ```
 
-Output is the four 0-100 category scores per strategy plus a one-line Core Web Vitals summary for the Notes column.
+Output is the four 0-100 category scores per strategy plus a one-line Core Web Vitals summary for the Notes column. The Notes column also carries Google's real-user figures for the site (CrUX, the Chrome User Experience Report) when Google has enough traffic data to publish them, and the ID of each Lighthouse audit that kept Accessibility, Best Practices or SEO below 100.
 
 ### Flags
 
@@ -48,6 +48,10 @@ Output is the four 0-100 category scores per strategy plus a one-line Core Web V
 - `--quiet`: print only the Markdown row. It still appends the row to the scorecard, so add `--dry-run` when you only want the row.
 
 ## When to run
+
+[`check-pagespeed.yml`](../.github/workflows/check-pagespeed.yml) runs it every Monday at 14:00 UTC, from the Run workflow button, and when a push to `main` changes the script or the workflow. It reads the key from the `PSI_API_KEY` repository secret, opens a pull request with the new row, and opens an issue when a score regressed against the previous row (the thresholds are in the workflow). [`run_seo_audit.py`](RUN_SEO_AUDIT_README.md) runs 15 minutes later and reads the newest PageSpeed rows: its Performance and Mobile & Accessibility scores are the lower of its own figure and PageSpeed's.
+
+By hand:
 
 - After any change that could affect rendering (CSS, JS, images, layout-shift sources, render-blocking resources).
 - Weekly is fine for steady-state monitoring - the score moves slowly absent code changes.

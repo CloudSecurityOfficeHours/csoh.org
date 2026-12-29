@@ -34,38 +34,53 @@ and turns the deploy into a working multi-cloud + keyless-OIDC lesson - see
 
 Each origin must expose **HTTPS with a valid cert** so the Cloudflare→origin
 leg runs at **Full (strict)**:
-- **AWS** - private S3 bucket reached only via **CloudFront + OAC** (the S3
-  website endpoint is HTTP-only, so we don't use it).
-- **GCP** - **Cloud Run** (scale-to-zero); its `*.run.app` URL is HTTPS and
+- **AWS**: private S3 bucket reached only via **CloudFront + OAC** (Origin
+  Access Control: CloudFront signs each request to the bucket, and the bucket
+  policy admits only this distribution). The S3 website endpoint is HTTP-only,
+  so we don't use it.
+- **GCP**: **Cloud Run** (scale-to-zero); its `*.run.app` URL is HTTPS and
   free at idle, so there is no GCP load balancer in front of it.
-- **Azure** - Storage Account **static website** (`$web`), served on its
+- **Azure**: Storage Account **static website** (`$web`), served on its
   built-in `*.web.core.windows.net` HTTPS endpoint.
 
 ## File layout
 
 ```
 infra/
-  README.md                   this file - architecture, cost, cutover runbook
+  README.md                   this file: architecture, cost, cutover runbook
   MANUAL_SECURITY_STEPS.md    steps needing a dashboard or registrar login, so
                               they cannot be committed and CI cannot run them
   AWS_IDENTITY_MIGRATION.md   root-account -> Identity Center migration runbook
   terraform/
     aws/          S3 (private) + CloudFront/OAC + response-headers policy + OIDC role
+                  + monthly cost budget
     azure/        Storage account + $web static website + Entra federated cred
-    gcp/          Cloud Run + Artifact Registry + WIF + Binary Authorization,
+                  + monthly cost budget
+    gcp/          Cloud Run (the production and QA services) + Artifact Registry
+                  + Workload Identity Federation (WIF, the keyless sign-in for
+                  GitHub Actions) + Binary Authorization + a long-retention
+                  log bucket, a dashboard and a monthly cost budget,
                   plus preview.tf: the pull request preview service, its
                   image repository and its deployer identity
-    cloudflare/   Load Balancer + pool/monitor + header/redirect/cache rules,
+    cloudflare/   Load Balancer + pool/monitor + header/redirect/cache rules
+                  + the zone's TLS settings (zone.tf),
+                  plus qa.tf: the qa.csoh.org record, the Access login in
+                  front of it and the Worker that rewrites its Host header,
                   plus the DNS security records:
-                    dns_caa.tf     CAA - which CAs may issue for this domain
+                    dns_caa.tf     CAA: which CAs may issue for this domain
                     dns_dnssec.tf  DNSSEC signing only; delegation is not
-                                   Terraform's to do - see below
+                                   Terraform's to do (see below)
                     dns_mail.tf    DMARC, MTA-STS, TLS-RPT
 ```
 
-The `dns_*.tf` files are why the Cloudflare stack matters even though this site
-sends no mail: DNS is the layer every other control rests on, and CAA and DMARC
-are themselves just DNS records - forge the answer and you strip both. See
+`qa.tf` and the QA Cloud Run service are the staging site, `qa.csoh.org`.
+[QA_PIPELINE_README.md](../.github/workflows/QA_PIPELINE_README.md) covers how
+it is deployed and promoted.
+
+The `dns_*.tf` files are why the Cloudflare stack matters even though the
+website itself sends no mail: DNS is the layer every other control rests on,
+and CAA and DMARC are themselves just DNS records, so forging the answer
+strips both. See
 [SECURITY.md -> DNS & Email Security](../SECURITY.md#dns--email-security) for
 what each record buys and how to verify the chain end to end.
 
@@ -83,11 +98,17 @@ that explanation is kept.
 parent is delegating to, which with the DS live would break resolution rather
 than merely drop protection.
 
+Each directory under `terraform/` is one stack with its own state, the file
+in which Terraform records which real cloud objects the stack manages.
 All four states live in the same GCS bucket (`csoh-org-495800-tfstate`) under
 separate prefixes (`csoh/aws`, `csoh/azure`, `csoh/prod`, `csoh/cloudflare`).
 One secured state store; storage cost is pennies. The trade-off is that
 Terraform needs GCS application-default credentials present when running any
 of the dirs.
+
+Terraform is run by hand, from a maintainer's machine. No workflow in this
+repository runs it: the workflows publish the site into what these stacks
+created.
 
 ## Build & publish
 
@@ -104,11 +125,18 @@ build (search index + stage dist/) ─┬─► publish-aws    (s3 sync + CF inv
                                     └─► publish-gcp    (container + Trivy + Run)  ┘
 ```
 
+One job is not drawn: `validate` runs the publish gates beside `build`. Every
+publish job waits for both, so a failing gate publishes nothing. `publish-gcp`
+scans its image with Trivy, an open-source vulnerability scanner, before it
+deploys; a HIGH or CRITICAL finding that has a fix fails the job, apart from
+the time-boxed exceptions in `.trivyignore.yaml`.
+
 The AWS and Azure jobs upload **assets first, HTML second**. A single-pass sync can
 land `index.html` (asking for `/style.css?v=NEW`) before `style.css` itself; any
 request in that window makes Cloudflare cache the OLD bytes under the NEW `?v=`
 key, and since assets are served `immutable, max-age=31536000` that wrong answer
-sticks for a year while SRI blocks the file and the site renders unstyled. The
+sticks for a year while SRI (Subresource Integrity, the hash in each page's
+`integrity=` attribute) blocks the file and the site renders unstyled. The
 final `purge-cloudflare` job runs only after all
 three origins are current, purges the edge, then re-derives the
 SHA-384 of every versioned asset the home page references from what the edge
@@ -149,8 +177,10 @@ because `ignore_changes` covers the image. **Verify both directions** when you
 touch the policy - a correctly scoped allowlist and one that denies everything
 produce identical evidence if the only thing you try is a bad image.
 
-Every cloud authenticates with **keyless OIDC** - no long-lived cloud secrets
-in the repo. Non-secret resource IDs are read from **repo Variables**
+Every cloud authenticates with **keyless OIDC** (OpenID Connect: GitHub signs
+a short-lived token for each job, and the cloud exchanges it for temporary
+credentials), so there are no long-lived cloud secrets in the repo.
+Non-secret resource IDs are read from **repo Variables**
 (Settings → Secrets and variables → Actions → Variables), populated from the
 Terraform outputs below:
 
@@ -173,8 +203,8 @@ four. Asking `https://csoh.org/` alone reaches one origin of three, so a file
 missing from a single origin would pass roughly 2 times in 3.
 
 They are Variables rather than a runtime lookup because two of the three
-deploy identities cannot look themselves up: the AWS role holds only
-`cloudfront:CreateInvalidation`, and the Azure identity holds only Storage
+deploy identities cannot look themselves up: on CloudFront the AWS role holds
+only `cloudfront:CreateInvalidation`, and the Azure identity holds only Storage
 Blob Data Contributor, a data-plane role. Widening either one to discover a
 public hostname would trade a credential boundary for a lookup. An unset
 Variable names itself and exits 1, so a sweep that narrows fails loudly rather
@@ -235,7 +265,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CLOUDFLARE_T
 
 `200` means the group is there, `403` means it is not. Swap the phase name
 (`http_request_dynamic_redirect`, `http_request_cache_settings`) to check the
-other two. This stack declares no Origin Rule: the Host rewrite for
+other two zone phases. The fourth phase, `http_request_redirect`, belongs to
+the account and not the zone (`cloudflare_ruleset.page_moves` in `rules.tf`
+has `kind = "root"` and an `account_id`), so this zone URL does not test it.
+This stack declares no Origin Rule: the Host rewrite for
 `qa.csoh.org` is a Worker, because Host Header Override needs a paid plan.
 
 **Access is ACCOUNT-scoped, not zone-scoped.** An Access application protecting
@@ -307,9 +340,11 @@ set -a; . ./.env; set +a && echo "env OK"
 ```
 
 The AWS account ID, Azure subscription ID, and Azure tenant ID are fixed
-accounts hardcoded in the Terraform (`infra/terraform/aws`, `.../azure`) and
-the deploy workflow - they're identifiers, not secrets, so they're committed
-rather than configured as Variables.
+accounts hardcoded in the Terraform (`variables.tf` in `infra/terraform/aws`
+and `.../azure`). The deploy workflow also carries the two Azure IDs, in its
+`azure/login` steps; the AWS account ID reaches it only inside the
+`AWS_PUBLISHER_ROLE_ARN` Variable. They're identifiers, not secrets, so
+they're committed rather than configured as Variables.
 
 ## OIDC trust: all three clouds pin the same subject
 
@@ -481,7 +516,7 @@ gcloud storage buckets create gs://csoh-org-495800-tfstate \
 gcloud storage buckets update gs://csoh-org-495800-tfstate --versioning
 gcloud auth application-default login   # Terraform reads these for the GCS backend
 
-# AWS  (admin creds in the environment, e.g. `aws sso login`)
+# AWS  (admin creds in the environment: see CLAUDE.md, "This machine")
 terraform -chdir=infra/terraform/aws init
 terraform -chdir=infra/terraform/aws apply
 
@@ -537,11 +572,12 @@ request** (`cloudflare/rules.tf`)
 
 The target is `concat("https://csoh.org", http.request.uri.path)`: scheme and
 host hardcoded, with `preserve_query_string` carrying the query. The rule
-expression (`http.host eq "www.csoh.org"`) matches plaintext HTTP too, and the
-dynamic-redirect phase runs *before* "Always Use HTTPS". A target like
-`wildcard_replace(http.request.full_uri, "https://www.*", "https://$${1}")`
+expression tests the host and never the scheme (`http.host eq "www.csoh.org"`,
+plus `mta-sts.csoh.org` outside `/.well-known/`), so it matches plaintext HTTP
+too, and the dynamic-redirect phase runs *before* "Always Use HTTPS". A target
+like `wildcard_replace(http.request.full_uri, "https://www.*", "https://$${1}")`
 does not match an `http://` request, returns its input unchanged, and 301s the
-request to itself forever, in cleartext - so the browser never reaches a
+request to itself forever, in cleartext, so the browser never reaches a
 response carrying HSTS for the `www` host.
 
 ```bash
@@ -687,9 +723,11 @@ while AWS credits last. The per-deploy figure is the stable one: it held while
 the monthly figures moved with the deploy rate. The control that proved the
 re-upload: 856,177 Tier1 PUTs over 228 deploys is 3,755 per deploy, against
 roughly 3,800 current objects in the bucket. Storage, by contrast, is one cent
-a month. AWS now skips an object whose ETag matches the staged file
-(`tools/prepare_s3_sync.py`), so that half of the PUT count should fall.
-`--size-only` is still the wrong way to get there: `aws/s3.tf` says why.
+a month. The deploy skips an S3 object whose ETag matches the staged file
+(`tools/prepare_s3_sync.py`), a step this window predates, so the AWS half of
+the PUT count should be lower at the next re-measure. `--size-only` is the
+wrong way to get there: CLAUDE.md ("The S3 origin bucket keeps only the
+current copy") says why.
 
 The levers that keep the remainder near zero each live in a `.tf` file, with
 the reasoning in its comments:
@@ -701,8 +739,8 @@ the reasoning in its comments:
   Anything on a timer is multiplied by the probe fan-out, and unset
   `check_regions` means every Cloudflare data center.
 - **S3 versioning is suspended** (`aws/s3.tf`), with a lifecycle rule that
-  keeps only the current copy. With versioning on, every deploy stores another
-  full copy of the site with nothing to expire it.
+  keeps only the current copy. With versioning on, every deploy keeps the
+  previous copy of each file it replaces, with nothing to expire it.
 - **Registry retention** (`gcp/artifact_registry.tf`): the newest 10 images
   plus anything under a day old. It works only with `immutable_tags = false`.
 - **Budget alerts on all three clouds.** Each stack has a `budget.tf` with a

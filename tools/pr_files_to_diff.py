@@ -10,7 +10,8 @@ GitHub serves that whole-PR diff (`Accept: application/vnd.github.v3.diff`)
 only for pull requests touching 300 files or fewer. Past that it answers HTTP
 406 and points at the paginated "List pull request files" endpoint, which has
 a 3000-file ceiling but returns JSON: one object per file, the hunks in a
-`patch` field, and no file modes.
+`patch` field, and no file modes. The workflow's fetch step asks for the
+whole-PR diff first and runs this script only when that request is refused.
 
 This script turns that JSON back into the shape the triage script parses: a
 `diff --git` header per file, mode lines, rename lines, the `---`/`+++` pair
@@ -46,7 +47,11 @@ USAGE
 
 `--files` accepts whatever `gh api --paginate` wrote: one JSON array per page
 back to back, the arrays nested by `--slurp`, or one object per line from
-`--jq '.[]'`. Exit status is 0 on success, 1 on any input it cannot use.
+`--jq '.[]'`. The diff goes to standard output. Exit status is 0 on success,
+1 on any input it cannot use.
+
+The `self-tests` job in lint.yml runs `--self-test` on every pull request and
+every push to main.
 """
 
 from __future__ import annotations

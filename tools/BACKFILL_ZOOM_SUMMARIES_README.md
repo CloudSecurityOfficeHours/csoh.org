@@ -1,6 +1,6 @@
 # Backfill Zoom AI Companion Summaries
 
-Bulk-imports CSOH meeting recaps into [`meetings.html`](../meetings.html) from Zoom's AI Companion meeting summaries. Complementary to [`fetch_zoom_transcript.py`](fetch_zoom_transcript.py) - that tool pulls VTT transcripts one at a time; this one pulls every AI-generated summary on the account in a single batch.
+Bulk-imports CSOH meeting recaps into [`meetings.html`](../meetings.html) from Zoom's AI Companion meeting summaries. Each recap becomes a page, `meetings/YYYY-MM-DD.html`, and a card on `meetings.html`; the script hands each summary to [`add_meeting.py`](ADD_MEETING_README.md), which does the writing. Complementary to [`fetch_zoom_transcript.py`](fetch_zoom_transcript.py): that tool pulls VTT transcripts one at a time; this one pulls every AI-generated summary on the account in a single batch.
 
 ## When you'd use each
 
@@ -13,10 +13,11 @@ Bulk-imports CSOH meeting recaps into [`meetings.html`](../meetings.html) from Z
 
 You do not normally run this by hand.
 [`.github/workflows/publish-recaps.yml`](../.github/workflows/publish-recaps.yml)
-runs it every **Saturday at 15:00 UTC** (08:00 PT), the morning after the
+runs it every **Saturday at 15:00 UTC** (07:00 or 08:00 Pacific, depending on daylight saving), the morning after the
 Friday session, and opens a PR with the new recaps plus everything downstream
 of them: the meetings search index, topic-page links, the "From the Friday
-sessions" blocks, counts, and per-recap OG cards.
+sessions" blocks, counts, glossary usage lists, and per-recap OG cards (the
+pictures shown when a recap is shared).
 
 The PR is **not** auto-merged, unlike the news one. Everything in the "Review
 checklist" section below is why: the mechanical cleanup is automated, the
@@ -28,7 +29,7 @@ PR body links to it. That file is where a recap under review is edited: change
 the headline, tags or text there and the page and everything generated from it
 are rebuilt. See [REBUILD_RECAPS_README.md](REBUILD_RECAPS_README.md).
 
-Two behaviours of this script that the workflow depends on, and that you should
+Three behaviours of this script that the workflow depends on, and that you should
 preserve if you change it:
 
 - **It publishes every unpublished Friday, not just the most recent one.** That
@@ -62,7 +63,7 @@ See [FETCH_ZOOM_TRANSCRIPT_README.md](FETCH_ZOOM_TRANSCRIPT_README.md) for the f
 ## Usage
 
 ```bash
-# Dry run - list candidate dates + inferred tags, make no changes
+# Dry run: list candidate dates + inferred tags, change nothing in the repo
 python3 tools/backfill_zoom_summaries.py --dry-run
 
 # Full backfill (skips dates already on the page)
@@ -81,14 +82,14 @@ python3 tools/backfill_zoom_summaries.py --self-test
 
 ### Flags
 
-- `--dry-run` - print the plan, make no changes.
+- `--dry-run`: print the plan and change nothing in the repo. It still signs in to Zoom, fetches each summary and stages it under `/tmp/csoh-backfill/` (see below).
 - `--limit N` - process at most N dates (useful to preview quality on a small sample).
 - `--replace-existing` - regenerate entries that are already on the page. Off by default to preserve hand-authored content.
 - `--months-back N` - how far back to scan (default 60).
 - `--target-hour H` / `--hour-slack MINS` - Pacific time target for the Friday filter (defaults: 7:00 PT, 90-minute slack).
 - `--env-file PATH` - use a non-default `.env`.
 - `--review-notes PATH` - write one Markdown bullet per published recap that the chatter guard flagged (see below). The file is rewritten on every run, empty when nothing was flagged. `publish-recaps.yml` puts its contents at the top of the PR body.
-- `--self-test` - run the tag-inference and chatter-guard cases and exit. Needs no credentials and contacts nothing.
+- `--self-test`: run the planted cases and exit. They cover tag inference, the chatter guard, and the run plan (which dates are fetched and which are taken from a source file). Needs no credentials and contacts nothing.
 
 ## How it selects the summary per date
 
@@ -101,8 +102,10 @@ For each selected date, the script:
 1. Fetches the full summary content from Zoom (`summary_overview`, `summary_details`, formatted `summary_content` markdown).
 2. Infers 1-4 topical tags by matching the overview + topic headings against the keywords in `TAG_RULES`, as whole words, for the existing tag vocabulary (AI, Supply Chain, Vulnerabilities, Conferences, Governance, Guest Speaker, Community, etc.).
 3. Prepends `# CSOH YYYY-MM-DD` so `add_meeting.py` can parse it.
-4. Runs `add_meeting.py --tag … --write-source` with each inferred tag, which also writes the recap's source file.
-5. Each new meeting lands in the list, the table of contents picks it up, and the filter-bar month/tag facets auto-populate on next page load.
+4. Runs `add_meeting.py --tag … --write-source` with each inferred tag, which also writes the recap's source file. (`--write-source` is left off in one case: `--replace-existing` regenerating a published recap that has no source file.)
+5. Each new meeting lands in the list in date order. The year and tag filter buttons are built from the cards by `meetings.js` when the page loads, so a new tag gets its button without further work.
+
+`add_meeting.py` writes more than `meetings.html`: the recap page, the pager links on the neighbouring recaps, `sitemap.xml`, `meetings-search-index.json`, `recaps.xml` and the "Latest recap" link on `sessions.html`. [ADD_MEETING_README.md](ADD_MEETING_README.md) has the full list.
 
 ## What gets stripped before publishing
 
@@ -176,13 +179,14 @@ The strippers handle structure. These need a human:
 
 - **AI transcription quirks.** Summaries are generated from Zoom's transcription, which occasionally mis-hears names (`Axi` → `XZ`, `Cisa` → `CISA`, `Psi Ops` → `Psy Ops`, etc.). Spot-check a few entries after a big backfill and apply targeted fixes with `sed` or an editor pass.
 - **Tag inference is rule-based.** Simple keyword matching, not an LLM. Some meetings will land with only 1-2 tags where a richer set would fit. Edit by hand after the fact, or extend `TAG_RULES` in the script.
-- **Keywords match whole words.** It used to be a substring test, and short keywords fired inside unrelated words: "rsa" in "conversation" tagged Conferences, and "ai" in "said" tagged AI. A keyword also matches its plural, and a space or hyphen inside one matches any run of spaces or hyphens, or none ("def con" finds "DEF CON", "Def-Con" and "DEFCON"). Other inflections need their own entry ("welcomed", "patching"). Run `--self-test` after editing `TAG_RULES`; its controls are the substring hits that mis-tagged published recaps.
-- **Whole words are not the same as the right sense.** "sector" was dropped from the Conferences keywords: it was there for SecTor, but the published recaps only ever used it in "tech sector" and "cybersecurity sector". "RSA" stays, because bare "RSA" is how the recaps usually name the conference, but it can mean the cipher (the 2024-11-22 recap). Check a Conferences tag before trusting it.
-- **Date selection assumes ~7am PT Friday.** Meetings scheduled elsewhere (different time, different day, one-off sessions) won't match the filter.
-- **Scope of published content.** The script only touches `meetings.html` articles + TOC. It doesn't commit, doesn't push. Review with `git diff` and commit yourself.
+- **Keywords match whole words.** A substring test would fire short keywords inside unrelated words: "rsa" in "conversation" would tag Conferences, and "ai" in "said" would tag AI. A keyword also matches its plural, and a space or hyphen inside one matches any run of spaces or hyphens, or none ("def con" finds "DEF CON", "Def-Con" and "DEFCON"). Other inflections need their own entry ("welcomed", "patching"). Run `--self-test` after editing `TAG_RULES`; most of its controls are words that contain a keyword without being one.
+- **Whole words are not the same as the right sense.** "sector" is not a Conferences keyword: it would stand for SecTor, but recaps use the word in "tech sector" and "cybersecurity sector". "RSA" is a keyword, because bare "RSA" is how the recaps usually name the conference, but it can mean the cipher (the 2024-11-22 recap). Check a Conferences tag before trusting it.
+- **Date selection assumes ~7am PT Friday.** Meetings scheduled elsewhere (different time, different day, one-off sessions) won't match the filter. The meeting's Zoom topic also has to contain "Cloud Security Office Hours".
+- **Scope of published content.** The script changes the repo only through `add_meeting.py`: the recap pages, `meetings.html` and the other files listed under "What it does to `meetings.html`", plus each recap's source file. It doesn't commit, doesn't push. Review with `git diff` and commit yourself.
 
 ## Requirements
 
 - [Python version and how tools are run](README.md#running-the-tools)
+- Python 3.13 or later when it publishes: `add_meeting.py` regenerates `recaps.xml` with the interpreter it is run under, and an older one writes each double quote in the feed's text as `&quot;`, which rewrites every feed item that holds one.
 - Standard library only (`zoneinfo` does the US/Pacific conversion)
 - An active Zoom Server-to-Server OAuth app with the three summary scopes listed above

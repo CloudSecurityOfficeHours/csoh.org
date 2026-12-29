@@ -10,6 +10,8 @@ python3 tools/update_presentations_schema.py
 
 Prints how many `VideoObject` entries were emitted. Idempotent - re-runs report "already up to date". Exits non-zero, writing nothing, if any YouTube card on the page fails to parse.
 
+The script takes no options and does not parse its arguments: any flag, `--help` included, still runs it and writes. It has no `--check` mode.
+
 ## How It Works
 
 1. Finds each `.resource-card` block in `presentations.html`, balancing the `.resource-tags` and `.deck-frame` divs nested inside it, and reads the video ID, title (`<h3>`), description (`<p>`), and date prefix (e.g. `"October 10, 2025: ..."`) out of that one block. The card's link must carry `class="card-link"` - a bare YouTube link without it is ignored.
@@ -37,6 +39,15 @@ Prints how many `VideoObject` entries were emitted. Idempotent - re-runs report 
 ## When You Don't Need To Run It
 
 Non-YouTube cards (e.g., the "Community Contributions" section) are ignored. Only cards matching `https://www.youtube.com/watch?v=<id>` contribute entries.
+
+## What Else Uses This Script
+
+[`sync_recap_videos.py`](SYNC_RECAP_VIDEOS_README.md) imports the card parser and the serializer from this script (`extract_videos`, `build_items`, `render_block`, `inject`) to carry each recording onto its meeting recap, and `jsonld_safe.py` calls `render_block` in its self-test. A change to the parser or the serializer changes the recap pages too, so after editing this script run:
+
+```bash
+python3 tools/sync_recap_videos.py --check
+python3 tools/jsonld_safe.py --self-test
+```
 
 ## Requirements
 

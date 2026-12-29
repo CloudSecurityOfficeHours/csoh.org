@@ -13,6 +13,27 @@ Everything typed at a prompt is escaped before it goes into the card, so a
 name or description holding "<", "&" or a quote stays text. A name that holds
 a CI-skip marker is refused, because the name becomes the commit subject.
 
+A contributor runs it by hand; no workflow does. It needs a clean git working
+tree. What it changes:
+- ctfs.html: the card is added after the last card of the section picked at
+  the prompt, and the page's JSON-LD ItemList (the structured data search
+  engines read) gains a ListItem and a higher numberOfItems.
+- With the contributor's yes, generate_preview.py captures a preview image
+  into img/previews/ and records it in preview-mapping.json.
+- It creates a branch named add-ctf-<name> and commits ctfs.html alone. A
+  preview captured here is left uncommitted; the housekeeping workflow
+  (site-update-deploy.yml) captures a missing preview after the merge.
+
+What it leaves to you:
+- The card's id. `stamp_card_ids.py --check` is a pull request gate and
+  fails on a card without one, so run `python3 tools/stamp_card_ids.py` and
+  commit the result before opening the pull request.
+- The "Find a CTF by Cloud and Setup" table at the top of ctfs.html, which
+  links to each card by that id.
+- A check for a card that already links the same URL.
+
+The URL check is check_url_safety.py's static rules. The URL is not requested.
+
 Usage:
     python3 tools/submit_ctf.py
     python3 tools/submit_ctf.py --self-test    # planted cases; prompts for nothing, runs no git
@@ -30,7 +51,9 @@ from check_url_safety import URLSafetyChecker
 from commit_markers import ci_skip_problem
 from jsonld_safe import json_for_script
 
-# Section IDs in ctfs.html - each maps to a section heading on the page
+# Section IDs in ctfs.html. Each maps to a section heading on the page. The
+# page has two more card sections that are not offered here (the monthly
+# Wiz championship and reverse engineering); add a card there by hand.
 SECTIONS = {
     '1': ('aws-ctfs', 'AWS CTFs'),
     '2': ('azure-ctfs', 'Azure CTFs'),
@@ -144,8 +167,9 @@ def create_ctf_card_html(name, url, description, tags, tooltip):
 
     img_filename = generate_image_filename(url)
 
-    # No onerror= attribute. script-src 'self' drops inline handlers, so it
-    # never ran in production. submit_resource.py documents the same choice.
+    # No onerror= attribute. The site's Content Security Policy is
+    # script-src 'self', which makes a browser drop every inline handler.
+    # submit_resource.py documents the same choice.
     return f'''<a href="{esc(url)}" class="card-link" target="_blank" rel="noopener noreferrer">
                     <div class="resource-card"{tooltip_attr}>
                         <img src="img/previews/{img_filename}" alt="{esc(name)} preview" class="resource-preview" loading="lazy" decoding="async">
@@ -190,8 +214,9 @@ def update_ctf_itemlist(html_content, url, name):
 
     Appends a ListItem (position = current count + 1) for the new CTF and bumps
     numberOfItems, so the structured-data count never drifts from the page.
-    Returns (new_html, error_or_None); a None error with unchanged html means
-    the ItemList could not be located and should be updated by hand.
+    Returns (new_html, None) when the list was updated. When the ItemList or
+    its numberOfItems cannot be found it returns (the html unchanged, a
+    message), and the caller asks for the list to be updated by hand.
     """
     m = re.search(r'"@type":\s*"ItemList".*?"itemListElement":\s*\[(.*?)\n(\s*)\]',
                   html_content, re.DOTALL)

@@ -123,10 +123,11 @@ Azure Blob cannot emit custom headers at all. A single request has no say in
 which origin answers, so the checker makes 40 cache-busted requests by default
 (`--samples`, each with a unique query string so a cached response cannot
 re-confirm whichever origin replied first), prints which origins it reached,
-and warns when it never reached Azure - because such a run did not test what it
-claims to. That default is empirical, not a guess: 25-sample runs have been
-measured reaching Azure zero times in a row. Use `--samples 1` only
-when pointing at a single origin hostname, where there is nothing to sample.
+and warns when it never reached Azure, because such a run did not test what it
+claims to. The default comes from observed behaviour: the load balancer steers
+requests in bursts, not evenly, so a run of 25 samples can miss Azure
+entirely. Use `--samples 1` only when pointing at a single origin hostname,
+where there is nothing to sample.
 
 **CI runs it twice.** Against the apex with the default 40 samples, which
 asserts the edge ruleset, and against the CloudFront hostname with
@@ -193,7 +194,7 @@ This matters because `/security.txt` names `https://csoh.org/.well-known/securit
 in its `Canonical:` field, and RFC 9116 tooling follows that URL; a 403 there
 fails validation. The MTA-STS policy file lives in the same directory.
 
-**Exceptions: five JSON files** are allowlisted because the site needs to fetch them:
+**Exceptions: the JSON files below** are allowlisted because the site needs to fetch them:
 - `preview-mapping.json`, resource preview thumbnails (`main.js`)
 - `manifest.json`, PWA "Add to Home Screen" metadata
 - `meetings-search-index.json`, the meetings.html full-text search index (`meetings.js`)
@@ -271,42 +272,39 @@ silently, which in the GoatCounter case would quietly resume sending data
 An automated URL safety checker runs in CI on every pull request:
 
 1. **Trigger:** every pull request, a weekly schedule, and on demand (`check-url-safety.yml`, the required check `check-urls`). `site-update-deploy.yml` runs the same checker after each push to `main`, before it normalizes links
-2. **Scan:** Extracts all URLs from all HTML files (href, src, embedded)
-3. **Checks performed:**
-   - URL scheme validation (only `http://` and `https://` allowed)
-   - Known phishing pattern detection (login spoofing, credential harvesting keywords)
-   - URL shortener detection (`bit.ly`, `goo.gl`, `tinyurl.com`, etc.)
-   - Suspicious TLD detection (`.tk`, `.ml`, `.ga`, etc.)
-   - Raw IP address detection
-   - Excessive subdomain detection
-   - Domain length anomaly detection
-4. **Result:** If any URL is classified as **unsafe**, the workflow exits with code 1 and blocks the merge
+2. **Scan:** Extracts all URLs from all HTML files (href, src, embedded), then follows redirects so the final destination is what gets judged. On a pull request only the URLs it adds are followed
+3. **Checks performed.** Each link is reported as safe, suspicious or unsafe.
+   - **Unsafe:** a link whose scheme is not `http`, `https` or `mailto` (the one `webcal:` link that subscribes to the CSOH calendar is allowed by exact match), a link that ends on a domain in the `BLOCKLIST` constant in `tools/check_url_safety.py`, or a link that cannot be read as a web address
+   - **Suspicious:** known phishing patterns (login spoofing, credential harvesting keywords), a URL shortener (`bit.ly`, `goo.gl`, `tinyurl.com`, etc.), a suspicious TLD (`.tk`, `.ml`, `.ga`, etc.), a raw IP address, excessive subdomains, a very long domain, a plain `http://` link, and a redirect that ends on a different domain
+4. **Result:** If any URL is classified as **unsafe**, the workflow exits with code 1 and blocks the merge. A **suspicious** URL is listed in the run's report for a person to judge and does not fail the run
 5. **Trusted domains:** the `WHITELIST` constant in `tools/check_url_safety.py` names a short list of domains that skip the pattern checks. A link matches only when its hostname is one of those domains or a subdomain of one
 
-This is static analysis, not a reputation lookup. It catches a pasted shortener or a lookalike domain; it will not catch a legitimate domain that has just been compromised.
+This is static analysis, not a reputation lookup. It blocks a link to a blocklisted domain and reports a pasted shortener or a lookalike domain for review; it will not catch a legitimate domain that has just been compromised.
 
 See `tools/CHECK_URL_SAFETY_README.md` for full details.
 
 ### Redirect destinations are not trusted markup
 
-`tools/normalize_urls.py` follows redirects and rewrites links to their final
-destination. That destination comes verbatim from an external site's `Location`
-header (via `resolve_url` in `check_url_safety.py`) and is substituted into page
-HTML with a plain `str.replace`, i.e. straight inside `href="..."`. Because
-`site-update-deploy.yml` runs `normalize_urls.py --apply` on every push to `main`
-that touches HTML - holding a repo-write App token - a host answering with
+`tools/normalize_urls.py` follows redirects and, when every hop is permanent,
+rewrites the link to its final destination. That destination comes verbatim
+from an external site's `Location` header (via `resolve_url_chain` in
+`check_url_safety.py`), and `apply_to_file()` writes it into page HTML
+unescaped, straight inside `href="..."`. `site-update-deploy.yml` runs
+`normalize_urls.py --apply` on every push to `main` that touches HTML, holding
+a repo-write App token. Without a guard, a host answering with
 
 ```
 Location: https://ok.example/a"><script src=...></script>
 ```
 
-would have gotten that markup written into every page linking to it, committed,
-and deployed. The realistic route in is a linked domain that expired and was
-re-registered, which this repo already tracks as a recurring class of dead link.
+would get that markup written into every page linking to it, committed, and
+published by the next deploy. The realistic route in is a linked domain that
+expired and was re-registered, which this repo already tracks as a recurring
+class of dead link.
 
-Before the reputation check runs, any resolved URL containing `"`, `'`, `<`,
-`>`, a backtick, a backslash, or whitespace - or not starting with `http://` or
-`https://` - is rejected into the `skipped_unsafe_destination`
+Before the safety check runs, any resolved URL containing `"`, `'`, `<`,
+`>`, a backtick, a backslash, or whitespace, or not starting with `http://` or
+`https://`, is rejected into the `skipped_unsafe_destination`
 category, and the pre-resolution URL is kept instead. A real URL never contains
 those characters unescaped, so the check costs nothing.
 
@@ -371,7 +369,7 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 
 | Workflow | Auth (GitHub side) | Auth (deploy target) | Reaches `main`? |
 |----------|---------|----------------------|------|
-| `site-update-deploy.yml`, `update-counts.yml` | `csoh-ci` App | n/a (housekeeping; the deploy is `deploy.yml`) | direct push (the App is on the ruleset bypass list) |
+| `site-update-deploy.yml`, `update-counts.yml` | `csoh-ci` App. In `site-update-deploy.yml` the separate `redeploy-for-previews` job holds only the auto-injected `GITHUB_TOKEN` with `actions: write`, which it uses to start `deploy.yml` | n/a (housekeeping; the deploy is `deploy.yml`) | direct push (the App is on the ruleset bypass list) |
 | `promote-qa.yml` | `csoh-ci` App | n/a | direct push: fast-forwards `main` to `qa` |
 | `update-news.yml`, `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
 | `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
@@ -401,7 +399,7 @@ Three workflows run a model over input nobody here controls:
 | Workflow | Untrusted input | Tools the model may use without asking | Credentials in the model's job | How a result can reach the repo |
 |---|---|---|---|---|
 | `update-resources.yml` (`research` job) | pages fetched from the open web | `Read,Edit,Glob,Grep,WebSearch,WebFetch` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | the eight category pages are handed to a second job as an artifact; that job mints the `csoh-ci` token and opens a PR, auto-merged unless the model also changed other files |
-| `weekly-docs-review.yml` (`judgment` job) | pages fetched from the open web | `Read,Glob,Grep,WebSearch,WebFetch,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | its report goes to the `fix` job as an artifact. Two more sessions there, with `Read,Glob,Grep` only and no web access, return text replacements as JSON. A third job applies the ones `tools/docs_review.py` allows, mints the `csoh-ci` token and opens a PR that nothing here approves or merges |
+| `weekly-docs-review.yml` (`judgment` job) | pages fetched from the open web | `Read,Glob,Grep,WebSearch,WebFetch,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | its report goes to the `fix` job as an artifact. Two more sessions there, with `Read,Glob,Grep` only and no web access, return JSON: the first proposes text replacements and the second gives a verdict on each. A third job applies the ones `tools/docs_review.py` allows, mints the `csoh-ci` token and opens a PR that nothing here approves or merges |
 | `security-impact-review.yml` (`review` job) | a contributor's pull request title, body and diff, fetched as data | `Read,Glob,Grep,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | none: a separate job with `pull-requests: write` posts the report as a comment |
 
 These properties keep that from becoming an arbitrary-code-execution or
@@ -454,8 +452,8 @@ credential path, and **none may be relaxed**:
    default checkout leaves whatever token it used on disk for the remainder of
    the job (since v6 in a file under `$RUNNER_TEMP`, before that in
    `.git/config`), where any later step could read it back out with a plain
-   file read. Nothing after the clone talks to
-   git; a step that needs a token is passed it explicitly.
+   file read. No later step in those jobs fetches from or pushes to
+   GitHub with git; a step that needs a token is passed it explicitly.
 
 Property 3 matters more than it looks because `csoh-ci` is on the `Main`
 ruleset's bypass list with mode "Always" (see
@@ -509,7 +507,7 @@ requests that `csoh-ci` opens. These properties are what make that safe, and
    names no secret and its token can only read. `open-pr` runs on a second
    machine and is the only job that names the `csoh-ci` key. A runner holds
    the secrets its job names for the whole job, so minting the token in a
-   late step of one job would have left the key on the machine that read the
+   late step of one job would leave the key on the machine that read the
    text. From the first job `open-pr` takes one page, one pull request body
    and four short values, and checks each: the page name must be one of the
    eight category pages, the working tree must differ from its own checkout
@@ -569,11 +567,11 @@ In numbers: a leaked installation token is good for about an hour, on what the A
 - **Repository permissions:** `contents: write`, `pull_requests: write`, `workflows: write`, `metadata: read`. Read them with `gh api apps/csoh-github-ci --jq .permissions`. The Workflows permission is what lets a push carry changes under `.github/workflows/`. Combined with the bypass below, a token that carries it can change the deploy workflow on `main`.
 - **Token scopes:** each workflow's token step names `permission-*` inputs, which limit that token to the permissions named. The jobs that open pull requests ask for `contents` and `pull_requests`, the housekeeping pushes for `contents` alone, and `promote-qa.yml` for `contents` and `workflows`, because fast-forwarding `main` to `qa` carries any workflow change made on `qa`. A token step that names none gets everything the App holds; zizmor's `github-app` audit reports one. The refusal applies to a workflow change the token's own commits would add: a job that rebuilds its open pull request branch on a `main` that has since gained a workflow change still pushes.
 - **Events:** the App subscribes to none (`gh api apps/csoh-github-ci --jq .events` prints an empty list). It is purely an authentication identity.
-- **Branch protection / rulesets:** `csoh-ci` is on the main-branch ruleset bypass list with mode "Always," because `site-update-deploy.yml` and `update-counts.yml` commit housekeeping results straight to `main` (SRI hashes, sitemap dates, normalized URLs, generated preview images, counts), each marked with a CI-skip token so it does not start another run, and `promote-qa.yml` fast-forwards `main`. PRs opened by the other workflows go through the normal merge path and don't need the bypass.
+- **Branch protection / rulesets:** `csoh-ci` is on the main-branch ruleset bypass list with mode "Always," because `site-update-deploy.yml` and `update-counts.yml` commit housekeeping results straight to `main` (SRI hashes, sitemap dates, normalized URLs, generated preview images, counts), and `promote-qa.yml` fast-forwards `main`. The commits `site-update-deploy.yml` makes carry a CI-skip marker, so they do not start another run. The `update-counts.yml` commit carries none, so the corrected counts go through the normal deploy. PRs opened by the other workflows go through the normal merge path and don't need the bypass.
 
 ### Token retrieval pattern
 
-Every workflow that needs write access mints the token with the same step. It is placed first, except in `update-resources.yml`, where it is minted in a second job that starts after the model's job has finished, and in `resource-suggestion-pr.yml`, where it is minted in a second job, after that job has checked what the job that read the issue form handed it:
+Every workflow that needs write access mints the token with the same step. It is placed first, with these exceptions. In `update-resources.yml` it is minted in a second job that starts after the model's job has finished. In `resource-suggestion-pr.yml` it is minted in a second job, after that job has checked what the job that read the issue form handed it. In `weekly-docs-review.yml` both jobs that mint it (`mechanical` and `open-pr`) do so after the fixes are applied and checked, and only when there is something to publish:
 
 ```yaml
 - name: Mint installation token
@@ -613,12 +611,17 @@ python3 tools/rotate_secrets.py audit --check   # exit 1 on drift (CI gate)
 ```
 
 It derives what is *referenced* by scanning the workflows, reads what *exists*
-from the API, and fails on any of: a referenced secret that does not exist, an
-existing secret nothing reads, a referenced secret with no registry entry (and
-therefore no rotation plan), or anything past its cadence. Org-level secrets
+from the API, and fails on any of: a referenced repo-level secret that does not
+exist, an existing repo-level secret nothing reads, a referenced secret with no
+registry entry (and therefore no rotation plan), or anything past its cadence.
+An org-level secret this repository does not read is printed as a warning and
+does not fail the run. Org-level secrets
 are read through this repository's own `organization-secrets` endpoint, which
 lists the org secrets shared with the repository and needs no `admin:org`
-scope. Full rationale in
+scope. The copy of this audit that runs in CI (the `secret-audit` job in
+`lint.yml`) cannot read either listing with the job's token, so there it can
+fail only on a referenced secret with no registry entry. The checks that need
+the listings run when a maintainer runs the script. Full rationale in
 [tools/ROTATE_SECRETS_README.md](tools/ROTATE_SECRETS_README.md).
 
 To check by hand anyway:
@@ -664,7 +667,7 @@ origin hostnames, which the post-publish checks request directly.
 2. **AWS.** `sts:AssumeRoleWithWebIdentity` returns credentials for the `csoh-site-publisher` role, scoped to write the one S3 bucket and invalidate the one CloudFront distribution. `oidc.tf` pins `sub` with `StringEquals` to the same subject string.
 3. **Azure.** An Entra app federated credential yields a token whose service principal holds only "Storage Blob Data Contributor" on the one storage account. `identity.tf` sets `subject` to the same string.
 
-`var.github_branch` is declared in each stack's `variables.tf` and referenced by none of them. It documents the intended branch and enforces nothing: the branch restriction comes from the GitHub environment's deployment branch policy, not from `wif.tf`, `oidc.tf` or `identity.tf`.
+`var.github_branch` is declared in the `variables.tf` of the AWS, Azure and GCP stacks and referenced by none of them. It documents the intended branch and enforces nothing: the branch restriction comes from the GitHub environment's deployment branch policy, not from `wif.tf`, `oidc.tf` or `identity.tf`.
 
 Net effect: a leaked workflow log compromises at most three ~1-hour tokens, each limited to that cloud's deploy identity. For AWS and Azure that means one bucket, one distribution and one storage account; the GCP production deployer's roles cover the whole project (see [Known gaps and accepted risks](#known-gaps-and-accepted-risks)). There is no long-lived credential to rotate or revoke for any of them.
 
@@ -704,8 +707,8 @@ scheduled run days later.
 | Cloud access tokens (GCP/AWS/Azure) | Automatic, every ~1 hour | None - minted per workflow run via OIDC, no stored credential on any cloud |
 | `CLOUDFLARE_API_TOKEN` | Every 6-12 months, or on suspected compromise | `roll CLOUDFLARE_API_TOKEN`. **Create a new Custom token (Zone → Cache Purge, Zone Resources `csoh.org` only) - do not use "Roll" on the existing one.** Rolling invalidates the value CI holds before a replacement has been verified, and Actions secrets are write-only, so there is no undo. Verification purges one harmless file and then confirms the token *cannot* read DNS. Fully automatic if `CLOUDFLARE_TOKENS_API_TOKEN` (User → API Tokens → Edit) is in `.env`; the Terraform token cannot do it (`9109`). |
 | `ZOOM_CLIENT_SECRET` | Every 6-12 months, or on suspected compromise | `roll ZOOM_CLIENT_SECRET`. Regenerate in the Zoom Marketplace S2S OAuth app. Zoom invalidates the old secret **immediately**, so `publish-recaps.yml` is broken from that moment until the new value is written - keep the window short. Verification performs the account-credentials grant and then lists recordings, the exact call `tools/fetch_zoom_transcript.py` makes. |
-| `CLAUDE_CODE_OAUTH_TOKEN` | On suspected compromise, or when it expires | `roll CLAUDE_CODE_OAUTH_TOKEN`, which runs `claude setup-token`. Note the verification deliberately also runs with a corrupted token: `claude -p` falls back to the logged-in local session when the supplied token is bad, so without that control the check would pass for any string. |
-| `PSI_API_KEY` | Low urgency - it is rate-limit-scoped, not privileged | `roll PSI_API_KEY`, fully automatic. Creates a new key restricted to `pagespeedonline.googleapis.com`, confirms it works, confirms it is refused by a second Google API (proving the restriction stuck), writes the secret, deletes the old key. |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Annually, on suspected compromise, or when it expires | `roll CLAUDE_CODE_OAUTH_TOKEN`, which runs `claude setup-token`. Note the verification deliberately also runs with a corrupted token: `claude -p` falls back to the logged-in local session when the supplied token is bad, so without that control the check would pass for any string. |
+| `PSI_API_KEY` | Annually. Low urgency: it is rate-limit-scoped, not privileged | `roll PSI_API_KEY`, fully automatic. Creates a new key restricted to `pagespeedonline.googleapis.com`, confirms it works, confirms it is refused by a second Google API (proving the restriction stuck), writes the secret, deletes the old key. |
 | GCP runtime SA roles | On every Terraform apply | The runtime SA's IAM bindings live in [`infra/terraform/gcp/service_accounts.tf`](infra/terraform/gcp/service_accounts.tf) - review on every change |
 
 Rotation ages are not tracked in this file. `updated_at` from the API is the
@@ -732,14 +735,14 @@ summary.
 | **CAA** | Five authorized CAs (Let's Encrypt, DigiCert, Google Trust Services, Sectigo/Comodo, SSL.com), `issue` + `issuewild` each, plus `iodef: mailto:admin@csoh.org` | Any other CA issuing a certificate for `csoh.org` |
 | **DNSSEC** | Zone signed at Cloudflare and delegated: a DS record is published at `.org` | Forged DNS answers, which is what makes CAA and DMARC mean anything. Both are DNS records, so an attacker who could forge a response would strip either |
 | **SPF** | `v=spf1 include:_spf.google.com ~all` | Unauthorized hosts sending as `@csoh.org` |
-| **DKIM** | Two selectors, both RSA: `google._domainkey` (Google Workspace) and `default._domainkey` (a second sender) | Tampering with, or forging, message bodies in transit |
+| **DKIM** | Four selectors, all RSA: `google._domainkey` (Google Workspace), `cka._domainkey` and `cka2._domainkey` (the Kit newsletter, as CNAMEs to Kit's keys) and `default._domainkey` (a sender not yet identified) | Tampering with, or forging, message bodies in transit |
 | **DMARC** | `p=quarantine; sp=quarantine; pct=100`, aggregate reports to Cloudflare's DMARC service and to `admin@csoh.org` | Spoofed mail reaching inboxes |
 | **MTA-STS** | `mode: testing`, `max_age: 604800`, policy at `/.well-known/mta-sts.txt` | In `testing` mode, nothing yet: it reports failures and delivers anyway. `enforce` is the mode that stops downgrade attacks on inbound mail |
 | **TLS-RPT** | `v=TLSRPTv1; rua=mailto:admin@csoh.org` | Nothing by itself. It reports TLS delivery failures so a downgrade attempt is visible |
 
 Rules to carry away, each explained in the runbook:
 
-- **Do not narrow SPF or move DMARC to `p=reject` on DNS inference alone.** A second sender signs with the `default` DKIM selector and is not in the SPF record. The DMARC aggregate reports are the only source that shows what is sending as `csoh.org` (runbook section 2).
+- **Do not narrow SPF or move DMARC to `p=reject` on DNS inference alone.** A sender that is not yet identified signs with the `default` DKIM selector and is not in the SPF record. The DMARC aggregate reports are the only source that shows what is sending as `csoh.org` (runbook section 2).
 - **Do not submit a DS record.** One is published. A second one, or one for a key that is not the current KSK, takes the domain offline for every validating resolver (runbook section 4).
 - **When the MTA-STS policy file changes, bump the `id` in `dns_mail.tf` in the same change**, or receivers keep the cached policy. The file is served from `/.well-known/` on all three origins, so it depends on the carve-out described under [What is published, and what is refused](#what-is-published-and-what-is-refused) (runbook section 6).
 - **Check DNS over DoH, with a control domain.** A local `dig` can lose the DNSSEC AD bit in transit, which reads as a broken zone when it is a broken measurement:
@@ -805,7 +808,7 @@ table summarizes what it keeps off every origin:
 | `*.sh`, `*.py`, `*.pyc`, `*.pyo` | Scripts |
 | `*.md`, `LICENSE` | Documentation and repo files |
 | `Dockerfile`, `docker-compose.yml`, `nginx.conf`, `nginx-security-headers.conf`, `pyproject.toml` | Server and container config: useful to an attacker, useless to a visitor |
-| `*.json` except the five allowlisted above | Internal data files |
+| `*.json` except the files allowlisted above | Internal data files |
 | `*.bak`, `*.log`, `*.ini`, `*.sql`, `*.config`, `*-report.txt` | Backups, logs, configs, internal reports |
 | `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*` | Terraform variable and state files. The `.tf` sources under `infra/` are published on purpose |
 | `*.pem`, `*.key`, `*.crt` | Key material (also a hard build failure, see below) |

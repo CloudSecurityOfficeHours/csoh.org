@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
 """Fail if a catalog doc points at something absent, or misses a page.
 
+A catalog doc is one that sets out to name every page: ARCHITECTURE.md (the
+repo map) and README.md (the project tree). tools/README.md and README.md
+also list every script. This gate reads those, every other tracked Markdown
+doc, the published pages and `.tf` files, and check-broken-links.yml. It
+changes nothing. validate-html.yml runs `--check` on every pull request, and
+tools/docs_review.py runs it as one of the site gates behind each fix from
+the weekly documentation review.
+
 WHY THIS EXISTS
 ---------------
-Three blind spots, each of the same shape: a check that cannot see a thing
-reports the same "clean" as a check that looked and found nothing.
+Blind spots of one shape: a check that cannot see a thing reports the same
+"clean" as a check that looked and found nothing.
 
-**lychee never sees a Markdown link.** It crawls `*.html` and the published
-`*.tf`, and that is the whole input list. The docs' hundreds of in-repo links
-need a gate of their own.
+**lychee never sees a Markdown link.** lychee is the link checker that
+check-broken-links.yml runs. It crawls `*.html` and the published `*.tf`, and
+that is the whole input list. The docs' hundreds of in-repo links need a gate
+of their own.
 
 **A root-only sweep never sees a subdirectory.** `*.html` does not descend, so
 coverage has to be derived from what the repo actually contains: **enumerate
@@ -26,12 +35,15 @@ the file.
 verbatim, so `<!--count:meetings-->109<!--/count-->` in a directory tree is
 displayed to every reader on GitHub. Counts in a fence belong to
 `MD_PROSE_RULES` in `sync_counts.py` instead.
+(A count marker is the pair of HTML comments shown above, which
+`sync_counts.py` keeps a number between.)
 
 WHAT IT ASSERTS
 ---------------
 1. Every in-repo Markdown link resolves, across every doc in `tracked_docs()`.
 2. Every root page is named in each doc in `CATALOGS`, matches a documented
-   `<placeholder>` glob there, or is in `NOT_IN_README` with a reason.
+   `<placeholder>` glob there, or is in `NOT_IN_README` with a reason. An
+   entry in `NOT_IN_README` whose page is gone is reported too.
 3. Every published subdirectory is documented in each catalog *and* is in
    `check-broken-links.yml`'s input globs. Pages inside them are governed by
    counts rather than enumeration, but a whole directory appearing nowhere is
@@ -41,9 +53,10 @@ WHAT IT ASSERTS
 5. Every link from a published page or published `.tf` file into this repo on
    GitHub (`blob/main/`, `tree/main/`) names a path in the checkout.
 6. Every Python script in `tools/` and at the repo root is named in each doc
-   in `TOOLS_INDEXES`, or is in `NOT_IN_TOOLS_INDEX` with a reason. A script
-   listed nowhere is one nobody knows to run, and its docstring is the only
-   place its purpose is written down.
+   in `TOOLS_INDEXES` (tools/README.md and README.md), or is in
+   `NOT_IN_TOOLS_INDEX` with a reason. A script listed nowhere is one nobody
+   knows to run, and its docstring is the only place its purpose is written
+   down.
 
 `CATALOGS` names the documents that list the whole repository:
 ARCHITECTURE.md, whose repo map names every root page and page directory, and
@@ -54,12 +67,14 @@ a document belongs here exactly when it sets out to name every file.
 
 THE SELF-TEST IS NOT OPTIONAL
 -----------------------------
-`--check` runs `self_test()` first and refuses to report a clean result unless
-every detector has been shown to fire on planted bad input - and, where it
-matters, to stay quiet on planted good input. A checker that cannot fail is
-indistinguishable from a passing repo. **Adding a detector means adding its planted case.**
+Every run, with or without `--check`, starts with `self_test()` and refuses
+to report a clean result unless every detector has been shown to fire on
+planted bad input and, where it matters, to stay quiet on planted good input.
+A failed self-test exits 1 and reports nothing else. A checker that cannot
+fail is indistinguishable from a passing repo. **Adding a detector means
+adding its planted case.**
 
-    python3 tools/check_readme_coverage.py            # report
+    python3 tools/check_readme_coverage.py            # report only
     python3 tools/check_readme_coverage.py --check    # exit 1 on any finding
 """
 
@@ -225,11 +240,14 @@ def published_subdirs() -> list[str]:
 def documented_globs(text: str) -> list[re.Pattern]:
     """`cloud-security-<role>.html` style placeholders that stand for a set.
 
-    Both catalogs collapse near-identical page families this way - 12 role
-    pages, 5 year-in-review periods, 5 session digests - and then name the
-    members in the adjacent comment. That is better authoring than 22 near
-    duplicate tree lines, so the check has to understand it rather than force
-    the tree to be expanded.
+    A catalog may collapse a family of near-identical pages into one line this
+    way, as README.md's project tree does for the career role pages, and name
+    the members in the adjacent comment. That is better authoring than a tree
+    line per member, so the check has to understand it rather than force the
+    tree to be expanded.
+
+    The whole document is searched, so a placeholder written in running prose
+    (`resources-<category>.html`) covers its family as well as one in a tree.
     """
     out = []
     for tok in re.findall(r"[a-z0-9-]*<[a-z-]+>[a-z0-9-]*\.html", text):
@@ -250,9 +268,9 @@ def unmentioned_root_pages(text: str, optouts: dict | None = None) -> list[str]:
 
 
 # Fenced code blocks render their contents verbatim, so a count marker inside
-# one is displayed to the reader instead of disappearing. These two lines are
-# the exception:
-# they are documentation *showing* the syntax, and are supposed to be visible.
+# one is displayed to the reader instead of disappearing. The lines in
+# MARKER_EXAMPLES are the exception: they are documentation *showing* the
+# syntax, and are supposed to be visible.
 #
 # Matched by SHAPE, not by the number the marker currently holds:
 # sync_counts.py rewrites markers wherever it finds them, fences included, so
@@ -302,7 +320,11 @@ def uncrawled_subdirs() -> list[str]:
 
 
 def tool_scripts() -> list[str]:
-    """Python scripts a reader can run or import: tools/*.py and root *.py."""
+    """Python scripts a reader can run or import: tools/*.py and root *.py.
+
+    The globs do not descend, so the modules of a package under tools/
+    (tools/site_editor/) are not checked one by one.
+    """
     return sorted(p.name for p in list((REPO / "tools").glob("*.py")) + list(REPO.glob("*.py")))
 
 
@@ -344,8 +366,9 @@ def self_test() -> list[str]:
         bad.append("link extractor treated an external host as an in-repo path")
 
     # Relative links resolve against the linking document, not the repo root.
-    # Getting this wrong reported ~40 existing tools/ docs as missing, so both
-    # directions are pinned: sideways within the directory, and up out of it.
+    # Resolved from the root, every link between two tools/ docs is reported
+    # as missing, so both directions are pinned: sideways within the
+    # directory, and up out of it.
     if in_repo_targets("[a](SYNC_CHROME_README.md)", base="tools") != {"tools/SYNC_CHROME_README.md"}:
         bad.append("relative link did not resolve against the document's own directory")
     if in_repo_targets("[a](../CLAUDE.md)", base="tools") != {"CLAUDE.md"}:
@@ -384,8 +407,8 @@ def self_test() -> list[str]:
     if globs and globs[0].match("index.html"):
         bad.append("placeholder glob matched an unrelated page")
 
-    # Own-repo GitHub links: lychee no longer crawls them, so this detector is
-    # the only thing that would notice one going stale.
+    # Own-repo GitHub links: .lychee.toml excludes them from the crawl, so
+    # this detector is the only thing that would notice one going stale.
     page = (f'<a href="{GITHUB_BLOB}__missing__.html">x</a> '
             f'<a href="{GITHUB_BLOB}resources.html#L32-L41">y</a> '
             f'see {GITHUB_TREE}infra/terraform/. '
@@ -405,10 +428,10 @@ def self_test() -> list[str]:
     if visible_markers("A <!--count:meetings-->9<!--/count--> outside any fence"):
         bad.append("visible-marker check flagged a marker in ordinary prose")
     # The documented syntax examples must stay exempt whatever number they
-    # currently carry - sync_counts.py rewrites markers inside fences too, so
+    # currently carry: sync_counts.py rewrites markers inside fences too, so
     # the value in these lines moves on its own. Plant two different values;
-    # both have to pass, or the exemption is pinned to a moving target again
-    # and Validate HTML breaks on the next counts commit.
+    # both have to pass. An exemption pinned to one value fails Validate HTML
+    # on the next commit that moves the count.
     for value in ("480+", "500+"):
         example = (
             "```\nAccess <!--count:resources_floor-->"

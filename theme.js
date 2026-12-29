@@ -1,6 +1,7 @@
-/* The first script on every page: loaded with `defer` from <head>, ahead of
- * every other script tag. It does two things that have to happen before the
- * scripts after it run.
+/* The first script on every page that links style.css (the stand-alone
+ * countdown.html does not): loaded with `defer` from <head>, ahead of every
+ * other script the page runs. tools/add_theme_script.py inserts the tag. It
+ * does two things that have to happen before the scripts after it run.
  *
  * 1. Analytics opt-out. A visitor whose browser sends Do Not Track or Global
  *    Privacy Control is not counted at all. Setting no_onload before

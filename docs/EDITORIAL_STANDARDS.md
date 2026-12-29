@@ -152,11 +152,15 @@ never approves or merges it. Two kinds of change may be in it.
 value is derivable from something already in the repo:
 
 - a visible date resynced to the page's own JSON-LD `dateModified`
-- a count resynced to the real number of cards or files
+- a date printed in a byline resynced to the `datetime` attribute of its
+  `<time>` element
 
 An em-dash is not on that list. The script reports it. The rewrite is a comma, a
 period, a colon, or parentheses, and a spaced hyphen is not a mechanical
-substitute.
+substitute. A false count in prose is not on the list either. The script
+reports it for a person, because it cannot tell what the sentence is counting.
+A count inside a `<!--count:name-->` marker is kept true by
+`tools/sync_counts.py`, outside the review.
 
 **Edits to page text**, for an accuracy finding with a named source, and for
 neutrality, temperature, reading level and voice findings. A model proposes the
@@ -252,7 +256,8 @@ a sentence says. Check each changed sentence for all of these:
 
 - Edit only sentences that show a pattern above. Leave plain sentences alone,
   even ones you would have written differently.
-- Skip generated and recorded text. `news.html` is regenerated weekly. Meeting
+- Skip generated and recorded text. `news.html` is regenerated every few hours
+  by `update-news.yml`. Meeting
   recaps come from the session summaries through `tools/add_meeting.py`.
   `chat-resources.html` is a dated record of what members shared. Text a tool
   writes is changed in the tool.

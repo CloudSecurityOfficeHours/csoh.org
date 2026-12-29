@@ -1,30 +1,47 @@
 #!/usr/bin/env python3
 """Keep every count on the site in sync with reality.
 
-The site repeats the same counts in many places (JSON-LD `numberOfItems`,
-Open Graph card subtitles, ...), so they drift as content is added. This
-script recomputes the counts from the single source of truth - the actual
-cards and files on disk - and rewrites them. Run it weekly (see
-.github/workflows/update-counts.yml) or locally before a release.
+The site repeats the same counts in many places (prose, JSON-LD
+`numberOfItems`, Open Graph card subtitles, ...), so they drift as content is
+added. This script recomputes the counts from the single source of truth, the
+actual cards and files on disk (canonical_counts() below), and rewrites them.
 
 What it manages
 ---------------
-1. resources.html: regenerates BOTH structured-data ItemLists from the page's
-   own resource cards - the standalone ItemList enumerates every UNIQUE
-   resource (deduped by URL, in page order) and the CollectionPage.mainEntity
-   list enumerates the category sections. numberOfItems follows automatically.
+1. Structured-data lists that are regenerated whole (the pages in MANAGED).
+   JSON-LD is the machine-readable block search engines read, and an ItemList
+   in it enumerates a page's entries. resources.html is a hub that holds no
+   resource cards, so its CollectionPage block lists the category pages. Each
+   resources-<category>.html page and cloud-security-reading-list.html get an
+   ItemList of their own cards. numberOfItems follows automatically.
 2. Every other ItemList on the site: enforces the invariant
    numberOfItems == number of enumerated ListItems, so no count can lie.
-3. generate_og_images.py: updates the count-bearing OG-card text (meetings,
+3. Numbers in prose, wrapped in <!--count:KEY-->...<!--/count--> markers, on
+   every page and in the Markdown docs at the repo root and in tools/. The
+   keys are the ones display_values() returns.
+4. Numbers where a marker cannot go (a <title>, a content="..." attribute,
+   JSON-LD, a code fence or heading in a doc, llms.txt): narrow regex rules,
+   each tied to the words around one number. See HTML_PROSE_RULES,
+   HTML_PAGE_PROSE_RULES, MD_PROSE_RULES and sync_llms().
+5. generate_og_images.py: updates the count-bearing OG-card text (meetings,
    breaches and news sources = exact; resources and vendors = a "N+" floor
-   rounded down to the nearest ten). The weekly workflow then regenerates
+   rounded down to the nearest ten). update-counts.yml then regenerates
    those images.
+
+Who runs it
+-----------
+update-counts.yml runs the fixer weekly, on demand, and on a push to main
+that touches a count source, and commits the result. tools/rebuild_recaps.py
+runs it for the recap workflows, and tools/submit_resource.py after it adds a
+card. No workflow runs `--check`; CI runs the fixer. The local site editor
+(tools/edit_site.py) runs `--check` after a save.
+tools/SYNC_COUNTS_README.md has the table of counts and marker keys.
 
 Usage
 -----
     python3 tools/sync_counts.py            # apply fixes, print what changed
     python3 tools/sync_counts.py --check    # exit 1 if anything is out of sync
-                                            # (no writes) - for CI
+                                            # (no writes)
 """
 from __future__ import annotations
 
@@ -42,8 +59,11 @@ from site_pages import site_pages  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
-# Category sections on resources.html, in the order they appear on the page.
-# name + description feed the CollectionPage.mainEntity table-of-contents.
+# The resource categories, in the order resources.html lists them in its
+# structured data. Each key is the <id> of a resources-<id>.html page, which
+# holds that category's cards. name + description feed the
+# CollectionPage.mainEntity list on resources.html and the ItemList on the
+# category's own page.
 CATEGORY_META = {
     "ctf-challenges": ("CTF Challenges & Vulnerable Environments",
                        "Hands-on vulnerable environments and CTF labs for AWS, Azure, GCP, and Kubernetes"),
@@ -91,9 +111,9 @@ def floor10(n: int) -> int:
 def floor5(n: int) -> int:
     """Floor to a multiple of 5, for figures too small for a floor of 10.
 
-    The schema-type count sits in the 30s, where floor10 rounds "39" down to
-    "30+" and gives away nine types. A floor still absorbs the churn of one
-    page adding a nested type; it just does not have to cost that much.
+    Used for the schema-type count, which is a few dozen. At that size
+    floor10 can give away up to nine: 39 becomes "30+". A floor of five still
+    absorbs the churn of one page adding a nested type, at a lower cost.
     """
     return (n // 5) * 5
 
@@ -260,8 +280,9 @@ def enforce_itemlist_invariant(html: str) -> tuple[str, list[str]]:
         except json.JSONDecodeError:
             return block
 
-        # Only single-ItemList blocks are handled surgically here; the multi-list
-        # resources.html page is regenerated separately.
+        # Only the first ItemList found in a block is counted here, which
+        # fits a block that holds one. The pages in MANAGED never reach this
+        # function: their blocks are regenerated whole.
         def count_for(o):
             if isinstance(o, dict):
                 if o.get("@type") == "ItemList":
@@ -474,10 +495,10 @@ HTML_PROSE_RULES = [
     # glossary.html states its own size where a marker cannot sit: the <title>,
     # three content="..." descriptions, the search box's placeholder attribute,
     # and the no-JS starting value of its "N terms shown" counter. The chart on
-    # the same page already carried <!--count:glossary_terms_floor-->, so before
-    # these rules the body said 320+ while every snippet a search engine shows
-    # said 300+. Each pattern is pinned to its neighbouring words so it cannot
-    # rewrite another page's "N+ terms".
+    # the same page carries a <!--count:glossary_terms_floor--> marker. Without
+    # these rules the body and the snippet a search engine shows would state
+    # different sizes. Each pattern is pinned to its neighbouring words so it
+    # cannot rewrite another page's "N+ terms".
     (r"Cloud Security Glossary: \d+\+ Terms in Plain English",
      "Cloud Security Glossary: {glossary_terms_floor} Terms in Plain English"),
     (r"zero trust, SBOM and \d+\+ more terms, searchable",
@@ -493,8 +514,8 @@ HTML_PROSE_RULES = [
     (r"Lessons From \d+ Cloud Breaches", "Lessons From {breaches} Cloud Breaches"),
     # The same page states the count in six more places a marker cannot reach:
     # three content="..." descriptions, the JSON-LD Article description, and the
-    # two FAQPage answer strings. Its nine *visible* uses carry ordinary markers
-    # instead, which is why these patterns cannot match them - a marker splits
+    # two FAQPage answer strings. Its *visible* uses carry ordinary markers
+    # instead, which is why these patterns cannot match them: a marker splits
     # the text with comments, so "Across these <!--...-->46<!--/...--> kill
     # chains" is not "Across these 46 kill chains". Keep it that way: one site,
     # one owner. check_faq_jsonld_parity strips comments before comparing, so
@@ -517,8 +538,9 @@ HTML_PROSE_RULES = [
 # Without them the descriptions drift while the hub stays right, because
 # resources.html states the same eight numbers in ordinary markers. The stale
 # number is then the one a searcher reads in a result snippet, and nothing
-# else reports it: the SEO audit measures a description's length, never its
-# content, and --check only knows the counts it has a rule for.
+# else reports it: the SEO audit checks a description's length and whether
+# another page repeats it, never the numbers in it, and --check only knows
+# the counts it has a rule for.
 #
 # Built from CATEGORY_ALIASES rather than written out, so a new category cannot
 # be added without its description coming along. Entries whose description
@@ -616,7 +638,7 @@ def feeds_count() -> int:
 def card_count(page: str) -> int:
     """Number of entry cards on a directory page.
 
-    ctfs.html and conferences.html are flat lists of `.resource-card` articles,
+    ctfs.html and conferences.html are flat lists of `.resource-card` entries,
     and each page's JSON-LD numberOfItems already tracks that same figure, so
     counting the cards keeps the prose and the structured data on one source.
     """
@@ -690,12 +712,12 @@ def resource_categories() -> int:
 
 
 def cards_per_category() -> dict:
-    """Resource cards in each category section of resources.html.
+    """Resource cards on each category page (resources-<category>.html).
 
-    Counted per section rather than deduped site-wide: these figures describe
-    what a reader sees under one heading, and a number of entries are filed under
-    two categories, so the per-category totals sum to more than `resources`. That is
-    correct for both - they answer different questions.
+    Counted per page rather than deduped site-wide: these figures describe
+    what a reader sees on one page, and a number of entries are filed under
+    two categories, so the per-category totals sum to more than `resources`.
+    Both are correct: they answer different questions.
     """
     out = {}
     for cid in present_category_pages():
@@ -787,9 +809,9 @@ def news_banners() -> int:
 def pages_matching(pattern: str) -> int:
     """Published pages whose source matches `pattern`.
 
-    Uses the same page set as the marker sync itself (root plus the five
-    published subdirectories), so a count and the pages it describes can never
-    disagree about what "a page on the site" means.
+    Uses the same page set as the marker sync itself (html_files(), which is
+    every page site_pages() returns), so a count and the pages it describes
+    can never disagree about what "a page on the site" means.
     """
     rx = re.compile(pattern)
     return sum(1 for f in html_files() if rx.search(f.read_text(encoding="utf-8")))
@@ -899,7 +921,7 @@ MANAGED = {
     "cloud-security-reading-list.html": rebuild_reading_list,
     # Each category page's ItemList is generated from its own cards. functools
     # .partial rather than a lambda in the loop, so each entry binds its own cid
-    # instead of all six closing over the last one.
+    # instead of every entry closing over the last one.
     **{f"resources-{cid}.html": functools.partial(rebuild_category_page, cid)
        for cid in CATEGORY_META},
 }
@@ -931,7 +953,8 @@ def main() -> int:
                 f.write_text(new_txt, encoding="utf-8")
 
     # 2. Markdown docs: markers, plus regex rules for counts that sit inside a
-    #    fenced code block, where a marker would render as literal text.
+    #    fenced code block, where a marker would render as literal text, or in
+    #    a heading, where it would change the anchor.
     for f in md_files():
         txt = f.read_text(encoding="utf-8")
         new_txt = sync_markers(txt, disp)

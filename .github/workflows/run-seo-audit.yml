@@ -1,14 +1,34 @@
 # =============================================================================
 # Weekly SEO Audit
 # -----------------------------------------------------------------------------
-# Every Monday at 14:15 UTC (07:15 PT - 15 min after the PageSpeed check), runs
-# tools/run_seo_audit.py against the current repo. Writes a per-day audit
-# report under seo-audits/ and appends a row to seo-audits/SCORECARD.md's
-# Internal SEO audit table. If the overall score dropped vs the previous run,
-# opens a tracking issue.
+# Every Monday at 14:15 UTC (07:15 PDT, 06:15 PST), 15 minutes after the
+# PageSpeed check, runs tools/run_seo_audit.py against the current repo.
+#
+# WHAT THE AUDIT IS. SEO is search engine optimization; this audit covers the
+# part a script can decide, which is whether each page carries the structure a
+# search engine reads. The script calls no API and no AI model. It reads every
+# page plus robots.txt, sitemap.xml, manifest.json and feed.xml, and checks
+# such things as titles, meta descriptions, canonical URLs, headings,
+# social-card tags, JSON-LD, image attributes and the sitemap. Each check
+# takes points from its category (Technical, On-Page, Content, Performance,
+# Mobile/A11y) according to the share of pages affected, and the overall
+# score is the average of the category scores.
+# tools/RUN_SEO_AUDIT_README.md lists every check and the scoring.
+#
+# WHERE THE RESULT GOES. A dated report, seo-audits/YYYY-MM-DD.md, and a new
+# row in the Internal SEO audit table of seo-audits/SCORECARD.md. Both arrive
+# as a pull request, which is approved and merged without a person when
+# nothing outside seo-audits/ changed. That directory is not published, so
+# the merge changes nothing on the live site.
+#
+# A regression opens a tracking issue: the overall score fell by 2 or more
+# points, or the number of critical issues rose, against the previous row
+# scored by the same method.
 #
 # Pairs with check-pagespeed.yml (synthetic-lab side). Together they keep both
-# halves of SCORECARD.md current without manual cadence.
+# halves of SCORECARD.md current without manual cadence. The audit also reads
+# the newest PageSpeed row: its Performance and Mobile/A11y scores are the
+# lower of its own figure and PageSpeed's.
 # =============================================================================
 
 # A GitHub Actions "workflow" is an automated job defined in YAML. GitHub runs
@@ -30,7 +50,8 @@ on:
   # (Monday) - i.e. every Monday at 14:15 UTC. Cron in GitHub Actions is
   # ALWAYS in UTC, never your local timezone. The 14:15 is offset 15 min from
   # check-pagespeed so the two SCORECARD updates land as separate PRs (easier
-  # to diff and revert independently).
+  # to diff and revert independently). Running second also lets the audit read
+  # this week's PageSpeed row, when that pull request has merged by then.
   schedule:
     - cron: '15 14 * * 1'   # min hour day-of-month month day-of-week
   # `workflow_dispatch` adds a "Run workflow" button in the Actions tab so a
@@ -51,18 +72,18 @@ on:
 
 # -----------------------------------------------------------------------------
 # §2 - Permissions (matches "Anatomy / §2" on github-actions.html)
-# Read-only default token; every write goes through the GitHub App token +
-# CSOH_PAT minted in the steps below.
+# The default token reads the repo and writes issues. The push, the PR and the
+# merge go through the GitHub App token, and the approval through CSOH_PAT.
 # -----------------------------------------------------------------------------
 # `permissions:` sets what the auto-injected GITHUB_TOKEN (a temporary
-# credential GitHub hands every workflow run) is allowed to do. Here it's
-# locked to read-only - it can read repo contents but cannot push, open PRs,
-# or file issues. Those write actions instead use a separate, more powerful
-# token minted from the csoh-ci GitHub App (see the first step below), plus
-# CSOH_PAT for the self-approval step. Least-privilege: the default token can
-# only read. Every write here (push, PR, approve, merge, issue) goes through
-# the App token + CSOH_PAT - the same pattern as update-news.yml and
-# check-pagespeed.yml.
+# credential GitHub hands every workflow run) is allowed to do. Here it can
+# read repo contents and open or comment on issues. It cannot push or open
+# PRs. Those writes use a separate, more powerful token minted from the
+# csoh-ci GitHub App (see the first step below), and the approval uses
+# CSOH_PAT, a stored personal access token that belongs to a second identity.
+# Least-privilege: the default token gets the one write this job cannot do any
+# other way. The App token plus CSOH_PAT is the pattern update-news.yml and
+# check-pagespeed.yml use.
 permissions:
   contents: read
   # May open and comment on issues. Used by one step, the regression issue,
@@ -80,8 +101,9 @@ permissions:
 concurrency:
   # A constant group name (not one keyed on `${{ github.ref }}`) means EVERY
   # run of this workflow shares a single lock, regardless of branch. That is
-  # what serializes them - a per-ref group would let a push run and the cron
-  # run edit SCORECARD.md concurrently.
+  # what serializes them. The timer and the push trigger both run on `main`,
+  # but a manual run can be started from any branch, and a per-ref group would
+  # let it run beside them and write the same `seo-audit-weekly` branch.
   group: run-seo-audit
   # false = let the in-flight run finish; the newer run queues behind it
   # rather than cancelling it. We never want to interrupt a run that may be
@@ -91,8 +113,8 @@ concurrency:
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
 # One job, `audit`: mint an App token, check out, run the audit, then (only if
-# it changed files) open + approve + auto-merge a PR, and file a regression
-# issue if the score dropped.
+# it changed files) open a PR, approve and auto-merge it when every change is
+# under seo-audits/, and file a regression issue when the audit reports one.
 # -----------------------------------------------------------------------------
 # `jobs:` holds one or more jobs. Each job runs on its own machine; steps
 # inside a job share that machine and its filesystem. This workflow has a
@@ -149,7 +171,8 @@ jobs:
       # step above, via its `outputs.token`) instead of the default one so that
       # commits this job pushes are attributed to the App and can trigger CI.
       # fetch-depth: 0 fetches the FULL git history (the default is a shallow,
-      # single-commit clone); the diff/issue logic later needs that history.
+      # single-commit clone), so the create-pull-request action below can
+      # rebase its branch onto a main that has moved since the last run.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -221,8 +244,11 @@ jobs:
           set -e
           # Exit code 1 = the script ran fine but the score regressed: record
           # regressed=true as an output and keep going (we still want the PR
-          # and the issue). Exit 0 = no regression. Any other code is a real
-          # crash - print to stderr (>&2) and fail the job with that code.
+          # and the issue). Exit 0 = no regression. Any other code means there
+          # is no verdict. 2 is the script's self-test failing: before every
+          # audit it plants one defect per check in a small made-up site, and
+          # stops if a check misses its defect. Anything else is a crash.
+          # Print to stderr (>&2) and fail the job with that code.
           if [ "$code" = "1" ]; then
             echo "regressed=true" >> "$GITHUB_OUTPUT"
           elif [ "$code" = "0" ]; then
@@ -252,7 +278,7 @@ jobs:
           text = open('seo-audits/SCORECARD.md').read()
           rows = [line for line in text.splitlines()
                   if re.match(r'^\| \d{4}-\d{2}-\d{2}\s*\|', line) and ' / ' not in line]
-          # The report link text ("[report v2](...)") names the scoring
+          # The report link text ("[report v3](...)") names the scoring
           # method. Scores from different methods can't be compared, so keep
           # only the rows that share the newest row's label.
           def label(r):
@@ -339,13 +365,14 @@ jobs:
 
       # A note on the CI-skip marker: putting it in a commit message tells
       # GitHub Actions to NOT run workflows for that commit. We deliberately
-      # do NOT use it here - see why below.
+      # do NOT use it here, for the reasons below.
       # The audit writes a new file (seo-audits/YYYY-MM-DD.md) and modifies
-      # SCORECARD.md. Both live under seo-audits/, which the deploy +
-      # site-housekeeping workflows' path filters exclude - so they won't
-      # be triggered by this PR's merge. No need for a CI-skip marker in the
-      # commit message (which would also suppress the required lint checks and
-      # leave the PR blocked indefinitely on required-status-check report).
+      # SCORECARD.md. Both live under seo-audits/, which matches no entry in
+      # the `paths:` filter of deploy.yml or of site-update-deploy.yml (the
+      # housekeeping workflow), so this PR's merge starts neither. No need
+      # for a CI-skip marker in the commit message (which would also suppress
+      # the required lint checks and leave the PR blocked indefinitely on
+      # required-status-check report).
       # This action commits the changed files to a new branch and opens a pull
       # request for them. It runs only when has_changes was true. Its `id: cpr`
       # lets the next steps read steps.cpr.outputs.pull-request-number.

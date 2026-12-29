@@ -13,7 +13,7 @@ For each `meetings/YYYY-MM-DD.html`:
 3. For each row, take the first keyword that has a usable match. A match is usable when it is a whole word (upper or lower case), it is not already inside an `<a>` element, and it is not inside an HTML tag.
 4. Wrap that match in `<a href="../<topic>.html">…</a>`. The linked text keeps the capitalization the recap used.
 5. Link each topic page once per meeting at most.
-6. Give a meeting no more than `MAX_LINKS_PER_MEETING` topic links.
+6. Give a meeting no more than `MAX_LINKS_PER_MEETING` topic links, counting the ones already on the page.
 
 A keyword in `DENYLIST` is never linked. The list holds short generic tokens (`AWS`, `IAM`, `S3` and the like) that would match too much.
 
@@ -32,7 +32,9 @@ python3 tools/inject_meeting_topic_links.py --pages meetings/2026-05-08.html
 
 The tool is idempotent: a second run over the same pages changes nothing. To confirm, run `--dry-run` after an apply. It should list no meeting.
 
-`publish-recaps.yml` runs the tool on each new recap page, with `--pages`. For a recap you publish by hand with `add_meeting.py`, run it yourself.
+[`rebuild_recaps.py`](REBUILD_RECAPS_README.md) runs the tool with `--pages`, in two workflows: `publish-recaps.yml` on each new recap page, and `rebuild-recaps.yml` on each recap it renders again after a reviewer edits its source file. For a recap you publish by hand with `add_meeting.py`, run it yourself. There is no `--check` gate for these links.
+
+`--pages` with no file after it means every recap.
 
 ## Tuning
 

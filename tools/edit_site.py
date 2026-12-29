@@ -2,16 +2,20 @@
 """Edit the site's text in a browser, on this machine.
 
 Starts a small web server on 127.0.0.1 that shows the site from a git
-worktree. An Edit button on every page lets you click a piece of text and
-change it. Save writes the change into the page file. Push opens one pull
-request holding everything saved since the last one.
+worktree (a second checkout of this repository, in its own folder beside
+the main one). An Edit button on every page lets you click a piece of text
+and change it. Save writes the change into the page file. Push opens one
+pull request holding everything saved since the last one. Ctrl+C stops the
+server; saved edits stay in the worktree.
 
     python3 tools/edit_site.py               # edit in the csoh-edits worktree
     python3 tools/edit_site.py --here        # edit the checkout you are in
     python3 tools/edit_site.py --self-test   # run the planted cases
     python3 tools/edit_site.py --self-test srcmap --browser
 
-tools/EDIT_SITE_README.md is the guide. The code is in tools/site_editor/.
+This file only reads the command line. `--self-test` goes to
+tools/site_editor/selftest.py and everything else to
+tools/site_editor/server.py. tools/EDIT_SITE_README.md is the guide.
 """
 
 from __future__ import annotations

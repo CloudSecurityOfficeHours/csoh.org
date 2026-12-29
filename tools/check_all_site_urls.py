@@ -13,6 +13,39 @@ Phase 1 collects http(s) URLs only, so on its own it cannot see a link that
 uses any other scheme. Every href is therefore also held to a short list of
 schemes (see ALLOWED_HREF_SCHEMES), and a link outside it is reported as
 unsafe. `--self-test` proves that check on planted links and writes nothing.
+
+Usage:
+    python3 tools/check_all_site_urls.py
+        every URL, following redirects (takes minutes)
+    python3 tools/check_all_site_urls.py --no-resolve
+        every URL as written (seconds, no network)
+    python3 tools/check_all_site_urls.py --resolve-added-since REV
+        follow redirects only for URLs added since git revision REV
+    python3 tools/check_all_site_urls.py --self-test
+        planted link schemes, no network
+
+It reads the pages and writes no file: the report goes to standard output.
+The rules are check_url_safety.py's. A URL is unsafe when the host it ends
+on (after its redirects, when they are followed) is on that file's
+BLOCKLIST, when it cannot be parsed, or when it is a link with a scheme that
+is not allowed. Everything else the rules find makes a URL suspicious: a
+warning in the report for a person to read.
+
+Exits 1 when any URL is unsafe, 0 when every URL is safe or only suspicious,
+and 2 on an argument it does not know.
+
+Who runs it:
+  - check-url-safety.yml: on every pull request that changes a page, with
+    --resolve-added-since the pull request's base; and in full every Monday
+    and on demand.
+  - site-update-deploy.yml, the housekeeping workflow that runs on each push
+    to main that changes site files, in full. A failure stops that job
+    before it normalizes URLs or captures previews. It does not stop the
+    site from publishing, because deploy.yml does not wait for that job.
+  - normalize-urls.yml, monthly, in full, before it rewrites any link.
+
+normalize_urls.py imports extract_urls_from_html() from this file, so a
+change to which URLs it collects also changes which links get normalized.
 """
 
 import html as html_lib
@@ -27,14 +60,15 @@ from site_pages import REPO, site_pages
 # HTML comments. Blanked out before the prose URL sweep in
 # extract_urls_from_html (attribute extraction is unaffected).
 #
-# <script> and <style> are deliberately NOT stripped, though an earlier
-# version of this did strip them. Inline scripts are banned site-wide by
-# check_csp.py, so the only <script> bodies here are JSON-LD -
-# and JSON-LD `sameAs` carries ~66 real external URLs (Wikipedia entity
-# pages, cloud-vendor pages, the analytics endpoint) that exist nowhere else
-# in the document. Stripping <script> silently dropped every one of them from
-# safety checking: not clickable by a reader, but consumed by crawlers and
-# part of our entity graph, so still worth checking.
+# <script> and <style> are deliberately NOT stripped. Inline scripts are
+# banned site-wide by check_csp.py, so the only <script> bodies here are
+# JSON-LD, the structured data that search engines read. Its `sameAs` lists
+# carry real external URLs (Wikipedia entity pages, cloud-vendor pages) that
+# exist nowhere else in the document, and the analytics endpoint is written
+# in an attribute of a <script> tag. If <script> were stripped, every one of
+# them would drop out of safety checking without a word. A reader cannot
+# click them, but crawlers consume them and they are part of our entity
+# graph, so they are still worth checking.
 STRIP_NON_PROSE_RE = re.compile(r'(?is)<pre\b.*?</pre>|<code\b.*?</code>|<!--.*?-->')
 
 # URLs that appear ONLY inside those regions. They are sample text rather than
@@ -205,9 +239,9 @@ def extract_urls_from_html(file_path, content=None):
         # it contains strings like `https://[a-z]+\.example\.com$`. That
         # matches the pattern below, and urlparse then reads the `[` as
         # the start of an IPv6 literal and raises. The gate fails closed on
-        # a URL it cannot parse - which is the right call for a real URL -
-        # so an unparseable *example* would block the whole housekeeping
-        # run.
+        # a URL it cannot parse, which is the right call for a real URL, so
+        # an unparseable *example* would fail the pull request check and
+        # stop the housekeeping run (site-update-deploy.yml) on main.
         #
         # href/src extraction above deliberately still runs over the whole
         # document, so a real link inside a <pre> is checked either way and

@@ -1,10 +1,12 @@
 # --- What this file does ---
 # It publishes qa.csoh.org: a staging copy of the site that the `qa` branch
 # deploys to, so a change can be looked at on a real origin before it is
-# promoted to `main` and fanned out to all three production clouds.
+# promoted to `main` and fanned out to all three production clouds. The whole
+# QA pipeline is described in .github/workflows/QA_PIPELINE_README.md; this
+# file is the Cloudflare side of it.
 #
-# Three things have to be true for that hostname to work. Here: the DNS record,
-# the Cloudflare Access login in front of it, and the Worker that rewrites the
+# Several pieces make that hostname work. In this file: the DNS record, the
+# Cloudflare Access login in front of it, and the Worker that rewrites the
 # Host header (without it Cloud Run cannot tell which of its services the
 # request is for and answers 404). In rules.tf: a cache rule that stops the edge
 # serving stale QA pages.
@@ -171,31 +173,35 @@ resource "cloudflare_zero_trust_access_policy" "qa_allow_listed_emails" {
   # first fix appeared to work. Change it here as well, or change it here
   # instead.
   include {
-    # Fed from var.qa_allowed_emails so the addresses stay out of this file -
-    # everything under infra/ is published on the site as teaching material.
+    # Fed from var.qa_allowed_emails so the addresses stay out of this file:
+    # the .tf files under infra/ are published on the site as teaching material.
     email = var.qa_allowed_emails
   }
 }
 
 # --- The Host header rewrite ---------------------------------------------------
 # Cloud Run decides WHICH service a request is for by reading the Host header,
-# and this project now runs two of them. A proxied Cloudflare record forwards the
-# ORIGINAL Host, so Cloud Run receives `Host: qa.csoh.org`, matches no service it
-# knows, and answers 404 to everything - after DNS resolves, after TLS completes,
-# and after Access has logged the visitor in, which makes it read like a broken
-# deploy rather than a missing header.
+# and this project runs more than one service (production, QA, and pull request
+# previews). A proxied Cloudflare record forwards the ORIGINAL Host, so Cloud
+# Run receives `Host: qa.csoh.org`, matches no service it knows, and answers
+# 404 to everything: after DNS resolves, after TLS completes, and after Access
+# has logged the visitor in, which makes it read like a broken deploy rather
+# than a missing header.
 #
 # WHY A WORKER AND NOT AN ORIGIN RULE. An Origin Rule is the obvious tool, but
-# Host Header Override is a PAID-PLAN feature and csoh.org is on the Free plan. The trap is the timing: the config
-# validates, and `terraform plan` shows a clean create, because entitlement is
-# only checked when the ruleset is actually written. The apply then fails with
+# Host Header Override is a PAID-PLAN feature and csoh.org is on the Free plan.
+# The trap is the timing: the config validates, and `terraform plan` shows a
+# clean create, because entitlement is only checked when the ruleset is
+# actually written. The apply then fails with
 # `not entitled to use the HostHeader override`. Plan success is not evidence
 # that a Cloudflare feature is available to you.
 #
 # Production does not need any of this: its origins live in a Load Balancer pool
-# and each pool origin sets its own host_header, which IS entitled because Load
-# Balancing is a paid add-on. QA is deliberately outside that pool (see the cost
-# note at the top of this file), so it needs its own mechanism.
+# and each pool origin sets its own Host header (the `header` block on each
+# origin in load_balancer.tf), which IS entitled because Load Balancing is a
+# paid add-on. QA is deliberately outside that pool (see "WHAT THIS FILE
+# DELIBERATELY DOES NOT DO" at the top of this file), so it needs its own
+# mechanism.
 #
 # WHAT IT COSTS: nothing. Workers' free tier is 100,000 requests/day, and this
 # runs only on qa.csoh.org, behind a login, for a handful of people.

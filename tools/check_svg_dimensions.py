@@ -12,7 +12,16 @@ browser compute the SVG's aspect ratio at parse time and reserve the right
 space on first paint. CSS `width: 100%; height: auto` still wins for the
 final rendered size - the attributes only provide the aspect ratio.
 
-Exits non-zero if any offender is found, printing file:line for each.
+It reads every page site_pages() lists (tools/site_pages.py), so a new page
+directory is scanned without being named here, and writes nothing. Exits
+non-zero if any offender is found, printing file:line for each.
+
+Who runs it: validate-html.yml (skipped on a pull request that touches no
+.html file), and the `validate` job of deploy.yml and deploy-qa.yml before
+anything is published.
+
+Usage:
+    python3 tools/check_svg_dimensions.py
 """
 
 from __future__ import annotations

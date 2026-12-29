@@ -2,10 +2,12 @@
 # A monthly cost budget for this GCP project, with email alerts.
 #
 # Why this exists: the same reasoning as infra/terraform/aws/budget.tf, with the
-# same $10 limit and the same alert address. When promotional credits run out,
-# the project goes from exactly $0.00 a day to real spend with nothing in the
-# deployment changing. A budget that counts cost after credits (the default,
-# kept here) fires within days of that.
+# same $10 limit and the same alert address. Without it, a cost problem (a
+# health check multiplied across every probe source, an image registry whose
+# cleanup rules stop deleting) surfaces only when a person reads a bill. The
+# budget counts cost after credits (the default, kept here). Cloud Run's
+# monthly free allowance arrives as a credit, so the figure the budget
+# watches is what is billed, and an alert means real spend.
 #
 # Three things about it are easy to get wrong:
 #   - A budget belongs to the BILLING ACCOUNT, not to the project; the project
@@ -59,8 +61,10 @@ resource "google_billing_budget" "monthly" {
   amount {
     specified_amount {
       currency_code = "USD"
-      # A few times what the project should bill now that the health probes
-      # come from one region and the registry keeps its newest 10 images.
+      # Well above what the project should bill while the health probes come
+      # from one region (infra/terraform/cloudflare/load_balancer.tf) and the
+      # registry keeps its newest 10 images (artifact_registry.tf), so a
+      # normal month stays quiet and a regression in either does not.
       units = "10"
     }
   }

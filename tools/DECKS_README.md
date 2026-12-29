@@ -1,3 +1,74 @@
+# Slide decks: start here
+
+The site publishes slide decks made from its own pages. This document says
+how to write, build, publish and update one. Each kind of page has its own
+deck tool, and the tools work the same way, so read this section first and
+then the section for the kind of deck in hand.
+
+| Decks | Made from | Tool | Outlines and mapping |
+|---|---|---|---|
+| [How-to](#how-to-slide-decks) | a guide in `howto/` | `tools/build_howto_decks.py` | `tools/decks/` |
+| [Breach kill chain](#breach-kill-chain-decks) | a kill chain page in `breaches/`: one breach told stage by stage | `tools/build_breach_decks.py` | `tools/decks/breaches/` |
+| [Topic](#topic-decks) | a teaching page in the repository root | `tools/build_topic_decks.py` | `tools/decks/topics/` |
+| [Beginner kill chain](#beginner-kill-chain-decks) | a page in `breaches/beginner/`: the same breach in plain language | `tools/build_beginner_decks.py` | `tools/decks/beginner/` |
+
+The words this document uses:
+
+- **Slug**: a page's file name without `.html`. It names the page's deck
+  everywhere: the outline, the mapping entry and the built file.
+- **Outline**: `<slug>.deck`, a plain-text file holding the deck's words. It
+  is the source the slides are built from.
+- **Mapping**: `published.json`, in the same directory as the outlines. It
+  has one entry per published deck: the deck's Google Slides id, the date,
+  and a hash of the outline and, outside the how-to decks, of the page it was
+  checked against. `--record` writes it.
+- **Deck line**: what `--stamp` writes on the deck's own page: a line of
+  links to the published deck, with a closed slide preview under it on a
+  how-to or topic page. It carries the family's attribute: `data-howto-deck`,
+  `data-breach-deck`, `data-topic-deck` or `data-beginner-deck`.
+- **Hub** and **strip**: a hub is a page that lists other pages as cards. The
+  strip is the two lines `--stamp` writes at the end of a page's card there,
+  the deck's links and a closed preview: `data-howto-hub-deck` on
+  `cloud-security-how-to.html`, `data-breach-hub-deck` on
+  `breach-timeline.html`, and `data-topic-hub-deck` on `topics.html` and
+  `cloud-security-careers.html`.
+- **Stale**: a published deck whose outline changed after `--record`, or,
+  outside the how-to decks, whose page did. The public slides still show the
+  old text.
+- **CI**: the checks GitHub runs on every pull request. The deck checks are
+  steps in `.github/workflows/validate-html.yml`: `--self-test` and `--check`
+  of each deck tool, of `build_deck_notes.py` and of
+  `sync_breach_deck_index.py`, where a finding fails the run, and each deck
+  tool's `--stale --published-only`, which warns and never fails.
+
+The work on one deck runs in this order. `SLUG` is the page's slug, and
+`PRES_ID` is the id in the published deck's Google Slides address, the part
+after `/presentation/d/`.
+
+1. Write or edit the outline, and run the tool's `--check` until it reports
+   no finding.
+2. Run `--build SLUG`. It writes `<slug>.pptx` into the `build/` directory
+   beside the outlines, which git ignores.
+3. Upload, inspect, review and share the deck by hand.
+   [Publishing a deck](#publishing-a-deck) gives the steps, and each family's
+   section says what differs.
+4. Run `--record SLUG PRES_ID`. It writes the mapping entry and stamps the
+   pages.
+5. For a breach, beginner or topic deck, run
+   `python3 tools/build_deck_notes.py --build` and then the deck tool's
+   `--stamp`, so the links offer the PDF with speaker notes (see
+   [PDFs with speaker notes](#pdfs-with-speaker-notes)).
+6. For a breach or beginner deck, run
+   `python3 tools/sync_breach_deck_index.py` (see
+   [The deck list page](#the-deck-list-page)).
+7. Run `--check` again and commit every file these steps changed: the
+   outline, the mapping, the pages and, when step 5 applied, the PDF and
+   `tools/decks/notes.json`.
+
+Nothing under `tools/` is published with the site. What a reader sees is the
+deck line, the strip, the list on `breach-kill-chain-decks.html` and the PDFs
+under `slides/`.
+
 # How-to slide decks
 
 Each guide in `howto/` can have a slide deck, written as a plain-text outline
@@ -187,8 +258,11 @@ A reader downloads a breach, beginner or topic deck as slides only or with its
 speaker notes. The slides-only PDF is Google's export of the public deck.
 Google gives its notes layout no address, so `build_deck_notes.py` makes the
 other one: a portrait page per slide, the slide above its notes, both as text.
-It is published at `slides/<breaches|beginner|topics>/`. How-to decks have
-none, because the only note on each slide is a link to its guide section.
+It is published at `slides/<breaches|beginner|topics>/`, as
+`<slug>-slides-with-notes.pdf`, or `<slug>-beginner-slides-with-notes.pdf` for
+a beginner deck, so a chain's two PDFs can sit in one download folder. How-to
+decks have none, because the only note on each slide is a link to its guide
+section.
 
 After `--record`, for a new deck or a changed one:
 
@@ -201,13 +275,33 @@ breach or beginner deck), and commit the PDF and `tools/decks/notes.json` with
 the mapping. The links look a deck's PDF up by presentation id, so until it is
 built a deck with a new id offers its slides alone.
 
+`--build` also takes decks by name, written `KIND/SLUG` with the kind as the
+directory under `slides/` spells it (`--build topics/ai-learning`). A named
+deck is built whether or not its PDF is out of date.
+
+Where a deck has the PDF, every place that links its slides links the PDF
+beside them: the deck line ("download the PDF (slides only or with speaker
+notes)"), the strip on a hub card ("PDF with notes"; "Technical slides with
+notes (PDF)" for the technical deck on a timeline card a beginner deck leads)
+and the deck's card on `breach-kill-chain-decks.html`.
+
 - It reads the published deck, not the outline, so share and record the deck
-  first. It needs `pypdf`, `python-pptx` and Playwright's Chromium.
+  first. It downloads the deck's public PDF and .pptx exports from Google, so
+  it needs the network and a deck shared with anyone who has the link, as
+  well as `pypdf`, `python-pptx` and Playwright's Chromium.
 - Each PDF is checked as it is built: every page must hold its slide's text,
   its notes and the links of both. Notes shrink from 11.5 to 9 pt to fit under
   the slide, and a build whose notes still do not fit fails by slide number.
-- `--check` compares hashes only. It fails for a deck with no PDF, a PDF made
-  from an earlier version of its deck, and a PDF no published deck owns.
+- `tools/decks/notes.json` records, for each PDF, the id and hashes of the
+  deck it was made from and the hash of the file. The page hash is left out,
+  because a page can change without its published deck changing.
+- `--check` compares hashes only and downloads nothing. It fails for a deck
+  with no PDF, a PDF made from an earlier version of its deck (the deck was
+  recorded again, under a new id or under the same id with a changed outline
+  or cover), a PDF file that is missing or is not the file that was built, a
+  `notes.json` entry for a deck that is not published, and a file under
+  `slides/` that no published deck owns. CI runs it after `--self-test`, so a
+  pull request that records a deck without rebuilding its PDF fails there.
 
 ## What Google Slides does to an uploaded deck
 
@@ -231,8 +325,12 @@ licence.
 Each breach kill chain page in `breaches/` can have a slide deck, written as a
 plain-text outline in `tools/decks/breaches/`, built into a .pptx, published to
 Google Slides and linked from the page's header. Outlines, the mapping file and
-build output live under `tools/`, which never ships. The only published change
-is one line of links on the breach page.
+build output live under `tools/`, which never ships. The published changes
+are the deck line on the breach page, the deck strip on the chain's card on
+`breach-timeline.html`, the deck's card on `breach-kill-chain-decks.html` (see
+[The deck list page](#the-deck-list-page)) and its PDF with speaker notes
+under `slides/breaches/` (see
+[PDFs with speaker notes](#pdfs-with-speaker-notes)).
 
 ```bash
 python3 tools/build_breach_decks.py --self-test    # run the built-in cases
@@ -357,10 +455,12 @@ Speaker notes run to the next "== " line. Every slide has them.
   and no page may link a Google Slides deck anywhere else. It exits 1 on any
   finding, and when it finds no outlines it says nothing was checked and exits 1.
 - A deck is stale when its outline or its page changed since `--record`. The
-  page hash covers the text of the page's `<main>` with deck lines and the
-  prev/next pager removed, so stamping a deck line, glossary cross-linking,
-  nav or footer edits, and a new chain changing its neighbours' pagers do not
-  flag a deck; a changed sentence does. `--stale` prints one line per
+  page hash covers the text of the page's `<main>` with the deck line, the
+  page finder, the attack map, the prev/next pager and the reading-level
+  switch removed. A deck restates none of those, so stamping a deck line,
+  rewriting the finder or the map, glossary cross-linking, nav or footer
+  edits, and a new chain changing its neighbours' pagers do not flag a
+  deck; a changed sentence does. `--stale` prints one line per
   reason: the outline changed (the public deck needs re-publishing) or the
   page changed (review the deck against the page). It exits 0 whether or not
   decks are stale, and CI reports each as a warning.
@@ -396,12 +496,15 @@ Speaker notes run to the next "== " line. Every slide has them.
   line of each mapped page, and decks each published chain's card on
   `breach-timeline.html`, planning every file before writing any. A decked
   card keeps its `<li class="breach-card">` and its link unchanged; after
-  the link come two lines carrying `data-breach-hub-deck`, the PDF and
-  editable copy links and a closed slide preview titled with the incident's
-  name (the card title before `" - "`). `--check` fails a card that disagrees
-  with the mapping, a published chain with no card, and any other Google
-  Slides link on the timeline. The card finder searches only the card's
-  meta, title, summary and industries, so the strip never matches a search.
+  the link come two lines carrying `data-breach-hub-deck`, the deck's PDF
+  links and editable copy link and a closed slide preview titled with the
+  incident's name (the card title before `" - "`). Where the chain has a
+  published beginner deck, that deck leads the strip (see
+  [Beginner gate, staleness and the deck line](#beginner-gate-staleness-and-the-deck-line)).
+  `--check` fails a card that disagrees with the mapping, a published chain
+  with no card, and any other Google Slides link on the timeline. The card
+  finder searches only the card's meta, title, summary and industries, so
+  the strip never matches a search.
   `--record` refuses an outline with any finding `--check` reports, and
   otherwise writes the id, both hashes and today's date, then stamps. A
   refused record writes neither the mapping nor any page.
@@ -409,15 +512,22 @@ Speaker notes run to the next "== " line. Every slide has them.
   deck line: a `<p>` or `<details>` carrying `data-breach-deck`,
   `data-howto-deck`, `data-topic-deck` or one of their `-hub-` forms is one
   of its skip zones, because each tool's `--check` requires a deck line to be
-  exactly the text its `--stamp` writes.
+  exactly the text its `--stamp` writes. A beginner page's deck line
+  (`data-beginner-deck`) needs no skip zone: the cross-linker does not visit
+  `breaches/beginner/`.
 
 Publishing follows the how-to steps (see
 [Public deck folders](#public-deck-folders)): build, upload privately to the
 staging folder, export and inspect the PDF, fact-review
 against the page, get the owner's approval, then on the owner's go share it
 publicly, move it into the "CSOH breach decks" folder, run
-`--record SLUG PRES_ID`, run `--check` and commit. Uploading, sharing publicly and deleting superseded
-copies each need the owner's explicit go. A changed deck is uploaded as a new
+`--record SLUG PRES_ID`, run `python3 tools/build_deck_notes.py --build` and
+then `--stamp` so the links offer the PDF with speaker notes (see
+[PDFs with speaker notes](#pdfs-with-speaker-notes)), run
+`python3 tools/sync_breach_deck_index.py` (see
+[The deck list page](#the-deck-list-page)), run each tool's `--check` and
+commit. Uploading, sharing publicly and deleting superseded copies each need
+the owner's explicit go. A changed deck is uploaded as a new
 file with a new ID, and the breach page's link is rewritten from the mapping.
 
 Breach decks are CC BY-NC 4.0 and the pages stay CC BY-NC-ND 4.0. The first
@@ -447,16 +557,26 @@ Each public folder should hold exactly the decks in its `published.json`.
 
 `breach-kill-chain-decks.html` lists every published breach deck, one card
 each, between its `<!--breach-decks:start-->` and `<!--breach-decks:end-->`
-markers. Above the cards sits a card finder (`tools/card_finder.py`,
-`card-finder.js`, shared with `breach-timeline.html`): a search field and an
-index of the decks grouped by the year each attack was first reported. Each entry opens the kill chain's
-beginner page, with a "Technical" link beside it, not the card. The field ships hidden and the script reveals it and filters the index and the
-cards together, so without scripts the index still works and no dead search
-box shows. `tools/sync_breach_deck_index.py` renders all of it from
-`published.json`, each deck's outline (title, promise, as-of date, and the
-slide count with the three generated slides added) and the order, incident
-year and platform tag of the deck's card on `breach-timeline.html`. Run it
-after every `--record`, in the same commit:
+markers. A chain with a published beginner deck leads its card with that
+deck and links the technical deck's PDF beside it. Above the cards sits a
+card finder (`tools/card_finder.py`, `card-finder.js`, shared with
+`breach-timeline.html`): a search field, a button for each industry the
+listed decks carry, and an index of the decks grouped by the year each
+attack was first reported. Each entry opens the kill chain, not the card:
+its beginner page with a "Technical" link beside it, or its technical page
+when the chain has no beginner version. The field ships hidden and the
+script reveals it and filters the index and the cards together, so without
+scripts the index still works and no dead search box shows.
+`tools/sync_breach_deck_index.py` renders all of it from the breach and
+beginner mappings (`tools/decks/breaches/published.json` and
+`tools/decks/beginner/published.json`), each deck's outline (title, promise,
+as-of date, and the slide count with the three generated slides added),
+`tools/decks/notes.json` (which decks have a PDF with speaker notes to link)
+and the deck's card on `breach-timeline.html` (its place in the order, its
+incident year, the year the attack was first reported, its platform tag and
+its industries line). Run it after every `--record` of a breach or beginner
+deck, after `build_deck_notes.py --build`, after a beginner page is added and
+after the timeline's cards change, in the same commit:
 
 ```bash
 python3 tools/sync_breach_deck_index.py              # rewrite the list
@@ -464,16 +584,21 @@ python3 tools/sync_breach_deck_index.py --check      # CI gate
 python3 tools/sync_breach_deck_index.py --self-test  # planted controls
 ```
 
-`--check` fails when the list is out of step, and when a mapped deck has no
-outline, no breach page or no card on the timeline. The generated text sits in
-headings, links and `no-glossary` spans, so `crosslink_pages.py` never edits
-it; the self-test asserts that against the real glossary.
+`--check` fails when the list is out of step, when a mapped deck has no
+outline, no breach page or no card on the timeline, and when a beginner deck
+has no beginner page or its chain has no listed technical deck. The generated
+text sits in headings, links and `no-glossary` spans, so `crosslink_pages.py`
+never edits it; the self-test asserts that against the real glossary.
 
 # Topic decks
 
 Each teaching page carded on `topics.html` can have a slide deck, written as a
 plain-text outline in `tools/decks/topics/`, built into a .pptx, published to
-Google Slides and linked from one line under the page's `page-meta` line. The
+Google Slides and linked from the deck line under the page's `page-meta` line
+(the date and author line at the top of `<main>`), which has a closed slide
+preview under it. The page's card on `topics.html` carries the same links,
+and each deck has a PDF with speaker notes under `slides/topics/` (see
+[PDFs with speaker notes](#pdfs-with-speaker-notes)). The
 page set is every root-level card on `topics.html` less `EXCLUDED` in
 `tools/build_topic_decks.py` (`glossary.html`, `faq.html` and
 `vendor-landscape.html`), so a new topic card shows up in `--status` without a
@@ -670,8 +795,9 @@ Speaker notes, on every slide.
 - `topics.html` shows the same deck on the topic's card. A card with a deck
   is a `<div class="resource-card resource-card--topic-deck">` holding the
   card's link (its picture, h3 and p unchanged), then two lines carrying
-  `data-topic-hub-deck`: a `.deck-actions` strip with the PDF and editable
-  copy links, and a closed `.deck-preview` written the same way as the
+  `data-topic-hub-deck`: a `.deck-actions` strip with the PDF, the PDF with
+  speaker notes where the deck has one ("PDF with notes") and the editable
+  copy link, and a closed `.deck-preview` written the same way as the
   page's, so a closed card preview requests nothing either. A card whose
   topic has no deck stays a plain `<a class="card-link">` card. `--stamp`
   and `--record` write every card from the mapping, in the same plan as the
@@ -739,7 +865,11 @@ Publishing follows the breach steps, ending in the "CSOH topic decks" Drive
 folder: build, upload privately to the staging folder, check every picture in
 Google's render, fact-review the slides against the sections they cite, get
 the owner's approval, then on the owner's go share it publicly, move it into
-"CSOH topic decks", run `--record SLUG PRES_ID`, run `--check` and commit. Topic decks are CC BY-NC 4.0 and the pages stay CC BY-NC-ND 4.0.
+"CSOH topic decks", run `--record SLUG PRES_ID`, run
+`python3 tools/build_deck_notes.py --build` and then `--stamp` so the links
+offer the PDF with speaker notes (see
+[PDFs with speaker notes](#pdfs-with-speaker-notes)), run both tools'
+`--check` and commit. Topic decks are CC BY-NC 4.0 and the pages stay CC BY-NC-ND 4.0.
 
 # Beginner kill chain decks
 
@@ -747,7 +877,9 @@ Each page in `breaches/beginner/` can have a slide deck, written as a
 plain-text outline in `tools/decks/beginner/`, built into a .pptx, published
 to Google Slides and linked from one line at the end of the page's
 `inc-header`. A chain with a published beginner deck leads with it on the
-breach hubs; its technical deck stays linked beside it.
+breach hubs; its technical deck stays linked beside it. Each deck has a PDF
+with speaker notes under `slides/beginner/` (see
+[PDFs with speaker notes](#pdfs-with-speaker-notes)).
 
 The beginner tool is the breach tool's machinery run with a different
 `DeckKind`: the parser, style limits, mapping, stamping, staleness and build
@@ -773,9 +905,11 @@ python3 tools/build_beginner_decks.py --record SLUG PRES_ID
 `--self-test`, `--check` and `--extract` use the standard library only, so CI
 runs them without python-pptx, Pillow or Playwright. `--build` and
 `--self-test-render` need python-pptx and Pillow, plus Playwright with
-Chromium to render the map. `--check` with no outlines exits 0;
-`--stale --published-only` with none published exits 1, which the CI step
-reports as a warning and never as a failure.
+Chromium to render the map. While no outline is written and no deck is
+published, `--check` gates only the deck markup on the site: no beginner page
+may carry a deck line, and the timeline's strips must match the mappings. It
+exits 0 when that holds. `--stale` with no outlines exits 1, which the CI
+step reports as a warning and never as a failure.
 
 ## Reading a page: `--extract`
 
@@ -869,7 +1003,8 @@ used as a dash.
   like the technical deck line, alone on its line at the end of the page's
   `inc-header`, after the stats. `--check` wants exactly one for a mapped
   page, none for an unmapped one, and no other Google Slides link on the page.
-  The glossary cross-linker skips it.
+  The glossary cross-linker leaves it alone, because it does not visit
+  `breaches/beginner/`.
 - On `breach-timeline.html`, a chain with a published beginner deck shows the
   beginner deck's PDF, editable copy and closed preview in its card's
   `data-breach-hub-deck` strip, plus "Technical slides (PDF)" for the
@@ -895,5 +1030,8 @@ it has; shorten that slide's text. Publishing follows the breach steps (see
 breach decks" folder: build, upload privately to the staging folder, check every
 picture in Google's render, fact-review the slides against the page's
 `--extract`, then share it publicly, move it into the public folder, run
-`--record SLUG PRES_ID` and `--stamp`, run `sync_breach_deck_index.py` and
-`--check`.
+`--record SLUG PRES_ID`, run `python3 tools/build_deck_notes.py --build` and
+then `--stamp` so the links offer the PDF with speaker notes (see
+[PDFs with speaker notes](#pdfs-with-speaker-notes)), run
+`python3 tools/sync_breach_deck_index.py`, run each tool's `--check` and
+commit.

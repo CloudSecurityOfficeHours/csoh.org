@@ -43,8 +43,8 @@ variable "tenant_id" {
 # where your resources run, e.g. "eastus" = US East. It's used in storage.tf
 # for both the resource group and the storage account. The exact region matters
 # less than usual for this project: the static site is cached and served
-# globally by Cloudflare's edge, so this Azure copy is just one of three origins
-# Cloudflare falls back to - visitors rarely hit it directly.
+# globally by Cloudflare's edge, so this Azure copy is one of three origins
+# Cloudflare spreads its own requests across. Visitors rarely hit it directly.
 variable "location" {
   description = "Azure region for the resource group + storage account."
   type        = string

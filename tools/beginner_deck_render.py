@@ -4,10 +4,20 @@ Render a beginner kill chain deck (a BDeck parsed with
 build_beginner_decks.BEGINNER) to a 16:9 .pptx, and reopen the saved file to
 verify it.
 
-Every layout the beginner kind shares with the breach decks (text, stats,
-compare, question, answer, links) is breach_deck_render.py's, drawn by its
+A beginner deck is the slide deck of one page in breaches/beginner/, the
+plain-language version of a breach kill chain page; its outline is
+tools/decks/beginner/<slug>.deck. build_beginner_decks.py --build calls this
+module's render_deck and then verify_pptx on each outline it is given, and
+its --self-test-render runs RENDER_CASES, at the foot of this file. Running
+this file directly runs the same cases. tools/DECKS_README.md describes the
+whole deck system.
+
+The layouts the beginner kind shares with the breach decks unchanged (text,
+compare, question, answer, links) are breach_deck_render.py's, drawn by its
 render_deck. This module adds:
 
+- stats: the breach stat tiles, sized for a beginner page's header stats,
+  whose values are often words;
 - figure: the page's map as a picture. With prose, no caption and a map
   no wider than FIGURE_SIDE_MAX_RATIO, the prose sits in a column on the
   left and the map on its panel on the right, as tall as the slide allows
@@ -17,7 +27,8 @@ render_deck. This module adds:
   accent, the number on a tile beside the heading, the prose, the "Picture
   it like this" analogy in a panel that echoes the page's (an amber edge on
   amber tint), the step's words as rows of term and meaning, and the "Why it
-  worked" line pinned to the bottom on the page's red edge and tint;
+  worked" line pinned to the bottom in a panel on the page's red tint, its
+  edge and label a darker red that clears 4.5:1 on that tint;
 - ideas: one box per idea, its name in bold over its line, in two columns
   when there are more than three;
 - route: the map's numbered route, each number in a red circle like the
@@ -36,10 +47,18 @@ LayoutError naming the outline slide before a file is written. The step
 accents are the site's step colours (breach-timeline.css, .step-*) darkened
 by breach_deck_render._darken_for_white until white text clears 4.5:1.
 
+A deck draws every slide of one layout this module sizes (stats, step,
+ideas, route, words, defenses) at one level of LEVELS: the roomiest at which
+all of them fit. render_deck starts at LOOK's sizes and moves a layout one
+level tighter each time one of its slides overflows. A slide that overflows
+at the tightest level raises LayoutError saying about how much text to cut.
+
 The map renders with Playwright through topic_deck_render, with the
 repository served as the site root, since a beginner page sits in
 breaches/beginner/ and names its stylesheets from the root. PNGs are cached
-in topic_deck_render.figure_cache() by the hash of the map's SVG.
+in topic_deck_render.figure_cache(), the git-ignored folder
+tools/decks/topics/build/figures/ that the topic decks use too, by the hash
+of the map's SVG.
 
 build_beginner_decks.py imports this module only on its --build and
 --self-test-render paths, so its --check and --self-test need neither
@@ -88,8 +107,8 @@ ATTACK_TEXT = "b91c1c"
 ATTACK_TINT = "fef2f2"
 OK = "15803d"
 
-# The site's step colours, in the order steps take them: warm and cool
-# alternate, so neighbouring steps never share a family.
+# The site's step colours, in the order steps take them, arranged so that
+# neighbouring steps never share a colour family.
 STEP_HUES = ("ef4444", "6366f1", "f97316", "22d3ee", "a855f7", "10b981", "f59e0b")
 STEP_COLORS = tuple(r._darken_for_white(h) for h in STEP_HUES)
 

@@ -1,8 +1,15 @@
-# Private origin bucket. The site is NOT served from the S3 website
-# endpoint (that's HTTP-only and would force Cloudflare→origin over plain
-# HTTP). Instead the bucket stays fully private and CloudFront reaches it
-# with Origin Access Control (see cloudfront.tf), so the only public
-# surface is the CloudFront HTTPS distribution.
+# This file creates the S3 bucket that holds the AWS copy of the site, and
+# every setting on it: versioning, the lifecycle rule that removes old copies,
+# the public-access block, object ownership, encryption, and the bucket policy
+# that lets CloudFront read it. The deploy workflow fills the bucket
+# (`aws s3 sync` in .github/workflows/deploy.yml); nothing here uploads files.
+#
+# Private origin bucket. (An "origin" is a backend a CDN fetches the site
+# from.) The site is NOT served from the S3 website endpoint (that's
+# HTTP-only and would force Cloudflare→origin over plain HTTP). Instead the
+# bucket stays fully private and CloudFront reaches it with Origin Access
+# Control (see cloudfront.tf), so the only public surface is the CloudFront
+# HTTPS distribution.
 #
 # A `resource "TYPE" "NAME" { ... }` block declares one real cloud object
 # Terraform will create and manage. TYPE is the kind of object
@@ -22,13 +29,13 @@ resource "aws_s3_bucket" "site" {
 # not need a rollback trail of its own, because every deploy rebuilds it from
 # git: to roll back, revert the commit and let the deploy run.
 #
-# It also used to grow without a bound. While every deploy re-uploaded the
-# whole site, versioning kept the previous copy of every file: hundreds of GB
-# behind a ~255 MB site. The sync now skips an object whose ETag matches the
-# file's MD5, so a quiet deploy no longer rewrites every key. Versioning stays
-# off anyway. HTML changes on most deploys, and a bucket that keeps every past
-# copy of those pages grows without a bound again. A short expiry would cap
-# that, and it would buy a rollback window git already provides.
+# A versioned bucket also grows without a bound, because it keeps the previous
+# copy of every file a deploy replaces. The deploy skips an object whose ETag
+# matches the file's MD5 (tools/prepare_s3_sync.py), so unchanged files are
+# not rewritten. HTML still changes on most deploys, and a versioned bucket
+# would keep every past copy of those pages. A short expiry on old versions
+# would cap that, and all it would buy is a rollback window git already
+# provides.
 #
 # In Terraform, the many settings of an S3 bucket are split across several
 # small, separate resources (versioning, encryption, public-access, etc.),
@@ -102,7 +109,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "site" {
 }
 
 # Belt-and-braces: even though the bucket policy below only grants
-# CloudFront, block every public-access vector at the account-object level
+# CloudFront, block every public-access vector on the bucket itself
 # so a future careless ACL or policy edit can't silently expose the bucket.
 resource "aws_s3_bucket_public_access_block" "site" {
   # Apply these guards to the site bucket.
@@ -121,7 +128,7 @@ resource "aws_s3_bucket_public_access_block" "site" {
 # Controls who "owns" objects and whether legacy ACLs are even allowed. An ACL
 # (Access Control List) is S3's older, per-object permission mechanism; modern
 # best practice is to disable ACLs entirely and grant access only through the
-# bucket policy above. This resource enforces that.
+# bucket policy (at the end of this file). This resource enforces that.
 resource "aws_s3_bucket_ownership_controls" "site" {
   # Apply to the site bucket.
   bucket = aws_s3_bucket.site.id

@@ -3,8 +3,10 @@
 
 Renders a representative sample of pages at iPhone-13 viewport and asserts:
   0. Every stylesheet loaded and the browser refused nothing under Subresource
-     Integrity. If not, the page is reported once and its other checks are
-     skipped, since they would be measuring an unstyled page.
+     Integrity (SRI: the browser drops a stylesheet or script whose bytes do
+     not match the hash in the page's integrity= attribute). If not, the page
+     is reported once and its other checks are skipped, since they would be
+     measuring an unstyled page.
   1. The page has no horizontal overflow at the body or document level, and
      nothing inside a horizontal scroller starts left of the scroller's edge,
      where scrolling can't reach it.
@@ -15,18 +17,36 @@ Renders a representative sample of pages at iPhone-13 viewport and asserts:
        same height, so the menu doesn't look jagged. The dropdowns are read
        from the page, so a menu added to the nav is measured without a
        change here.
+     - Dropdown sub-items are indented at least 12px more than the top-level
+       items, so the open menu does not read as one flat list.
   3. The hero h1 doesn't visually overflow.
 
-Optional `--screenshots OUT_DIR` writes a screenshot of each tested page
-(menu open) to that directory so you can eyeball the result.
+The sample is DEFAULT_PAGES below, not every page. Pass `--pages` with paths
+relative to the repo root to check others.
+
+Optional `--screenshots OUT_DIR` writes screenshots of each tested page to
+that directory so you can eyeball the result: normally two, the top of the
+open menu and the Learn dropdown expanded.
 
 Usage:
     python3 tools/check_mobile_layout.py
     python3 tools/check_mobile_layout.py --screenshots /tmp/mobile-shots
     python3 tools/check_mobile_layout.py --pages index.html breach-timeline.html
 
-Exit code: 0 if all checks pass, 1 if any check fails. Designed to be
-runnable both locally and as a CI step.
+Needs Playwright and its Chromium (`pip install playwright && playwright
+install chromium`). The script serves the repo itself on a free localhost
+port (tools/local_server.py), so nothing has to be started first. Run
+`python3 update_sri.py` beforehand if a stylesheet or script changed: with a
+stale integrity= hash the browser refuses the asset and check 0 fails.
+
+Exit code: 0 if all checks pass, 1 if any check fails, 2 if Playwright is
+not installed.
+
+Who runs it: check-mobile-layout.yml, on a pull request or a push to main
+that can change rendered layout (any .html, .css or .js file, this checker,
+tools/sync_chrome.py, update_sri.py or the workflow itself), weekly, and by
+hand. The workflow re-stamps the SRI hashes first and uploads the screenshots
+as an artifact when the check fails.
 """
 
 from __future__ import annotations
@@ -355,12 +375,12 @@ def check_page(page, url: str, page_path: str, screenshots_dir: Optional[Path]) 
     if screenshots_dir:
         try:
             slug = page_path.replace("/", "_").replace(".html", "")
-            # Frame 1: closed menu, then re-open hamburger so we see the
-            # full top of the menu (Home, Learn ▾, Defend ▾, …) from row 1.
+            # Frame 1: the top of the open menu, every dropdown collapsed, so
+            # the top-level items show from row 1.
             page.evaluate("window.scrollTo(0, 0)")
             page.wait_for_timeout(50)
-            # Close any open dropdowns + close & reopen the hamburger so
-            # the menu is in a clean opened state from the top.
+            # Collapse any dropdown still open. The hamburger menu itself
+            # stays open from step 2.
             page.evaluate(
                 "() => document.querySelectorAll('.has-dropdown.open').forEach(el => el.classList.remove('open'))"
             )

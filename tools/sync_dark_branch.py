@@ -3,29 +3,45 @@
 
 The site has two ways of being dark, and they are *not* the same selector:
 
-  [data-theme="dark"] X        - the toggle branch. main.js stamps the
-                                 attribute, so this governs once JS has run.
-  :root:not([data-theme]) X    - the system branch, inside
+  [data-theme="dark"] X        The toggle branch. It governs once the
+                               attribute is on <html>: theme.js stamps it
+                               at load for a visitor with a stored choice,
+                               and main.js stamps it when the toggle is
+                               clicked.
+  :root:not([data-theme]) X    The system branch, inside
     @media (prefers-color-scheme: dark)
 
-main.js loads at the bottom of <body>, so a visitor on a dark OS renders the
-*entire* page through the system branch before the attribute ever lands.
-JS-off visitors stay there permanently. Both branches therefore have to carry
+Nothing stamps the attribute for a visitor who has never used the toggle, so
+on a dark OS that visitor sees every page through the system branch. So does
+a JS-off visitor on a dark OS, and so does a visitor with a stored choice
+until the deferred theme.js has run. Both branches therefore have to carry
 the same overrides. A system branch that lags shows up as light-mode text
 colours on dark surfaces, down to text that exactly matches its background.
 
 This script regenerates the system branch from the toggle branch, so the two
-cannot disagree. It writes a single marked block; everything between the
-BEGIN/END markers is owned by this script and rewritten wholesale.
+cannot disagree. It reads and writes style.css only. It writes a single
+marked block at the end of the file; everything between the BEGIN/END
+markers is owned by this script and rewritten wholesale. So write a dark
+rule once, in the toggle branch, and run this script.
 
 Hand-written rules already present in the @media block are left alone and are
-*not* duplicated - that is the escape hatch for cases where the two branches
-genuinely need to differ (the hero's !important overrides, for one).
+*not* duplicated. That is the escape hatch for cases where the two branches
+genuinely need to differ (the hero's !important overrides, for one). The
+colour tokens are skipped the same way: the hand-written block sets them on
+:root:not([data-theme]), so a token changed in one branch has to be changed
+in the other by hand, and --check does not see that drift.
+
+Each mirrored rule is written on one line, with its declarations copied as
+they are. Put a comment above the selector, never inside a rule: a comment
+in the body is copied into the mirror. Keep braces out of a comment that
+sits in or directly above a dark rule: the parser counts every brace, in a
+comment or not, and the mirrored rule comes out broken.
 
   python3 tools/sync_dark_branch.py            # rewrite the generated block
   python3 tools/sync_dark_branch.py --check    # CI gate: fail on drift
 
-Re-run update_sri.py afterwards or browsers refuse the stylesheet.
+The dark-branch job in lint.yml runs --check. Re-run update_sri.py after a
+rewrite or browsers refuse the stylesheet.
 """
 
 from __future__ import annotations

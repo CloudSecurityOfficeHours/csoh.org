@@ -9,7 +9,7 @@
 # running the AWS dir - is acceptable for a solo-maintained repo.
 # The `terraform {}` block configures Terraform ITSELF (not any cloud).
 # It pins tool/provider versions and says where state is stored, so every
-# machine and CI run behaves identically. A "provider" is the plugin that
+# machine that runs it behaves identically. A "provider" is the plugin that
 # lets Terraform talk to a specific platform's API (here, AWS).
 terraform {
   # Refuse to run on Terraform older than 1.6.0. This guards against an old
@@ -30,12 +30,13 @@ terraform {
     }
   }
 
-  # The "backend" is WHERE Terraform stores its state file - the JSON record
+  # The "backend" is WHERE Terraform stores its state file: the JSON record
   # mapping the resources in this code to the real cloud objects it created.
-  # State must be shared/remote so CI and humans don't fight over local copies.
+  # State is kept remote so every machine that runs Terraform works from the
+  # same copy, not from a local file that only one of them has.
   # `gcs` = Google Cloud Storage. Note: this AWS stack deliberately keeps its
   # state in a GCS bucket (the same one the GCP stack uses), per the rationale
-  # at the top of this file - one state store to secure instead of one per cloud.
+  # at the top of this file: one state store to secure instead of one per cloud.
   backend "gcs" {
     # The existing GCS bucket that holds all of this repo's Terraform state.
     bucket = "csoh-org-495800-tfstate"

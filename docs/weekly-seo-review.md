@@ -1,9 +1,14 @@
 # Weekly SEO review
 
 The procedure for the scheduled agent session that reviews a few pages in depth
-each week. The structural audit is separate: `run-seo-audit.yml` runs
-`tools/run_seo_audit.py` and owns the scores. This review covers what a script
-cannot judge, and it does not score anything.
+each week for SEO (search engine optimization). The structural audit is
+separate: `run-seo-audit.yml` runs `tools/run_seo_audit.py` and owns the
+scores. This review covers what a script cannot judge, and it does not score
+anything.
+
+No workflow in `.github/workflows/` starts this review, and the repo does not
+hold the session's schedule or its own prompt (the "routine" in step 6). Those
+are set up where the session is scheduled.
 
 It is an audit. Do not fix what you find, and change nothing outside
 `seo-audits/`.
@@ -54,9 +59,12 @@ Never estimate rankings or traffic.
 
 ## 4. Check the structural audit ran
 
-Read the newest rows of both tables in `seo-audits/SCORECARD.md`. The review
-runs before Monday's workflows, so the newest rows should be about a week old.
-If either is more than 8 days old, its workflow has stopped: report that first.
+Read the newest rows of both tables in `seo-audits/SCORECARD.md`: the Internal
+SEO audit table, which `run-seo-audit.yml` appends to, and the PageSpeed
+Insights table, which `check-pagespeed.yml` appends to. Both run on Mondays.
+The review runs before Monday's workflows, so the newest rows should be about
+a week old. If either is more than 8 days old, its workflow has stopped: report
+that first.
 
 ## 5. Write the report
 

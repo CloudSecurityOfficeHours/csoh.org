@@ -1,18 +1,48 @@
 #!/usr/bin/env python3
 """Generate per-page Open Graph (social-share) images.
 
+An Open Graph (OG) image is the picture a chat app or social network shows
+when someone pastes a link to a page. The page names it in two tags in its
+<head>: <meta property="og:image"> and <meta name="twitter:image">.
+
 Renders a CSOH-branded 1200×630 image for each page in PAGES, saves them
 under ../img/og/<slug>.jpg, and rewrites each page's <meta property="og:image">
-+ <meta name="twitter:image"> to point at the new file.
++ <meta name="twitter:image"> to point at the new file. The card is
+tools/og/template.html, loaded in headless Chromium through Playwright with
+the page's title, subtitle and badge in the query string, and captured at 2x
+(2400×1260 pixels).
 
-Idempotent - re-running regenerates images for any page whose content
-might have changed; pages whose OG image is already set to the per-page
-version won't get a redundant URL update.
+Pages with no tuple in PAGES:
+  - meetings/ recaps get their cards from tools/generate_meeting_og_images.py,
+    which uses the same template.
+  - breaches/beginner/, homelab/ and the career role pages point their meta
+    tags at another page's card (the technical kill chain's, the hub's).
+
+When it runs:
+  - By hand, after adding a tuple to PAGES or editing one. A new breach page
+    needs both its tuple and its JPG: tools/register_kill_chain.py --check
+    fails when either is missing.
+  - In update-counts.yml, with --skip-html and --pages naming the cards whose
+    text carries a count, whenever tools/sync_counts.py has rewritten one of
+    those counts in this file.
+
+Safe to re-run. There is no up-to-date check: every run renders every
+selected image again. A page whose meta tags already name its own card is
+not rewritten.
+
+Needs Playwright with Chromium (pip install playwright, then playwright
+install chromium). Which interpreter has it differs by machine;
+`python3 -c "import playwright"` tells you whether this one does. The
+template uses the system font stack, so a card rendered on a Mac and one
+rendered on the Linux CI runner are set in different typefaces.
 
 Usage:
     python3 tools/generate_og_images.py
     python3 tools/generate_og_images.py --pages index.html ctfs.html
     python3 tools/generate_og_images.py --skip-html       # only regenerate jpgs
+
+Each --pages name must be a filename exactly as PAGES spells it. A name that
+is not in PAGES is ignored, and the run fails only when none match.
 """
 
 from __future__ import annotations
@@ -31,16 +61,26 @@ TEMPLATE_PATH = REPO_ROOT / "tools" / "og" / "template.html"
 OUT_DIR = REPO_ROOT / "img" / "og"
 OG_VIEWPORT = {"width": 1200, "height": 630}
 
-# (filename, title, subtitle, badge) - keep titles ≤ ~60 chars and subtitles
+# (filename, title, subtitle, badge). Keep titles ≤ ~60 chars and subtitles
 # ≤ ~140 chars so the template doesn't have to clamp aggressively. The
 # subtitle prints under the headline; choose a one-line value prop, not
-# the page meta description.
+# the page meta description. The template sets a title in smaller type once
+# it passes 40 characters and smaller again past 60, and cuts a title or a
+# subtitle off after three lines. The badge is the short label in the card's
+# top right corner.
+#
+# Leave the counts in these strings alone. tools/sync_counts.py rewrites
+# them in this file (og_rules() there lists which), and update-counts.yml
+# then renders those cards again.
 #
 # To add a page: append a (filename, title, subtitle, badge) tuple in the
 # matching section below. For a subdirectory page use the relative path
 # (e.g. "breaches/foo.html"); the JPG is written alongside at
 # img/og/breaches/foo.jpg. Then run: python3 tools/generate_og_images.py
 # --pages breaches/foo.html   (regenerates just that one image).
+# The section comments are a rough grouping: the order of the tuples does
+# not matter to a run. The page has to carry both meta tags already, because
+# a run repoints the tags it finds and adds none.
 PAGES = [
     ("index.html",
      "Cloud Security, Vendor-Neutral",
@@ -90,7 +130,7 @@ PAGES = [
      "920+ Cloud Security Resources",
      "CTFs, labs, tools, certifications, and AI-security resources - curated by the CSOH community.",
      "Directory"),
-    # The category pages resources.html became a hub for. No counts in
+    # The category pages that resources.html is the hub for. No counts in
     # these titles on purpose: the text is baked into a JPG, so a number here
     # goes stale silently and no gate reads pixels.
     ("resources-ctf-challenges.html",
@@ -847,6 +887,8 @@ PAGES = [
      "Recreate the Capital One breach",
      "Portfolio project: build an app with an SSRF hole, IMDSv1 and an over-privileged role, exploit it, then defend it.",
      "Portfolio Project"),
+
+    # ── How-to guides ───────────────────────────────────────────────────────
     ("cloud-security-how-to.html",
      "Cloud Security How-To Guides",
      "Policy, pattern and detection languages, from OPA and regex to SPL, KQL, ES|QL and SQL.",
@@ -967,7 +1009,11 @@ def slug_for(filename: str) -> str:
 
 def update_html_meta(filename: str, og_path: str) -> bool:
     """Rewrite og:image and twitter:image meta tags to point at the new
-    per-page asset. Returns True if the file was modified."""
+    per-page asset. Returns True if the file was modified.
+
+    It replaces the content of tags that exist and adds none. A page with
+    neither tag, or with no file on disk, returns False, the same as a page
+    that is already up to date."""
     full_path = REPO_ROOT / filename
     if not full_path.exists():
         return False

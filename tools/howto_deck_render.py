@@ -3,13 +3,24 @@
 Render a how-to slide deck (a Deck from build_howto_decks.py) to a 16:9 .pptx,
 and reopen the saved file to verify it.
 
+This module has no command line. `build_howto_decks.py --build SLUG` calls
+render_deck and then verify_pptx, and `--self-test-render` runs the cases
+that exercise both. Nothing here reads a page or the mapping: the builder
+passes in the parsed outline and the guide's headings.
+
+The other deck families take their look from here, so every deck matches:
+breach_deck_render.py imports STYLE, the slide size and the attribution and
+licence lines, and topic_deck_render.py draws its code slides with code_box.
+A change to a STYLE value or to code_box changes those decks too.
+
 Only plain text boxes and solid-filled rectangles are used. The file is
 uploaded to Google Drive and converted to Google Slides, and the converter
 drops SmartArt, embedded fonts and autofit-shrink, so none are used.
 
-python-pptx is imported here and nowhere else; build_howto_decks.py imports
-this module only on its --build and --self-test-render paths, so the CI checks
-run without python-pptx installed.
+This is the how-to deck tools' one module that imports python-pptx at the
+top. build_howto_decks.py imports it, and python-pptx for its render cases,
+only on its --build and --self-test-render paths, so the CI checks run
+without python-pptx installed.
 """
 
 from __future__ import annotations
@@ -23,7 +34,10 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Emu, Inches, Pt
 
-# Every layout value lives here so the pilot deck can tune it in one place.
+# Every layout value lives here, so a change to the decks' look is made in
+# one place. Positions and lengths are inches, keys ending in _pt are points,
+# line_* values are multiples of the font size, and colours are hex RGB. The
+# breach, topic and beginner renderers read the same dict.
 STYLE = {
     "slide_w": 13.333,
     "slide_h": 7.5,

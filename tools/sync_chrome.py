@@ -3,16 +3,25 @@
 
 Why this exists
 ---------------
-The nav and footer are copied into every static page (no templating), so
-anything not stamped drifts. This script makes the menu nav, the two header buttons (hamburger and
-theme toggle), and the footer *byte-identical* everywhere, with only two
-legitimate per-page differences preserved (both apply to the nav/footer only;
-the header buttons are the same two lines on every page):
+The site's "chrome" is what every page shares around its content: the logo,
+the header buttons, the menu nav and the footer. It is copied into every
+static page (no templating), so anything not stamped drifts. This script
+makes the logo, the header buttons (the small-screen "Zoom link" button, the
+hamburger and the theme toggle), the menu nav and the footer *byte-identical*
+everywhere, with only two legitimate per-page differences preserved (both
+apply to the nav/footer only; the logo and header buttons are the same lines
+on every page):
 
   1. `../` path prefixes on pages inside a subdirectory (breaches/,
-     meetings/, howto/ and so on).
+     meetings/, howto/ and so on). The two error pages get a leading `/`
+     instead (see ROOT_ABSOLUTE_PAGES).
   2. The current-page markers (`aria-current="page"` on the active link and
      the `active` class on its dropdown toggle).
+
+To change the nav, footer, logo or a header button, edit the CANON_*
+constant below and run this script. A hand edit to a page is overwritten by
+the next run. The pages it reads and writes are the ones site_pages() returns
+(tools/site_pages.py): every .html file in the repo outside tools/.
 
 Run from the repo root:
 
@@ -21,11 +30,13 @@ Run from the repo root:
 
 It is idempotent: running it twice changes nothing the second time.
 
-`--check` is the CI gate. A page created by copying another page inherits
-whatever chrome its source had on that day, so one stale copy becomes the
-template for the next (tools/add_meeting.py builds each recap from the
-previous one). The gate fails on any page whose chrome differs from the
+`--check` is the CI gate, run by validate-html.yml. A page created by copying
+another page inherits whatever chrome its source had on that day, so one
+stale copy becomes the template for the next. tools/add_meeting.py builds
+each recap from the previous one, so it calls process() from this module on
+the page it writes. The gate fails on any page whose chrome differs from the
 canonical blocks below, and on any page whose chrome can no longer be found.
+tools/SYNC_CHROME_README.md has the longer explanation.
 """
 
 from __future__ import annotations
@@ -77,10 +88,13 @@ CANON_LOGO = '''\
 # no per-page differences: no ../ prefixing, no current-page markers. Keep the
 # 12-space indent; the button patterns below consume the existing indentation
 # so these lines control it fully.
-# Shown only below 1024px, where the nav collapses and the CTA would otherwise
-# be a tap inside the menu. Same href and same words as the one in the nav, so
-# the site still has exactly one name for this action; only one of the two is
-# ever visible, so nothing is announced twice.
+#
+# CANON_NAV_CTA_MOBILE is the "Zoom link" call to action (CTA) that process()
+# writes on the line above the hamburger. style.css shows it only below
+# 1024px, where the nav collapses and the CTA would otherwise be a tap inside
+# the menu. Same href and same words as the one in the nav, so the site still
+# has exactly one name for this action; only one of the two is ever visible,
+# so nothing is announced twice.
 CANON_NAV_CTA_MOBILE = ('            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" '
                         'target="_blank" rel="noopener noreferrer">'
                         '<span class="nav-cta__lead">Get the </span>Zoom link</a>')
@@ -105,10 +119,11 @@ CANON_THEME_TOGGLE = (
 # Top level: Learn / Resources / Threat Intel / Careers / Community, then the
 # Support + primary CTA pair (main.js injects "Search" ahead of them).
 #
-# This one says "Get the Zoom link" and not "Join ..." on purpose. It is the
-# only join-shaped button on the site that leaves for the mailing-list form;
-# the two on index.html both go to sessions.html. Each action states what it
-# actually does, and buttons that share a destination share a label.
+# This one says "Get the Zoom link" and not "Join ..." on purpose. It leaves
+# the site for the mailing-list form, which is how a reader gets the link, so
+# the label states what the click does. index.html keeps the same split: its
+# "Get the Zoom link" button opens the form and its "Join the Friday session"
+# button opens sessions.html.
 #
 # The five top-level items are fixed by a hard width constraint, not by taste.
 # Measured at the 1024px breakpoint: logo 185px + toggle 36px + nav 786px =
@@ -125,17 +140,20 @@ CANON_THEME_TOGGLE = (
 # Their entry point, cloud-deployment.html, and its companion
 # how-csoh-org-is-secured.html sit in Community > Connect beside GitHub,
 # because both walk through the repo that link opens. Without those entries
-# the first is reachable only through the topic map and about.html, and the
-# second only through about.html, the security policy, and in-prose links.
-# The .mega-all row is the pattern for every mega menu: the dropdown's hub
-# page, promoted out of a column to a full-width footer (Careers uses it for
-# cloud-security-careers.html).
+# the first is reachable only through the topic map, about.html and in-prose
+# links, and the second only through about.html, the security policy, and
+# in-prose links.
+# The .mega-all row is the pattern for a mega menu that has a hub page: the
+# hub, promoted out of a column to a full-width footer (Learn uses it for
+# topics.html, Careers for cloud-security-careers.html). Community has no
+# such row.
 #
 # The Resources dropdown lists the resources-<category>.html pages, one entry
 # per category. CTF Challenges points at ctfs.html and not at
 # resources-ctf-challenges.html because the dedicated page is the richer of
 # the two. A new category page needs an entry here and a row in
-# CATEGORY_PAGES in resources-hub.js, which forwards old ?category= links.
+# CATEGORY_PAGES in resources-hub.js, which forwards
+# /resources.html?category= links to the category's page.
 #
 # The "What Practitioners Think" digests are one column in Community, so they
 # can be found as a set, which is why that menu is 4col. The heading is "Session Digests" and not "From the Friday Sessions" for a
@@ -371,19 +389,21 @@ FOOTER_PATTERN = re.compile(r'(?m)^[ \t]*<footer>[\s\S]*?</footer>')
 # Whole-line match for the mobile CTA, so process() can remove and re-emit it.
 MOBILE_CTA_PATTERN = re.compile(r'(?m)^[ \t]*<a [^>]*class="nav-cta nav-cta--mobile"[^>]*>.*?</a>\n')
 
+# Match the logo block: everything between the .header-content open tag and the
+# hamburger button that follows it. Anchoring on those two fixed landmarks,
+# and not on the logo's own markup, is what lets one pattern catch any
+# drifted shape (with and without the svg, <a>-wrapped and <div>-wrapped). The
+# open tag is kept via a capture group; the leading indentation of the block
+# itself is consumed so CANON_LOGO controls it fully. The match also takes in
+# the mobile CTA line, which sits between the logo and the hamburger;
+# process() writes that line again when it replaces the hamburger.
+LOGO_PATTERN = re.compile(
+    r'(?ms)(<div class="header-content">\n)[ \t]*.*?\n(?=[ \t]*<button[^>]*class="hamburger")')
+
 # Match a whole header-button line whatever its attribute drift or glyph
 # encoding (literal vs HTML entity). The nav's dropdown buttons use different
 # classes (dropdown-toggle) and never match. Leading indentation is consumed
 # so the canonical lines control it, same as nav/footer.
-# Match the logo block: everything between the .header-content open tag and the
-# hamburger button that follows it. Anchoring on those two fixed landmarks -
-# rather than on the logo's own markup - is what lets one pattern catch any
-# drifted shape (with and without the svg, <a>-wrapped and <div>-wrapped). The
-# open tag is kept via a capture group; the leading indentation of the block
-# itself is consumed so CANON_LOGO controls it fully.
-LOGO_PATTERN = re.compile(
-    r'(?ms)(<div class="header-content">\n)[ \t]*.*?\n(?=[ \t]*<button[^>]*class="hamburger")')
-
 HAMBURGER_PATTERN = re.compile(
     r'(?m)^[ \t]*<button[^>]*class="hamburger"[^>]*>[^<]*</button>')
 THEME_TOGGLE_PATTERN = re.compile(
@@ -391,8 +411,11 @@ THEME_TOGGLE_PATTERN = re.compile(
 
 # Build href -> enclosing top-level dropdown label, by scanning CANON_NAV.
 # Each dropdown <button> starts a new section; every page href that follows
-# belongs to it until the next button. resources.html is the lone top-level
-# link (no dropdown) and is fixed up afterwards.
+# belongs to it until the next button. A page listed in two menus
+# (learning-path.html, cloud-security-reading-list.html) keeps the first.
+# resources.html is the exception: its entry is set to None afterwards, so on
+# that page the "Browse All Resources" link is marked current and no dropdown
+# toggle gets the `active` class.
 def _build_dropdown_map() -> dict[str, str | None]:
     out: dict[str, str | None] = {}
     current: str | None = None
@@ -406,7 +429,7 @@ def _build_dropdown_map() -> dict[str, str | None]:
         h = href.search(line)
         if h:
             out.setdefault(h.group(1), current)
-    out['resources.html'] = None  # top-level link, not inside a dropdown
+    out['resources.html'] = None  # see the comment above this function
     return out
 
 NAV_DROPDOWN = _build_dropdown_map()
@@ -467,6 +490,8 @@ def active_href_for(path: Path) -> str | None:
     A page inside a subdirectory is not in the nav itself, so it highlights
     the hub page that lists it. A new subdirectory needs a line here to get a
     highlight; without one its pages are stamped with no item marked current.
+    A root page returns its own filename, and mark_active() marks nothing
+    when the nav has no link to it.
     """
     parent = path.parent.name
     if parent == 'breaches':

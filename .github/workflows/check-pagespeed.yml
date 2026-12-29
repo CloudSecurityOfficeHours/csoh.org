@@ -1,12 +1,24 @@
 # =============================================================================
 # Weekly PageSpeed Insights Check
 # -----------------------------------------------------------------------------
-# Every Monday at 14:00 UTC (07:00 PT), runs Google PageSpeed Insights against
-# https://csoh.org/ (mobile + desktop in parallel) and appends a row to
-# seo-audits/SCORECARD.md. If any of the 8 category scores dropped vs the
-# previous row, opens a tracking issue so a regression doesn't go unnoticed.
+# Every Monday at 14:00 UTC (07:00 Pacific in summer, 06:00 in winter), runs
+# Google PageSpeed Insights (PSI) against https://csoh.org/, mobile and
+# desktop in parallel, and appends a row to seo-audits/SCORECARD.md. PSI runs
+# Lighthouse, Google's page audit tool, on Google's servers and scores the
+# page from 0 to 100 on Performance, Accessibility, Best Practices and SEO.
+# The workflow also runs by hand, and on a push to main that changes the
+# checker or this file (§1).
 #
-# The SCORECARD diff is one line in one file - safe to auto-merge.
+# The row reaches main through a pull request this workflow opens, approves
+# and sets to merge on its own. The SCORECARD diff is one line in one file,
+# so it is safe to auto-merge. If any of the 8 category scores regressed
+# against the previous row (any drop counts, except that a Performance drop
+# counts only when it is 10 points or more and lands below 75), it opens a
+# tracking issue so a regression doesn't go unnoticed.
+#
+# To run the checker on your own machine, with a PSI API key in PSI_API_KEY:
+# `python3 tools/check_pagespeed.py --dry-run` prints the scores and writes
+# nothing.
 # =============================================================================
 
 # This whole file is a "workflow": a set of automated steps GitHub Actions
@@ -22,7 +34,8 @@ name: Check PageSpeed
 # the entries below is enough to kick off a run.
 on:
   # `schedule:` runs the workflow on a timer, with no human involved.
-  # Mondays at 14:00 UTC (07:00 Pacific, 10:00 Eastern). Cron is always UTC.
+  # Mondays at 14:00 UTC (07:00 Pacific and 10:00 Eastern in summer, an hour
+  # earlier in winter). Cron is always UTC.
   schedule:
     # A cron expression has five space-separated fields:
     #   minute hour day-of-month month day-of-week
@@ -48,18 +61,22 @@ on:
 
 # -----------------------------------------------------------------------------
 # §2 - Permissions (matches "Anatomy / §2" on github-actions.html)
-# Read-only auto-token; every write is done by the App/PAT identities below.
+# The auto-token reads the repo and writes issues, nothing else. Every write
+# to the repo is done by the App/PAT identities below.
 # -----------------------------------------------------------------------------
-# `permissions:` controls what the automatic, built-in credential - the
-# `GITHUB_TOKEN` that GitHub injects into every run - is allowed to do.
+# `permissions:` controls what the automatic, built-in credential (the
+# `GITHUB_TOKEN` that GitHub injects into every run) is allowed to do.
 # Granting the least access needed is a security best practice. The detailed
-# comment below explains why this token stays read-only and which other
-# identities do the actual writing.
-# Read-only on the auto-injected GITHUB_TOKEN. Every write (push commits,
-# open PR, enable auto-merge, file issue) uses an installation token from
-# the csoh-ci GitHub App. CSOH_PAT (separate identity) approves the PR
-# because GitHub blocks self-approval and the auto-merge feature does NOT
-# honor the App's ruleset bypass for the approval requirement.
+# comment below explains why this token cannot write to the repo and which
+# other identities do that writing.
+# The auto-injected GITHUB_TOKEN is read-only on the repository. Every write
+# to it (push commits, open PR, enable auto-merge) uses an installation token
+# from the csoh-ci GitHub App, the repo's own automation identity. The one
+# thing the GITHUB_TOKEN writes is the regression issue, because the App
+# token carries no issues permission. CSOH_PAT (a personal access token, a
+# separate identity) approves the PR because GitHub blocks self-approval and
+# the auto-merge feature does NOT honor the App's ruleset bypass for the
+# approval requirement.
 permissions:
   # `contents: read` = may clone/read repo files, but may NOT push commits or
   # open PRs. Those happen via the App/PAT tokens instead.
@@ -159,8 +176,8 @@ jobs:
           fetch-depth: 0
 
       # Install a Python interpreter on the runner so the checker script can
-      # run. (Ubuntu ships one, but this pins a known version and adds it to
-      # PATH cleanly.)
+      # run. (Ubuntu ships one, but this selects the release named by
+      # `python-version` below and adds it to PATH cleanly.)
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -168,9 +185,11 @@ jobs:
           # need a specific minor version.
           python-version: '3.x'
 
-      # Capture the most recent PageSpeed row BEFORE running, so we can
-      # compare new vs old. Stored as workflow output for the regression
-      # step further down.
+      # Capture the most recent PageSpeed row BEFORE running and print it, so
+      # the run log shows what the new row is compared against. It is also
+      # stored as a step output (`steps.prev.outputs.row`), which no later
+      # step reads: the regression step further down reads the last two rows
+      # from SCORECARD.md itself.
       - name: Snapshot previous scores
         id: prev
         # `run:` executes shell commands on the runner. The `|` means
@@ -212,9 +231,10 @@ jobs:
           PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
         run: python3 tools/check_pagespeed.py
 
-      # Diff the new row against the snapshot. If any of the 8 category
-      # scores dropped, emit `regressed=true` plus a human-readable summary
-      # that the issue body will use.
+      # Compare the new row with the one before it, both read from
+      # SCORECARD.md. If any of the 8 category scores regressed (THRESHOLDS
+      # below says what counts), emit `regressed=true` plus a human-readable
+      # summary that the issue body will use.
       - name: Detect regression
         id: regression
         run: |
@@ -227,7 +247,7 @@ jobs:
           path = "seo-audits/SCORECARD.md"
           text = open(path).read()
 
-          # Re-extract the last row (same logic as the bash snapshot step).
+          # Collect every dated table row in the file.
           rows = [
               line for line in text.splitlines()
               if re.match(r"^\| \d{4}-\d{2}-\d{2}\s*\|", line)
@@ -251,10 +271,10 @@ jobs:
           new_date, new_m, new_d = parse(new_row)
 
           # Lab Performance varies wildly run-to-run based on emulated
-          # CPU/network timing. Real regressions show up as both a large
-          # drop AND the new score landing below a real-pass floor; lab
-          # glitches (e.g. 88 → 38 with LCP still at 1s) drop a lot but
-          # stay above 75. The other three categories are deterministic
+          # CPU/network timing. So a Performance drop counts as a regression
+          # only when it is large (10 points or more) AND the new score
+          # lands below 75; a drop that leaves the score at 75 or above is
+          # read as lab noise. The other three categories are deterministic
           # Lighthouse audits and any drop is a real signal.
           THRESHOLDS = {
               # label: (min_drop, max_new_score) - both conditions must hold

@@ -9,7 +9,9 @@
 # login/organization; a ZONE is one domain inside that account (here csoh.org).
 # Some objects belong to the account, others to a single zone. The Load
 # Balancer "pool" and health "monitor" (see load_balancer.tf) are
-# account-scoped, so they need this account ID.
+# account-scoped, so they need this account ID. So do the page-move list and
+# its ruleset (rules.tf), and the Worker script and the Access application and
+# policy for qa.csoh.org (qa.tf).
 #
 # "type = string" declares that this value must be plain text. There is no
 # "default", which makes this variable REQUIRED: Terraform will refuse to run
@@ -52,11 +54,11 @@ variable "zone_name" {
 # "no scheme" means provide just the hostname (e.g. d111.cloudfront.net), NOT
 # https://d111.cloudfront.net - Cloudflare adds the protocol itself.
 #
-# These are kept as required variables (no defaults) and fed in at deploy time
+# These are kept as required variables (no defaults) and fed in at apply time
 # rather than hardcoded, because each one is an OUTPUT of a different Terraform
 # project. The commands just below show exactly how each hostname is read from
 # the aws/gcp/azure stacks' outputs, so the value here always matches whatever
-# those stacks actually created - no copying stale hostnames by hand:
+# those stacks actually created, with no copying of stale hostnames by hand:
 #   aws_origin_host   = terraform -chdir=../aws   output -raw cloudfront_domain
 #   gcp_origin_host   = host part of  terraform -chdir=../gcp   output -raw cloud_run_service_url
 #   azure_origin_host = terraform -chdir=../azure output -raw static_website_host
@@ -105,9 +107,9 @@ variable "gcp_qa_origin_host" {
 # site; nobody else gets past the login page.
 #
 # Deliberately has NO default, which makes it required. Two reasons. First, a
-# default would put personal email addresses into a file this repo PUBLISHES -
-# everything under infra/ is served on the site as teaching material for
-# terraform.html, since tools/site-publish.filter does not exclude it. Second,
+# default would put personal email addresses into a file this repo PUBLISHES:
+# the .tf files under infra/ are served on the site as teaching material for
+# terraform.html, since tools/site-publish.filter does not exclude them. Second,
 # an empty value fails in the most annoying direction: it would build a login
 # page that the site's owner cannot get through.
 #

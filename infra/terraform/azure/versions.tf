@@ -44,19 +44,23 @@ terraform {
     }
   }
 
-  # Terraform records everything it has created in a "state file" - a JSON map
+  # Terraform records everything it has created in a "state file": a JSON map
   # between this code and the real cloud objects. By default that file lives on
   # your laptop, which is fragile and unshareable. A "backend" stores it
-  # remotely instead, so CI and every teammate read/write the SAME state and
-  # don't clobber each other. This project reuses ONE Google Cloud Storage
-  # (GCS) bucket for all three clouds' state, isolating each under its own
-  # "prefix" (folder). Note: the backend that HOLDS the state (GCS) is
-  # independent of the clouds this code MANAGES (Azure) - they need not match.
+  # remotely instead, so every machine that runs Terraform reads and writes the
+  # SAME state and two runs don't clobber each other. This project reuses ONE
+  # Google Cloud Storage (GCS) bucket for every stack's state (aws/, azure/,
+  # gcp/ and cloudflare/), isolating each under its own "prefix" (folder).
+  # Note: the backend that HOLDS the state (GCS) is independent of the clouds
+  # this code MANAGES (Azure): they need not match.
   backend "gcs" {
-    # The GCS bucket that holds the shared state files (created in the GCP dir).
+    # The GCS bucket that holds the shared state files. No Terraform stack
+    # creates it: it is made once by hand in the GCP project ("One-time
+    # bootstrap" in infra/README.md).
     bucket = "csoh-org-495800-tfstate"
     # Folder within that bucket for THIS stack's state, keeping Azure's state
-    # separate from the aws/ and gcp/ stacks that share the same bucket.
+    # separate from the aws/, gcp/ and cloudflare/ stacks that share the same
+    # bucket.
     prefix = "csoh/azure"
   }
 }
@@ -84,7 +88,7 @@ provider "azurerm" {
 
 # Configure the azuread provider used for the identity objects in identity.tf.
 # It only needs to know which tenant (directory) to manage; like azurerm above,
-# it gets its credentials from the ambient OIDC/`az login` session.
+# it gets its credentials from the `az login` session of whoever runs it.
 provider "azuread" {
   # Same tenant value as azurerm, sourced from the shared input variable.
   tenant_id = var.tenant_id

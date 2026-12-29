@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """The scripted half of the weekly documentation review: findings in, a pull request out.
 
-`.github/workflows/weekly-docs-review.yml` runs two kinds of model session. One
-reads the site and the web and writes a report. Another reads that report and
-proposes edits, and a fresh one judges them. None of them can change a page.
-This tool is what stands between their output and the repository, so every rule
-about what may be changed lives here, where it can be tested.
+`.github/workflows/weekly-docs-review.yml` runs every Monday and ends in one
+pull request on the branch `docs-review/weekly`: the fixes are its diff, and
+what could not be fixed is a checklist in its description. The workflow runs
+two kinds of model session. One reads the site and the web and writes a report
+of findings. Another reads that report and proposes edits, and a fresh one
+judges them. None of them can change a page. This tool is what stands between
+their output and the repository, so every rule about what may be changed lives
+here, where it can be tested.
 
 A proposed edit is data: a page, the exact text to replace, and the
 replacement. That is deliberate. Edits passed as data can be refused one
@@ -15,38 +18,58 @@ checked on a machine no model ran on.
 WHAT IS REFUSED
 ---------------
 `vet()` is the list. In short: a page this review does not own, text that does
-not occur exactly once, generated regions and page chrome, a removed block
-element, an added attribute, a link that is neither one of our pages nor named
-in the finding, a dash, a large addition or removal, and anything shaped like
-a credential. A voice edit must also pass `deai_segments.check()`, which pins
-its numbers, quantifiers, quotes and markup.
+not occur exactly once, generated regions and page chrome (the header,
+navigation and footer every page shares), a removed block element, a changed
+comment, an added attribute, a link that is neither one of our pages nor named
+in the finding, a dash, a new mention of Wiz, invisible characters, a large
+addition or removal, more than MAX_EDITS edits for one finding, and anything
+shaped like a credential. A voice edit must also pass
+`deai_segments.check()`, which pins its numbers, quantifiers, quotes, vendor
+mentions and markup.
 
-Then the meaning check has to have passed it, and then the site gates run. A
-finding that fails any of these is not applied. It stays on the list with the
-reason, so nothing is lost quietly.
+Then the meaning check has to have passed it, and then the site gates run
+(`GATES`, the checks from validate-html.yml that an edit to page text can
+break). A finding that fails any of these is not applied. It stays on the
+list with the reason, so nothing is lost quietly.
 
 STATE
 -----
 Each run writes state.json: findings still open, edits applied, findings a
-person declined, and the pull request number. The next run starts from it.
-Edits in a pull request that is still open are applied again, because the
-branch is rebuilt on current main every week.
+person declined, and the pull request number. The workflow saves it as the
+`docs-review-state` artifact (a file kept with the run), and the next run
+starts from it. A finding is declined by ticking its box in the pull request's
+description, which `carry` reads. Edits in a pull request that is still open
+are applied again, because the branch is rebuilt on current main every week.
 
 USAGE
 -----
+Each command is one step of the workflow, named here with its job.
+
   carry --state DIR --pr-json F --seed F --seed-issue N --out DIR
-                      last run's state -> what this week's review is told
+                      (carry-forward) last run's state and the pull request it
+                      opened -> what this week's review is told, as carry.json
+                      and three Markdown lists
   packet JUDGMENT --out F
-                      report -> the findings the fixer may work on
+                      (fix) report -> the findings the fixer may work on
   extract EXECUTION --out F
-                      structured output from a claude-code-action log
+                      (fix) structured output from a claude-code-action log
   review-packet --packet F --fixes F --out F
-                      findings and edits for the meaning check, no commentary
-  apply --judgment F --fixes F --verdicts F --carry F --out DIR
-                      edit the pages; write pr-body.md, summary.md, state.json
+                      (fix) findings and edits for the meaning check, no
+                      commentary; a finding vet() refuses is left out
+  apply --judgment F --fixes F --verdicts F --carry F --out DIR [--run-url U]
+                      (open-pr) edit the pages; write pr-body.md and state.json
   finalize --out DIR --pr N
-                      record the pull request number in state.json
-  self-test           planted cases; every rule must both refuse and allow
+                      (open-pr) record the pull request number in state.json
+  self-test           planted cases; every rule must both refuse and allow.
+                      Edits nothing in the checkout: the cases run on a few
+                      planted pages in a temporary folder.
+
+`apply` is the only command that changes the checkout. It edits pages, then
+runs `FIXERS` to rebuild the copies derived from page text (FAQ and glossary
+JSON-LD, visible dates, the glossary's usage lists and glossary-usage.json).
+Run by hand it edits the working tree, so use a scratch checkout. `self-test`
+also runs in validate-html.yml, and in the workflow's `mechanical` job and
+ahead of `apply` in `open-pr`.
 
 Standard library only. Docs: tools/DOCS_REVIEW_README.md
 """

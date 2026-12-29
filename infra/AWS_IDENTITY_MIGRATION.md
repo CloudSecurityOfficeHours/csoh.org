@@ -163,9 +163,10 @@ down direct user assignments is not. It costs one click now.
 **`AdministratorAccess` is a stepping stone, not the destination.** What this workflow
 actually needs is bounded and knowable: the Terraform in `infra/terraform/aws/` manages an
 S3 bucket and its sub-resources (`s3.tf`), a CloudFront distribution, an Origin Access
-Control and a response-headers policy (`cloudfront.tf`), and IAM objects (`oidc.tf`: an
-OIDC provider, one role, one inline role policy). That is S3 + CloudFront + IAM and nothing
-else. A scoped customer-managed policy for it is entirely achievable.
+Control and a response-headers policy (`cloudfront.tf`), IAM objects (`oidc.tf`: an
+OIDC provider, one role, one inline role policy), and one monthly cost budget
+(`budget.tf`). That is S3 + CloudFront + IAM + Budgets and nothing else. A scoped
+customer-managed policy for it is entirely achievable.
 
 The honest caveat, so you narrow it with your eyes open: **IAM write access is
 escalation-equivalent to administrator** unless it is constrained. A principal that can
@@ -278,7 +279,7 @@ The provider reads `~/.aws/config`, follows `sso_session` to the `[sso-session c
 block, finds the cached SSO token under `~/.aws/sso/cache/`, and exchanges it for
 short-lived role credentials. When the token expires it fails with a message that names SSO
 and tells you to re-run `aws sso login`, which, unlike the IMDS red herring documented in
-MANUAL_SECURITY_STEPS.md, actually points at the cause.
+CLAUDE.md ("This machine"), actually points at the cause.
 
 Note that `AWS_PROFILE` has no effect on the **backend**. `versions.tf` puts this stack's
 state in the GCS bucket `csoh-org-495800-tfstate` under prefix `csoh/aws`, so Google
@@ -311,7 +312,7 @@ unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CREDENTIAL_E
 ```
 
 Keep `AWS_EC2_METADATA_DISABLED=true` exported either way, for the reason documented in
-MANUAL_SECURITY_STEPS.md: without it, an expired session falls through the chain to EC2
+CLAUDE.md ("This machine"): without it, an expired session falls through the chain to EC2
 instance metadata that does not exist on a laptop and hangs for minutes before failing with
 a message that blames IMDS.
 
@@ -374,7 +375,7 @@ policy in step 3 will eventually need to contain, so write it down.
 **If an apply fails partway through.** Terraform state is the thing to protect, and it is
 in GCS, unaffected by which AWS credential you hold. Re-authenticate (`aws sso login
 --sso-session csoh`), then re-run. If the run died wedged and left a state lock, follow
-MANUAL_SECURITY_STEPS.md: confirm no terraform process is alive, then `force-unlock` with
+CLAUDE.md ("This machine"): confirm no terraform process is alive, then `force-unlock` with
 the ID from the error. Never `-lock=false`; that starts a second concurrent apply against
 the same state rather than clearing anything.
 

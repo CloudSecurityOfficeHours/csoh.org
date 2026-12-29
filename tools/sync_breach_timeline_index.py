@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """
-Keep the card finder on breach-timeline.html in step with its breach cards.
+Keep the breach cards on breach-timeline.html in date order, and the card
+finder above them in step with the cards.
 
 The timeline's cards are written by hand, one `<li class="breach-card">` per
-kill chain. This tool reads them and renders a card finder
-(tools/card_finder.py, card-finder.js) between the page's two marker
-comments: a search field and an index of every kill chain by the year it was
-first reported.
+kill chain (one breach told step by step, on its own page under breaches/).
+This tool reads them, puts them in order (see "Order" below) and renders a
+card finder (tools/card_finder.py, card-finder.js) between the page's two
+marker comments: a search field and an index of every kill chain by the year
+it was first reported.
 Each entry opens the kill chain itself, not its card: the name links the
-beginner version, breaches/beginner/<slug>.html, with a "Technical" link to
-breaches/<slug>.html beside it. A chain with no beginner version has one link,
-to the technical page. tools/sync_beginner_links.py applies the same rule to
-the rest of the page. Adding a beginner page therefore puts the index out of
-step until this tool runs.
+beginner version, breaches/beginner/<slug>.html (the same chain retold for
+newcomers), with a "Technical" link to breaches/<slug>.html beside it. A
+chain with no beginner version has one link, to the technical page.
+tools/sync_beginner_links.py applies the same rule to the rest of the page.
+Adding a beginner page therefore puts the index out of step until this tool
+runs.
 
     <!--breach-index:start-->
     ...generated...
@@ -28,9 +31,12 @@ part in it. An outage notice that does not mention an attack does not count.
 This tool sorts the cards by that date, latest first, and the index follows
 them; cards that share a date keep the order they are in. It can be years
 after the attack, so it is separate from the `inc-year` badge, which is the
-incident's own year. tools/register_kill_chain.py and
-tools/sync_breach_deck_index.py take their order from the cards, so run them
-after this tool.
+incident's own year.
+
+When to run: after adding or renaming a card, changing its data-reported date
+or its industries line, or adding a beginner page.
+tools/register_kill_chain.py (`--fix`) and tools/sync_breach_deck_index.py
+take their order from the cards, so run them after this tool.
 
 Each card may carry an "Industries hit" line (tools/breach_industries.py,
 which has the vocabulary and the line's exact markup). The finder offers one
@@ -40,11 +46,12 @@ card with no line is reported as a note, not a finding: a chain whose page
 names no victim industry has none.
 
 A card that the index leaves out is one that searching cannot find, so
-`--check` (in validate-html.yml) fails when the finder is out of step with the
+`--check` (in validate-html.yml, after this tool's `--self-test` and that of
+tools/breach_industries.py) fails when the finder is out of step with the
 cards (including its buttons), and also when a card has no id, no title or no
-kill chain link, has no valid data-reported date or is out of date order, two cards share an id, a card's industries line names an
-unknown industry, repeats one, or is not in its exact form, or no cards can be
-read at all.
+kill chain link, has no valid data-reported date or is out of date order, two
+cards share an id, a card's industries line names an unknown industry,
+repeats one, or is not in its exact form, or no cards can be read at all.
 
 The generated text sits in links and `no-glossary` spans, where
 tools/crosslink_pages.py does not link glossary terms, so a cross-linking run

@@ -22,7 +22,7 @@ Thank you for helping. This page shows the quickest way to make each kind of con
 | Pitch a talk | [csoh.org/present.html](https://csoh.org/present.html) | |
 | Work on the site itself | [DEVELOPMENT.md](DEVELOPMENT.md) | |
 
-The forms need a free GitHub account and nothing else. A maintainer makes the change for you.
+The forms need a free GitHub account and nothing else. A maintainer makes the change for you. The Resource Suggestion form goes one step further: a workflow (`resource-suggestion-pr.yml`) turns your answers into a pull request that adds one card to the matching category page, and a maintainer reviews and merges it. When it cannot build the card (the category is "Not sure", the link does not load, or the resource is already listed), it says why in a comment on your issue. [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md#the-form-route) has the details.
 
 New to GitHub? [csoh.org/contribute.html](https://csoh.org/contribute.html) walks through forking, editing a file in the browser and opening a pull request, one click at a time.
 
@@ -101,10 +101,10 @@ Six workflows run on a pull request, plus a security review of the diff:
 |---|---|---|
 | `lint.yml` | `actionlint`, `ruff`, `yamllint`, the workflow-secret audit, the dark-mode mirror check and the tools' self-tests | Yes |
 | `validate-html.yml` | W3C HTML5 validator, plus the repo gates: nothing the Content-Security-Policy would drop, `width`/`height` on every `<svg viewBox>`, valid JSON-LD, and that generated content (nav, footer, card ids, deck links) matches its tool | Yes, with a PR comment |
-| `check-url-safety.yml` | Shortener domains, lookalike hostnames, throwaway TLDs, raw-IP hosts (redirects resolved first) | Yes |
+| `check-url-safety.yml` | URL safety: fails on an unsafe link: a destination on the blocklist (redirects are followed first), a scheme other than http(s), or an address that cannot be read. Shortener domains, lookalike hostnames, throwaway TLDs and raw-IP hosts are listed in the report and do not fail the check | Yes |
 | `check-mobile-layout.yml` | Overflow, tap targets and layout at mobile widths | Yes |
 | `check-broken-links.yml` | lychee crawl of every link, when the PR touches `.html` or `.tf` | No. It posts nothing on the PR; findings go to a weekly tracking issue |
-| `pr-preview.yml` | Builds a preview of the PR, for branches in this repo (not forks) | No |
+| `pr-preview.yml` | Builds a preview of the PR and posts its address in a comment, for branches in this repo (not forks) | No |
 | `security-impact-review.yml` | Fixed-rule security triage of the diff, for PRs from anyone but the owner or the CI bot | The run goes red; it is not a required check |
 
 [DEVELOPMENT.md](DEVELOPMENT.md#automated-checks-run-by-ci-on-your-pr) has the commands to run the same checks yourself.

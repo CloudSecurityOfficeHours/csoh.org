@@ -1,4 +1,7 @@
-"""Tests for the source map: which text is a run, and what an edit writes."""
+"""Tests for the source map: which text is a run, and what an edit writes.
+
+Run with: python3 tools/edit_site.py --self-test test_srcmap
+"""
 
 from __future__ import annotations
 

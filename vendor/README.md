@@ -65,9 +65,11 @@ counting.
 **Why.** Upstream sends the full query string to the analytics host, both as a
 dedicated `q` field and appended to the `p` (path) field. On this site that
 leaks visitor search terms: `/search.html?q=<term>` is a deep-linkable URL
-(`search-init.js` reads `params.get('q')` and pre-fills the box), and
-`/resources.html?q=`/`?category=` behave the same way. Unpatched, a shared or
-bookmarked search URL would send the search term to `csoh.goatcounter.com`.
+(`search-init.js` reads `params.get('q')` and pre-fills the box), and a page
+with an in-page filter, such as `/resources-security-tools.html?q=<term>` or
+`/news.html?q=<term>`, pre-fills it the same way (`main.js`). Unpatched, a
+shared or bookmarked search URL would send the search term to
+`csoh.goatcounter.com`.
 
 The third patch closes the same leak one page later. The beacon's `r` field is
 `document.referrer`, and for a same-site navigation the browser reports the
@@ -82,7 +84,7 @@ an `alert()` that quoted the page URL, so a crafted link could put its own text
 in a browser dialog on this origin and change stored state. `privacy.html` says
 the theme preference is the only thing the site stores. The `filter()` function
 still reads `skipgc`, so a browser that already carries the flag stays
-uncounted; nothing on the site writes it any more.
+uncounted; nothing on the site writes it.
 
 Our published privacy statement says the analytics record "only the page path,
 referrer, browser and OS, and screen size, in aggregate" (`privacy.html`). These

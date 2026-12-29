@@ -8,14 +8,14 @@ Adds anchor IDs to every `<dt>` in `glossary.html` and hyperlinks every glossary
 2. **Builds a key→slug lookup.** Term parsing lives in [`glossary_terms.py`](glossary_terms.py), shared with `crosslink_pages.py` so the two cannot drift. It pulls every alias from each `<dt>`:
    - The primary headword and any ` / `-separated alternatives outside the parentheses.
    - Parenthetical aliases: an acronym's expansion, as in `IAM (Identity & Access Management)`, or alternative names like `(K8s)` or `(Checkov / Trivy / tfsec)`. A piece longer than six words is not a key.
-   - The older `ACR - Expansion` headword form still parses, with the expansion after the dash treated the same way, but headwords use parentheses.
+   - A headword written `ACR - Expansion` also parses, with the expansion after the dash treated the same way. Headwords in `glossary.html` use parentheses.
    - A **spaced** slash separates alternatives; an **unspaced** one is part of a single designation, so `ISO/IEC 42001` and `CI/CD` are indexed whole as well as split, and the whole form wins because keys match longest-first.
-3. **Hyperlinks every occurrence.** Walks every `<dd>` and wraps each glossary-term mention in `<a class="glossary-link" href="#term-...">`. Skips:
+3. **Hyperlinks every occurrence.** Walks every `<dd>` and wraps each glossary-term mention in `<a class="glossary-link" href="#term-...">`, linking a given entry at most once per sentence. Skips:
    - Text already inside an existing `<a>` tag (no nesting).
    - The `<dd class="term-usage">` "Used on N pages" lists, which [`sync_glossary_usage.py`](sync_glossary_usage.py) owns.
    - Self-references (a term won't link to itself in its own definition).
    - `BASE_DENYLIST` in `glossary_terms.py`: generic keys that overlap with everyday English, mostly single words (`public`, `private`, `hybrid`, `cloud`, `iso`, …) plus headword fragments that read as ordinary phrases on their own (`in use`, split from `Encryption at Rest / In Transit / In Use`).
-   - Acronym-shaped keys (all-caps, 2-8 chars, no spaces) and lowercase-led stylings (`flAWS`, `eBPF`) are matched **case-sensitively**, the same `is_case_sensitive` rule `crosslink_pages.py` uses. `FIRST` links the Forum of Incident Response and Security Teams; the ordinary word `first` links nothing. Without this the key would have to be denylisted, losing every link that entry could have. `crosslink_pages.py` adds more on top for page prose; the glossary keeps the shorter list because inside a definition these words are usually being used in their defined sense.
+   - Acronym-shaped keys (all-caps, 2-8 chars, no spaces) and lowercase-led stylings (`flAWS`, `eBPF`) are matched **case-sensitively**, the same `is_case_sensitive` rule `crosslink_pages.py` uses. `FIRST` links the Forum of Incident Response and Security Teams; the ordinary word `first` links nothing. Without this the key would have to be denylisted, losing every link that entry could have. `crosslink_pages.py` adds more denylist entries on top for page prose (`PAGE_EXTRA_DENYLIST`); the glossary keeps the shorter list because inside a definition these words are usually being used in their defined sense.
 
    One alias belongs to exactly one entry, and the winner is whichever `<dt>` comes first in the file - so a collision resolves by file order rather than by intent. Keep headwords disjoint, and check with the duplicate-alias snippet in [`CROSSLINK_PAGES_README.md`](CROSSLINK_PAGES_README.md#verifying) after editing them.
 
@@ -31,7 +31,7 @@ Output:
 Linked N term mentions across M unique terms.
 ```
 
-The script is **rebuild-idempotent, not preservation-idempotent**: every run first STRIPS all existing `<a class="glossary-link">` wrappers (it prints `Stripped N existing link(s) for fresh relinking.`), then relinks from scratch under the current rules. So any hand-added or specially-scoped glossary link inside `glossary.html` is discarded on the next run - add glossary entries via the script's rules, not by hand-wrapping. Removed terms lose their lookup entry, and pre-existing links to a removed slug will 404 and should be cleaned up by hand.
+The script is **rebuild-idempotent, not preservation-idempotent**: every run first STRIPS all existing `<a class="glossary-link">` wrappers (it prints `Stripped N existing link(s) for fresh relinking.`), then relinks from scratch under the current rules. So any hand-added or specially-scoped glossary link inside `glossary.html` is discarded on the next run. Add glossary entries via the script's rules, not by hand-wrapping. A removed term loses its lookup entry, so the same run drops the links to it inside the glossary. Links to its anchor on other pages stay until `crosslink_pages.py` rebuilds those pages, and a link written by hand (the `breaches/beginner/` pages) has to be removed by hand. Until then the link opens the glossary at the top of the page, and `sync_glossary_usage.py` prints a warning that names each page still pointing at the missing entry.
 
 ## Verifying
 
@@ -153,7 +153,7 @@ Conversely, if you want a previously-denylisted word to link, remove it from the
 
 ## See also
 
-- [glossary.html](../glossary.html) - the cross-linked output.
-- [glossary.js](../glossary.js) - the live-search behavior on the rendered page.
+- [glossary.html](../glossary.html): the cross-linked output.
+- [glossary.js](../glossary.js): the live-search behavior on the rendered page, and the loading of each "Used on N pages" list from `glossary-usage.json`.
 - [`CROSSLINK_PAGES_README.md`](CROSSLINK_PAGES_README.md): the linker for every other page.
 - [`SYNC_COUNTS_README.md`](SYNC_COUNTS_README.md): the counts the glossary quotes about itself.

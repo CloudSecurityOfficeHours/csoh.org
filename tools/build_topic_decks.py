@@ -3,14 +3,32 @@
 Topic slide decks: the topic kind of the shared deck builder.
 
 Each teaching page carded on topics.html (less EXCLUDED), and each page
-EXTRA_PAGES names, can have a slide deck, written as an outline in
-tools/decks/topics/<slug>.deck, built into a .pptx with
-tools/topic_deck_render.py, published to Google Slides and linked from one
-line under the page's page-meta line. A page's card on topics.html, or a role
-page's card on cloud-security-careers.html, carries the same links. The
-parser, style limits, mapping, stamping, staleness and build loop are
-build_breach_decks.py's, run with the TOPIC DeckKind; this module adds what
-topic pages need.
+EXTRA_PAGES names, can have a slide deck. Its text is an outline, the
+plain-text file tools/decks/topics/<slug>.deck. --build renders the outline
+to a .pptx with tools/topic_deck_render.py, a person uploads that file to
+Google Slides and shares it, and --record writes the deck's id and hashes
+into the mapping, tools/decks/topics/published.json. --stamp then writes
+two lines marked data-topic-deck under the page's page-meta line (the date
+and author line at the top of <main>): the deck's links, and a closed slide
+preview. A page's card on topics.html, or a role page's card on
+cloud-security-careers.html, ends with a strip of the same links and a
+preview, two lines marked data-topic-hub-deck. No stamped line is edited by
+hand: --check fails a page or a card whose deck markup is not exactly what
+--stamp writes.
+
+The parser, style limits, mapping, stamping, staleness and build loop are
+build_breach_decks.py's, run with the TOPIC DeckKind (the record of what
+differs between deck families). This module adds what topic pages need: the
+set of topic pages, the page model (sections, diagram figures and the hero
+illustration, the picture in the banner at the top of a page), --extract,
+the gate that holds each slide to the sections it cites, the two hubs, and
+the section hashes --stale reads.
+
+A topic deck also has a PDF with its speaker notes. After --record, run
+tools/build_deck_notes.py --build and then --stamp again, so the links offer
+that PDF. validate-html.yml (the pull request gate) runs --self-test and
+then --check, and runs --stale --published-only as a step that warns and
+never fails. tools/DECKS_README.md is the full guide.
 
 Outline format (what differs from a breach outline):
 
@@ -74,20 +92,40 @@ cites does not flag the deck. The cover's art (the hero, or on a page
 without one the tile from its topics.html card or EXTRA_PAGES) sits outside
 <main> and is hashed on its own.
 
---self-test and --check use the standard library only. --build and
---self-test-render need python-pptx and Pillow, and --build needs Playwright
-to render the page's diagrams.
+--self-test, --check and --extract use the standard library only. --build
+and --self-test-render need python-pptx and Pillow, plus Playwright with
+Chromium: --build renders the page's diagrams with it, and one render case
+exercises that path.
 
-Usage:
+Usage, one mode per run:
     python3 tools/build_topic_decks.py --self-test
+        Run the built-in cases. Each gets a scratch directory to write in.
     python3 tools/build_topic_decks.py --check
+        The CI gate: every outline against its page, the mapping, the deck
+        lines on every topic page, the cards on both hubs and EXTRA_PAGES.
+        Writes nothing; exits 1 on any finding.
     python3 tools/build_topic_decks.py --extract SLUG [--sections ID,ID]
+        Print the page's <main> as text, with its section ids and one line
+        per figure: what a drafter or reviewer reads. --sections prints the
+        heading list and then only the named sections.
     python3 tools/build_topic_decks.py --build SLUG [SLUG ...]
+        Render the named outlines to tools/decks/topics/build/<slug>.pptx
+        (not committed).
     python3 tools/build_topic_decks.py --self-test-render
+        Run the renderer's cases.
     python3 tools/build_topic_decks.py --stale [--published-only]
+        List each published deck whose outline, cover art or cited sections
+        changed since --record, and, without --published-only, each outline
+        never published. Exits 0 whether or not any deck is stale.
     python3 tools/build_topic_decks.py --status
+        List each topic page with whether it has an outline and a published
+        deck, then the pages that take no deck by design (EXCLUDED).
     python3 tools/build_topic_decks.py --stamp
+        Rewrite the deck lines on the topic pages and the strips on both
+        hubs from the mapping.
     python3 tools/build_topic_decks.py --record SLUG PRES_ID
+        After the deck is shared: write its entry into the mapping, then
+        stamp. Refuses an outline with any --check finding.
 """
 
 from __future__ import annotations
@@ -191,7 +229,9 @@ GLOSSARY_HREF_RE = re.compile(r"(?:\.\./)?glossary\.html#term-")
 # hash reads the label without it.
 NO_GLOSSARY_TSPAN_RE = re.compile(
     r"<tspan\b[^>]*" + _class_re("no-glossary") + r"[^>]*>(.*?)</tspan\s*>", re.S | re.I)
-# The one line --stamp writes, and the page-meta line it goes after.
+# The two lines --stamp writes on a topic page (the deck line, a <p>, and
+# the preview panel under it, a <details>), and the page-meta line they go
+# after.
 TOPIC_DECK_TAGS = ("p", "details")
 TOPIC_DECK_LINE_RE = bbd.deck_line_re(TOPIC_DECK_ATTR, TOPIC_DECK_TAGS)
 PAGE_META_LINE_RE = re.compile(
@@ -201,7 +241,7 @@ MAIN_OPEN_RE = re.compile(r"<main\b[^>]*>", re.I)
 
 
 # ---------------------------------------------------------------------------
-# The topic pages: topics.html's cards, less EXCLUDED.
+# The topic pages: topics.html's cards, less EXCLUDED, then EXTRA_PAGES.
 # ---------------------------------------------------------------------------
 
 
@@ -288,8 +328,8 @@ def extra_page_findings() -> list[str]:
 def cover_source(slug: str, page_html: str) -> tuple[str, Path | None, str] | None:
     """What the generated cover shows: ("hero", None, its label) when the
     page has a hero illustration, else ("tile", the image, its alt) from the
-    page's topics.html card, else None. The renderer and its verify both
-    read it, so they cannot disagree."""
+    page's topics.html card or its EXTRA_PAGES entry (topic_tile), else None.
+    The renderer and its verify both read it, so they cannot disagree."""
     if has_hero(page_html):
         return "hero", None, hero_label(page_html)
     tile = topic_tile(slug)

@@ -5,9 +5,11 @@ Turn one Resource Suggestion issue into a card on a category page.
 resource-suggestion-pr.yml runs this when someone submits the Resource
 Suggestion issue form, then opens a pull request from the page it changed.
 The issue is text typed by anyone with a GitHub account, and the pull request
-is opened by the csoh-ci App, which the Security Impact Review exempts. So
-what this tool does with that text is the whole of the review it gets before
-a person reads the pull request:
+is opened by the csoh-ci App, the GitHub App the workflows act as. The
+Security Impact Review (security-impact-review.yml, the automatic check on a
+pull request from outside) skips that App's pull requests. So what this tool
+does with that text is the whole of the review it gets before a person reads
+the pull request:
 
   - it reads the form's sections by their headings and nothing else,
   - it builds the card with submit_resource.py's template, which escapes
@@ -20,16 +22,46 @@ a person reads the pull request:
     message, so a name that holds an issue reference, a link or an @mention
     is left out of it.
 
-It declines, with a fixed sentence for the issue, when the form is incomplete
-or is not laid out as GitHub writes it, the category is "Not sure" and no
---category was given, the link is not a public http(s) address or is a link
-shortener, the link or the name is already on a category page, the link
-matches tools/removed_resources.json, check_url_safety.py blocks it, or it
-does not answer a GET with a 2xx status. A declined issue stays open for a
-maintainer.
+It declines, with a fixed sentence for the issue, for the reasons below. The
+word in parentheses is the decline code: a key of DECLINES, the `code` step
+output, and what --decline-comment takes.
+
+  - the name, the link or the "Why add this?" answer is missing
+    (missing-field), or one of them is longer than LIMITS allows (too-long),
+  - the form is not laid out as GitHub writes it (ambiguous-form),
+  - the category is "Not sure" and no --category was given (not-sure),
+  - the link is not a public http(s) address (bad-url) or is a link
+    shortener (shortener),
+  - the link or the name is already on a category page (already-listed),
+  - the link matches tools/removed_resources.json, the list of resources
+    taken out of the catalog on purpose (removed),
+  - check_url_safety.py blocks the link (blocked),
+  - the link does not answer a GET with a 2xx status (did-not-load),
+  - the name holds a CI-skip marker, text that makes GitHub skip every
+    workflow once it is in a commit message (ci-skip-marker).
+
+A declined issue stays open for a maintainer.
 
 What it cannot see: whether the page is what the form says it is, and whether
 it belongs in the catalog. A person decides both in the pull request.
+
+The workflow runs this tool in two jobs, on two machines, so that the machine
+that reads a stranger's text holds nothing that can write to the repository:
+
+  - `build-card` reads the issue and fetches the link. It names no secret
+    and its token only reads. It runs the --issue-json form below and hands
+    on the changed page, the --pr-body file and the step outputs.
+  - `open-pr` holds the csoh-ci App key that opens the pull request. It
+    trusts none of what the first job handed it: it takes the issue number
+    from the event, asks --check-title about the title and the body, and
+    builds the comment for a declined issue with --decline-comment, from
+    the code alone.
+
+The tables near the top of this file (HEADINGS, FORM_CATEGORIES, FORM_TAGS,
+AFFILIATION) restate the issue form,
+.github/ISSUE_TEMPLATE/resource_suggestion.yml, and the workflow lists the
+category ids and the category page names. Edit them together: --self-test
+reads the form and the workflow and fails when they differ from the tables.
 
 The link checks are vet_new_resources.py's, including its control fetch: when
 the network is at fault the run stops with an error rather than telling a
@@ -55,16 +87,19 @@ Usage:
         built from a code and never from a file the first job wrote.
 
     python3 tools/resource_issue_to_card.py --check-title TITLE --issue N --pr-body FILE
-        exit 0 when TITLE and the body in FILE are text this tool writes for
-        issue N. The second job asks this about what the first job handed it.
+        exit 0 when TITLE is a title this tool writes for issue N and neither
+        it nor the body in FILE holds a CI-skip marker, and 2 otherwise. The
+        second job asks this about what the first job handed it.
 
 FILE for --issue-json is the issue as the GitHub REST API returns it
 (`gh api repos/OWNER/REPO/issues/N`).
 
-`outcome` is `card` (a page was changed), `declined` (a submission, and no
-card: `code` says why) or `skip` (not an open Resource Suggestion issue).
-Exits 0 for all three; non-zero when a page or the removed list could not be
-read, the page's resource grid was not found, or the control fetch failed.
+`outcome` is `card` (a page was changed, or would be without --dry-run),
+`declined` (a submission, and no card: `code` says why) or `skip` (not an
+open Resource Suggestion issue). Exits 0 for all three; non-zero when the
+issue file, a page or the removed list could not be read, the page's resource
+grid was not found, the page did not end up with that one card added and no
+other change, or the control fetch failed.
 
 A real run needs Python 3.11 or later, as vet_new_resources.py does.
 """

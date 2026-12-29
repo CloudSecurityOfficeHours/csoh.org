@@ -1,12 +1,41 @@
 #!/usr/bin/env python3
-"""Update news.html with fresh cloud security news.
+"""Update news.html with fresh cloud security news, and rebuild feed.xml.
 
-- Pulls from multiple non-paywalled RSS/Atom feeds.
-- Filters for cloud security topics.
-- Ensures at least MIN_SOURCES distinct sources per update.
+Who runs it: .github/workflows/update-news.yml, every 3 hours, on demand, and
+when this file or the workflow changes on main. The workflow opens a pull
+request with whatever this script changed, and merges it without review when
+the only files changed are news.html, feed.xml and sitemap.xml. The full
+guide is tools/UPDATE_NEWS_README.md.
+
+What one run does:
+
+- Reads the cards already on news.html and carries them forward. The page is
+  the only record of past articles, so this is what keeps an article listed
+  after its publisher's feed has moved on.
+- Pulls from every feed in FEEDS, a list of non-paywalled RSS/Atom feeds.
+  (RSS and Atom are the two formats a site uses to publish a machine-readable
+  list of its recent articles.)
+- Filters for cloud security topics (KEYWORDS, or the narrower
+  SECURITY_KEYWORDS for a feed marked "general").
 - Skips an article already on news.html or already listed as a curated
   resource (the links on resources.html and the resources-<category>.html
-  pages beside it).
+  pages beside it), and drops a second report of a story already kept.
+- Sorts newest first, limits how many cards one source may hold, and cuts the
+  list at --max-articles.
+- Writes the cards and the JSON-LD block (structured data that search engines
+  read) into news.html, writes feed.xml (the site's own RSS feed of the same
+  articles), and runs tools/update_sitemap.py to refresh sitemap.xml.
+
+Fewer than --min-sources distinct sources on the page prints a warning. The
+page is still written.
+
+Standard library only. Run it from the repo root:
+
+    python3 update_news.py              # fetch the feeds, rewrite the files
+    python3 update_news.py --self-test  # planted cases; no network, no writes
+    python3 update_news.py --help       # the options
+
+The self-tests job in .github/workflows/lint.yml runs --self-test.
 """
 
 import argparse
@@ -26,6 +55,16 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
 
+# The news sources. Each entry is a display name, printed on the card as the
+# article's source, and the address of an RSS or Atom feed. "general": True
+# marks a feed that is not security-only (see SECURITY_KEYWORDS). The headings
+# inside the list are for readers and change nothing.
+#
+# Two other tools read this list as text, so keep one entry per line and keep
+# square brackets out of the comments inside it: tools/submit_news_source.py
+# adds a feed above the closing bracket, and tools/sync_counts.py counts the
+# entries for the feed total the site and the docs quote. A new source's cards
+# carry a banner image only once it is also in SOURCE_SLUGS, further down.
 FEEDS = [
     {"name": "AWS Security Blog", "url": "https://aws.amazon.com/blogs/security/feed/"},
     {"name": "AWS Security Bulletins", "url": "https://aws.amazon.com/security/security-bulletins/feed/"},
@@ -98,12 +137,16 @@ FEEDS = [
     {"name": "watchTowr Labs", "url": "https://labs.watchtowr.com/rss/"},
 ]
 
-# Concurrency for the two network phases. Modest on purpose: the per-run
-# request count is unchanged, so this only affects how fast they are issued,
-# and many candidate URLs share a handful of publisher domains.
+# Worker threads for the two network phases: fetching the feeds, then
+# following each new item's link to where it redirects. Modest on purpose:
+# threads do not change how many requests a run makes, only how fast they go
+# out, and many candidate URLs share a handful of publisher domains.
 FEED_WORKERS = 12
 RESOLVE_WORKERS = 16
 
+# The topic filter: an item from a security-focused feed passes when its title
+# or summary holds one of these. A keyword of three letters or fewer has to
+# appear as a whole word (see _word_match), so "ai" does not match "email".
 KEYWORDS = {
     "cloud", "aws", "azure", "gcp", "google cloud", "kubernetes", "k8s",
     "iam", "identity", "zero trust", "container", "supply chain",
@@ -127,12 +170,19 @@ SECURITY_KEYWORDS = {
 
 GENERAL_SOURCES = {f["name"] for f in FEEDS if f.get("general")}
 
+# A card's one category, written as its data-category attribute. The first
+# category with a matching keyword wins, in the order written here, and a card
+# that matches none is a "report". main.js falls back to this value when it
+# picks an icon for a card that has no banner image.
 CATEGORY_KEYWORDS = {
     "breach": ["breach", "data leak", "exposed", "leak", "compromise"],
     "vulnerability": ["vulnerability", "cve", "exploit", "rce", "zero-day", "xss", "injection"],
     "report": ["report", "guidance", "alert", "advisory", "bulletin", "update"],
 }
 
+# The tags shown on a card and listed as the item's categories in feed.xml.
+# A card gets the first three tags that match, in the order written here, or
+# "Cloud Security" when none does (see build_tags).
 TAG_KEYWORDS = {
     "AWS": ["aws", "amazon"],
     "Azure": ["azure", "microsoft"],
@@ -363,6 +413,10 @@ def build_tags(text: str) -> List[str]:
     return tags[:3]
 
 
+# The form two links are compared in, and the address a new card links to:
+# the query string, the fragment and a trailing slash are dropped. That strips
+# tracking parameters. It would also strip a query string that a site needs in
+# order to find the article (?p=123).
 def normalize_url(url: str) -> str:
     url = url.strip()
     url = re.sub(r"[#?].*$", "", url)
@@ -481,6 +535,12 @@ def resource_urls(resources_path: str) -> set:
     return urls
 
 
+# How the cards that render_card() wrote are read back on the next run.
+# news.html is the only record of past articles, so parse_existing_cards()
+# rebuilds each entry from its markup with the patterns below. They have to
+# match what render_card() writes: a card they cannot read is left off the
+# page at the next write.
+#
 # Matches a full news card anchor block produced by render_card().
 EXISTING_CARD_RE = re.compile(
     r'<a\s+href="([^"]+)"\s+class="card-link"[^>]*>\s*'
@@ -498,6 +558,12 @@ def parse_existing_cards(html_text: str) -> List[Dict[str, str]]:
     """Extract previously-rendered news cards from news.html as entry dicts.
 
     Returns a list suitable for feeding back into render_card / schema builders.
+
+    A card stores less than the feed item it came from. Only the day is
+    printed, so an entry read back is dated midnight UTC of that day. The
+    summary is the tooltip text when the card has one, otherwise the visible
+    text, so it is already cut to length. The category and tags are not read:
+    render_card() works them out again from the title and summary.
     """
     entries: List[Dict[str, str]] = []
     # A card this function cannot read is not carried forward, so the next
@@ -552,6 +618,9 @@ def parse_existing_cards(html_text: str) -> List[Dict[str, str]]:
     return entries
 
 
+# Returns (the date a card prints, an ISO 8601 timestamp), both in UTC. So
+# the date on a card and the date headings on the page are UTC days, whatever
+# timezone the publisher's feed used.
 def format_date(d: dt.datetime) -> Tuple[str, str]:
     if d.tzinfo is None:
         d = d.replace(tzinfo=dt.timezone.utc)
@@ -622,7 +691,15 @@ def build_feed_xml(entries: List[Dict[str, str]], newest_iso: str) -> str:
     return ET.tostring(rss, encoding="unicode", xml_declaration=True)
 
 
-# Map source display names → slugs (must match img/news-banners/{slug}.jpg)
+# Map source display names (as written in FEEDS) → slugs. The slug names the
+# source's banner image, img/news-banners/{slug}.jpg and .webp, and is written
+# on each card as data-source, which main.js turns into the "Filter by
+# Source" buttons. Feeds from one site share a slug.
+#
+# The images are made by tools/generate_news_banners.py, whose SOURCES table
+# is keyed by these slugs, and tools/check_news_banners.py checks they exist.
+# A source with no entry here still gets cards, with no banner and no filter
+# button. CyberScoop is left out on purpose: generate_news_banners.py says why.
 SOURCE_SLUGS = {
     "AWS Security Blog": "aws-security-blog",
     "Google Cloud Blog": "google-cloud-blog",
@@ -693,6 +770,16 @@ SOURCE_SLUGS = {
 }
 
 
+# One article as the HTML card that goes into news.html. Other code reads this
+# markup back, so a change here has to be made there too:
+#   - parse_existing_cards() reads every card on the next run (link, title,
+#     date, tooltip or summary, source). See EXISTING_CARD_RE and the
+#     patterns beside it.
+#   - tools/check_news_dates.py reads the <p class="article-date"> line.
+#   - main.js reads data-source and data-category.
+# Every value that came from a feed is HTML-escaped here. The visible summary
+# is cut at 180 characters; a longer one is also kept, up to 400 characters,
+# in data-tooltip.
 def render_card(entry: Dict[str, str], indent: str) -> str:
     title = html.escape(clean_title(entry["title"]))
     link = html.escape(html.unescape(entry["link"]))
@@ -768,6 +855,8 @@ def replace_grid(html_text: str, cards_html: str) -> str:
     raise ValueError("Could not find end of resource-grid container")
 
 
+# Despite its name, this sets the og:updated_time meta tag. The dateModified
+# in the JSON-LD block is written by build_collection_schema().
 def update_date_modified(html_text: str, iso_date: str) -> str:
     html_text = re.sub(r'og:updated_time"\s+content="[^"]+"', f'og:updated_time" content="{iso_date}"', html_text, count=1)
     return html_text
@@ -826,6 +915,10 @@ def build_newsarticle_schema(entry: Dict[str, str]) -> dict:
     }
 
 
+# The JSON-LD block for news.html: structured data, in schema.org vocabulary,
+# that tells a search engine the page is a list of news articles. Only the
+# first `limit` entries (the newest) are listed as articles; the description
+# counts every card on the page.
 def build_collection_schema(entries: List[Dict[str, str]], newest_iso: str, limit: int = 20) -> str:
     articles = [build_newsarticle_schema(e) for e in entries[:limit]]
     schema = {
@@ -858,18 +951,19 @@ def build_collection_schema(entries: List[Dict[str, str]], newest_iso: str, limi
     # <script type="application/ld+json"> block on news.html.
     #
     # Escaping only `</` is not enough: it stops a literal `</script>` from
-    # terminating the block, but an HTML parser also ends the block's contents at a `<!--` comment opener, so feed-controlled text
-    # containing `<!--` followed by `<script` anywhere later in the same block
-    # is enough to swallow the rest of the page. Feed titles and summaries are
+    # terminating the block, but an HTML parser also ends the block's contents
+    # at a `<!--` comment opener, so feed-controlled text containing `<!--`
+    # followed by `<script` anywhere later in the same block is enough to
+    # swallow the rest of the page. Feed titles and summaries are
     # attacker-influenceable (a compromised vendor blog, a hijacked feed host,
     # an expired-and-re-registered feed domain) and, because these are security
     # news feeds, a legitimate post about an XSS payload can produce the same
     # bytes by accident.
     #
     # `\uXXXX` is a valid JSON string escape, so consumers (Google, schema.org
-    # validators, anything doing json.loads) still see the original characters -
-    # the structured data is unchanged. Only the HTML parser is affected, and it
-    # sees nothing it can act on.
+    # validators, anything doing json.loads) still see the original
+    # characters: the structured data is unchanged. Only the HTML parser is
+    # affected, and it sees nothing it can act on.
     out = json.dumps(schema, indent=2, ensure_ascii=False)
     return (
         out.replace("<", "\\u003c")
@@ -878,6 +972,9 @@ def build_collection_schema(entries: List[Dict[str, str]], newest_iso: str, limi
     )
 
 
+# The block to replace is found by the HTML comment that sits above it in
+# news.html. If that comment is reworded or removed, nothing matches and the
+# page keeps its old block, with no error.
 def replace_collection_schema(html_text: str, schema_json: str) -> str:
     pattern = re.compile(
         r'(<!-- Structured Data - News Collection for Rich Snippets -->\s*<script type="application/ld\+json">)'
@@ -991,6 +1088,10 @@ def is_near_duplicate(
       - shared distinctive (8+ char, non-generic) tokens >= 3 (same named
         entities/topic anchors even when wording diverges)
       - shared title tokens >= 3 (different summaries, similar headlines)
+
+    The first three apply only to a pair that shares at least 3 tokens. A
+    signature with fewer than 5 tokens is too short to judge and is never
+    called a duplicate.
     """
     sig_all, sig_distinctive, sig_title = sig
     if len(sig_all) < 5:
@@ -1117,6 +1218,12 @@ def collect_candidates(
     return candidates
 
 
+# The whole selection, in order: read the cards already on the page, fetch
+# every feed, drop links that are already published, follow redirects, apply
+# the keyword filters, then sort newest first, drop near-duplicates, apply the
+# per-source cap and cut to max_articles. If that leaves fewer than
+# today_target articles dated today, it is topped up from today's items that
+# missed the keyword filter. Returns (entries, ISO timestamp of the newest).
 def build_entries(
     news_path: str,
     resources_path: str,

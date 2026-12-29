@@ -1,13 +1,30 @@
 #!/usr/bin/env python3
 """Refresh <lastmod> values in sitemap.xml from real file dates.
 
+sitemap.xml lists the site's pages for search engines, and <lastmod> tells a
+crawler when a page last changed.
+
 For each <url> entry, the <loc> is mapped to a local file (the path after
 https://csoh.org/, defaulting to index.html for the bare origin). The lastmod
 is set to:
 
   1. today's date, if the file has uncommitted changes (working tree or index),
-  2. the last commit date (%cs) from `git log`, otherwise,
+  2. the date of the file's last commit from `git log`, otherwise,
   3. the file mtime as a final fallback.
+
+A commit date is rendered in Pacific time, and no date is later than today
+in Pacific time (see SITEMAP_TZ below).
+
+It only sets dates. It never adds or removes a <url> entry: a new page's
+entry is added by hand, or by the tool that creates the page
+(tools/add_meeting.py for a recap, tools/register_kill_chain.py --fix for a
+breach page). An entry whose file does not exist is left as it is.
+
+Who runs it: housekeeping (site-update-deploy.yml) after a push to main, and
+update_news.py after it rewrites news.html. It needs the full git history: in
+a shallow clone, a file last changed before the oldest commit the clone
+holds gets that commit's date, with no error. deploy.yml's checkout is
+shallow, so it does not run this.
 
 Exit code is 0 whether or not the sitemap changed. Prints each URL whose
 date moved, or one line saying nothing did.

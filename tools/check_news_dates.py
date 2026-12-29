@@ -11,10 +11,17 @@ verbatim is permanent:
   - Entries sort newest-first before the max_articles cut, so the card is
     pinned to slot 1 and cannot be evicted until real time passes it.
 
-clamp_future_date() in update_news.py stops these at ingest. This gate is
-the assertion that it worked, and it covers the paths the clamp does not: a
-hand edit, a restored backup, or a future date arriving through some other
-route. No link checker or HTML validator has an opinion about a date.
+clamp_future_date() in update_news.py stops these at ingest: when a feed
+dates an item in the future, it uses the time the feed was read instead.
+This gate is the assertion that it worked, and it covers the paths the clamp
+does not: a hand edit, a restored backup, or a future date arriving through
+some other route. No link checker or HTML validator has an opinion about a
+date.
+
+Who runs it: .github/workflows/validate-html.yml, with --check, in the step
+"Reject future publish dates". That workflow runs on every pull request,
+the news pull request that update-news.yml opens included. It reads
+news.html, feed.xml and one constant from update_news.py, and writes nothing.
 
 The ceiling tracks the clamp rather than being chosen independently:
 FUTURE_DATE_GRACE is imported from update_news.py, so the two cannot drift
@@ -33,7 +40,7 @@ it, reports no finding for what it skipped, which is also what a clean page
 reports: see unread_surfaces().
 
 Usage:
-    python3 tools/check_news_dates.py            # report findings
+    python3 tools/check_news_dates.py            # report findings; exit 1 on any
     python3 tools/check_news_dates.py --check    # self-test, then report; exit 1 on any finding
     python3 tools/check_news_dates.py --self-test
 """
@@ -295,13 +302,14 @@ def self_test(news_text: str, feed_text: str, grace: dt.timedelta) -> bool:
                f"expected {'a finding' if should_fire else 'no finding'}, got {found[:2]}")
 
     # The plants above fire whenever their anchor string survives, even on a
-    # page where CARD_DATE_RE reads no real card. These rewrite the real markup instead, the way a change to
-    # update_news.py could, and require unread_surfaces() to name exactly the
-    # surfaces listed. The first three rewrite a single date, because a surface
-    # still almost entirely readable is the case a zero check missed. The
-    # rename leaves the loose regex nothing to find. The last three are the
-    # boundary: feed text quoting date markup arrives escaped and must not be
-    # counted, or an article about RSS or schema.org would fail a news run.
+    # page where CARD_DATE_RE reads no real card. These rewrite the real
+    # markup instead, the way a change to update_news.py could, and require
+    # unread_surfaces() to name exactly the surfaces listed. The first three
+    # rewrite a single date, because a surface still almost entirely readable
+    # is the case a check for zero matches cannot see. The rename leaves the
+    # loose regex nothing to find. The last three are the boundary: feed text
+    # quoting date markup arrives escaped and must not be counted, or an
+    # article about RSS or schema.org would fail a news run.
     rewrites = [
         ("one card date wrapped in <time> is named unread", ["news.html card dates"],
          CARD_DATE_RE.sub(r'<p class="article-date"><time>\1</time></p>', news_text, count=1), feed_text),

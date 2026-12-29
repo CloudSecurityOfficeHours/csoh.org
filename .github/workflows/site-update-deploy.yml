@@ -1,38 +1,47 @@
 # =============================================================================
 # Site housekeeping - SRI hashes, URL safety, sitemap, preview images
 # -----------------------------------------------------------------------------
-# Runs on every push to main that touches site files. Walks through a
-# sequence of housekeeping steps, committing each one back to main if anything
-# changed. In order:
+# Runs on every push to main that touches site files. "Housekeeping" means the
+# fixers: scripts that regenerate what is derived from the pages (hashes,
+# dates, indexes, preview images). This workflow walks through them in order
+# and commits each one's output back to main if anything changed:
 #
 #   1. SRI hashes + ?v= cache-bust keys        (update_sri.py)
-#   2. URL safety scan - blocks step 3 if it   (check_all_site_urls.py)
-#      finds anything unsafe
+#   2. URL safety scan, which stops the job    (check_all_site_urls.py)
+#      if it finds anything unsafe
 #   3. URL normalization                       (normalize_urls.py)
 #   4. presentations VideoObject schema        (update_presentations_schema.py)
-#   5. meetings search index                   (build_meetings_search_index.py)
-#   6. sitemap <lastmod> dates                 (update_sitemap.py)
-#   7. news-source banner check                (check_news_banners.py)
-#   8. preview screenshots for new resource    (generate_preview.py), then
-#      cards                                    image optimization, WebP
+#   5. recap recording links + video schema    (sync_recap_videos.py)
+#   6. next-session date                       (sync_next_session.py)
+#   7. meetings search index                   (build_meetings_search_index.py)
+#   8. sitemap <lastmod> dates                 (update_sitemap.py)
+#   9. news-source banner check                (check_news_banners.py)
+#  10. preview images for new resource cards   (generate_preview.py), then
+#                                               image optimization, WebP
 #                                               siblings, and a mapping sync
 #
-# The actual deploy to production is done by `deploy.yml` - this workflow only
-# does the housekeeping that belongs upstream of the deploy.
+# (SRI is Subresource Integrity: the hash a page states for each script and
+# stylesheet it loads. The comment on step 1 below explains it.)
+#
+# This workflow publishes nothing. `deploy.yml` deploys to production. It
+# starts from the same push (both watch main with path filters), runs at the
+# same time, and does not wait for this workflow. Its build runs items 1 and
+# 4 to 7 above itself, so what it publishes is consistent without the commits
+# made here. Those commits keep the repo in step with what was published.
 #
 # Each step that commits-and-pushes uses
 #     git push || (git pull --rebase origin main && git push)
 # so that if another workflow pushed a commit while this one was working,
 # this run rebases on top and tries again instead of failing.
 #
-# These housekeeping commits all carry a CI-skip marker, so they do NOT trigger
-# deploy.yml (that would loop). deploy.yml runs independently, from the same
-# original content push that triggered this workflow (both watch main with
-# path filters). The commits made here land in main so they're baked into
-# the next deploy - this workflow keeps SRI/sitemap/previews in sync in the
-# repo, it does not itself publish. The one exception is new preview images,
-# which deploy.yml cannot regenerate in its build: when they are pushed, the
-# `redeploy-for-previews` job starts deploy.yml so they go live.
+# Every commit made here carries a CI-skip marker in its message, and GitHub
+# starts no workflow for a push whose head commit has one. Without the marker,
+# each housekeeping commit would start this workflow, and a deploy, again.
+# The cost is that output only this workflow produces (normalized URLs,
+# sitemap dates) reaches production with the next deploy, whenever that is.
+# New preview images do not wait: deploy.yml cannot regenerate them in its
+# build, so when they are pushed the `redeploy-for-previews` job starts
+# deploy.yml and they go live.
 # =============================================================================
 
 # This whole file is a "workflow": a set of automated jobs that GitHub runs
@@ -50,7 +59,8 @@ name: Site Housekeeping (SRI, sitemap, previews)
 # of them is enough to start a run; they are alternatives, not requirements.
 on:
   # Auto-run on every push to main, but ONLY when one of the listed file
-  # patterns changed. Editing tools/ or docs alone won't trigger a run.
+  # patterns changed. Editing docs, or anything under tools/ other than the
+  # one script listed at the end, won't trigger a run.
   # `paths:` are glob patterns: `*` matches within one path segment and
   # `**` matches across directories, so `img/**` means any file under img/.
   push:
@@ -58,14 +68,19 @@ on:
       - main
     paths:
       # `**.html` not `*.html`: GitHub's `*` does not match `/`, so `*.html`
-      # would be root-level pages only and a commit touching just breaches/,
-      # meetings/, portfolio/, or homelab/ would skip housekeeping entirely -
-      # no SRI stamp, no sitemap refresh. Same rule as in deploy.yml.
+      # would be root-level pages only, and a commit touching only pages in a
+      # subdirectory (breaches/, meetings/, howto/ and the rest) would skip
+      # housekeeping entirely: no SRI stamp, no sitemap refresh. Same rule as
+      # in deploy.yml.
       - '**.html'
       - 'chat-screenshots/**'
       - 'img/**'
-      # Every asset in update_sri.py's ASSETS list belongs here, or an edit to
-      # one ships without its integrity hash and ?v= key being re-stamped.
+      # Every asset in update_sri.py's ASSETS list belongs here (`vendor/**`
+      # covers the vendored one). If one is missing, a push that changes only
+      # that asset does not start this workflow, and the pages committed in
+      # the repo keep its old integrity hash and ?v= key until another push
+      # does. What is published stays correct either way: deploy.yml stamps
+      # the pages again in its own build.
       - 'style.css'
       - 'main.js'
       - 'theme.js'
@@ -86,6 +101,8 @@ on:
       - 'search-init.js'
       - 'vendor/**'
       - 'fonts/**'
+      # Inputs of two steps below: the stamping script itself, then the
+      # calendar file and the script behind "Stamp the next session date".
       - 'update_sri.py'
       - 'csoh.ics'
       - 'tools/sync_next_session.py'
@@ -144,13 +161,14 @@ concurrency:
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
-# One job: mint an App token, check out, then run each housekeeping script and
-# commit-and-push only what changed. Steps run top-to-bottom on the same VM.
+# Two jobs. The first mints an App token, checks out, then runs each
+# housekeeping script and commits-and-pushes only what changed. The second
+# starts deploy.yml when the first has pushed new preview images.
 # -----------------------------------------------------------------------------
 # `jobs:` holds one or more jobs. A "job" is an independent unit of work that
-# runs on its own fresh virtual machine. This workflow has a single job; jobs
-# run in parallel by default unless one declares it `needs:` another. Steps in
-# a job share the same filesystem and run in order; a failed step fails the
+# runs on its own fresh virtual machine. Jobs run in parallel unless one
+# declares that it `needs:` another, as the second job here does. Steps in a
+# job share the same filesystem and run in order; a failed step fails the
 # whole job unless it is guarded (e.g. `if: always()`).
 jobs:
   # `update-sri-and-previews` is the job's id (our name for it). Everything
@@ -163,11 +181,12 @@ jobs:
     runs-on: ubuntu-24.04
     # Hard cap on the whole job. This job does the same redirect-resolving URL
     # scan that check-url-safety.yml and normalize-urls.yml cap at 15 minutes,
-    # plus Playwright screenshots - and it holds the `deploy-pipeline` lock,
-    # so without a cap a single hung HTTP request would block every other
-    # direct-to-main push for the 6-hour default. 60 minutes is generous
-    # headroom for the slowest legitimate run (a full cache-expired URL
-    # re-resolve plus a large preview batch) while still bounding the lock.
+    # plus Playwright screenshots. Without a cap, a single hung HTTP request
+    # would keep the run, and the `deploy-pipeline` lock it holds, alive for
+    # GitHub's 6-hour default unless a newer push cancelled it first. 60
+    # minutes is generous headroom for the slowest legitimate run (a full
+    # cache-expired URL re-resolve plus a large preview batch) while still
+    # bounding the lock.
     timeout-minutes: 60
     # A job's `outputs:` are how a LATER job reads a value from this one.
     # `redeploy-for-previews` (at the bottom) reads this to decide whether to
@@ -183,11 +202,11 @@ jobs:
       # action. `id:` gives the step a handle so later steps can read its
       # outputs (e.g. `steps.app-token.outputs.token`).
       # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
-      # App. We need a non-default token (not the auto-injected GITHUB_TOKEN) because the
-      # housekeeping steps below push commits to main and we want those to
-      # trigger downstream workflows - GITHUB_TOKEN-authored commits do not.
-      # The App is on the main-branch ruleset bypass list, so direct pushes
-      # from this workflow are accepted.
+      # App. The housekeeping steps below push commits straight to main, and
+      # the auto-injected GITHUB_TOKEN cannot do that: this workflow gives it
+      # read access only (§2), and the ruleset that protects main rejects
+      # direct pushes. The App is on that ruleset's bypass list, so a push
+      # made with its token is accepted.
       - name: Mint installation token
         id: app-token
         # The text after `@` pins the action to one exact Git commit (a SHA),
@@ -245,11 +264,15 @@ jobs:
           pip install 'playwright==1.59.0' 'Pillow==12.2.0'
           playwright install chromium
 
-      # --- SRI hashes are always updated and committed BEFORE any deploy step ---
       # SRI = Subresource Integrity. Each <script> and <link rel="stylesheet">
       # tag carries a sha384 hash of the file it loads; browsers refuse to
-      # execute the file if the hash mismatches. We recompute these hashes
-      # whenever style.css or main.js changes, otherwise the page breaks.
+      # use the file if the hash mismatches, so a page whose hash is behind
+      # its stylesheet renders unstyled. update_sri.py recomputes the hash,
+      # and the ?v= cache-busting key, of every asset in its ASSETS list and
+      # stamps both into every page. deploy.yml runs the same script in its
+      # own build, so the published pages are correct with or without this
+      # step; this step keeps the pages committed in the repo in step with
+      # the assets, which is what a local preview of the checkout loads.
       # This step sets the pattern most steps below reuse: run a Python script
       # that rewrites files, then commit & push ONLY if something actually
       # changed. Read the inline comments here once and the later steps will
@@ -267,13 +290,16 @@ jobs:
             # Configure git as the bot identity, then commit & push.
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            # `*.html` is shell-globbed by git itself; commit ONLY HTML files.
+            # The quotes hand `*.html` to git unexpanded. Git matches it in
+            # every directory, so this stages the pages in the subfolders too,
+            # and nothing that is not HTML.
             git add '*.html'
             # The CI-skip marker in this commit message tells GitHub Actions
-            # NOT to trigger workflows on this commit - avoids a deploy loop.
+            # not to start any workflow for this push. Without it the push
+            # would start this workflow again, and a second deploy.
             git commit -m "chore: update SRI hashes for CSS/JS files [skip ci]"
-            # If push fails (race with another deploy-pipeline run), pull
-            # with rebase and retry. See file header for context.
+            # If the push fails because something else pushed to main first,
+            # pull with rebase and retry. See file header for context.
             git push || (git pull --rebase origin main && git push)
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "SRI changes committed"
@@ -333,9 +359,10 @@ jobs:
           # If the file is missing, just warn instead of failing the step.
           if-no-files-found: warn
 
-      # Strip tracking params and resolve redirects on every URL. Same logic
-      # as the standalone normalize-urls workflow, but runs inline so changes
-      # ride along with the same deploy instead of opening a PR.
+      # Strip tracking params and resolve redirects on every URL in the pages
+      # at the repository root (the tool does not read subdirectories). Same script
+      # as the monthly normalize-urls workflow, which opens a PR; this step
+      # commits its changes straight to main.
       - name: Normalize URLs (strip tracking params, resolve redirects)
         id: normalize
         run: |
@@ -351,13 +378,16 @@ jobs:
             --cache tools/url_resolution_cache.json 2>&1 | tee normalize-output.txt
           NORM_EXIT=${PIPESTATUS[0]}
           # Exit code 2 from normalize_urls.py = a redirect went to an
-          # unsafe destination. Don't deploy; surface as a hard error.
+          # unsafe destination. Fail the step, which stops the rest of this
+          # job. It does not hold back a deploy: deploy.yml starts from the
+          # same push and does not wait for this workflow.
           if [ "$NORM_EXIT" -eq 2 ]; then
             echo "::error::Normalization detected redirects to unsafe destinations - blocking deploy"
             exit 1
           fi
-          # Other nonzero exits are warnings (couldn't resolve some URLs);
-          # `::warning::` shows them as yellow annotations but doesn't fail.
+          # With --apply the tool exits 0 or 2, so any other code means it
+          # crashed. That is reported as a `::warning::`, a yellow annotation
+          # that does not fail the step.
           if [ "$NORM_EXIT" -ne 0 ]; then
             echo "::warning::URL normalization exited with code $NORM_EXIT - some redirects may not have been resolved"
           fi
@@ -496,9 +526,10 @@ jobs:
       # Validate that every news source banner referenced in news.html exists
       # on disk. Catches the case where update_news.py:SOURCE_SLUGS gains a
       # new entry but the matching img/news-banners/{slug}.{jpg,webp} pair
-      # was never committed, which silently breaks cards. Fails the deploy so
-      # the missing banners get generated
-      # (see tools/generate_news_banners.py) before going live.
+      # was never committed, which silently breaks cards. A missing banner
+      # fails this job, and the red run is the signal to generate it (see
+      # tools/generate_news_banners.py). It does not stop the site from
+      # publishing: deploy.yml does not wait for this workflow.
       - name: Check news source banners exist
         run: |
           python3 tools/check_news_banners.py
@@ -533,8 +564,10 @@ jobs:
       # string 'true'. Note the quotes: step outputs are always text, so we
       # compare against the string 'true', not a YAML boolean. If it's 'false'
       # this step (and the next one) are skipped, saving time.
-      # Headless-Chromium screenshot every URL that's missing a preview.
-      # Conditional - only runs if the previous step found something missing.
+      # Capture a preview for every URL that's missing one: the page's own
+      # og:image social card when it has one, otherwise a headless-Chromium
+      # screenshot, and a placeholder image when every capture fails. Runs
+      # only if the previous step found something missing.
       #
       # The pages behind those URLs are chosen by whoever added the card, so
       # the script limits what a capture may touch (public web addresses only,

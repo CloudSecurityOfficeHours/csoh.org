@@ -12,9 +12,20 @@
  * matches was changed by a script after the page loaded, and is treated the
  * same way.
  *
+ * A comment that ends in :L<n> marks text one of the repo's tools writes,
+ * such as a count or a generated list. Clicking it shows the reason, which
+ * is entry n of the data-locks list on this script's tag, and no field.
+ *
+ * The server writes this script's tag into each page, and data- attributes
+ * on the tag carry what the script needs. Among them are the page's path, a
+ * hash of the file as it was served (a save is refused when the file has
+ * changed since), the token every request must carry, and the reason when
+ * the whole page is read-only.
+ *
  * The page's own DOM is left alone until a run is clicked: every control
- * lives in one host element with a shadow root, so the site's CSS cannot
- * reach the editor and the editor's cannot reach the site.
+ * lives in one host element with a shadow root (a subtree with its own
+ * styles), so the site's CSS cannot reach the editor and the editor's cannot
+ * reach the site.
  */
 (() => {
   'use strict';

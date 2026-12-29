@@ -74,7 +74,14 @@ The curriculum, written by practitioners. The site nav has five groups: **Learn*
 
 ### On the topic map
 
-The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html) (not as Learn columns). Grouped the way that page groups them:
+The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html) (not as Learn columns). The four tables below are this README's own grouping. `topics.html` splits the same pages into more sections: Workloads, Identity and access, Data, network and applications, Threats and resilience, Detection and response, Governance and compliance, AI, and Build it.
+
+#### Tool categories
+| Guide | What it covers |
+|---|---|
+| 🔍 [CSPM vs CWPP](https://csoh.org/cspm-vs-cwpp.html) | Posture versus workload protection: what each one watches, where they overlap, and which to add first |
+| 🔍 [CNAPP vs XDR](https://csoh.org/cnapp-vs-xdr.html) | CNAPP, XDR and CDR side by side: what each one does, where they overlap, and how they are converging |
+| 🧭 [From CNAPP to AI-APP](https://csoh.org/cnapp-to-ai-app.html) | A disclosed case study of one platform, Wiz, joining code, cloud and the SOC with AI agents on top (the author works at Wiz) |
 
 #### Workloads & Platform
 | Guide | What it covers |
@@ -90,6 +97,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | Guide | What it covers |
 |---|---|
 | 🛡️ [Zero Trust Architecture](https://csoh.org/zero-trust.html) | NIST SP 800-207, BeyondCorp, CISA Maturity Model, ZTNA, microsegmentation |
+| 🤖 [Non-Human Identity](https://csoh.org/non-human-identity.html) | Service accounts, API keys, tokens, workload identities and AI agents, plus how to discover and detect them |
 | 🌐 [Cloud Network Security](https://csoh.org/network-security.html) | VPC design, private endpoints, egress controls, WAF, DDoS, SASE/ZTNA |
 | 🗝️ [Data Security, KMS & Secrets](https://csoh.org/data-security.html) | Envelope encryption, BYOK/HSM, secrets management, key rotation |
 | 🐛 [Vulnerability Management](https://csoh.org/vulnerability-management.html) | CVSS/EPSS/KEV prioritization, reachability, SAST/SCA/DAST, SBOM/VEX, ASPM |
@@ -105,10 +113,12 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 |---|---|
 | 💾 [Backup, DR & Ransomware](https://csoh.org/backup-dr.html) | 3-2-1-1-0, immutability per cloud, ransomware kill chain, key custody |
 | 🧠 [Threat Modeling](https://csoh.org/threat-modeling.html) | STRIDE/PASTA/LINDDUN, attack trees, ATT&CK Cloud, three worked examples |
+| 🧑 [Human Risk](https://csoh.org/human-risk.html) | Why role predicts behaviour poorly, how phishing, BEC and vishing arrive, and the signals that detect them |
 | 📜 [GRC for Cloud](https://csoh.org/grc.html) | Governance, Risk, Compliance: frameworks, policy-as-code, audit evidence |
 | 📋 [Compliance Frameworks](https://csoh.org/compliance-frameworks.html) | SOC 2, ISO 27001, PCI DSS, HIPAA, FedRAMP, CMMC, NIST CSF, GDPR |
-| 💡 [AI Learning](https://csoh.org/ai-learning.html) | Using AI assistants to learn cloud security faster: prompts, workflows, study tactics |
+| 💡 [AI Learning](https://csoh.org/ai-learning.html) | A roadmap for cloud security people learning AI: fundamentals, prompt engineering, AI/LLM security, agents and MCP, hands-on labs |
 | 🤖 [AI/ML & LLM Security](https://csoh.org/ai-ml-security.html) | OWASP LLM Top 10, prompt injection, agentic AI, model supply chain, ATLAS |
+| 🔌 [MCP Security](https://csoh.org/mcp-security.html) | How Model Context Protocol works, its attack surface, and concrete defenses for agents that call tools |
 
 #### Behind the scenes (`topics.html#build`)
 | Guide | What it covers |
@@ -124,6 +134,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | 📰 [Cloud Security News](https://csoh.org/news.html) | The 120 most recent articles, refreshed every 3 hours from <!--count:feeds-->63<!--/count--> sources |
 | 🔬 [Threat Research Sources](https://csoh.org/threat-research.html) | Curated directory of vendor research, IOC feeds, advisories (includes a Supply Chain Attacks section) |
 | 🔗 [Breach Kill Chains](https://csoh.org/breach-timeline.html) | <!--count:breaches-->83<!--/count--> real cloud breaches mapped to MITRE ATT&CK |
+| 🖥️ [Kill Chain Slide Decks](https://csoh.org/breach-kill-chain-decks.html) | A beginner deck and a technical deck for every kill chain, as a PDF with or without speaker notes or as an editable copy |
 | 📅 [Year in Review](https://csoh.org/cloud-breach-year-in-review.html) | Annual reviews of the cloud/SaaS/supply-chain breaches that defined 2021 through 2026. Each review has a slide deck |
 
 ### Careers
@@ -133,13 +144,15 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 |---|---|
 | 🧭 [Cloud Security Careers](https://csoh.org/cloud-security-careers.html) | Roles, salary bands, interview formats, portfolio projects |
 | 🛣️ [Cloud Security Learning Path](https://csoh.org/learning-path.html) | Beginner → working practitioner roadmap with milestones |
-| 🪜 [Help Desk → Cloud Security](https://csoh.org/breaking-into-cloud-security.html) | The realistic transition from IT support |
+| 🪜 [Breaking Into Cloud Security](https://csoh.org/breaking-into-cloud-security.html) | Whether it is a good career, whether you can start with no experience, and the stepping-stone paths in from help desk, SOC and dev or ops roles |
 | 🎓 [Cloud Security Certifications](https://csoh.org/cloud-security-certifications.html) | CCSK, CCSP, AWS, Azure, GCP, CKS compared side by side |
 | 🎓 [Cloud Security Degree Programs](https://csoh.org/cloud-security-degree-programs.html) | Academic paths, what to look for, named US/international universities |
 | 🧰 [Cloud Security Home Lab](https://csoh.org/cloud-security-home-lab.html) | Free-tier setups, budget guardrails, kill-switches |
 | 🧑‍🏫 [Cloud Security How-To Guides](https://csoh.org/cloud-security-how-to.html) | OPA, regex, OVAL, jq, CEL, Sigma, YARA, IAM, plus SIEM query languages (SPL, KQL, ES\|QL, SQL and more): explanation, walk-through, exercises (guides below) |
 | 🛠️ [Portfolio Projects](https://csoh.org/cloud-security-portfolio-projects.html) | Build-it-yourself projects that prove skills to hiring managers (walkthroughs below) |
 | 📖 [Cloud Security Reading List](https://csoh.org/cloud-security-reading-list.html) | Books, blogs, podcasts, newsletters & people to follow, staleness-checked monthly |
+| 🎤 [Interview Questions](https://csoh.org/cloud-security-interview-questions.html) | Interview questions by domain, with what each one tests and the bones of a strong answer |
+| 📄 [Resume Guide](https://csoh.org/cloud-security-resume-guide.html) | Resume structure, impact bullets, projects, certs, ATS keywords, and mistakes to avoid |
 | 🤝 [Mentorship](https://csoh.org/mentorship.html) | How CSOH connects mentors and mentees in the community |
 
 #### Engineering Roles
@@ -186,13 +199,27 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 | 💬 [Community & Signal](https://csoh.org/community.html) | The Signal chat and how to join the conversation between Fridays |
 | 🤝 [Mentorship](https://csoh.org/mentorship.html) | How CSOH connects mentors and mentees in the community |
 | 🏟️ [Conferences](https://csoh.org/conferences.html) | <!--count:conferences-->26<!--/count--> security & hacker conferences, with pros & cons |
+| 🎤 [Present at CSOH](https://csoh.org/present.html) | What we look for in a talk, who can present, formats and length, and how to pitch |
 
 #### Archive
 | Resource | What it covers |
 |---|---|
 | 📝 [Meeting Recaps](https://csoh.org/meetings.html) | <!--count:meetings-->127<!--/count--> weekly session recaps, searchable |
 | 🎬 [Presentations](https://csoh.org/presentations.html) | Archive of recorded talks with topic tags and direct video links |
+| 🎙️ [Guest Speakers](https://csoh.org/speakers.html) | How the guest-speaker program works, what makes a good talk, and the no-sales-pitch rule |
 | 💬 [Chat Resources](https://csoh.org/chat-resources.html) | <!--count:chat_links_floor-->560+<!--/count--> community-shared URLs from live sessions, security-validated |
+
+#### Session Digests
+| Resource | What it covers |
+|---|---|
+| 🗣️ [What Practitioners Think](https://csoh.org/what-practitioners-think.html) | Hub for the session digests: what the room said about a topic across many Fridays, drawn from the recaps (each digest is linked under Website Pages) |
+
+#### Connect
+| Resource | What it covers |
+|---|---|
+| 🔐 [How We Secure It](https://csoh.org/how-csoh-org-is-secured.html) | The site's own security model as a worked example, with a way to verify each claim |
+| 📡 [RSS Feed](https://csoh.org/rss.html) | The two feeds (news and session recaps) and how to subscribe |
+| 🙌 [Contribute](https://csoh.org/contribute.html) | How to add a resource or a news source, fix a page, or report an issue, with no coding experience needed |
 
 ## 📚 Reference & Practice
 
@@ -200,7 +227,9 @@ Cross-cutting entry points that sit outside the topic menus (everything else liv
 
 | Resource | What it is |
 |---|---|
-| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->920+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
+| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->920+<!--/count--> tools, labs, CTFs, certifications (its own nav menu, refreshed weekly by `update-resources.yml`) |
+| 🚩 [Cloud CTFs](https://csoh.org/ctfs.html) | Hands-on cloud CTF challenges across AWS, Azure, GCP, Kubernetes, and AI security |
+| ➕ [Add a Resource](https://csoh.org/contribute-resources.html) | Step-by-step guide to adding a resource card, with no coding needed |
 | 🔍 [Site-wide Search](https://csoh.org/search.html) | MiniSearch full-text index across every page, with section-anchor results and synonym expansion |
 
 ## 🎓 Getting Started
@@ -235,7 +264,7 @@ Pillar page introducing the field: shared responsibility model, core pillars, to
 Step-by-step roadmap from "no cloud experience" to working practitioner: prerequisites, beginner / intermediate / advanced stages with milestones, specialization tracks, and a "stay current" rhythm. Marked up with `HowTo` schema. Built from what actually works for the 2000+ members of the community.
 
 ### 🎓 Cloud Security Degree Programs ([`cloud-security-degree-programs.html`](https://csoh.org/cloud-security-degree-programs.html))
-Academic paths for cloud security: when a degree pays off, degree types and what they fit, what to look for in a program, NSA/CISA CAE and equivalent designations, named US universities (research, federal-track, applied), online and professional master's, and international programs (UK, EU, Canada, Australia, Israel, Asia). FAQ schema.
+Academic paths for cloud security: when a degree pays off, degree types and what they fit, what to look for in a program, NSA/CISA CAE and equivalent designations, named US universities (research, federal-track, applied), online and professional master's, and international programs (UK, EU, Canada, Australia, Israel, Asia). `Article` schema.
 
 ### 🧭 Cloud Security Careers ([`cloud-security-careers.html`](https://csoh.org/cloud-security-careers.html))
 Roles and salary bands, what hiring managers actually look for, interview formats, portfolio projects, and how to translate from adjacent roles. FAQ schema. The careers hub fans out to a **role-in-depth series** and a **portfolio-projects hub** (below).
@@ -247,13 +276,13 @@ A series of one-page-per-role deep dives covering day-to-day work, the skills th
 A hub of build-it-yourself projects that demonstrate real cloud-security skill to hiring managers, each with a full step-by-step walkthrough under `portfolio/`: build a multi-account AWS Org with SCPs, walk every CloudGoat scenario, write a CNAPP comparison, build 5 detections in a lab SIEM, run a Prowler audit and Terraform the fixes, recreate the Capital One breach end to end, and ship a first OSS contribution to a cloud-security project.
 
 ### 🪜 Breaking Into Cloud Security ([`breaking-into-cloud-security.html`](https://csoh.org/breaking-into-cloud-security.html))
-The realistic transition from IT support / help desk into cloud security: what actually transfers, what you have to build from scratch, and the sequence that works. Three older entry-path URLs (`is-cloud-security-a-good-career.html`, `get-into-cloud-security-no-experience.html`, `help-desk-to-cloud-security.html`) redirect here at the Cloudflare edge (`infra/terraform/cloudflare/rules.tf`); in-site links point here directly so there is no redirect hop.
+The entry guide to the field: whether cloud security is a good career, whether you can get in with no experience, the stepping-stone paths in (help desk and IT support, SOC analyst, adjacent dev and ops roles), what to learn and in what order, and a month-by-month plan. Three older entry-path URLs (`is-cloud-security-a-good-career.html`, `get-into-cloud-security-no-experience.html`, `help-desk-to-cloud-security.html`) redirect here at the Cloudflare edge (`infra/terraform/cloudflare/rules.tf`); in-site links point here directly so there is no redirect hop.
 
 ### 🧑‍🏫 Cloud Security How-To Guides ([`cloud-security-how-to.html`](https://csoh.org/cloud-security-how-to.html), `howto/`)
-Hands-on guides to the languages cloud security actually runs on, each following the same shape: what the thing is and the one idea that makes it click, a copy-and-run walk-through, then exercises with worked answers. Covers regex as a security control, jq and JMESPath, AWS IAM policy evaluation plus Cedar, OPA and Rego, CEL, Kyverno, the Azure Policy definition language, Sigma and YARA, OVAL and SCAP, Semgrep rules for source code, and Cloud Custodian policies for finding and fixing misconfigured cloud resources, plus the detection languages of SIEM platforms and data lakes: Splunk SPL, KQL, Elastic ES|QL and EQL, Panther's Python rules, YARA-L 2.0 for Google Security Operations (with an advanced follow-on on data tables, regular expressions, rules for missing events and composite rules), Sumo Logic, Datadog Cloud SIEM, SQL for Snowflake, BigQuery and Athena, and Falco rules, plus Python with boto3 and the Azure and Google Cloud SDKs for security automation, and osquery and Velociraptor for questioning a suspect Linux VM during incident response. The detection guides assume no prior query language, SQL included, and share one 24-event AWS CloudTrail dataset (embedded identically on each page) so the same five detections can be compared across languages. Their queries were run on a real engine on the author's machine, in Docker or with the vendor's local tool, except YARA-L, Sumo Logic, Datadog and CrowdStrike CQL, whose engines need a vendor account or licence to run; those pages were checked against vendor documentation and say so at the top. Registered like `portfolio/` in `sync_chrome.py`, the validators, and lychee; search-indexed and glossary cross-linked, because they are explanatory pages that attract search traffic from people meeting a term for the first time.
+Hands-on guides to the languages cloud security actually runs on, each following the same shape: what the thing is and the one idea that makes it click, a copy-and-run walk-through, then exercises with worked answers. Covers regex as a security control, jq and JMESPath, AWS IAM policy evaluation plus Cedar, OPA and Rego, CEL, Kyverno, the Azure Policy definition language, Sigma and YARA, OVAL and SCAP, Semgrep rules for source code, and Cloud Custodian policies for finding and fixing misconfigured cloud resources, plus the detection languages of SIEM platforms and data lakes: Splunk SPL, KQL, Elastic ES|QL and EQL, Panther's Python rules, YARA-L 2.0 for Google Security Operations (with an advanced follow-on on data tables, regular expressions, rules for missing events and composite rules), Sumo Logic, Datadog Cloud SIEM, CrowdStrike Query Language (CQL) for LogScale and Next-Gen SIEM, CloudWatch Logs Insights and Google Cloud Logging queries, SQL for Snowflake, BigQuery and Athena, and Falco rules, plus Python with boto3 and the Azure and Google Cloud SDKs for security automation, and osquery and Velociraptor for questioning a suspect Linux VM during incident response. The detection guides assume no prior query language, SQL included, and share one 24-event AWS CloudTrail dataset (embedded identically on each page) so the same five detections can be compared across languages. Their queries were run on a real engine: on the author's machine, in Docker or with the vendor's local tool, or, for CloudWatch Logs Insights and Cloud Logging, against the hosted AWS and Google Cloud services. The exceptions are YARA-L, Sumo Logic, Datadog and CrowdStrike CQL, whose engines need a vendor account or licence to run; those pages were checked against vendor documentation and say so at the top. Registered like `portfolio/` in `sync_chrome.py`, the validators, and lychee; search-indexed and glossary cross-linked, because they are explanatory pages that attract search traffic from people meeting a term for the first time.
 
 ### 🧪 Cloud Security Home Lab Walk-throughs (`homelab/`)
-Deep, command-line-level lab walkthroughs that go further than the home-lab overview page: break-and-detect on AWS, a CloudTrail → SIEM detection pipeline, a Kubernetes security lab, and a LocalStack AWS lab. Registered like `portfolio/` in `sync_chrome.py`, the validators, and lychee; search-indexed as `guide` (same as `portfolio/`), but deliberately **not** glossary-cross-linked.
+Deep, command-line-level lab walkthroughs that go further than the home-lab overview page: [break-and-detect on AWS](https://csoh.org/homelab/break-and-detect-aws.html), [a CloudTrail → SIEM detection pipeline](https://csoh.org/homelab/cloudtrail-siem-detection.html), [a Kubernetes security lab](https://csoh.org/homelab/kubernetes-security-lab.html), and [a LocalStack AWS lab](https://csoh.org/homelab/localstack-aws-lab.html). Registered like `portfolio/` in `sync_chrome.py`, the validators, and lychee; search-indexed as `guide` (same as `portfolio/`), but deliberately **not** glossary-cross-linked.
 
 ### 🎤 Interview Prep ([`cloud-security-interview-questions.html`](https://csoh.org/cloud-security-interview-questions.html), [`cloud-security-resume-guide.html`](https://csoh.org/cloud-security-resume-guide.html))
 Two companion pages to the careers hub: interview questions with model answers (what a good answer sounds like, not just the question list), and a resume guide covering structure, phrasing, and what hiring managers actually scan for.
@@ -316,7 +345,7 @@ The workflow a scanner does not give you. Is it reachable, who owns the identity
 The identity class that now outnumbers humans by an order of magnitude: service accounts, workload identities, API keys, tokens, and increasingly AI agents. Discovery, ownership, lifecycle, rotation, and why the usual IAM playbook doesn't transfer cleanly.
 
 ### 🧑 Human Risk ([`human-risk.html`](https://csoh.org/human-risk.html))
-The behavioural layer, grounded in five 2026 Friday sessions. Why job title and seniority predict click behaviour poorly, how phishing, business email compromise, help-desk vishing, phishing-as-a-service and AI-assisted campaigns actually arrive, why a stolen cloud session defeats controls that assume a technical failure, and which signals you already collect (non-interactive sign-ins, mailbox-rule changes, help-desk resets, EDR unsafe-browsing) will find them. FAQ schema.
+The behavioural layer, grounded in the 2026 Friday sessions whose recaps the page links to. Why job title and seniority predict click behaviour poorly, how phishing, business email compromise, help-desk vishing, phishing-as-a-service and AI-assisted campaigns actually arrive, why a stolen cloud session defeats controls that assume a technical failure, and which signals you already collect (non-interactive sign-ins, mailbox-rule changes, help-desk resets, EDR unsafe-browsing) will find them. FAQ schema.
 
 ### 🛡️ Zero Trust Architecture ([`zero-trust.html`](https://csoh.org/zero-trust.html))
 NIST SP 800-207 explained, the BeyondCorp origin story, the seven tenets, PDP/PEP/Policy Engine, ZTNA vs VPN, microsegmentation (host-based vs network-based vs service-mesh), continuous verification, CISA Zero Trust Maturity Model, and per-cloud patterns for AWS / Azure / GCP. Explicitly debunks "Zero Trust as a product."
@@ -343,7 +372,7 @@ Why backup became a security control. 3-2-1-1-0, RTO/RPO, immutability (S3 Objec
 Shostack's four questions, STRIDE / PASTA / LINDDUN compared, attack trees, MITRE ATT&CK Cloud as a threat library, OWASP Threat Dragon and Microsoft TMT, commercial platforms (IriusRisk, ThreatModeler), and three worked examples: a 3-tier AWS app, an LLM RAG app, and a multi-account landing zone.
 
 ### 🕵️ Detection Engineering & Cloud Logging ([`detection-engineering.html`](https://csoh.org/detection-engineering.html))
-The build side of cloud SOC. Detection-engineering lifecycle (research → develop → tune → deploy → validate), cloud logging fundamentals per cloud, Sigma + vendor detection languages, MITRE ATT&CK Cloud Matrix, detection-as-code workflow, SIEM vs Data Lake vs XDR, log retention economics, and validation tooling (Atomic / Stratus Red Team / CALDERA).
+The build side of cloud SOC. Detection-engineering lifecycle (research → develop → tune → deploy → validate → retire), cloud logging fundamentals per cloud, Sigma + vendor detection languages, MITRE ATT&CK Cloud Matrix, detection-as-code workflow, SIEM vs Data Lake vs XDR, log retention economics, and validation tooling (Atomic / Stratus Red Team / CALDERA).
 
 ### 🚨 Incident Response & Cloud Forensics ([`incident-response.html`](https://csoh.org/incident-response.html))
 The IR lifecycle adapted for cloud. Forensic readiness before the incident (immutable log archive, dedicated forensics account, snapshot pipelines, SCPs to block evidence destruction). Evidence collection by workload type (EC2 / EKS / Lambda / S3 / IAM), memory forensics, container forensics, isolation patterns, credential rotation under incident, six standard cloud IR runbooks, retainers, and breach-notification timing.
@@ -358,7 +387,7 @@ Governance, Risk, Compliance: the discipline that makes cloud security legible t
 The deep-dive companion to GRC: framework-by-framework breakdowns (SOC 2 Type I/II, ISO 27001/27017/27018, PCI DSS v4, HIPAA, FedRAMP Low/Mod/High + 20x, CMMC 2.0, NIST CSF 2.0, NIST SP 800-53/171, CIS Benchmarks, GDPR, SOX, NIS2, DORA, plus industry-specific). Control crosswalks, GRC platform landscape, and AWS / Azure / GCP compliance program comparison.
 
 ### 🤖 AI/ML & LLM Security ([`ai-ml-security.html`](https://csoh.org/ai-ml-security.html))
-Securing AI workloads (distinct from [`ai-learning.html`](https://csoh.org/ai-learning.html), which is about using AI to learn cloud security). OWASP LLM Top 10 walked item by item, OWASP ML Top 10, prompt-injection defenses, agentic AI risks, model supply chain, training-data security, vector DB and RAG security, AI governance frameworks (NIST AI RMF, EU AI Act, ISO/IEC 42001, MITRE ATLAS), and per-cloud AI service controls.
+Securing AI workloads (distinct from [`ai-learning.html`](https://csoh.org/ai-learning.html), which is a roadmap for cloud security people learning AI). OWASP LLM Top 10 walked item by item, OWASP ML Top 10, prompt-injection defenses, agentic AI risks, model supply chain, training-data security, vector DB and RAG security, AI governance frameworks (NIST AI RMF, EU AI Act, ISO/IEC 42001, MITRE ATLAS), and per-cloud AI service controls.
 
 ### 🔌 MCP Security ([`mcp-security.html`](https://csoh.org/mcp-security.html))
 Securing the Model Context Protocol, the tool-calling layer AI assistants now use to reach real systems. Trust boundaries between model, client, and server; prompt-injection reaching a tool call; credential and scope handling; and what to check before you connect an MCP server to anything that matters.
@@ -367,7 +396,7 @@ Securing the Model Context Protocol, the tool-calling layer AI assistants now us
 Securing east-west traffic. Istio / Linkerd / Cilium / Consul Connect, mTLS, authentication (SPIFFE/SPIRE workload identity), authorization policy, observability (Hubble, Kiali), sidecar vs sidecarless (ambient mode, eBPF), multi-cluster meshes, mesh attack surface, the AWS App Mesh retirement / Google Cloud Service Mesh / AKS Istio add-on.
 
 ### 📐 Landing Zones & Cloud Foundations ([`landing-zones.html`](https://csoh.org/landing-zones.html))
-The foundation layer: AWS Control Tower + Organizations + SCPs, Azure CAF Enterprise-scale + Management Groups + Azure Policy, GCP Org → Folders → Projects + Org Policies + VPC Service Controls. Account-vault patterns, identity layer placement, tagging strategy.
+The foundation layer: AWS Control Tower + Organizations + SCPs, Azure CAF Enterprise-scale + Management Groups + Azure Policy, GCP Org → Folders → Projects + Org Policies + VPC Service Controls. The building blocks every landing zone has (resource hierarchy, identity and SSO, shared network, centralized logging, policy guardrails, encryption and secrets, account vending, detective controls), region strategy and data residency, maturity stages, and a bootstrapping path.
 
 ### 🟧 AWS Security Hub ([`aws-security.html`](https://csoh.org/aws-security.html))
 SEO-targeted hub page for the "AWS security" search intent (~10× the volume of "cloud security"). Well-Architected Security pillar, the full AWS service catalog (detection / identity / data / network / compliance / IR), reference landing-zone architecture, top-10 AWS misconfigurations, AWS attack paths, and discipline cross-links with `#aws` anchors.
@@ -382,32 +411,34 @@ Same SEO play for Google Cloud. Encryption-by-default story, Security Command Ce
 The definitive comparison. Ten side-by-side `.comparison-table` blocks (identity, detection, data, network, compliance, pricing, customer identity, compute, container, serverless), conceptual differences that bite you (IAM-policy languages, org-boundary models, log pricing, VPC SC), a "which cloud for which job" guidance section, and a 20-row score-card summary.
 
 ### 🗺️ Vendor Landscape ([`vendor-landscape.html`](https://csoh.org/vendor-landscape.html))
-A directory of **<!--count:vendors_floor-->320+<!--/count--> cloud-security vendors** across <!--count:vendor_categories-->32<!--/count--> categories: CNAPP, CSPM, KSPM, CIEM, SSPM, DSPM, SIEM, EDR/XDR, MDR, SOAR, ASPM, SAST/SCA, IaC scanning, secrets, PAM, IdP, WAF/DDoS, API security, CASB, SASE, ZTNA, DevSecOps, image hardening, supply chain, AI security, vuln mgmt, forensics, MSSPs, GRC platforms. One-liners, no rankings. Wiz affiliation disclosed.
+A directory of **<!--count:vendors_floor-->320+<!--/count--> cloud-security vendors** across <!--count:vendor_categories-->32<!--/count--> categories: CNAPP, CSPM, KSPM, CIEM, NHI security, SSPM, DSPM, SIEM, EDR/XDR, MDR, SOAR, ASPM, SAST/SCA, IaC scanning, secrets, PAM, IdP, WAF/DDoS, API security, CASB, SASE, ZTNA, DevSecOps, image hardening, supply chain, AI security, vuln mgmt, ASM/CTEM, forensics, MSSPs, GRC platforms, open-source standouts. One-liners, no rankings. Wiz affiliation disclosed.
 
 ### 🔍 Site Search ([`search.html`](https://csoh.org/search.html))
-[MiniSearch](https://lucaong.github.io/minisearch/)-powered full-text search across every page, with **section-anchor results** and **synonym expansion**. `tools/build_search_index.py` builds `search-index.json` at deploy time (one entry per page section, plus one per resource card, glossary term, meeting recap and breach kill chain), `search-init.js` lazy-loads it on first keystroke, and `search-synonyms.json` maps acronyms to expansions so `NHI` finds every "non-human identity" mention site-wide. CSP stays strict: `script-src 'self'`, no `unsafe-eval`, no `wasm-unsafe-eval`.
+[MiniSearch](https://lucaong.github.io/minisearch/)-powered full-text search across every page, with **section-anchor results** and **synonym expansion**. `tools/build_search_index.py` builds `search-index.json` at deploy time (one entry per page section, plus one per resource card, glossary term, meeting recap and breach kill chain), `search-init.js` loads it when the search field takes focus (the script focuses the field as the page opens) or on the first keystroke, and `search-synonyms.json` maps acronyms to expansions so `NHI` finds every "non-human identity" mention site-wide. CSP stays strict: `script-src 'self'`, no `unsafe-eval`, no `wasm-unsafe-eval`.
 
 ### ⚙️ How We Use GitHub Actions ([`github-actions.html`](https://csoh.org/github-actions.html))
-Learn-by-example explainer for GitHub Actions, using CSOH's workflow files as the teaching material. Covers triggers, concurrency, secrets, the GITHUB_TOKEN vs PAT distinction, the `workflow` scope gotcha, OIDC trust to GCP, and a recommended reading order through the workflow files, every one of which is commented line by line (roughly half of each file is explanatory comments) specifically so a newcomer can read it top to bottom and understand it.
+Learn-by-example explainer for GitHub Actions, using CSOH's workflow files as the teaching material. Covers triggers, concurrency, secrets, the GITHUB_TOKEN vs PAT distinction, the `workflow` scope gotcha, keyless OIDC sign-in to AWS, GCP and Azure, and a recommended reading order through the workflow files, every one of which is commented line by line (roughly half of each file is explanatory comments) specifically so a newcomer can read it top to bottom and understand it.
 
 ### ☁️ How We Deploy Across AWS, GCP & Azure ([`cloud-deployment.html`](https://csoh.org/cloud-deployment.html))
 The dogfooded multi-cloud architecture: one static site served active/active from AWS (S3 + CloudFront), GCP (Cloud Run), and Azure (Blob static website) behind a single Cloudflare edge (TLS, WAF, security headers, redirects, Load Balancer with health-check failover), deployed to each cloud with keyless OIDC. Security controls called out at every layer. Pairs with the GitHub Actions explainer to give a complete CI/CD-to-cloud reference.
 
 ### 🧱 How We Use Terraform ([`terraform.html`](https://csoh.org/terraform.html))
-Learn-by-example IaC explainer, using the Terraform that provisions CSOH's own multi-cloud infrastructure (AWS, GCP, Azure, Cloudflare) as the teaching material. Every `.tf` file under `infra/terraform/` is exhaustively commented inline: roughly two of every three lines is a comment, and even core Terraform vocabulary ("resource" vs "data", providers, state, dependencies) is explained in place, specifically so a complete newcomer can read the multi-cloud build end to end and understand it. The third leg of the "Behind the Scenes" developer-docs set alongside GitHub Actions and the multi-cloud deploy page.
+Learn-by-example IaC explainer, using the Terraform that provisions CSOH's own multi-cloud infrastructure (AWS, GCP, Azure, Cloudflare) as the teaching material. Every `.tf` file under `infra/terraform/` is exhaustively commented inline: roughly two of every three lines is a comment, and even core Terraform vocabulary ("resource" vs "data", providers, state, dependencies) is explained in place, specifically so a complete newcomer can read the multi-cloud build end to end and understand it. Part of the "Behind the Scenes" developer-docs set, with the GitHub Actions, multi-cloud deploy and version-control pages.
 
 ### 🔀 Git & Version Control ([`version-control.html`](https://csoh.org/version-control.html))
 Version-control fundamentals (branching, commits, pull requests, and history hygiene) taught through this repository's own workflow.
 
 ### 🔐 How csoh.org Is Secured ([`how-csoh-org-is-secured.html`](https://csoh.org/how-csoh-org-is-secured.html))
-The site's own security model as a worked example: the strict CSP and the rest of the security-header set, SRI on every shared asset, analytics without tracking, the dependency and build supply chain, keyless OIDC deploys with no long-lived cloud credentials, the CI security gates, and how to verify each claim yourself. It is the fourth "Behind the Scenes" page, the security counterpart to the deploy, Actions, and Terraform explainers.
+The site's own security model as a worked example: the strict CSP and the rest of the security-header set, SRI on every shared asset, analytics without tracking, the dependency and build supply chain, keyless OIDC deploys with no long-lived cloud credentials, the CI security gates, and how to verify each claim yourself. It belongs with the "Behind the Scenes" pages as the security counterpart to the deploy, Actions, Terraform and version-control explainers. The nav links it from the Community menu as "How We Secure It".
 
 ### 📚 Resources ([`resources.html`](https://csoh.org/resources.html))
+`resources.html` is a hub: a search box that covers every category, and one card per category. The resource cards themselves live on one page per category: [`resources-ctf-challenges.html`](https://csoh.org/resources-ctf-challenges.html), [`resources-labs-training.html`](https://csoh.org/resources-labs-training.html), [`resources-security-tools.html`](https://csoh.org/resources-security-tools.html), [`resources-certifications.html`](https://csoh.org/resources-certifications.html), [`resources-ai-security.html`](https://csoh.org/resources-ai-security.html), [`resources-job-search.html`](https://csoh.org/resources-job-search.html), [`resources-newsletters.html`](https://csoh.org/resources-newsletters.html) and [`resources-github-projects.html`](https://csoh.org/resources-github-projects.html). A new card goes on its category page, never on the hub.
+
 Comprehensive catalog of **<!--count:resources_floor-->920+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
 
 #### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->100+<!--/count--> entries)
 - **CloudGoat**: Open-source, AWS vulnerable environments by Rhino Security Labs
-- **AWSGoat**: Vulnerable AWS stack from INE (formerly AppSecEngineer)
+- **AWSGoat**: Vulnerable AWS environment from INE Labs, with serverless and container attack chains
 - **Kubernetes Goat**: K8s containerized application with intentional vulnerabilities
 - **AIGoat**: AI/ML vulnerable applications
 - **Blue Team Labs**: Hands-on security scenarios
@@ -468,6 +499,7 @@ Comprehensive catalog of **<!--count:resources_floor-->920+<!--/count--> cloud s
 - **CSOH's own**: csoh.org, LAN Atlas, Python Study Group
 
 #### 📰 Cloud Security News
+On its own page, [`news.html`](https://csoh.org/news.html), under Threat Intel in the nav. `update_news.py` regenerates it:
 - **Latest articles**: the 120 most recent, sorted by publication date (newest first)
 - **Multi-source aggregation**: SecurityWeek, KrebsOnSecurity, CrowdStrike, AWS Security Blog, Microsoft Security Blog, SANS ISC, The Register, BleepingComputer, Dark Reading, Palo Alto Unit 42, CISA, and more
 - **Searchable**, filterable by source and topic, with articles grouped by date
@@ -491,10 +523,10 @@ Leads with the next session date (stamped from `csoh.ics`), the mailing-list joi
 - `Event` JSON-LD lives on this page only (one URL per event)
 
 ### 🗓️ Session Calendar ([`calendar.html`](https://csoh.org/calendar.html))
-The next twelve sessions and any community events, rendered as static cards from the public feed of the CSOH Google Calendar by `tools/sync_calendar.py`, which `update-calendar.yml` runs every 6 hours. Moved, cancelled and edited weeks follow the calendar; Zoom join links and dial-in details in the feed are scrubbed before publication, because the Zoom link stays behind the mailing list. Subscribe links for Google Calendar and any iCal client. See [tools/SYNC_CALENDAR_README.md](tools/SYNC_CALENDAR_README.md).
+The next twelve calendar entries (Friday sessions and any community events) within six months, rendered as static cards from the public feed of the CSOH Google Calendar by `tools/sync_calendar.py`, which `update-calendar.yml` runs every 6 hours. Moved, cancelled and edited weeks follow the calendar; Zoom join links and dial-in details in the feed are scrubbed before publication, because the Zoom link stays behind the mailing list. Subscribe links for Google Calendar and any iCal client. See [tools/SYNC_CALENDAR_README.md](tools/SYNC_CALENDAR_README.md).
 
 ### 🎤 Speakers & Pitching a Talk ([`speakers.html`](https://csoh.org/speakers.html), [`present.html`](https://csoh.org/present.html))
-`speakers.html` is the archive of guest speakers who have presented at a Friday session. `present.html` is the other side of it: what a CSOH talk looks like, what we're looking for, and how to pitch one (no vendor pitches).
+`speakers.html` explains the guest-speaker program: how it works, what makes a good CSOH talk, the no-sales-pitch rule, and where past talks live (recordings and decks on `presentations.html`, write-ups in the recap archive). `present.html` is the practical guide for a presenter: what we are looking for, who can present, formats and length, the pitch process, and logistics on the day.
 
 ### 🏟️ Conferences ([`conferences.html`](https://csoh.org/conferences.html))
 A practitioner's directory of security and hacker conferences worldwide: RSA, DEF CON, Black Hat, fwd:cloudsec, KubeCon, CCC, Troopers, OffensiveCon, HITB, NULLCON, BSides, ShmooCon, Pwn2Own, and the rest. Each entry covers what makes the event unique plus its honest pros and cons.
@@ -509,9 +541,9 @@ Archive of past Zoom session presentations:
 ### 📝 Meeting Recaps ([`meetings.html`](https://csoh.org/meetings.html))
 Topic-by-topic recaps of weekly sessions since March 2024:
 - **<!--count:meetings-->127<!--/count--> meeting recaps** with per-topic summaries and speaker notes
-- Searchable, filterable by tag (AWS, Azure, AI, supply chain, conferences, etc.)
-- **Speaker filter**: auto-detects recurring community members across recaps and surfaces a one-click filter row (Shawn, Neil, Jay, Matt, etc.) with appearance counts
-- Auto-ingested from Zoom AI Companion summaries or VTT transcripts via `tools/add_meeting.py`
+- Searchable, filterable by year and by tag (AI, Vulnerabilities, Guest Speaker, Supply Chain, Conferences, etc.)
+- **Full-text search**: the search field reads the body of every recap from `meetings-search-index.json`, fetched when the field is first used, so a speaker's name or a topic finds the sessions that mention it
+- Published from Zoom AI Companion summaries: every Saturday `publish-recaps.yml` runs `tools/backfill_zoom_summaries.py`, which hands each unpublished summary to `tools/add_meeting.py` and opens a pull request for a person to review. `add_meeting.py` also takes a note written by hand or exported from Apple Notes, and `tools/fetch_zoom_transcript.py` downloads a session's VTT transcript for anyone writing such a note
 
 ### 🗣️ What Practitioners Think ([`what-practitioners-think.html`](https://csoh.org/what-practitioners-think.html) + digests)
 A hub for the session-digest series: what the room actually said about a topic across many Fridays, synthesized from the recaps rather than written top-down. Current digests cover [AI security](https://csoh.org/what-practitioners-think-about-ai-security.html), [security regulation](https://csoh.org/what-practitioners-think-about-security-regulation.html), [supply-chain security](https://csoh.org/what-practitioners-think-about-supply-chain-security.html), [vulnerability management](https://csoh.org/what-practitioners-think-about-vulnerability-management.html), [security conferences](https://csoh.org/what-practitioners-think-about-security-conferences.html), [human risk](https://csoh.org/what-practitioners-think-about-human-risk.html), [identity and passwords](https://csoh.org/what-practitioners-think-about-identity.html), and [what breaking into cloud security really takes](https://csoh.org/what-breaking-into-cloud-security-really-takes.html).
@@ -531,6 +563,7 @@ A plain-English glossary of cloud-security acronyms and concepts:
 - **Live search** filters terms and definitions as you type, hiding sections with no matches
 - **Cross-linked**: every glossary term mentioned in any other definition is automatically hyperlinked to its entry (see `tools/crosslink_glossary.py`)
 - Targeted terms (arrived via `#term-...` anchor) get a yellow highlight so the reader can immediately spot them
+- **Used on N pages**: a term that other pages use carries a list of those pages, grouped by kind of page. The list loads when it is opened, from `glossary-usage.json`, which `tools/sync_glossary_usage.py` writes
 
 ### ❓ FAQ ([`faq.html`](https://csoh.org/faq.html))
 Frequently asked questions covering CSOH's format, mailing list, recording policy, contributing, and presenter pitches. Backed by `FAQPage` schema for rich-snippet eligibility.
@@ -553,6 +586,8 @@ Curated directory of primary sources for cloud-focused threat intel: vendor rese
 ## 🔗 Breach Kill Chains ([`breach-timeline.html`](https://csoh.org/breach-timeline.html))
 
 A community-maintained library of **step-by-step cloud breach reconstructions**, mapped to MITRE ATT&CK techniques and sourced from post-mortems, original security research, official advisories and court documents.
+
+On the timeline page the cards run most recently reported first. Above them sit a search field (company, actor, technique or industry), industry filter buttons and an index by year. Each card opens the chain's beginner version and carries a "Technical version" link.
 
 ### Current incidents covered
 
@@ -644,7 +679,7 @@ All <!--count:breaches-->83<!--/count--> reconstructions, one row each. Key Tech
 | [pymilvus PyPI Hijack](https://csoh.org/breaches/pymilvus-pypi.html) | 2026 | PyPI / GitHub Actions | T1078.004, T1195.002, T1677, T1204.005 |
 | [Ansible Galaxy](https://csoh.org/breaches/ansible-galaxy.html) | 2026 | Package Registry / AWS / Kubernetes | T1190, T1059.006, T1552.005, T1213.006 |
 
-The recurring root causes across all of these are synthesized in **[breach-lessons.html](https://csoh.org/breach-lessons.html)**, and the incidents that defined each year are collected in the **[Cloud Breach Year in Review](https://csoh.org/cloud-breach-year-in-review.html)** series ([2021-2022](https://csoh.org/cloud-breach-year-in-review-2021-2022.html), [2023](https://csoh.org/cloud-breach-year-in-review-2023.html), [2024](https://csoh.org/cloud-breach-year-in-review-2024.html), [2025](https://csoh.org/cloud-breach-year-in-review-2025.html), [2026](https://csoh.org/cloud-breach-year-in-review-2026.html)). Every kill chain has a slide deck, to read alone or present, listed on **[breach-kill-chain-decks.html](https://csoh.org/breach-kill-chain-decks.html)**. Each year-in-review page also has a slide deck, linked near the top of that page.
+The recurring root causes across all of these are synthesized in **[breach-lessons.html](https://csoh.org/breach-lessons.html)**, and the incidents that defined each year are collected in the **[Cloud Breach Year in Review](https://csoh.org/cloud-breach-year-in-review.html)** series ([2021-2022](https://csoh.org/cloud-breach-year-in-review-2021-2022.html), [2023](https://csoh.org/cloud-breach-year-in-review-2023.html), [2024](https://csoh.org/cloud-breach-year-in-review-2024.html), [2025](https://csoh.org/cloud-breach-year-in-review-2025.html), [2026](https://csoh.org/cloud-breach-year-in-review-2026.html)). Every kill chain has two slide decks, a beginner deck and a technical deck, to read alone or present. Each comes as a PDF with or without speaker notes, or as an editable copy, and all of them are listed on **[breach-kill-chain-decks.html](https://csoh.org/breach-kill-chain-decks.html)**. Each year-in-review page also has a slide deck, linked near the top of that page.
 
 Every chain has a **beginner version** in `breaches/beginner/`: the same incident in plain language, with diagrams and every term defined, for readers new to cloud security. A reading-level switch at the top of both pages moves between the two. Beginner versions so far: [0ktapus / Twilio 2022](https://csoh.org/breaches/beginner/0ktapus-twilio.html), [1Password 2026](https://csoh.org/breaches/beginner/1password-github-backend.html), [3CX / X_TRADER 2023](https://csoh.org/breaches/beginner/3cx-x-trader.html), [Ansible Galaxy 2026](https://csoh.org/breaches/beginner/ansible-galaxy.html), [ARTEX / Exposed Secrets to Azure 2026](https://csoh.org/breaches/beginner/artex-github-secrets-azure.html), [Azure API Management Classic 2026](https://csoh.org/breaches/beginner/azure-apim-classic-secrets.html), [Barracuda 44-Hour Intrusion 2026](https://csoh.org/breaches/beginner/barracuda-44-hour-intrusion.html), [Binance / TraderTraitor Hot Wallet Theft 2026](https://csoh.org/breaches/beginner/binance-tradertraitor-signing-service.html), [Black October: AI Developer Platforms 2026](https://csoh.org/breaches/beginner/black-october-ai-platforms.html), [Bybit / Safe{Wallet} Cold Wallet Theft 2025](https://csoh.org/breaches/beginner/bybit-safe-wallet.html), [Capital One 2019](https://csoh.org/breaches/beginner/capital-one.html), [CHAINDROP / keyv npm Worm 2026](https://csoh.org/breaches/beginner/chaindrop-keyv-npm.html), [Change Healthcare 2024](https://csoh.org/breaches/beginner/change-healthcare-alphv.html), [ChaosDB / Cosmos DB 2021](https://csoh.org/breaches/beginner/chaosdb-cosmos.html), [CircleCI 2023](https://csoh.org/breaches/beginner/circleci-session-theft.html), [Cloudflare Thanksgiving Intrusion 2023](https://csoh.org/breaches/beginner/cloudflare-thanksgiving-2023.html), [Codecov Bash Uploader 2021](https://csoh.org/breaches/beginner/codecov-bash-uploader.html), [Codefinger S3 Ransomware 2025](https://csoh.org/breaches/beginner/codefinger-s3.html), [Coupler.io 2026](https://csoh.org/breaches/beginner/coupler-io.html), [Cursor / Tampered Claude Code Extension 2026](https://csoh.org/breaches/beginner/cursor-marketplace-claude-code.html), [Entra ID Actor Token 2025](https://csoh.org/breaches/beginner/entra-id-actor-token.html), [event-stream / npm 2018](https://csoh.org/breaches/beginner/event-stream-npm.html), [GMO Onamae.com Desktop Cloud 2026](https://csoh.org/breaches/beginner/gmo-onamae-desktop-cloud.html), [GTG-1002 / Claude Code 2025](https://csoh.org/breaches/beginner/anthropic-gtg-1002.html), [Hex.pm 2026](https://csoh.org/breaches/beginner/hexpm-registry-rce.html), [Hugging Face / OpenAI Agent 2026](https://csoh.org/breaches/beginner/huggingface-openai-agent.html), [Hugging Face Agent Intrusion 2026](https://csoh.org/breaches/beginner/huggingface-agent-intrusion-timeline.html), [Ivanti ITSM / Storm-3429 2026](https://csoh.org/breaches/beginner/ivanti-storm-3429.html), [Kaseya VSA / REvil 2021](https://csoh.org/breaches/beginner/kaseya-vsa-revil.html), [LastPass 2022-23](https://csoh.org/breaches/beginner/lastpass.html), [Lightdash Cloud 2026](https://csoh.org/breaches/beginner/lightdash-cloud.html), [LiteLLM / PyPI 2026](https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html), [LiteLLM 1.107.0 Release Hijack 2026](https://csoh.org/breaches/beginner/litellm-1-107-release-hijack.html), [Log4Shell 2021](https://csoh.org/breaches/beginner/log4shell.html), [M365 Token Spray and Replay 2026](https://csoh.org/breaches/beginner/m365-token-spray-replay.html), [Megalodon / GitHub Actions 2026](https://csoh.org/breaches/beginner/megalodon-github-actions.html), [Miasma / Azure durabletask 2026](https://csoh.org/breaches/beginner/miasma-microsoft-github-repos.html), [Microsoft agent-framework PyPI Hijack 2026](https://csoh.org/breaches/beginner/microsoft-agent-framework-pypi.html), [Microsoft SAS Leak 2023](https://csoh.org/breaches/beginner/microsoft-sas-leak.html), [Midnight Blizzard / Microsoft 2024](https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html), [Mini Shai-Hulud / TanStack npm 2026](https://csoh.org/breaches/beginner/mini-shai-hulud-tanstack.html), [Mitnick / Novell 1994](https://csoh.org/breaches/beginner/mitnick-novell.html), [MOVEit / Cl0p 2023](https://csoh.org/breaches/beginner/moveit-cl0p.html), [NemesIIS 2026](https://csoh.org/breaches/beginner/nemesiis-iis.html), [npm debug / chalk 2025](https://csoh.org/breaches/beginner/npm-debug-chalk-phishing.html), [Nx / s1ngularity 2025](https://csoh.org/breaches/beginner/nx-s1ngularity.html), [Okta / LAPSUS$ 2022](https://csoh.org/breaches/beginner/okta-lapsus-sitel.html), [Okta Support System 2023](https://csoh.org/breaches/beginner/okta-support-har.html), [Oracle EBS / Cl0p 2025](https://csoh.org/breaches/beginner/oracle-ebs-cl0p.html), [OVHcloud CLI Release Swap 2026](https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html), [PHP2Shell / PAN-OS Firewalls 2026](https://csoh.org/breaches/beginner/php2shell-pan-os.html), [PLAID KARTE 2026](https://csoh.org/breaches/beginner/plaid-karte.html), [Polyfill.io 2024](https://csoh.org/breaches/beginner/polyfill-io.html), [Polymarket / DebugBear RUM Drainer 2026](https://csoh.org/breaches/beginner/polymarket-debugbear-rum-drainer.html), [Promptware Kill Chain 2024-26](https://csoh.org/breaches/beginner/promptware.html), [pymilvus PyPI Hijack 2026](https://csoh.org/breaches/beginner/pymilvus-pypi.html), [Qubole Cross-Account Trust Abuse 2026](https://csoh.org/breaches/beginner/qubole-cross-account-trust.html), [Rackspace Spot 2026](https://csoh.org/breaches/beginner/rackspace-spot.html), [Redis Development Systems 2026](https://csoh.org/breaches/beginner/redis-ci-backups.html), [Salesloft Drift / UNC6395 2025](https://csoh.org/breaches/beginner/salesloft-drift-unc6395.html), [Scattered Spider / MGM 2023](https://csoh.org/breaches/beginner/scattered-spider-mgm.html), [ScyllaDB Cloud 2026](https://csoh.org/breaches/beginner/scylladb-cloud.html), [Shai-Hulud npm Worm 2025](https://csoh.org/breaches/beginner/shai-hulud-npm-worm.html), [SharePoint ToolShell 2025](https://csoh.org/breaches/beginner/sharepoint-toolshell.html), [Snowflake / UNC5537 2024](https://csoh.org/breaches/beginner/snowflake-unc5537.html), [SolarWinds 2020](https://csoh.org/breaches/beginner/solarwinds.html), [Storm-0501 Cloud Ransomware 2025](https://csoh.org/breaches/beginner/storm-0501-cloud-ransomware.html), [Storm-0558 2023](https://csoh.org/breaches/beginner/storm-0558.html), [Storm-0940 / ConnectWise Cloud Backup 2026](https://csoh.org/breaches/beginner/storm-0940-connectwise.html), [Storm-2949 / Entra ID SSPR 2026](https://csoh.org/breaches/beginner/storm-2949-entra-sspr.html), [Storm-3168 / JADEPUFFER Azure Destruction 2026](https://csoh.org/breaches/beginner/storm-3168-jadepuffer-azure.html), [Suspected AI-Assisted AWS Compromise 2026](https://csoh.org/breaches/beginner/ai-assisted-aws-72-hours.html), [tj-actions/changed-files 2025](https://csoh.org/breaches/beginner/tj-actions-changed-files.html), [Uber 2022](https://csoh.org/breaches/beginner/uber.html), [Ultralytics / PyPI 2024](https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html), [UNC6040 / Salesforce Vishing 2025](https://csoh.org/breaches/beginner/unc6040-salesforce-vishing.html), [VAPOR PANDA / ARTEX Campaign 2026](https://csoh.org/breaches/beginner/vapor-panda-artex.html), [Vercel / Context.ai 2026](https://csoh.org/breaches/beginner/vercel-context-ai-oauth.html), [Vimeo / Anodot 2026](https://csoh.org/breaches/beginner/vimeo-anodot-shinyhunters.html), [W3C / Nu HTML Checker 2026](https://csoh.org/breaches/beginner/w3c-html-checker.html), [wfx-loot / WFX Phantom 2026](https://csoh.org/breaches/beginner/wfx-loot-github-actions.html), [WorkOS Escaped Research Agent 2026](https://csoh.org/breaches/beginner/workos-escaped-research-agent.html), [XZ Utils Backdoor 2024](https://csoh.org/breaches/beginner/xz-utils-backdoor.html).
 
@@ -666,10 +701,10 @@ A curated directory of primary sources for cloud-focused threat research. Unlike
 
 ### Sections
 
-- **Vendor Research Teams**: Wiz Research, Unit 42, Google Threat Intelligence Group (GTIG), Microsoft Threat Intelligence, CrowdStrike Counter Adversary Ops, SentinelLabs, Datadog Security Labs, Sysdig Threat Research (TRT), Aqua Nautilus, Permiso Security, AWS Security Bulletins, Microsoft Security Response Center, IBM X-Force, Cisco Talos Intelligence, Proofpoint Threat Insight
-- **Annual Threat Reports**: Mandiant M-Trends, CrowdStrike Global Threat Report, Unit 42 Global Incident Response Report, Verizon DBIR, IBM X-Force Threat Intelligence Index, Microsoft Digital Defense Report, Datadog State of Cloud Security, Google Cloud Threat Horizons Report, CSA Top Threats to Cloud Computing, ENISA Threat Landscape, Sophos State of Ransomware
-- **Notable Cloud Incidents & Post-Mortems**: cross-links to `breach-timeline.html` plus primary sources for Capital One, Storm-0558, SolarWinds, LastPass, Scattered Spider / MGM, Snowflake / UNC5537, Uber, the Microsoft AI SAS token leak, Codecov, Okta Support System
-- **Supply Chain Attacks**: SLSA, OpenSSF, Sigstore, in-toto, NIST SSDF, the GitHub Advisory Database, OSV.dev, plus primary sources for XZ Utils, 3CX, MOVEit, Kaseya, tj-actions, Shai-Hulud and Log4Shell
+- **Vendor Research Teams**: Wiz Research, Unit 42, Google Threat Intelligence Group (GTIG), Microsoft Threat Intelligence, CrowdStrike Counter Adversary Ops, SentinelLabs, Datadog Security Labs, Sysdig Threat Research (TRT), Aqua Nautilus, Permiso Security, Google Cloud Security Blog, AWS Security Bulletins, Microsoft Security Response Center, IBM X-Force, Cisco Talos Intelligence, Proofpoint Threat Insight
+- **Annual Threat Reports**: Mandiant M-Trends, CrowdStrike Global Threat Report, Unit 42 Global Incident Response Report, Verizon DBIR, IBM X-Force Threat Intelligence Index, Microsoft Digital Defense Report, Red Canary Threat Detection Report, Datadog State of Cloud Security, Google Cloud Threat Horizons Report, CSA Top Threats to Cloud Computing, ENISA Threat Landscape, Sophos State of Ransomware
+- **Notable Cloud Incidents & Post-Mortems**: cross-links to `breach-timeline.html` plus primary sources for the Hugging Face agent intrusion, Storm-2949 / Entra ID SSPR, Vimeo / Anodot, Vercel / Context.ai, a suspected AI-assisted AWS compromise, Capital One, Storm-0558, SolarWinds, LastPass, Scattered Spider / MGM, Snowflake / UNC5537, Uber, the Microsoft AI SAS token leak, Codecov, Okta Support System, Salesloft Drift / UNC6395 and Oracle EBS / Cl0p, and the isotope¹³ supply-chain attack compendium
+- **Supply Chain Attacks**: SLSA, OpenSSF, Sigstore, in-toto, NIST SSDF, NIST C-SCRM, the GitHub Advisory Database, OSV.dev, Socket, Phylum / Veracode Threat Research, CISA ICT Supply Chain Risk Management, ENISA Threat Landscape for Supply Chain Attacks, Sonatype State of the Software Supply Chain, StepSecurity, GitGuardian State of Secrets Sprawl and CISA SBOM Resources, plus primary sources for Megalodon / GitHub Actions, Mini Shai-Hulud / TanStack, LiteLLM / PyPI, XZ Utils, 3CX, MOVEit, Kaseya, tj-actions, Shai-Hulud, Nx / s1ngularity and Log4Shell
 - **AI Threat Research**: MITRE ATLAS, Anthropic Threat Intelligence, OpenAI Threat Reports, GTIG AI Threat Tracker, the OWASP Top 10 for LLMs and for Agentic Applications, AI Incident Database
 - **IOC Feeds & Threat Intel Platforms**: AlienVault OTX, abuse.ch, VirusTotal, MISP, TheHive Project, Shodan, GreyNoise, Censys, CIRCL, Feodo Tracker, Spamhaus, IBM X-Force Exchange, OSINT Framework
 - **Attack Frameworks & Matrices**: the MITRE ATT&CK Cloud and Containers matrices, D3FEND, Microsoft Kubernetes Threat Matrix, OWASP Kubernetes Top Ten, Sigma Rules, Elastic Detection Rules
@@ -691,7 +726,10 @@ Edit `threat-research.html` directly. Each link is a standard `.resource-card` i
 - Dark mode: toggle plus `prefers-color-scheme` detection, persisted in `localStorage`.
 - Schema markup: NewsArticle, FAQPage, Organization, Event, CollectionPage.
 - Accessibility: semantic HTML5, ARIA labels, WCAG AA contrast in both themes.
-- Search + tag filtering on news and resources pages.
+- Search on the news and resources pages, plus source and tag filter buttons on the news page.
+- Slide decks: every how-to guide, every kill chain (a beginner deck and a technical deck) and most topic, career and year-in-review pages link a deck near the top, as a PDF or an editable Google Slides copy. Kill chain and topic decks also come as a PDF with speaker notes, served from `slides/`. The decks are licensed CC BY-NC 4.0.
+- Two reading levels for kill chains: a technical page in `breaches/` and a beginner page in `breaches/beginner/`, with a switch at the top of each.
+- Find on this page: a search field in the On this page box of the longer guides and above the chain on every kill chain page (`page-finder.js`, stamped by `tools/sync_page_finder.py`).
 
 ## 📁 Project Structure
 
@@ -765,7 +803,7 @@ csoh.org/
 │  ── Governance + AI ──
 ├── grc.html                    # Governance, Risk, Compliance: frameworks, policy-as-code
 ├── compliance-frameworks.html  # SOC 2, ISO 27001, PCI DSS, HIPAA, FedRAMP, CMMC, NIST CSF, GDPR
-├── ai-learning.html            # Using AI assistants to LEARN cloud security faster
+├── ai-learning.html            # Roadmap for cloud security people learning AI
 ├── ai-ml-security.html         # Securing AI workloads: OWASP LLM Top 10, agentic AI, ATLAS
 ├── mcp-security.html           # Securing the Model Context Protocol
 │
@@ -780,7 +818,7 @@ csoh.org/
 ├── learning-path.html          # Beginner→advanced roadmap (HowTo schema)
 ├── breaking-into-cloud-security.html # The realistic transition from IT support
 ├── what-breaking-into-cloud-security-really-takes.html # Session digest: the unvarnished version
-├── cloud-security-degree-programs.html # Academic paths and university programs (FAQ schema)
+├── cloud-security-degree-programs.html # Academic paths and university programs
 ├── cloud-security-certifications.html # CCSK / CCSP / AWS / Azure / GCP / CKS comparison
 ├── cloud-security-home-lab.html # Free-tier setups, budget guardrails, kill-switches
 ├── cloud-security-how-to.html  # How-to guides hub (guides in howto/)
@@ -798,7 +836,7 @@ csoh.org/
 ├── sessions.html               # Weekly Zoom session information
 ├── calendar.html               # Upcoming sessions, rendered from the Google Calendar feed (generated cards)
 ├── countdown.html              # Stand-alone countdown to the Friday session (not linked from the site)
-├── speakers.html               # Guest speaker archive
+├── speakers.html               # How the guest-speaker program works
 ├── present.html                # How to pitch a talk for a Friday session
 ├── community.html              # Community & Signal chat
 ├── mentorship.html             # Community mentorship program
@@ -849,6 +887,7 @@ csoh.org/
 ├── breaches/                   # 83 per-breach kill chain pages (Capital One, SolarWinds, etc.)
 │   └── beginner/               # Beginner versions of kill chains (breaches/beginner/): plain language, diagrams, every term defined
 ├── meetings/                   # 127 per-meeting recap pages (split from meetings.html)
+│   └── src/                    # One Markdown source (YYYY-MM-DD.md) per recap still in its pull request; not published
 ├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
 ├── homelab/                    # Deep command-line home-lab walkthroughs
 ├── howto/                      # 25 how-to guides: policy, query and SIEM detection languages
@@ -863,7 +902,7 @@ csoh.org/
 │                               #   for the page-view counter. Stamped by
 │                               #   tools/add_theme_script.py and gated in CI
 ├── chat-resources.js           # chat-resources.html-specific filtering/search
-├── meetings.js                 # meetings.html-specific index + filters + speaker filter
+├── meetings.js                 # meetings.html index: year and tag filters, full-text search
 ├── glossary.js                 # glossary.html-specific search/filter
 ├── card-finder.js              # search field + index above the cards (deck list, breach timeline)
 ├── page-finder.js              # "Find on this page" in long guides and kill chains
@@ -903,24 +942,59 @@ csoh.org/
 │
 │  ── Images ──
 ├── img/                        # Images and preview thumbnails
-│   ├── og/                     # 1200×630 social cards (+ breaches/, portfolio/, meetings/)
+│   ├── og/                     # 1200×630 social cards (+ breaches/, howto/, portfolio/, meetings/)
 │   ├── previews/               # Resource preview screenshots
 │   ├── thumbs/                 # 3:2 glyph tiles for the compact card grids
 │   ├── kevin-mitnick/          # Images for kevin-mitnick.html
 │   ├── news-banners/           # Per-source banner images for news.html
 │   ├── authors/                # Author / speaker photos
-│   ├── icons/                  # Favicons and PWA icons
+│   ├── icons/                  # The 192 and 512 px PWA icons named in manifest.json
 │   └── photos/                 # Miscellaneous site photography
 ├── chat-screenshots/           # Per-URL screenshots shown in chat-resources.html
 ├── email-screenshots/          # Newsletter screenshots referenced from community pages
 ├── favicon.png, banner.png, banner.webp, apple-touch-icon.png, apple-touch-icon-precomposed.png  # The five images kept at the repo root
 │
 ├── tools/                      # Automation and maintenance scripts (see table below)
+│   ├── decks/                  # Slide deck outlines (.deck files) and the record of which decks are published
+│   ├── og/                     # HTML templates the social-card and thumbnail generators render (never served)
+│   └── site_editor/            # Code for the local site editor that edit_site.py starts
 │
 ├── update_news.py              # News aggregation script (63 RSS feeds, runs every 3 hours)
 ├── update_sri.py               # Updates SRI hashes & cache-bust params across HTML files
 │
 ├── .github/workflows/          # 25 CI/CD workflows (see "How Automation Works" below)
+│   ├── check-broken-links.yml  # lychee link crawl: pull requests that touch HTML or Terraform, and weekly
+│   ├── check-conference-staleness.yml # Monthly check for "Next:" dates on conferences.html that have passed
+│   ├── check-meeting-staleness.yml # Weekly check that a new meeting recap is still arriving
+│   ├── check-mobile-layout.yml # Renders pages at phone width in a browser and fails on layout breaks
+│   ├── check-pagespeed.yml     # Weekly PageSpeed Insights row in seo-audits/SCORECARD.md
+│   ├── check-reading-list-staleness.yml # Monthly check for reading-list sources that stopped publishing
+│   ├── check-url-safety.yml    # URL safety scan on every pull request, and weekly
+│   ├── deploy-qa.yml           # Deploys the qa branch to qa.csoh.org
+│   ├── deploy.yml              # The production deploy: AWS, Azure and GCP, then the Cloudflare purge and live checks
+│   ├── lint.yml                # actionlint, ruff, yamllint, the workflow-secret audit, the dark-mode mirror check, tool self-tests
+│   ├── normalize-urls.yml      # Monthly URL clean-up, as a pull request for a person to merge
+│   ├── pr-preview.yml          # A preview URL for each pull request; daily watch for runs rejected at startup
+│   ├── promote-qa.yml          # Manual: fast-forwards main to the commit on qa
+│   ├── publish-recaps.yml      # Saturday pull request with the new meeting recaps from Zoom
+│   ├── rebuild-recaps.yml      # Re-renders that pull request when a recap's source file is edited
+│   ├── resource-suggestion-pr.yml # Turns a Resource Suggestion issue into a pull request
+│   ├── run-seo-audit.yml       # Weekly structural SEO audit: a report and a scorecard row
+│   ├── security-impact-review.yml # Security triage of pull requests from outside contributors
+│   ├── site-update-deploy.yml  # Housekeeping commits after a push to main (it publishes nothing itself)
+│   ├── update-calendar.yml     # Rebuilds calendar.html from the Google Calendar feed every 6 hours
+│   ├── update-counts.yml       # Recomputes the site's counts, weekly and when counted files change
+│   ├── update-news.yml         # Refreshes news.html and feed.xml from the RSS feeds every 3 hours
+│   ├── update-resources.yml    # Weekly pull request that adds resources to the category pages
+│   ├── validate-html.yml       # HTML validity plus the repo's own gates, on every pull request
+│   ├── weekly-docs-review.yml  # Weekly accuracy review that opens a pull request with its fixes
+│   └── QA_PIPELINE_README.md   # Guide to the QA pipeline (deploy-qa.yml and promote-qa.yml)
+├── .github/                    # The rest of the GitHub configuration
+│   ├── ISSUE_TEMPLATE/         # Issue forms: bug report, feature request, kill chain request, resource suggestion
+│   ├── actions/sticky-issue/   # Shared action that keeps one tracking issue per report, edited in place
+│   ├── CODEOWNERS              # Who is asked to review a pull request, by path
+│   ├── PULL_REQUEST_TEMPLATE.md # The description a new pull request opens with, to fill in
+│   └── dependabot.yml          # Weekly update pull requests for the pinned Actions and the Dockerfile base image
 │
 ├── seo-audits/                 # SEO audit reports + SCORECARD.md (excluded from deploy filters)
 ├── preview-mapping.json        # Metadata for resource previews
@@ -976,7 +1050,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 
 | Script | What it does | Docs |
 |---|---|---|
-| `submit_resource.py` | Interactive resource submission with URL validation + PR creation | [README](tools/SUBMIT_RESOURCE_README.md) |
+| `submit_resource.py` | Interactive resource submission: validates the URL, adds the card, commits on a new branch, and offers to push and print the link that opens the pull request | [README](tools/SUBMIT_RESOURCE_README.md) |
 | `submit_news_source.py` | Interactive news-source (RSS/Atom feed) submission | [README](tools/SUBMIT_NEWS_SOURCE_README.md) |
 | `submit_ctf.py` | Interactive cloud-CTF submission for `ctfs.html` | [README](tools/SUBMIT_CTF_README.md) |
 | `add_meeting.py` | Publish a new meeting recap (page + `meetings.html` entry + feeds) | [README](tools/ADD_MEETING_README.md) |
@@ -993,7 +1067,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 |---|---|---|
 | `sync_chrome.py` | Stamps one canonical nav, header buttons and footer onto every page. `--check` is a gate in CI | [README](tools/SYNC_CHROME_README.md) |
 | `sync_counts.py` | Recomputes every count on the site (JSON-LD `numberOfItems`, count markers, OG subtitles) from the real cards. `--check` reports drift and writes nothing; no workflow runs it, so run it yourself | [README](tools/SYNC_COUNTS_README.md) |
-| `crosslink_glossary.py` | Adds `id="term-…"` to glossary `<dt>`s and links every term mention inside `<dd>`s | [README](tools/CROSSLINK_GLOSSARY_README.md) |
+| `crosslink_glossary.py` | Adds `id="term-…"` to glossary `<dt>`s and links the other glossary terms a definition mentions, each at most once per sentence | [README](tools/CROSSLINK_GLOSSARY_README.md) |
 | `crosslink_pages.py` | Links the first occurrence of each glossary term across the rest of the site | [README](tools/CROSSLINK_PAGES_README.md) |
 | `sync_glossary_usage.py` | Lists, under each glossary entry, every page that links to it ("Used on N pages") | docstring |
 | `sync_breach_timeline_index.py` | Sorts the breach cards on `breach-timeline.html` by the date each attack was first reported, and renders the search field, industry buttons and kill chain index from them | docstring |
@@ -1008,9 +1082,9 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `sync_attack_maps.py` | Copies the attack map from each beginner kill chain onto its technical page, above the "Find on this page" field | docstring |
 | `card_finder.py` | Shared markup for a card finder (search field plus a year-grouped index of a page's cards), used by both index generators above; `card-finder.js` reads everything it needs from this markup | docstring |
 | `glossary_terms.py` | Shared headword parsing behind both cross-linkers, so there is one answer to "what strings link to this `<dt>`?" and no second copy to drift | docstring |
-| `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `check_all_site_urls.py`, `sync_chrome.py`, `sync_counts.py`, `sync_glossary_usage.py`, `sync_attack_maps.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
-| `jsonld_safe.py` | Writes JSON so it is safe inside `<script type="application/ld+json">`: every `<` becomes the escape `\u003c`, so text that reached a title cannot close the script element or open a comment. Every tool that writes a JSON-LD block uses it | docstring |
-| `commit_markers.py` | Finds a CI-skip marker in text that is about to become a commit message. The three submit tools import it and refuse a name that holds one, because GitHub runs no workflow for such a commit and nothing reports it | docstring |
+| `site_pages.py` | The one list of the site's HTML pages, imported by tools that mean "every page" (`check_csp.py`, `check_svg_dimensions.py`, `check_all_site_urls.py`, `sync_chrome.py`, `sync_counts.py`, `sync_glossary_usage.py`, `sync_attack_maps.py`, `run_seo_audit.py`, `docs_review.py`, `wrap_img_webp.py`). It asks git for every `.html` file outside `tools/`, so a new page directory is covered without being listed anywhere | docstring |
+| `jsonld_safe.py` | Writes JSON so it is safe inside `<script type="application/ld+json">`: every `<` becomes the escape `\u003c`, so text that reached a title cannot close the script element or open a comment. Every tool in `tools/` that writes a JSON-LD block uses it; `update_news.py` applies the same escape in its own code | docstring |
+| `commit_markers.py` | Finds a CI-skip marker in text that is about to become a commit message. The three submit tools import it and refuse a name that holds one, and `resource_issue_to_card.py` declines a suggestion whose name holds one, because GitHub runs no workflow for such a commit and nothing reports it | docstring |
 | `local_server.py` | A throwaway static file server on 127.0.0.1, started by the tools that drive a browser (`check_mobile_layout.py` and the image generators) | docstring |
 | `inject_meeting_topic_links.py` | Injects contextual topic-page links into recap bodies | [README](tools/INJECT_MEETING_TOPIC_LINKS_README.md) |
 | `inject_session_blocks.py` | Stamps a "From the Friday sessions" block onto topic pages | [README](tools/INJECT_SESSION_BLOCKS_README.md) |
@@ -1028,17 +1102,17 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 
 | Script | What it does | Docs |
 |---|---|---|
-| `build_search_index.py` | Builds `search-index.json` (one entry per `<section id>` + glossary term) | docstring |
-| `stamp_card_ids.py` | Stamps a deep-link `id` on every resource card, so a search result lands on the card and not at the top of its category page | docstring |
+| `build_search_index.py` | Builds `search-index.json` (one entry per `<section id>`, glossary term and resource card) and `resources-index.json`, the rows the search box on `resources.html` filters | docstring |
+| `stamp_card_ids.py` | Stamps a deep-link `id` on every resource card, so a search result lands on the card and not at the top of its category page. Run it after adding a card by hand: `--check` is a gate in CI | docstring |
 | `stamp_code_langs.py` | Stamps `data-lang` on every `<div class="code-block"><pre>` block, which drives the language label (rendered from CSS, so it survives JavaScript being off) and the syntax highlighting in `main.js` | docstring |
 | `build_meetings_search_index.py` | Builds `meetings-search-index.json` over full recap text | docstring |
 | `generate_recaps_rss.py` | Builds `recaps.xml`, the meeting-recap RSS feed | docstring |
-| `generate_og_images.py` | 1200×630 social cards for top-level pages | docstring |
+| `generate_og_images.py` | 1200×630 social cards for every page in its `PAGES` list: the top-level pages and the pages in `breaches/`, `howto/` and `portfolio/` | docstring |
 | `generate_meeting_og_images.py` | 1200×630 social cards for meeting recaps | [README](tools/GENERATE_MEETING_OG_IMAGES_README.md) |
 | `generate_thumbnails.py` | 3:2 glyph tiles for the compact card grids (`img/thumbs/`) | docstring |
 | `generate_news_banners.py` | Banner images for news sources | docstring |
 | `generate_preview.py` | Screenshot previews for resource cards | [README](tools/GENERATE_PREVIEW_README.md) |
-| `generate_webp.py` | `.webp` siblings for every raster image | docstring |
+| `generate_webp.py` | `.webp` siblings for the JPEG and PNG images in its default image directories, or in the directories named on the command line. `--only-existing` refreshes the siblings that are already committed and creates none | docstring |
 | `wrap_img_webp.py` | Wraps `<img>` in `<picture>` with a WebP `<source>` | docstring |
 
 **Slide decks and editorial passes**
@@ -1056,7 +1130,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 
 | Script | What it does | Docs |
 |---|---|---|
-| `check_all_site_urls.py` | Site-wide URL safety scan (phishing patterns, suspicious TLDs, shorteners) | [README](tools/CHECK_URL_SAFETY_README.md) |
+| `check_all_site_urls.py` | Site-wide URL safety scan. Fails on an unsafe link (a blocklisted destination, a scheme other than http(s), an unreadable address) and reports shorteners, suspicious TLDs and phishing-style patterns without failing | [README](tools/CHECK_URL_SAFETY_README.md) |
 | `check_url_safety.py` | The single-URL validator `check_all_site_urls.py` is built on | [README](tools/CHECK_URL_SAFETY_README.md) |
 | `check_jsonld.py` | Every JSON-LD block must be valid JSON, and every breadcrumb trail must end at its own page and name the same pages as the visible breadcrumb | docstring |
 | `check_csp.py` | Nothing in a page that production's Content-Security-Policy would drop: inline script or style, `style=` and `on*=` attributes, `javascript:` URLs, and sources the policy does not list. Reads the policy from `nginx-security-headers.conf` | docstring |
@@ -1068,7 +1142,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `check_faq_jsonld_parity.py` | FAQPage answers and glossary DefinedTerm names and descriptions must match the visible text they copy, word for word, and every visible glossary term must have a DefinedTerm. The JSON-LD copy is the text a search engine shows, so a correction made only to the visible text never reaches search results. `--fix` regenerates every copy from its page; `--check` for CI. Self-tests before reporting | docstring |
 | `check_news_banners.py` | Every news source has an on-disk banner image | docstring |
 | `check_news_dates.py` | No publish date in `news.html` or `feed.xml` lies in the future. A future date taken from a feed pins its card to the top slot and re-stamps itself on every news run; `update_news.py` clamps these at ingest, and this gate covers hand edits and restored backups | docstring |
-| `check_private_invites.py` | No private join link (Signal group or contact links, private Telegram and WhatsApp invites) in anything published. Public Discord invites and public `t.me/<name>` channels are allowed. Runs in `validate-html.yml` and both deploy workflows | docstring |
+| `check_private_invites.py` | No private join link (Signal group or contact links, private Telegram and WhatsApp invites, Zoom join links) in anything published. Public Discord invites and public `t.me/<name>` channels are allowed. Runs in `validate-html.yml` and both deploy workflows | docstring |
 | `add_theme_script.py` | Stamps the deferred `theme.js` tag into every page's `<head>`, above the stylesheet and ahead of every other script. A page that misses it ignores a visitor's stored theme and their Do Not Track or Global Privacy Control signal. `--check` for CI also fails a page that loads the analytics counter without `theme.js` ahead of it, or that hides the nav behind scripts without linking `noscript.css` | docstring |
 | `sync_dark_branch.py` | Keeps `style.css`'s two dark branches in step: the `[data-theme="dark"]` toggle branch and the `prefers-color-scheme` system branch, which is what a dark-OS visitor renders through before `main.js` runs (and permanently, with JS off). `--check` for CI | docstring |
 | `check_mobile_layout.py` | Mobile layout regression check | docstring |
@@ -1078,7 +1152,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `check_pagespeed.py` | Google PageSpeed Insights, mobile and desktop. Writes a scorecard row | [README](tools/CHECK_PAGESPEED_README.md) |
 | `check_lighthouse.py` | Lighthouse SEO / a11y / perf threshold check | [README](tools/CHECK_LIGHTHOUSE_README.md) |
 | `check_edge_headers.py` | Asserts the live security headers match `rules.tf`. The Cloudflare ruleset ignores changes to its rules after creation, so Terraform cannot catch drift | [README](tools/CHECK_EDGE_HEADERS_README.md) |
-| `check_robots_parity.py` | Asserts the live `robots.txt` matches the repo, catching an edge-injected managed `robots.txt` | [README](tools/CHECK_ROBOTS_PARITY_README.md) |
+| `check_robots_parity.py` | Asserts the live `robots.txt` matches the repo, catching an edge-injected managed `robots.txt`. The last job of the deploy runs it against the edge and each origin | [README](tools/CHECK_ROBOTS_PARITY_README.md) |
 | `check_reading_list_staleness.py` | Flags reading-list sources that stopped publishing | [README](tools/CHECK_READING_LIST_STALENESS_README.md) |
 | `check_meeting_staleness.py` | Flags a stalled meeting-recap cadence | docstring |
 | `check_conference_staleness.py` | Flags conference "Next:" dates that have gone stale | docstring |
@@ -1092,9 +1166,9 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `prepare_s3_sync.py` | Before `aws s3 sync`, rewinds the mtime of each staged file whose MD5 matches the object's ETag, so unchanged files are not re-uploaded. A same-size edit still uploads. Refuses a `dist/` that is far smaller than the bucket, because the HTML pass deletes missing keys |
 | `site-publish.filter` | The rsync filter `stage_site.sh` applies: the one definition of which files are public. It is a deny-list, so anything no rule names is published |
 | `url_resolution_cache.json` | CI-seeded redirect cache for `normalize_urls.py` (never commit a local copy) |
-| `removed_resources.json` | Resources taken out of the catalog on purpose, each with its reason. `vet_new_resources.py` drops a new card that matches an entry, and the weekly refresh reads the list before it proposes anything. Add an entry when you remove a card for good |
+| `removed_resources.json` | Resources taken out of the catalog on purpose, each with its reason. `vet_new_resources.py` drops a new card that matches an entry, `resource_issue_to_card.py` declines a suggestion that matches one, and the weekly refresh reads the list before it proposes anything. Add an entry when you remove a card for good |
 | `awesome-list-submissions.md` | Tracking notes for awesome-list outreach |
-| `rotate_secrets.py` | Inventories, audits, and rolls the short tail of long-lived credentials that cannot federate. Everything else in the deploy path is OIDC or App tokens that expire in ~1h; this tail is the part with no forcing function, because nothing breaks and nothing warns as those tokens age | docstring |
+| `rotate_secrets.py` | Inventories, audits, and rolls the short tail of long-lived credentials that cannot federate. Everything else in the deploy path is OIDC or App tokens that expire in ~1h; this tail is the part with no forcing function, because nothing breaks and nothing warns as those tokens age. Guide: [tools/ROTATE_SECRETS_README.md](tools/ROTATE_SECRETS_README.md) |
 
 ## 🛠️ Managing Content
 
@@ -1102,6 +1176,9 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 
 **Fastest option:** Run `python3 tools/submit_resource.py` to add a resource interactively.
 **Script guide:** [tools/SUBMIT_RESOURCE_README.md](tools/SUBMIT_RESOURCE_README.md). The full contribution guide is [CONTRIBUTING_RESOURCES.md](CONTRIBUTING_RESOURCES.md).
+**Without cloning the repo:** open a new issue and pick the Resource Suggestion form. `resource-suggestion-pr.yml` builds the card from your answers with `tools/resource_issue_to_card.py` and opens a pull request for a maintainer to review. When it cannot build a card (the category is "Not sure", the link does not load, or the resource is already listed, for example), it comments on the issue with the reason and opens no pull request. See [CONTRIBUTING_RESOURCES.md, The form route](CONTRIBUTING_RESOURCES.md#the-form-route).
+
+To add the card by hand:
 
 1. **Open the page for the resource's category** in your editor: `resources-ctf-challenges.html`, `resources-labs-training.html`, `resources-security-tools.html`, `resources-certifications.html`, `resources-ai-security.html`, `resources-job-search.html`, `resources-newsletters.html` or `resources-github-projects.html`. `resources.html` is a generated hub and holds no resource cards
 2. **Find the card grid**, `<div class="resource-grid">`
@@ -1120,7 +1197,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 </a>
 ```
 
-**Counts and ids:** leave them alone. `tools/sync_counts.py` recalculates every count from the cards, and `tools/stamp_card_ids.py` gives the new card the `id` that site search links to.
+**Counts and ids:** leave the counts alone. `tools/sync_counts.py` recalculates every count from the cards, and `update-counts.yml` runs it after the merge. Do not write the card's `id` by hand either: run `python3 tools/stamp_card_ids.py` before you push. It gives the new card the `id` that site search links to, and `validate-html.yml` fails a pull request that holds a card without one.
 
 **Preview images:** leave the `<img>` out. After the pull request is merged, the housekeeping workflow captures a screenshot, records it in `preview-mapping.json` and adds the image to the card.
 
@@ -1148,7 +1225,7 @@ To **add a new news source**, either:
    - Topic tags
    - Video/presentation link
 
-   Housekeeping then regenerates the `VideoObject` schema and carries the recording link onto that session's recap.
+   Housekeeping then regenerates the `VideoObject` schema and carries the recording link onto that session's recap. When the session already has a recap page in `meetings/`, also run `python3 tools/sync_recap_videos.py` before you push: `validate-html.yml` runs its `--check` and fails a pull request whose recap is out of step with the card.
 
 ### Adding a New Meeting Recap
 
@@ -1156,13 +1233,24 @@ Meeting recaps are one page each under `meetings/`, with a card on `meetings.htm
 
 - **One recap from a saved note:** `python3 tools/add_meeting.py path/to/note` writes the recap page `meetings/YYYY-MM-DD.html` and adds its card to `meetings.html`. The note can be an Apple Notes HTML export, Markdown or plain text. When the note has to be written from the recording, `python3 tools/fetch_zoom_transcript.py` pulls the VTT transcript from the Zoom cloud recording. See [tools/ADD_MEETING_README.md](tools/ADD_MEETING_README.md) and [tools/FETCH_ZOOM_TRANSCRIPT_README.md](tools/FETCH_ZOOM_TRANSCRIPT_README.md).
 - **Bulk backfill from Zoom AI Companion summaries:** `python3 tools/backfill_zoom_summaries.py` imports every AI Companion summary on the account in one pass. See [tools/BACKFILL_ZOOM_SUMMARIES_README.md](tools/BACKFILL_ZOOM_SUMMARIES_README.md).
-- **Editing a recap that is still in its pull request:** each new recap has a source file, `meetings/src/YYYY-MM-DD.md`, holding its headline, tags, quick recap and topics. The pull request links to it. Edit that file and save: `rebuild-recaps.yml` renders the page, the card, the feed, the search index and the social card from it and pushes one commit to the pull request. Locally, `python3 tools/rebuild_recaps.py` does the same. Do not edit the generated HTML. See [tools/REBUILD_RECAPS_README.md](tools/REBUILD_RECAPS_README.md).
+- **Editing a recap that is still in its pull request:** each new recap has a source file, `meetings/src/YYYY-MM-DD.md`, holding its headline, tags, quick recap and topics. The pull request links to it. Edit that file and save: `rebuild-recaps.yml` renders the page, the card, the feed, the search index and the social card from it and pushes one commit to the pull request. Locally, `python3 tools/rebuild_recaps.py --og` does the same; leave out `--og` to skip the social card, which needs Playwright. Run it with Python 3.13 or later. Do not edit the generated HTML. See [tools/REBUILD_RECAPS_README.md](tools/REBUILD_RECAPS_README.md).
 
 The two Zoom tools require Zoom Server-to-Server OAuth credentials in a local `.env` (the variable names are in the READMEs linked above).
 
 ### Adding a New CTF
 
 Run `python3 tools/submit_ctf.py` to add a challenge to `ctfs.html` interactively. See [tools/SUBMIT_CTF_README.md](tools/SUBMIT_CTF_README.md) for the script, or [CONTRIBUTING_CTFS.md](CONTRIBUTING_CTFS.md) for the full contribution guide.
+
+### Adding a Breach Kill Chain
+
+A kill chain is one page under `breaches/` plus a card on `breach-timeline.html`. [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md) is the full guide: what counts as a good source, how the page is laid out, and how it is registered. In outline:
+
+1. Copy the newest page in `breaches/` and rewrite its content
+2. Add the chain's card to `breach-timeline.html` with its `data-reported` date, then run `python3 tools/sync_breach_timeline_index.py`, which sorts the cards and rebuilds the index above them
+3. Run `python3 tools/register_kill_chain.py --fix`, which writes the timeline's `ItemList` entry, the previous and next links and the sitemap entry. Then run `python3 tools/register_kill_chain.py --check`, which lists anything the chain still lacks
+4. Run `python3 tools/sync_chrome.py` and open a pull request
+
+To nominate an incident without writing the page, open a new issue and pick the New Kill Chain Request form.
 
 ### Adding a Glossary Term
 
@@ -1187,11 +1275,15 @@ The homepage opens with three doors and the next-session strip. There is no reso
 - The stat strip. Its resource and deck counts sit in count markers owned by `tools/sync_counts.py`; the attendance and community figures are typed by hand
 - The community, testimonials and about sections below it
 
+### Fixing Words on an Existing Page
+
+Run `python3 tools/edit_site.py` to open the site in your browser with an **Edit** button. Click any text that comes from a page file, change it and save. Saved edits go to a separate checkout (`../csoh-edits`, on the branch `site-edits`) and never to the live site. The repo's gates run after each save, and **Push** opens one pull request holding every saved edit. The editor changes words only: it adds no links, formatting, images or pages. Text that a tool writes (the menu and footer, counts, deck links, everything on `news.html`) cannot be edited there, and the editor names the tool that owns it. Push needs `git` and `gh` on the PATH, with `gh` signed in. See [tools/EDIT_SITE_README.md](tools/EDIT_SITE_README.md).
+
 ## 🤖 How Automation Works
 
 This site uses **GitHub Actions workflows** to automate all major site updates. Every workflow file is commented line by line. They double as the teaching material behind [github-actions.html](https://csoh.org/github-actions.html), so read them if you want the full story.
 
-The table below covers 19 of the <!--count:workflows-->25<!--/count-->. The six not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `rebuild-recaps` (re-renders that PR when a recap's source file is edited), `weekly-docs-review` (rotating accuracy review that opens a PR with its fixes, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->25<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC.
+The table below covers 19 of the <!--count:workflows-->25<!--/count-->. The six not listed here are `check-mobile-layout` (Playwright mobile-layout gate, Mon 07:20), `publish-recaps` (Zoom recap PR, Sat 15:00), `rebuild-recaps` (re-renders that PR when a recap's source file is edited), `weekly-docs-review` (rotating accuracy review that opens a PR with its fixes, Mon 15:00), and the two QA-pipeline workflows `deploy-qa` and `promote-qa`. For all <!--count:workflows-->25<!--/count--> in one table see [DEVELOPMENT.md, Workflows at a Glance](DEVELOPMENT.md#workflows-at-a-glance); for the QA pipeline see [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md). Times are UTC. The mobile-layout check, the recap workflows and the documentation review each have a subsection further down, and the QA pipeline is under [QA Staging Site](#qa-staging-site).
 
 **Content automation (writes to the site)**
 
@@ -1210,17 +1302,17 @@ The table below covers 19 of the <!--count:workflows-->25<!--/count-->. The six 
 | Workflow | When | What it does |
 |---|---|---|
 | [`deploy.yml`](.github/workflows/deploy.yml) | push to `main` on site files | Builds from one commit, publishes active/active to AWS + GCP + Azure behind Cloudflare, keyless OIDC per cloud |
-| [`pr-preview.yml`](.github/workflows/pr-preview.yml) | PR opened or updated from a branch in this repo (not forks); approval, changes requested or close; daily sweep | Builds the PR head into its own preview URL on the `csoh-site-preview` Cloud Run service and posts the link as a PR comment; removes it on approval, changes requested or close. Preview images never go to the production image repository. The daily run also carries the `watch-startup` job, which is not about previews: it reports workflow runs that GitHub rejected at startup (see below) |
+| [`pr-preview.yml`](.github/workflows/pr-preview.yml) | PR opened or updated from a branch in this repo (not forks, and not PRs opened by a bot); approval, changes requested or close; daily sweep | Builds the PR head into its own preview URL on the `csoh-site-preview` Cloud Run service and posts the link as a PR comment; removes it on approval, changes requested or close. Preview images never go to the production image repository. The daily run also carries the `watch-startup` job, which is not about previews: it reports workflow runs that GitHub rejected at startup (see below) |
 
 **PR quality gates**
 
 | Workflow | When | Blocks the PR? |
 |---|---|---|
-| [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | Yes. Six jobs: `actionlint`, `ruff`, `yamllint`, the workflow-secret audit, the dark-mode mirror check, and the self-tests of the tools that handle text from outside the repository |
-| [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Yes, with a PR comment. W3C HTML5 validator plus the repo gates listed in the workflow file |
-| [`check-url-safety.yml`](.github/workflows/check-url-safety.yml) | every PR (the scan runs when HTML changed); Mon 06:30 | Yes: phishing patterns, suspicious TLDs, shortener domains |
+| [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | Yes. Six jobs: `actionlint`, `ruff`, `yamllint`, the workflow-secret audit, the dark-mode mirror check, and the self-tests of the tools the job lists, mostly the ones that handle text from outside the repository |
+| [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Yes, with a PR comment. The W3C's HTML checker (the Nu Html Checker, run from a version-pinned jar whose checksum is verified) plus the repo gates listed in the workflow file |
+| [`check-url-safety.yml`](.github/workflows/check-url-safety.yml) | every PR (the scan runs when HTML changed); Mon 06:30 | Yes. It fails on an unsafe link: a destination on the blocklist (redirects are followed first), a scheme other than http(s), or an address that cannot be read. Shortener domains, lookalike hostnames, throwaway TLDs and raw-IP hosts are listed in the report and do not fail the check |
 | [`check-broken-links.yml`](.github/workflows/check-broken-links.yml) | PRs that touch `**.html` or `**.tf`, and Mon 06:00 | No. lychee crawl; findings go to the weekly tracking issue and nothing is posted on the PR |
-| [`security-impact-review.yml`](.github/workflows/security-impact-review.yml) | PRs from anyone who is not the repo owner or `csoh-ci` | No. Deterministic triage via [`tools/pr_security_triage.py`](tools/pr_security_triage.py) sets the verdict, an advisory review layer cannot change it, and both are posted as one PR comment. The run goes red, but it is not a required check |
+| [`security-impact-review.yml`](.github/workflows/security-impact-review.yml) | PRs from anyone who is not the repo owner or `csoh-ci`; manual by PR number | No. Deterministic triage via [`tools/pr_security_triage.py`](tools/pr_security_triage.py) sets the verdict, an advisory review layer cannot change it, and both are posted as one PR comment. The run goes red, but it is not a required check |
 
 **Periodic audits (report-only, never edit the site)**
 
@@ -1244,7 +1336,7 @@ The table below covers 19 of the <!--count:workflows-->25<!--/count-->. The six 
   change waits for the next unrelated commit.
 - `style.css`, `search.css`, `breach-timeline.css`, `noscript.css`, `countdown.css`
 - `main.js`, `theme.js`, `chat-resources.js`, `meetings.js`, `glossary.js`, `card-finder.js`, `page-finder.js`, `404.js`, `resources-hub.js`, `search-init.js`, `countdown.js`
-- `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, `slides/**`, `chat-screenshots/**`, `img/**`
+- `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, `chat-screenshots/**`, `img/**`
 - `update_sri.py`, `csoh.ics`, `tools/sync_next_session.py`
 - Manual trigger via the GitHub Actions tab
 
@@ -1265,7 +1357,7 @@ costs a change that never goes live.
 - Refreshes `<lastmod>` dates in `sitemap.xml` from git history (using `update_sitemap.py`)
 - Checks that every news source has an on-disk banner image (using `check_news_banners.py`)
 - Generates preview images for new cards on the card pages (using `generate_preview.py`)
-- Optimizes generated images, generates their WebP siblings, and makes each card's image follow `preview-mapping.json`, adding the image to a card that has none
+- Optimizes generated images, generates their WebP siblings, and makes each card's image follow `preview-mapping.json`, adding the image to a card that has none. It then wraps each card image that has a WebP sibling in `<picture>` (using `wrap_img_webp.py`)
 - Each step that mutates files commits the change back to `main` with a CI-skip marker, so the next workflow run sees fresh state
 
 **Why this is separate from the deploy:** these housekeeping commits carry a CI-skip marker, so they do NOT trigger `deploy.yml` (that would loop). `deploy.yml` runs independently from the original content push that started this workflow; the housekeeping commits land in `main` and ship with the next deploy. Splitting them keeps each workflow's responsibility narrow. New preview images are the one exception, because the deploy cannot regenerate them: when housekeeping pushes previews, its `redeploy-for-previews` job starts `deploy.yml`.
@@ -1274,10 +1366,10 @@ costs a change that never goes live.
 can so that nothing is lost.** Both start on the same push, in different
 concurrency groups. Housekeeping then commits with a CI-skip marker, so anything
 it generated missed the publish that triggered it. The deploy therefore derives
-what it can for itself: its build re-stamps SRI, regenerates the meetings search
-index and the presentations `VideoObject` schema, and stamps the next session
-date before staging, so `dist/` is self-consistent whichever workflow finishes
-first. `update_sitemap.py` is deliberately **not** run in the deploy: it reads
+what it can for itself: its build re-stamps SRI, rebuilds both search indexes,
+regenerates the presentations `VideoObject` schema and the recap recording
+links, and stamps the next session date before staging, so `dist/` is
+self-consistent whichever workflow finishes first. `update_sitemap.py` is deliberately **not** run in the deploy: it reads
 commit dates from `git log`, and on the deploy's shallow checkout every path
 would resolve to the same commit and every date would come back identical, a
 plausible wrong answer and not an error. It stays in housekeeping, where the
@@ -1289,14 +1381,14 @@ clone is already deep, and its output ships with the next deploy.
 
 **Workflow file:** `.github/workflows/normalize-urls.yml`
 
-In addition to the URL normalization that housekeeping runs after every push, a **standalone monthly workflow** performs a deeper pass across all HTML files:
+Housekeeping runs the URL normalization on each push that changes site files and commits the result straight to `main`. A **standalone monthly workflow** runs the same script and opens a pull request instead. Both read the pages at the repository root only; links on pages in subdirectories such as `breaches/` and `meetings/` are not normalized:
 
 - **Schedule:** Monthly on the 1st at 08:00 UTC (also available via manual trigger)
 - **What it does:**
   - Checks URL safety first, and stops if unsafe URLs are found
   - Strips tracking parameters (`utm_*`, `fbclid`, `gclid`, `msclkid`, etc.)
   - Upgrades HTTP links to HTTPS
-  - Resolves redirecting URLs to their final destinations
+  - Rewrites a link that redirects permanently (301 or 308) to the address it ends on
 - **Output:** Creates a PR with a detailed report of all changes, left un-approved for a human to review and merge
 
 **Full docs:** See [tools/UPDATE_SRI_README.md](tools/UPDATE_SRI_README.md), [tools/GENERATE_PREVIEW_README.md](tools/GENERATE_PREVIEW_README.md), [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md), and [tools/CHECK_URL_SAFETY_README.md](tools/CHECK_URL_SAFETY_README.md)
@@ -1310,6 +1402,7 @@ Builds the site from one commit, then publishes it active/active to three cloud 
 **Triggers on pushes to `main` when these files change:** everything that is
 published, plus what the build reads:
 - The pages and assets `site-update-deploy.yml` watches (`**.html`, CSS, JS, `resources-index.json`, `glossary-usage.json`, `vendor/**`, `fonts/**`, images, screenshots, `csoh.ics`)
+- `slides/**`, the deck PDFs. Housekeeping does not watch them, because none of its steps acts on a PDF
 - `feed.xml`, `recaps.xml`, `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json`, `security.txt`, `.well-known/**`
 - `meetings-search-index.json`, `preview-mapping.json`, `email-screenshots/**`, and `search-synonyms.json` (a build *input* to the search index and not a published file, but an edit to it still has to reach production)
 - The five images that live at the repo root and not under `img/`: `favicon.png`, `banner.png`, `banner.webp`, `apple-touch-icon.png`, `apple-touch-icon-precomposed.png`. `img/**` does not reach them, so they are listed by name
@@ -1324,11 +1417,11 @@ the reason it needs to ship.
 **What it does: validate, build, fan out, then verify:**
 - **validate** and **build** run side by side. The publish jobs wait for both, so a
   bad commit still fails before anything is published, and the gate's runtime overlaps the staging.
-- **build:** stamps the next session date, regenerates the search index, re-stamps SRI, and runs `tools/stage_site.sh` to produce `dist/` (the public file set, as `tools/site-publish.filter` defines it), uploaded as an artifact with `include-hidden-files: true`. **Only AWS and Azure consume that artifact.** GCP builds its container from a fresh checkout instead. The Dockerfile's first stage runs the same `tools/stage_site.sh`, so one filter decides what is public on all three origins.
+- **build:** stamps the next session date, rebuilds both search indexes, regenerates the presentations schema and the recap recording links, re-stamps SRI, and runs `tools/stage_site.sh` to produce `dist/` (the public file set, as `tools/site-publish.filter` defines it), uploaded as an artifact with `include-hidden-files: true`. **Only AWS and Azure consume that artifact.** GCP builds its container from a fresh checkout instead. The Dockerfile's first stage runs the same `tools/stage_site.sh`, so one filter decides what is public on all three origins.
 - **publish-aws:** assumes an IAM role via OIDC, skips objects whose MD5 already matches the S3 ETag (`tools/prepare_s3_sync.py`), then `aws s3 sync --delete` to the private bucket, and invalidates CloudFront. Assets still upload before HTML.
 - **publish-azure:** logs in via an Entra federated credential (OIDC), `az storage blob sync` into the `$web` static-website container.
-- **publish-gcp:** builds the `Dockerfile` (a digest-pinned nginx alpine-slim image + `apk upgrade`), Trivy-scans (fails on fixable HIGH/CRITICAL), pushes the image to Artifact Registry, and deploys a Cloud Run revision pinned to the image digest. The scan runs **before** the push and the deploy, so a failing image is never published. Auth is Workload Identity Federation, with no stored key.
-- **purge-cloudflare:** runs only after all three origins are updated, clears the edge cache, then asserts the live site back against the repo. It re-derives every versioned asset's SRI hash from what the edge actually serves, runs [`tools/check_edge_headers.py`](tools/check_edge_headers.py) to compare the security headers against `infra/terraform/cloudflare/rules.tf`, and checks the live `robots.txt` against the repo. Any mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` cleanly and ship nothing.
+- **publish-gcp:** builds the `Dockerfile` (a digest-pinned nginx alpine-slim image + `apk upgrade`), Trivy-scans (fails on fixable HIGH/CRITICAL), pushes the image to Artifact Registry, and deploys a Cloud Run revision pinned to the image digest. The scan runs **before** the push and the deploy, so a failing image is never published. When the commit's image is already in Artifact Registry (a commit promoted from QA, or a re-run), the job pulls that image, scans it and deploys it without building again. Auth is Workload Identity Federation, with no stored key.
+- **purge-cloudflare:** runs only after all three origins are updated, clears the edge cache, then asserts the live site back against the repo. It re-derives every versioned asset's SRI hash from what the edge and each of the three origins serve, runs [`tools/check_edge_headers.py`](tools/check_edge_headers.py) to compare the security headers at the edge and at the CloudFront origin against `infra/terraform/cloudflare/rules.tf`, and checks the `robots.txt` served by the edge and by each origin against the repo ([`tools/check_robots_parity.py`](tools/check_robots_parity.py)). Any mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` cleanly and ship nothing.
 
 Every cloud uses **keyless OIDC**: there are no long-lived cloud credentials in the repo, and each cloud's trust is pinned to an exact `sub` claim naming a GitHub environment, so a job without `environment: production` cannot authenticate at all. Non-secret resource IDs come from repo Variables (see [infra/README.md](infra/README.md)).
 
@@ -1372,7 +1465,7 @@ Four things here are deliberate and look like mistakes:
 hostname is publicly reachable exactly as production's is. Access is not a
 secrecy boundary, so do not stage anything there that would harm you if read early.
 
-**Full docs**, including the ten Cloudflare token permission groups and the
+**Full docs**, including the Cloudflare token permission groups and the
 registry race between the two deploy workflows:
 [.github/workflows/QA_PIPELINE_README.md](.github/workflows/QA_PIPELINE_README.md).
 
@@ -1384,7 +1477,7 @@ Workflows authenticate to GitHub via a **GitHub App** (`csoh-ci`) that mints sho
 
 ### Weekly SEO Monitoring Workflows
 
-Two complementary workflows run every Monday around 14:00 UTC to keep `seo-audits/SCORECARD.md` current without manual cadence. Both follow the same csoh-ci App + `CSOH_PAT` pattern as `update-news.yml`: PR-based update, auto-approved, auto-merged. The deploy and site-housekeeping workflows have path filters that do not match `seo-audits/`, so SCORECARD-only changes don't trigger a redeploy. Both file a tracking issue (label `regression`) if the overall score dropped vs the previous row.
+Two complementary workflows run every Monday around 14:00 UTC to keep `seo-audits/SCORECARD.md` current without manual cadence. Both follow the same csoh-ci App + `CSOH_PAT` pattern as `update-news.yml`: PR-based update, auto-approved, auto-merged. The deploy and site-housekeeping workflows have path filters that do not match `seo-audits/`, so SCORECARD-only changes don't trigger a redeploy. Both file a tracking issue (label `regression`) when the new row is worse than the previous one. For PageSpeed that is any drop in Accessibility, Best Practices or SEO, or a Performance drop of 10 points or more that lands below 75. For the structural audit it is an overall score down by 2 points or more, or a higher number of critical issues.
 
 **`check-pagespeed.yml`, Mondays 14:00 UTC**
 
@@ -1410,7 +1503,7 @@ Once a month, `tools/check_reading_list_staleness.py` walks every podcast / blog
 
 Same shape, different content, and neither one edits the site either. Each opens or refreshes exactly one sticky issue:
 
-- **`check-meeting-staleness.yml`** (Mondays 15:00 UTC) runs `tools/check_meeting_staleness.py` and files an issue labeled `meeting-staleness` when the newest recap on `meetings.html` is older than the expected weekly cadence. It catches an ingest that quietly stopped working, which no other check would notice.
+- **`check-meeting-staleness.yml`** (Mondays 15:00 UTC) runs `tools/check_meeting_staleness.py` and files an issue labeled `meeting-staleness` when the newest recap page in `meetings/` is more than 14 days old, which is two missed Fridays. It catches an ingest that quietly stopped working, which no other check would notice.
 - **`check-conference-staleness.yml`** (1st of the month, 14:00 UTC) runs `tools/check_conference_staleness.py` over the "Next:" dates on `conferences.html` and files an issue labeled `conference-staleness` for any that have passed. Conference dates rot in place: the link still resolves, so lychee stays quiet, but the page is advertising an event that already happened. It also scans the *visible text* of cards marked `ongoing` or `TBA`, whose `data-next-date` is deliberately never compared against today, so a past date in the visible text is still caught.
 
 Both are deliberately `paths:`-filtered so that editing the content they watch does *not* re-trigger them. Only the script and the workflow file do.
@@ -1418,6 +1511,43 @@ Both are deliberately `paths:`-filtered so that editing the content they watch d
 ### Workflow runs rejected at startup
 
 GitHub can refuse a workflow before any job starts, for example when an Actions policy does not allow its trigger. The run ends as `startup_failure` with no jobs, no log and no comment, so the workflow cannot report it. The `watch-startup` job in `pr-preview.yml` (daily) runs `tools/check_workflow_startup.py` over the run list of every workflow and keeps one sticky issue labeled `workflow-startup`. The issue lists each rejected run with a link to its page, where the reason is, and closes itself when the report reads OK. It matters most for `security-impact-review.yml`: a run rejected there is a pull request that got no security review.
+
+### Mobile Layout Check
+
+**Workflow file:** `.github/workflows/check-mobile-layout.yml`
+
+Starts on every pull request, on pushes to `main` that change HTML, CSS, JavaScript or the checker, on Mondays at 07:20 UTC, and by hand. On a pull request that changes nothing the layout depends on, it passes in a few seconds without opening a browser. Otherwise `tools/check_mobile_layout.py` serves the repo, opens the pages in its `DEFAULT_PAGES` list in headless Chromium at phone width (390x844), and fails when:
+
+- a stylesheet did not load, or the browser refused one under SRI
+- the page scrolls sideways
+- with the hamburger menu open, a nav link falls outside the screen, a tap target is under 40px tall, or the rows of a dropdown do not line up
+- the hero heading overflows
+
+Its pull request trigger has no `paths:` filter so that it can be a required check: a workflow that a filter leaves out never starts and never reports, and a required check that never reports leaves the pull request waiting. It is separate from `validate-html.yml` because a change to `style.css` alone can break the menu without touching any HTML. To run it locally: `python3 tools/check_mobile_layout.py`, with `--screenshots DIR` to keep a picture of each page.
+
+### Meeting Recap Workflows
+
+**Workflow files:** `.github/workflows/publish-recaps.yml` and `.github/workflows/rebuild-recaps.yml`
+
+- **`publish-recaps.yml`** (Saturdays 15:00 UTC, or by hand) pulls the Zoom AI Companion summary for every Friday session that is not yet on the site, so a missed week is picked up by the next run. `tools/backfill_zoom_summaries.py` turns each summary into a recap page and refreshes everything generated from the recap archive, and the workflow opens one pull request on the branch `publish-meeting-recaps`. Nothing approves or merges that pull request automatically: Zoom mis-hears names and states contested claims as fact, so a person reads each recap first. It needs the `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` repo secrets and fails without them.
+- **`rebuild-recaps.yml`** runs when a push to that branch changes a source file, `meetings/src/YYYY-MM-DD.md`, or by hand. It runs `tools/rebuild_recaps.py` and then `tools/generate_meeting_og_images.py`, which between them render the recap page, its card on `meetings.html`, `recaps.xml`, the meetings search index, the session blocks on topic pages and the social card from the source. It pushes the result back as one commit. The reviewer edits the source file and never the generated HTML.
+
+The recipe for a reviewer is under [Adding a New Meeting Recap](#adding-a-new-meeting-recap).
+
+### Weekly Documentation Review
+
+**Workflow file:** `.github/workflows/weekly-docs-review.yml`
+
+Every Monday at 15:00 UTC, or by hand, it reviews a slice of the site against [docs/EDITORIAL_STANDARDS.md](docs/EDITORIAL_STANDARDS.md). The slice is a capped list built in shell, so the model never picks its own scope: a short list of pages that are always reviewed, this week's share of a rotation that reaches every page of the site, and the most recently changed pages for as long as there is room under the cap. The run log says which share it took and how many weeks one pass over the site takes. Its jobs run in this order:
+
+- **carry-forward** reads what the last run left: open findings, edits waiting in an open pull request, and findings a person declined.
+- **judgment** is a model that reads the slice and the web and writes one report. Because it reads pages it does not control, it has no tool that edits and no credential that writes to the repo.
+- **fix** is two more model sessions with no web access. The first proposes each edit as data (a page, the exact text to replace, the replacement). The second sees only the finding and both versions, and passes or fails each one.
+- **open-pr** runs no model. `tools/docs_review.py` applies the edits that passed, one finding at a time, with the site gates after each, and opens or refreshes one pull request on the branch `docs-review/weekly`.
+
+What could not be fixed is a checklist in the pull request description. Ticking an item declines it for good; the rest carry over to the next week. The pull request is never approved or merged automatically, and the branch is rebuilt on `main` every week, so do not push your own commits to it. A week with nothing to edit opens no pull request. Treat every finding as unverified until you have checked its `Source:` line. A push to `main` that changes the review's scripts, the editorial standard or the workflow file runs a different job, **mechanical**, which opens a small pull request with the date fixes `tools/check_docs_consistency.py --fix` makes by rule.
+
+**Full docs:** [tools/DOCS_REVIEW_README.md](tools/DOCS_REVIEW_README.md) and [tools/DOCS_CONSISTENCY_README.md](tools/DOCS_CONSISTENCY_README.md).
 
 ## 🔍 SEO & Search Optimization
 
@@ -1458,12 +1588,12 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
 - ✅ **`security.txt`** (RFC 9116) for vulnerability disclosure, at both `/.well-known/security.txt` and `/security.txt`
 - ✅ Site-wide **canonical URLs** to consolidate ranking signals
-- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->517<!--/count--> terms auto-linked to the glossary across the top-level guides, breach pages, meeting recaps and how-to guides; `homelab/` and `portfolio/` are left out on purpose ([tools/crosslink_pages.py](tools/crosslink_pages.py))
+- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->517<!--/count--> terms auto-linked to the glossary across the top-level guides, breach pages, meeting recaps and how-to guides; `homelab/` and `portfolio/` are left out on purpose, and the beginner kill chain pages in `breaches/beginner/` carry only the glossary links written into them by hand ([tools/crosslink_pages.py](tools/crosslink_pages.py))
 
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->350<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->350<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)
@@ -1498,7 +1628,7 @@ Want to help improve CSOH? We have **beginner-friendly guides** for contributing
 
 ### 📚 Contribution Guides
 
-- **[Interactive Resource Submission Tool](tools/SUBMIT_RESOURCE_README.md)**: Automated Python script with URL validation and PR creation
+- **[Interactive Resource Submission Tool](tools/SUBMIT_RESOURCE_README.md)**: Python script that validates the URL, adds the card and commits on a new branch, ready for a pull request
 - **[Interactive News Source Submission Tool](tools/SUBMIT_NEWS_SOURCE_README.md)**: Add RSS/Atom feeds with the interactive script
 - **[How to Add a Resource](https://csoh.org/contribute-resources.html)**: Step-by-step guide for adding cloud security resources (tools, labs, certifications, etc.)
 - **[General Contributions](https://csoh.org/contribute.html)**: Guide for all other contributions:

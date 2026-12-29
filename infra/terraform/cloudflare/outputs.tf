@@ -3,9 +3,9 @@
 # of outputs as the official "return values" of this Cloudflare configuration:
 # other people, scripts, or other Terraform setups can read them with
 # "terraform output <name>" instead of having to dig through the cloud console.
-# Outputs never create or change anything - they only expose information about
+# Outputs never create or change anything: they only expose information about
 # resources that were already created in the other .tf files in this folder
-# (zone.tf, load_balancer.tf, rules.tf, etc.).
+# (here: load_balancer.tf, dns_dnssec.tf and qa.tf).
 
 # Output #1: the public hostname of the load balancer that serves the live site.
 # "description" is human-readable help text shown next to the value.
@@ -34,11 +34,12 @@ output "pool_id" {
 }
 
 # Output #3: the ID of the health monitor. The monitor is the probe defined in
-# load_balancer.tf that repeatedly fetches "/" over HTTPS from each origin; if
-# an origin stops returning HTTP 200, Cloudflare pulls it out of rotation until
-# it recovers (this is what makes the active/active setup self-healing). Like
-# the pool ID above, ".id" is Cloudflare's generated identifier for that
-# monitor, exposed here so it can be referenced or inspected later.
+# load_balancer.tf that repeatedly requests "/" over HTTPS from each origin
+# (a HEAD request, so headers only); if an origin stops returning HTTP 200,
+# Cloudflare pulls it out of rotation until it recovers (this is what makes
+# the active/active setup self-healing). Like the pool ID above, ".id" is
+# Cloudflare's generated identifier for that monitor, exposed here so it can
+# be referenced or inspected later.
 output "monitor_id" {
   description = "Health monitor ID."
   value       = cloudflare_load_balancer_monitor.site.id
@@ -49,13 +50,14 @@ output "monitor_id" {
 # vouch for this zone's signing key - it is the link that makes DNSSEC
 # validation possible, and it is the thing a resolver checks first.
 #
-# Because Cloudflare is this domain's registrar as well as its DNS provider
-# (see dns_dnssec.tf), it publishes this DS at .org automatically and there is
-# no value here to copy anywhere. It is surfaced for VERIFICATION: after an
-# apply, what `terraform output dnssec_ds` prints should be the same record
-# that `dig +short DS csoh.org` returns once the parent has published it, which
-# can lag by minutes to hours. A lasting disagreement between the two is the
-# early warning for the mismatch that takes a domain offline.
+# Terraform does not publish it. cloudflare_zone_dnssec (dns_dnssec.tf) signs
+# the zone and nothing more; putting the DS at .org is a separate step at the
+# registrar, which neither an apply nor waiting performs. For csoh.org that
+# step is done, so there is no value here to copy anywhere and nothing to
+# submit (infra/MANUAL_SECURITY_STEPS.md section 4). It is surfaced for
+# VERIFICATION: what `terraform output dnssec_ds` prints should be the same
+# record that `dig +short DS csoh.org` returns. A lasting disagreement between
+# the two is the early warning for the mismatch that takes a domain offline.
 output "dnssec_ds" {
   description = "DS record for csoh.org, to compare against `dig +short DS csoh.org`."
   value       = cloudflare_zone_dnssec.site.ds

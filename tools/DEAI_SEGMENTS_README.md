@@ -10,6 +10,12 @@ It cannot judge meaning. A rewrite that passes every check here can still drop
 a hedge's force, imply an order, or close an open list. Each accepted rewrite
 still needs the adversarial meaning review the standard describes.
 
+Run the commands by hand from the repo root during a style pass. No workflow
+runs them. The weekly documentation review does use the same check:
+`tools/docs_review.py` imports this module and applies a voice fix only when
+`check()` accepts it, so a change to `check()` changes what that review may
+edit.
+
 ## Commands
 
 ```sh
@@ -24,15 +30,18 @@ python3 tools/deai_segments.py runin pages.txt report.json --dry-run
 python3 tools/deai_segments.py self-test
 ```
 
-- `extract` takes one page path per line and writes every flagged segment with
-  its byte offsets. A segment is the inner HTML of one innermost `<p>`, `<li>`,
-  `<dd>`, `<td>`, `<th>` or `<figcaption>` inside `<main>`.
+- `extract` takes a file with one page path per line and writes every flagged
+  segment with its offsets (counted in characters of the decoded page, not
+  bytes). A segment is the inner HTML of one innermost `<p>`, `<li>`, `<dd>`,
+  `<td>`, `<th>` or `<figcaption>` inside `<main>`. Page paths are relative to
+  the repo root; the list and JSON files are relative to the directory you run
+  the command in.
 - `batch` splits segments into files of roughly equal size, never splitting a
   page, plus a `manifest.json`.
 - `check` is for rewriters: it prints each rewrite the apply step would
   reject and exits 1 if there are any.
 - `apply` re-runs the check, then writes accepted rewrites last-offset-first.
-  It refuses a segment whose bytes changed since extraction.
+  It refuses a segment whose text changed since extraction.
 - `verify` compares every page modified since a git ref and fails unless only
   prose text moved.
 - `labels` is a mechanical label pass, separate from any rewrite. A list item
@@ -51,7 +60,9 @@ python3 tools/deai_segments.py self-test
   first letter when it opens with an identifier (`eBPF`, `kubectl`). The
   docstring lists exactly which positions count as a label. A bold term in the
   middle of a sentence is never touched; those need a hand edit, usually a
-  colon or parentheses. Same exclusions as `labels`.
+  colon or parentheses. Like `labels`, it changes nothing inside code,
+  headings, generated regions or `glossary.html`. A bold label that wraps a
+  link is still converted.
 
 ## What the check rejects
 
@@ -67,10 +78,10 @@ python3 tools/deai_segments.py self-test
 
 ## What is never extracted
 
-Headings, `<head>`, code, `<pre>`, SVG, scripts, blockquotes, the generated
-`SESSION_BLOCK` and `QUOTES` regions, page chrome (byline, TOC, author card,
-breadcrumbs, share bar, card markup), and any block containing the page's pull
-quote. Generated and recorded pages belong in the exclusion list of the pass
+Headings, `<head>`, code, `<pre>`, SVG, scripts, styles, blockquotes, the
+generated `SESSION_BLOCK` and `QUOTES` regions, page chrome (byline, TOC,
+author card, breadcrumbs, share bar, card markup), and any block containing
+the page's pull quote. Generated and recorded pages belong in the exclusion list of the pass
 itself; see the standard.
 
 ## After applying

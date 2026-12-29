@@ -6,6 +6,11 @@ Asserts that the security headers csoh.org actually serves are the ones
 Exits non-zero on any missing or drifted header. It is a CI gate, and it exists because
 Terraform cannot enforce this particular resource.
 
+Two words used throughout: the **edge** is Cloudflare, which every visitor's request
+reaches first, and an **origin** is one of the three places Cloudflare fetches the site
+from (AWS S3 + CloudFront, Azure Blob, GCP Cloud Run). The **apex** is the bare
+`csoh.org` hostname.
+
 ## Quick Start
 
 ```bash
@@ -102,10 +107,10 @@ broken part, since Azure has nothing else to fall back on. A failure on all thre
 more likely a bad value in `rules.tf` itself.
 
 The default of 40 comes from measurement, not from a binomial calculation, because
-Cloudflare's steering is not independent per request: it arrives in bursts. The numbers
-are in the script's `DEFAULT_SAMPLES` comment: two consecutive 25-sample runs reached
-Azure **zero** times, while five consecutive 40-sample runs reached it 15, 15, 12, 7 and
-11 times. Forty costs about 10 seconds.
+Cloudflare's steering is not independent per request: it arrives in bursts. The script's
+`DEFAULT_SAMPLES` comment gives the reasoning, and these are the measurements behind it:
+two consecutive 25-sample runs reached Azure **zero** times, while five consecutive
+40-sample runs reached it 15, 15, 12, 7 and 11 times. Forty costs about 10 seconds.
 
 **This is sampling, not proof, and the script says so.** Nothing here can force Cloudflare
 to route a request to a chosen origin. A run that never lands on Azure has not tested the
@@ -151,12 +156,14 @@ How the comparison works:
 ## In CI
 
 The `purge-cloudflare` job in [`deploy.yml`](../.github/workflows/deploy.yml) runs it
-as the last step, right after "Verify live assets match their SRI hashes". Same idea,
-applied to headers instead of asset bytes: the job `needs:` all three publishers, so by
-the time it runs it is checking a fully-published site.
+twice, after "Verify live assets match their SRI hashes". Same idea, applied to headers
+instead of asset bytes: the job `needs:` all three publishers, so by the time it runs it
+is checking a fully-published site.
+
+The first run checks the edge:
 
 ```yaml
-- name: Verify live security headers match the repo
+- name: Verify live security headers match the repo (edge, all origins)
   run: python3 tools/check_edge_headers.py --url https://csoh.org/
 ```
 
@@ -164,9 +171,18 @@ No `--samples` there on purpose: CI gets the default 40, and the ~10 seconds it 
 noise next to a deploy. If you ever add `--samples` to that step, adding a smaller number
 is the one direction that silently weakens the gate.
 
-The job checks out the repo only to get this script (the SRI step above it is an inline
-heredoc), with `persist-credentials: false` - nothing in the job talks to git after the clone, so
-the credential should not be left in a file on the runner.
+The second run, "Verify security headers at the CloudFront origin", points `--url` at
+the CloudFront hostname (the repo Variable `AWS_ORIGIN_HOST`) with `--samples 1`. That
+hostname is public and its requests never pass through Cloudflare, so the edge run cannot
+see a CloudFront policy that is missing or stale. The expected values still come from
+`rules.tf`. There is no such step for Azure, which cannot set these headers and would
+fail by design, or for the Cloud Run hostname.
+
+The job checks out the repo to get this script and
+[`check_robots_parity.py`](check_robots_parity.py), which runs in the step after (the SRI
+step above is an inline heredoc), with `persist-credentials: false`: nothing in the job
+talks to git after the clone, so the credential should not be left in a file on the
+runner.
 
 ## When it fails
 
@@ -198,11 +214,11 @@ failure this gate is built for: the Azure origin serves no headers of its own, s
 edge ruleset has stopped applying.
 
 The same all-`MISSING` result when you pointed `--url` at the Azure blob endpoint
-directly, with `--samples 1`, is expected and means nothing is wrong - you bypassed the
+directly, with `--samples 1`, is expected and means nothing is wrong: you bypassed the
 edge. Pointing `--url` at the AWS or GCP origin directly should **pass**, since both
-set the headers themselves; that is a useful way to confirm the CloudFront policy and
-`nginx-security-headers.conf` have not fallen behind, because nothing in CI checks those
-two.
+set the headers themselves. The deploy makes that check for the CloudFront origin (see
+[In CI](#in-ci)). Nothing in CI makes it for the GCP origin, so run it by hand against
+the Cloud Run hostname to confirm `nginx-security-headers.conf` has not fallen behind.
 
 ## Parsing constraints
 
@@ -229,31 +245,36 @@ Reordering those fields in `rules.tf` breaks the parse.
 
 ## Keeping the three copies in step
 
-The same 8 headers are declared in three places, and nothing cross-checks them
-against each other:
+The same 8 headers are declared in three places, and nothing compares the three files
+with each other:
 
 - `infra/terraform/cloudflare/rules.tf` (the edge, and the source of truth this script reads)
 - `infra/terraform/aws/cloudfront.tf` (`aws_cloudfront_response_headers_policy.security`)
 - `nginx-security-headers.conf` (the GCP origin)
 
-Change one, change all three. **CI checks only the first.** The other two are kept in
-step by hand.
+Change one, change all three. **CI checks what the first two serve**: the edge and the
+CloudFront hostname, both against the values in `rules.tf`. The nginx file has no CI
+check and is kept in step by hand.
 
-Sampling does not change that. The ruleset's `set` operation overwrites whatever the
-origin sent, so a response that came back through the apex carries the edge's values no
-matter which origin produced it - which is precisely why an edge failure shows up only on
-Azure, and equally why a stale CloudFront policy or a stale `nginx-security-headers.conf`
-is invisible from the apex. To check those two, aim `--url` at the origin hostname itself
-with `--samples 1`, as described under [When it fails](#when-it-fails).
+Sampling the apex does not cover the origins' own copies. The ruleset's `set` operation
+overwrites whatever the origin sent, so a response that came back through the apex
+carries the edge's values no matter which origin produced it. That is why an edge
+failure shows up only on Azure, and equally why a stale CloudFront policy or a stale
+`nginx-security-headers.conf` is invisible from the apex. To check one of those, aim
+`--url` at the origin hostname itself with `--samples 1`, as the deploy does for
+CloudFront and as described under [When it fails](#when-it-fails).
 
 ## Delete this script when...
 
 ...the **cloudflare v5 provider** upgrade lands and `ignore_changes = [rules]` can be
 removed from `rules.tf`. At that point Terraform manages the ruleset for real again,
-`terraform plan` is the drift detector, and this check is redundant. Remove the script,
-its `deploy.yml` step, and the checkout that step needs.
+`terraform plan` is the drift detector for the edge, and the edge check is redundant.
+Two steps in `deploy.yml` run this script (the edge and the CloudFront origin), so
+removing the script removes both. The checkout before them stays either way: the
+robots.txt step needs it.
 
 ## See also
 
-- [`UPDATE_SRI_README.md`](UPDATE_SRI_README.md) - the other "does the live site match the repo" gate in the same `purge-cloudflare` job
-- [SECURITY.md](../SECURITY.md) - the multi-origin architecture these headers cover
+- [`UPDATE_SRI_README.md`](UPDATE_SRI_README.md): another "does the live site match the repo" gate in the same `purge-cloudflare` job, for asset bytes
+- [`CHECK_ROBOTS_PARITY_README.md`](CHECK_ROBOTS_PARITY_README.md): the same kind of gate for `robots.txt`, in the step after this one
+- [SECURITY.md](../SECURITY.md): the multi-origin architecture these headers cover

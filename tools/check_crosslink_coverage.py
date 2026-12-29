@@ -1,17 +1,29 @@
 #!/usr/bin/env python3
 """Fail if a root-level page is neither cross-linked nor deliberately excluded.
 
-`crosslink_pages.py` works from an opt-in `TARGET_PAGES` list. Nothing errors
-when a page is missing from it - the page is simply never visited - so a new
-page ships with zero glossary cross-links and nothing anywhere reports it.
+`crosslink_pages.py` turns the first mention of each glossary term on a page
+into a link to its glossary entry. For pages at the repo root it works from an
+opt-in `TARGET_PAGES` list. Nothing errors when a page is missing from it (the
+page is never visited), so a new page ships with zero glossary cross-links
+and nothing anywhere reports it.
 
 This check closes the loop: every `*.html` at the repo root must appear in
 either `TARGET_PAGES` or `DELIBERATELY_UNLINKED`. Adding a page to the second
-list is a one-line decision with a reason; forgetting both is an error.
+list is a one-line decision with a reason; forgetting both is an error. A
+name in either list with no file at the repo root fails too, so the lists
+cannot go stale.
+
+Pages in subdirectories are outside this check. `crosslink_pages.py` finds
+them by the glob patterns in `SUBDIR_PATTERNS`, and a directory that is not
+listed there is not cross-linked and not reported here.
 
     python3 tools/check_crosslink_coverage.py
 
-Exits non-zero and names the unaccounted-for pages.
+It imports both lists from `crosslink_pages.py`, lists the repo root, and
+writes nothing. Exits non-zero and names the unaccounted-for pages.
+
+Who runs it: validate-html.yml, on every run, because dropping a name from
+`TARGET_PAGES` breaks it with no HTML in the change.
 """
 
 from __future__ import annotations

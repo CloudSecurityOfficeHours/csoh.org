@@ -1,7 +1,9 @@
 # =============================================================================
 # Lint
 # -----------------------------------------------------------------------------
-# Quality gate for code & GitHub Actions on every push and PR. The checks:
+# Quality gate for code and GitHub Actions workflows. It runs on every pull
+# request, on every push to main, and by hand. To run a check on your own
+# machine, see "Linting" in DEVELOPMENT.md. The checks:
 #
 #   1. actionlint  - workflow syntax + shellcheck on inline `run:` blocks.
 #                    Catches things like unquoted variables, typo'd `uses:`
@@ -18,13 +20,15 @@
 #                    prefers-color-scheme). They must stay in step, or dark-OS
 #                    visitors get light-mode colours for the whole first paint.
 #   6. self-tests  - the tools that handle text from outside the repo (feeds,
-#                    calendar entries, pull request diffs, URLs, typed
-#                    submissions) each carry planted cases. Running them here
-#                    is what keeps a guard from being removed unnoticed.
+#                    calendar entries, meeting summaries, pull request diffs,
+#                    issue forms, URLs, typed submissions) each carry planted
+#                    cases: known-bad and known-good inputs with the verdict
+#                    each must get. Running them here is what keeps a guard
+#                    from being removed unnoticed.
 #
-# All six are fast (about a minute combined). They run as parallel jobs so failures
-# in one check don't hide failures in the others - you see everything at once.
-# Read-only on the repo; never modifies code, never posts comments.
+# All six are fast (about a minute combined). They run as parallel jobs, so a
+# failure in one check doesn't hide a failure in another: you see everything
+# at once. Read-only on the repo; never modifies code, never posts comments.
 # =============================================================================
 
 # This whole file is a "workflow": a GitHub Actions automation that runs in
@@ -132,8 +136,9 @@ jobs:
           fail-on-error: true
 
   # -------------------------------------------------------------------------
-  # ruff - Python linter. Config lives in pyproject.toml. We use the default
-  # rule set (E + F + W): catches real bugs without surfacing style nits.
+  # ruff - Python linter. Config lives in pyproject.toml, which selects three
+  # rule families (E + F + W: pycodestyle errors and warnings, and pyflakes).
+  # They catch real bugs without surfacing style nits.
   # -------------------------------------------------------------------------
   # A separate job, so it runs in parallel with actionlint on its own VM.
   ruff:
@@ -163,7 +168,8 @@ jobs:
   # -------------------------------------------------------------------------
   # yamllint - structural lint for every YAML file. Config in .yamllint.yml
   # disables the rules that don't fit GitHub Actions YAML (line-length,
-  # truthy, document-start). Everything else stays at default.
+  # truthy, document-start) and adjusts the two rules about comments.
+  # Everything else stays at default.
   # -------------------------------------------------------------------------
   # The third parallel job, on its own VM.
   yamllint:
@@ -188,8 +194,10 @@ jobs:
 
       # `yamllint .` scans every YAML file from the repo root down. It applies
       # the repo's .yamllint.yml automatically (yamllint looks for that file),
-      # so the GitHub-Actions-friendly rule tweaks there take effect. A
-      # non-zero exit (any reported problem) fails the step and the job.
+      # so the GitHub-Actions-friendly rule tweaks there take effect. yamllint
+      # exits non-zero when it reports an error, and that fails the step and
+      # the job. A finding at warning level, which is how the `comments` rule
+      # reports, is printed and does not fail.
       - name: Run yamllint
         run: yamllint .
 
@@ -198,23 +206,27 @@ jobs:
   # -------------------------------------------------------------------------
   # tools/rotate_secrets.py scans .github/workflows/ for `${{ secrets.X }}` and
   # cross-references a registry of every long-lived credential: what it is for,
-  # how sensitive it is, how often it should be rotated, and how to roll it.
-  # `--check` exits 1 when the two disagree.
+  # how sensitive it is, how often it should be rotated (replaced with a new
+  # value), and how to roll it. `--check` exits 1 when the audit reports an
+  # error.
   #
   # The specific thing this catches is a secret added to a workflow without
-  # anyone deciding how it gets rotated - which is how you end up with a
-  # credential that is simply never rolled, because nothing ever asks. It also
-  # catches a secret referenced after being deleted, and a registry entry left
-  # behind after its last consumer went away.
+  # anyone deciding how it gets rotated, which is how you end up with a
+  # credential that is never rolled, because nothing ever asks. A registry
+  # entry left behind after its last consumer went away is printed as a
+  # warning, which does not fail the job. A secret that a workflow still reads
+  # after it was deleted is an error too, but only where the script can list
+  # the secrets, which is not on a runner (next section).
   #
   # WHAT THIS JOB CANNOT SEE, AND WHY IT SAYS SO
   # --------------------------------------------
   # Reading the Actions secrets API needs a `secrets` permission that
   # GITHUB_TOKEN cannot be granted: it is not one of the keys `permissions:`
-  # accepts. So on a runner the script cannot see any secret's `updated_at`,
-  # repo-level or org-level, which means the rotation-cadence check and the
-  # orphaned-secret check do not run here. They run locally, where `gh` is
-  # authenticated as a human; an ordinary login can read both lists.
+  # accepts. So on a runner the script cannot list the secrets or see any
+  # secret's `updated_at`, repo-level or org-level, which means the checks
+  # that a secret exists, is not orphaned (set, and read by no workflow) and
+  # is within its rotation cadence do not run here. They run locally, where
+  # `gh` is authenticated as a human; an ordinary login can read both lists.
   #
   # That gap is the reason the script prints a "Coverage" section listing each
   # check as `enforced` or `not checked`, with the reason. A gate that skips
@@ -281,23 +293,28 @@ jobs:
   # self-tests - each tool's planted cases, run where a failure is seen.
   #
   # These tools read text nobody here wrote: news feeds, calendar entries,
-  # pull request titles and diffs, workflow run records, URLs, redirect
-  # answers, names typed at a prompt. Each has guards against what such text
-  # can do, and a `--self-test` that feeds the guards planted hostile input
-  # and benign controls. A guard that is deleted or loosened keeps working on
-  # ordinary input, so the self-test is the only thing that notices. A
-  # self-test nobody runs notices nothing.
+  # meeting summaries and transcripts from Zoom, pull request titles and
+  # diffs, issue form submissions, resources a model proposes, workflow run
+  # records, URLs, redirect answers, names typed at a prompt. Each has guards
+  # against what such text can do, and a `--self-test` that feeds the guards
+  # planted hostile input and benign controls. A guard that is deleted or
+  # loosened keeps working on ordinary input, so the self-test is the only
+  # thing that notices. A self-test nobody runs notices nothing.
   #
-  # prepare_s3_sync.py is the exception to "text from outside": its planted
-  # cases are the skip decision. A comparator that rewound a same-size edit
-  # would publish stale bytes, and no other gate would notice.
+  # A few are here for another reason: their planted cases prove a check on
+  # the repo's own files. check_csp.py and run_seo_audit.py plant a defect for
+  # each of their detectors, sync_next_session.py plants stale dates, and
+  # prepare_s3_sync.py plants the decision to skip an upload: a comparator
+  # that rewound a same-size edit would publish stale bytes, and no other gate
+  # would notice.
   #
   # Every script here is stdlib-only and opens no connection: the self-tests
   # that exercise a fetcher trap connections first, so a broken guard shows up
   # as a failed case and not as a request. The self-tests that need Pillow or
-  # a browser (tools/generate_preview.py) are not here; run them in a job
-  # that installs both. The gates in validate-html.yml run their own
-  # self-tests beside the check they belong to.
+  # a browser (tools/generate_preview.py) are not here: site-update-deploy.yml
+  # runs its `--self-test`, which needs Pillow, in a job that installs it, and
+  # `--self-test-browser` is run by hand. The gates in validate-html.yml run
+  # their own self-tests beside the check they belong to.
   # ---------------------------------------------------------------------------
   self-tests:
     runs-on: ubuntu-latest
@@ -311,8 +328,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # One loop, and every script runs even after one fails, so a single run
-      # names every broken self-test. `-s -B` keeps the user site directory
-      # and stale bytecode out of it.
+      # names every broken self-test. `-s` leaves the user site directory off
+      # the import path and `-B` writes no bytecode files.
       - name: Run each tool's planted cases
         run: |
           status=0

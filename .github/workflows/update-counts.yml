@@ -4,10 +4,11 @@
 # The site repeats the same numbers in many places - JSON-LD `numberOfItems`,
 # `<!--count:...-->` markers in prose, the Open Graph share-card subtitles
 # ("410+ resources", "105 recaps") - and they drift as content is added.
-# This weekly job runs tools/sync_counts.py,
-# which recomputes every count from the real cards/files on disk and rewrites
-# them, then regenerates the share-card images whose text changed, and pushes
-# the result. So nobody has to remember to bump a count by hand.
+# This job runs tools/sync_counts.py every week, and on a push to main that
+# changes one of the files the counts are derived from (§1 lists which). The
+# script recomputes every count from the real cards/files on disk and rewrites
+# them. The job then regenerates the share-card images whose text changed and
+# pushes the result, so nobody has to remember to bump a count by hand.
 #
 # It commits directly to main (like site-update-deploy.yml) using the csoh-ci
 # App token, which is on the branch-protection bypass list. The commit
@@ -23,7 +24,8 @@ name: Update Counts
 
 # -----------------------------------------------------------------------------
 # §1 - Triggers (matches "Anatomy / §1" on github-actions.html)
-# Runs weekly on a timer, on demand, or when the counting logic itself changes.
+# Runs weekly on a timer, on demand, or when the counting logic or a file the
+# counts are derived from changes.
 # -----------------------------------------------------------------------------
 # `on:` lists the events that start this workflow. Any one of them is enough to
 # trigger a run; they are alternatives, not requirements.
@@ -71,7 +73,8 @@ on:
   #   tools/decks/**/published.json   decks (a `**/` in the middle of a
   #                          pattern also matches no directory at all, so this
   #                          covers the how-to record directly under
-  #                          tools/decks/ as well as the two below it)
+  #                          tools/decks/ as well as the one in each
+  #                          subdirectory: breaches, topics, beginner)
   #
   # `meetings/**` and not `meetings/*`: GitHub's `*` stops at a `/`.
   #
@@ -92,12 +95,21 @@ on:
   #                 rather than headline figures, so the trade is not worth it.
   #                 Revisit if one of them starts appearing on a page.
   #
-  # These do NOT widen the self-trigger surface. Of the files a counts commit
-  # rewrites, only resources.html is in this list; the rest are count
-  # CONSUMERS (index.html, about.html, faq.html, topics.html, llms.txt, the
-  # docs), and consumers are deliberately absent here. So the loop is one
-  # commit deep: sync_counts.py is idempotent, run two finds nothing to
-  # change, `git diff --quiet` exits 0, no commit.
+  # Some counts read root pages that are not listed either: review_chains
+  # (the cloud-breach-year-in-review-*.html tables), session_digests (the
+  # what-practitioners-think-about-*.html pages) and chat_links
+  # (chat-resources.html). A change to one of those is counted at the next
+  # run that anything else starts.
+  #
+  # The self-trigger surface stays small. Of the files a counts commit can
+  # rewrite, the ones in this list are resources.html and the category pages
+  # (their ItemLists are regenerated from the cards) and glossary.html (it
+  # carries a count marker, and sync_glossary_usage.py rewrites its usage
+  # lists). The rest are count CONSUMERS (index.html, about.html, faq.html,
+  # topics.html, llms.txt, the docs), and consumers are deliberately absent
+  # here. Either way the loop is one commit deep: sync_counts.py is
+  # idempotent, run two finds nothing to change, `git diff --quiet` exits 0,
+  # no commit.
   #
   # It DOES fire far more often than "when content changes", and the reason is
   # worth knowing before you reach for the excludes above. update_sri.py
@@ -163,9 +175,9 @@ concurrency:
   # 8+ pushes a day. So this workflow takes its own lane, and the bounded
   # rebase-retry loop at the end of the job is what serialises its push.
   group: update-counts
-  # `false` = a queued count sync waits rather than being killed. Overlapping
-  # self-runs are near-impossible at this cadence (weekly, plus a rare
-  # self-test push), so this only ever means "do not cancel me".
+  # `false` = a newer count sync waits for the running one instead of
+  # cancelling it, so a sync that has started always gets to finish its push.
+  # Runs can overlap: every push that changes a listed file starts one (§1).
   cancel-in-progress: false
 
 # -----------------------------------------------------------------------------
@@ -185,9 +197,9 @@ jobs:
     # pinned Playwright (1.59.0, installed below) cannot install Chromium on
     # newer Ubuntu images. Lift the pin when Playwright is bumped to a release
     # that supports the newer image (1.61 and later list Ubuntu 26.04), and
-    # move publish-recaps.yml with it: both render cards from
-    # tools/og/template.html, whose system font stacks resolve differently on
-    # a different image.
+    # move publish-recaps.yml and rebuild-recaps.yml with it: all three render
+    # cards from tools/og/template.html, whose system font stacks resolve
+    # differently on a different image.
     runs-on: ubuntu-24.04
     # Cap the run. The GitHub default is 360 minutes, so a job that
     # hangs on a network call burns six hours and, where it holds a
@@ -300,14 +312,12 @@ jobs:
             python3 tools/generate_og_images.py --skip-html \
               --pages index.html resources.html meetings.html \
                       breach-lessons.html news.html rss.html vendor-landscape.html
-            # Re-encode the .webp siblings of the cards we just re-rendered.
-            # index.html serves its four featured cards through <picture>, so
-            # meetings.webp is what a browser actually displays - leaving it
-            # stale means the visible card keeps the old count while the .jpg
-            # fallback carries the new one, and only non-webp clients see the
-            # correction. --only-existing refreshes the 4 committed siblings
-            # and adds none: img/og holds 90 top-level JPGs, and a bare run
-            # would commit 86 new files.
+            # Re-encode the .webp siblings of the cards we just re-rendered, so
+            # a sibling never shows an older count than its .jpg. A few cards
+            # in img/og have a committed .webp sibling; --only-existing
+            # refreshes those and adds none. Every other image there is an
+            # og:image target, and a meta tag names one URL, so a bare run
+            # would commit a new .webp for each of them that no page names.
             python3 tools/generate_webp.py img/og --only-existing
           fi
 
@@ -323,15 +333,16 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             # Stage EVERYTHING the sync may have rewritten. Do not replace
-            # this with an explicit list: sync_counts.py also owns count
-            # markers in CLAUDE.md, README.md, tools/SYNC_COUNTS_README.md,
-            # and llms.txt, and a list that misses one either drops those
-            # updates or fails the commit with "no changes added to commit".
-            # `git add -u` stages every modified tracked file - nothing else
-            # in this job writes to the working tree, so that set is exactly what sync_counts.py and
-            # generate_og_images.py touched. The explicit img/og add still
-            # picks up any brand-new (untracked) share-card JPGs, which -u
-            # alone would miss.
+            # this with an explicit list: sync_counts.py also owns the counts
+            # in the Markdown docs (every *.md at the repo root and under
+            # tools/) and in llms.txt, and a list that misses one either drops
+            # those updates or fails the commit with "no changes added to
+            # commit". `git add -u` stages every modified tracked file.
+            # Nothing but the scripts run above writes to the working tree, so
+            # that set is exactly what sync_counts.py, sync_glossary_usage.py,
+            # generate_og_images.py and generate_webp.py touched. The explicit
+            # img/og add still picks up any brand-new (untracked) share-card
+            # JPGs, which -u alone would miss.
             git add -u
             git add img/og
             git commit -m "chore: sync site counts + refresh count share-cards"

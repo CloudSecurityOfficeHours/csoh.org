@@ -1,19 +1,26 @@
 # =============================================================================
 # Promote QA to production
 # -----------------------------------------------------------------------------
-# One button. It fast-forwards `main` to whatever `qa` currently points at,
-# which fires deploy.yml exactly as an ordinary push would. This workflow does
-# not build, publish, or deploy anything itself - it only moves a branch ref.
+# One button, and the last step of the QA pipeline (QA_PIPELINE_README.md in
+# this directory describes the whole pipeline). It runs only when someone
+# starts it from the Actions tab. It fast-forwards `main` to whatever `qa`
+# currently points at: `main` moves forward to a commit that already contains
+# everything on `main`, so nothing is overwritten. That push fires deploy.yml
+# exactly as an ordinary push would (its `paths:` filter still applies, so a
+# promotion that touches none of those paths starts no deploy). This workflow
+# does not build, publish, or deploy anything itself; it only moves a branch
+# ref.
 #
 # WHY THAT IS ENOUGH, AND WHY IT SHIPS THE BYTES YOU TESTED. deploy-qa.yml
-# already built and pushed csoh-site:<short-sha> into the same Artifact Registry
-# repo production uses. When deploy.yml runs for the promoted commit it derives
-# the identical tag, its "skip if already in registry" step finds the image
-# present, resolves that tag to a sha256 digest, and deploys THAT digest rather
-# than the image it just rebuilt. The digest is what makes this safe: tags in
-# the repo are mutable (retention requires it), so the tag alone would be a
-# promise nothing enforces. So promotion reuses the tested artifact without any
-# artifact-passing machinery between the two workflows.
+# already built, scanned and pushed csoh-site:<short-sha> into the same
+# Artifact Registry repo production uses. When deploy.yml runs for the promoted
+# commit it derives the identical tag, and its "Check whether this image is
+# already in Artifact Registry" step finds the image present. The job then
+# pulls that image instead of building one, scans it again, resolves the tag
+# to a sha256 digest, and deploys THAT digest. The digest is what makes this
+# safe: tags in the repo are mutable (retention requires it), so the tag alone
+# would be a promise nothing enforces. So promotion reuses the tested artifact
+# without any artifact-passing machinery between the two workflows.
 #
 # UNLESS THE IMAGE HAS AGED OUT. The registry keeps only its newest 10 images,
 # plus anything under a day old (infra/terraform/gcp/artifact_registry.tf).
@@ -60,8 +67,10 @@ jobs:
     steps:
       # The auto-injected GITHUB_TOKEN cannot push to `main`: the repo's `Main`
       # ruleset protects the branch, and its bypass_actors list names the
-      # csoh-ci App, not the github-actions bot. So mint an installation token
-      # for that App, exactly as update-news.yml and site-update-deploy.yml do.
+      # csoh-ci App (this project's GitHub App, a bot identity with its own
+      # permissions), not the github-actions bot. So mint an installation
+      # token, a short-lived credential for that App, exactly as
+      # update-news.yml and site-update-deploy.yml do.
       - name: Mint installation token
         id: app-token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
@@ -174,10 +183,12 @@ jobs:
           fi
           echo "Found ${COUNT} successful QA deploy(s) for ${{ steps.refs.outputs.qa_short }}."
 
-      # The promotion itself. `origin/qa:main` pushes the qa commit onto the main
-      # branch. No --force: every gate above exists so that this can be an
-      # ordinary, non-destructive fast-forward, and if it is somehow not one, the
-      # push SHOULD be rejected rather than forced through.
+      # The promotion itself. `<qa sha>:refs/heads/main` pushes the qa commit
+      # resolved above onto the main branch. It names the SHA the gates checked,
+      # not the branch, so a commit pushed to qa while this job ran is not
+      # promoted unchecked. No --force: every gate above exists so that this can
+      # be an ordinary, non-destructive fast-forward, and if it is somehow not
+      # one, the push SHOULD be rejected rather than forced through.
       - name: Fast-forward main to qa
         if: steps.nothing.outputs.skip == 'false'
         run: |

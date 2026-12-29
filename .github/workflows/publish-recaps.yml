@@ -6,14 +6,16 @@
 # meetings/YYYY-MM-DD.html recap, refreshes everything downstream of the recap
 # archive, and opens a PR for review.
 #
-# WHY A PR AND NOT A DIRECT PUSH. Unlike Update News, this content cannot ship
-# unreviewed. Zoom's transcription mis-hears guest speakers and vendors
-# ("Tumeric" for Tumeryk, "Rohit Velia" for Rohit Valia), and its summaries
-# state contested things as fact - a recap once described a threat-intel report
-# as having "falsely accused" a named company, which is an untested allegation
-# in an active lawsuit. The mechanical cleanup is automated (see
-# BACKFILL_ZOOM_SUMMARIES_README.md); the judgement is not. This workflow's
-# real product is a PR that is 90% done and needs a human for the last 10%.
+# WHY A PR AND NOT A DIRECT PUSH. Unlike Update News, whose routine PRs are
+# approved and merged automatically, this content cannot ship unreviewed.
+# Zoom's transcription mis-hears guest speakers and vendors ("Tumeric" for
+# Tumeryk, "Rohit Velia" for Rohit Valia), and its summaries state contested
+# things as fact: a summary can say that a threat-intel report "falsely
+# accused" a named company when that is an untested allegation in a lawsuit.
+# The mechanical cleanup is automated (see
+# tools/BACKFILL_ZOOM_SUMMARIES_README.md); the judgement is not. This
+# workflow's real product is a PR that is 90% done and needs a human for the
+# last 10%.
 #
 # WHERE THE HUMAN EDITS. Each new recap has a source file,
 # meetings/src/YYYY-MM-DD.md, holding its headline, tags and text. The PR body
@@ -42,6 +44,10 @@
 # meeting:read:summary:admin). Without the secrets the backfill step exits 1
 # and the run fails loudly, which is the intended behaviour: a silent no-op
 # would look exactly like a week with no session.
+#
+# The job also reads CSOH_CI_CLIENT_ID and CSOH_CI_PRIVATE_KEY, the csoh-ci
+# GitHub App credentials it uses to push the branch and open the PR (see the
+# "Mint installation token" step).
 # =============================================================================
 
 name: Publish Meeting Recaps
@@ -51,7 +57,8 @@ name: Publish Meeting Recaps
 # -----------------------------------------------------------------------------
 on:
   schedule:
-    # Saturday 15:00 UTC = 08:00 PT, roughly a day after the Friday 07:00 PT
+    # Saturday 15:00 UTC. Cron is always UTC, so in Pacific time that is 08:00
+    # in summer and 07:00 in winter: roughly a day after the Friday 07:00 PT
     # session. The delay is deliberate: Zoom's AI Companion needs time to
     # finish generating a summary, and a run that fires too early finds
     # nothing and waits a week.
@@ -78,7 +85,9 @@ permissions:
 
 # -----------------------------------------------------------------------------
 # §3 - Concurrency
-# Its own lock, so a recap run is never cancelled by a deploy or news refresh.
+# A lock no deploy or news refresh shares, so neither can cancel a recap run.
+# rebuild-recaps.yml takes the same lock, because both workflows write the
+# publish-meeting-recaps branch and have to take turns.
 # -----------------------------------------------------------------------------
 concurrency:
   group: publish-recaps
@@ -89,10 +98,11 @@ concurrency:
 # -----------------------------------------------------------------------------
 jobs:
   publish-recaps:
-    # Pinned to the same image as update-counts.yml. Both render OG cards from
+    # Pinned to the same image as update-counts.yml and rebuild-recaps.yml.
+    # All three render OG cards (the social-share images) from
     # tools/og/template.html, whose system font stacks resolve differently on
     # a different image, so new recap cards would stop matching the existing
-    # ones. Move the two together.
+    # ones. Move the three together.
     runs-on: ubuntu-24.04
     # Cap the run. The GitHub default is 360 minutes, so a job that
     # hangs on a network call burns six hours and, where it holds a
@@ -180,8 +190,10 @@ jobs:
       # 07:00 PT sessions, strips the noise (per-attendee action items with
       # private tasks.zoom.us links, music/AI-gave-up sections), and shells out
       # to add_meeting.py for each date. add_meeting.py writes the recap page
-      # and its source file, patches the pager, updates meetings.html +
-      # sitemap.xml + the meetings search index, and regenerates recaps.xml.
+      # and its source file, patches the pager (the older/newer links on the
+      # neighbouring recaps), updates meetings.html + sitemap.xml + the
+      # meetings search index, regenerates recaps.xml, and points the "Latest
+      # recap" link on sessions.html at the newest recap.
       # A date whose source file was carried over above is published from that
       # file and is not fetched.
       #
@@ -199,8 +211,9 @@ jobs:
           #
           #   0 = every candidate date published
           #   1 = setup failure (missing Zoom credentials) - genuinely fatal
-          #   2 = published what it could; at least one date had no usable
-          #       summary
+          #   2 = published what it could; at least one date failed (no usable
+          #       summary, a source file it could not read, or add_meeting.py
+          #       exiting non-zero)
           #
           # Exit 2 is the NORMAL steady state here, not an error. Zoom's history
           # contains at least one permanently-empty summary_content record
@@ -342,12 +355,15 @@ jobs:
       # Per-recap 1200x630 OG cards. This needs a headless browser, which is by
       # far the heaviest and most brittle dependency in this workflow.
       #
-      # DELIBERATELY NON-BLOCKING. Without a generated card a recap falls back
-      # to banner.png as its og:image, which is a cosmetic downgrade. Letting a
-      # Playwright or Chromium hiccup fail the whole job would trade a cosmetic
-      # problem for an unpublished recap, which is the failure mode this entire
-      # workflow exists to prevent. `continue-on-error` records the failure in
-      # the run without stopping the job, and the PR body flags it.
+      # DELIBERATELY NON-BLOCKING. add_meeting.py has already pointed the
+      # recap's og:image at img/og/meetings/<date>.jpg (it copies the newest
+      # recap's page and swaps the date), so without a generated card that tag
+      # names a file that does not exist and a shared link shows no picture.
+      # That is a cosmetic problem. Letting a Playwright or Chromium hiccup
+      # fail the whole job would trade it for an unpublished recap, which is
+      # the failure mode this entire workflow exists to prevent.
+      # `continue-on-error` records the failure in the run without stopping
+      # the job, and the PR body flags it.
       - name: Generate OG cards for new recaps
         id: og
         if: steps.new.outputs.count != '0'

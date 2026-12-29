@@ -1,8 +1,18 @@
 # .lychee.toml - Configuration for lychee link checker
-# Used by both CI and local runs:
-#   lychee ./*.html ./breaches/*.html ./breaches/beginner/*.html ./meetings/*.html ./portfolio/*.html ./homelab/*.html ./howto/*.html
+# Used by both CI and local runs. lychee is the program that requests every
+# link on the site and reports the ones that fail. By default it reads a file
+# named lychee.toml, so a local run has to name this one or none of it applies:
+#   lychee --config .lychee.toml ./*.html ./breaches/*.html \
+#     ./breaches/beginner/*.html ./meetings/*.html ./portfolio/*.html \
+#     ./homelab/*.html ./howto/*.html ./infra/terraform/*/*.tf
+# .github/workflows/check-broken-links.yml holds the list CI crawls. Keep the
+# two in step.
 
-# Exclude patterns that block automated checks
+# Links the crawl skips. Most are hosts that refuse automated requests; the
+# comment on each entry gives its reason. Each entry is a regular expression
+# inside a TOML basic string, so a literal dot is written `\\.`. A single
+# `\.` is an invalid TOML escape: the whole file fails to parse and lychee
+# exits without crawling anything.
 exclude = [
   # This repo's own files on GitHub. tools/check_readme_coverage.py resolves
   # every blob/main and tree/main link from a published page against the
@@ -204,25 +214,32 @@ exclude = [
   # identifiers or examples, not destinations, and a crawler cannot tell the
   # difference. Every pattern below is anchored to the exact string so it
   # suppresses only that, and never weakens checking of a real link elsewhere
-  # on the site - note each one ends at the host root (`/?$`), so the same
-  # host WITH a path is still checked normally.
+  # on the site. The patterns that end in `/?$` match a bare host root only,
+  # so the same host WITH a path is still checked normally. The placeholder
+  # hostnames carry no `$`: they appear only in examples, so they are skipped
+  # with any path.
   #
   # Adding a new CSP host or federation issuer to a .tf file will surface here
   # as a fresh "404" on its bare root. That is expected; anchor it and add it.
   "^https://token\\.actions\\.githubusercontent\\.com/?$",  # OIDC issuer ID, not a page (root 404s)
-  "^https://(i\\.ytimg\\.com|img\\.youtube\\.com)/?$",      # CSP frame/img allowlist hosts, bare roots
+  "^https://(i\\.ytimg\\.com|img\\.youtube\\.com)/?$",      # CSP img-src allowlist hosts, bare roots
   "^https://(www|mta-sts)/?$",                              # Fragments of quoted Cloudflare rule expressions
   "^https://csoh-site-xxxx\\.run\\.app",                    # Placeholder Cloud Run URL in an example
-  "^https://d111\\.cloudfront\\.net",                       # AWS's own docs-example distribution hostname
+  "^https://d111\\.cloudfront\\.net",                       # Placeholder CloudFront hostname in an example
 ]
 
-# Accept common redirect status codes
+# The HTTP status codes that count as a working link: success codes and
+# redirect codes. A link that ends on any other status is reported as an
+# error.
 accept = [200, 202, 204, 301, 302, 308]
 
 # Resolve root-relative links (e.g. /favicon.png) against the repo root
 root_dir = "."
 
-# Reasonable timeouts for external sites
+# Reasonable limits for external sites: seconds to wait for one answer, how
+# many times to retry a failed request, and how many requests run at once.
+# check-broken-links.yml passes --max-concurrency on its command line, which
+# takes precedence there, so the value below applies to local runs.
 timeout = 30
 max_retries = 3
 max_concurrency = 10

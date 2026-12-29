@@ -16,7 +16,7 @@ A weekly workflow (`.github/workflows/update-resources.yml`) also proposes new r
 
 Submitting the form starts `.github/workflows/resource-suggestion-pr.yml`. It builds the card from your answers, with your "Why add this?" text as the card's description, checks that the link loads and that the resource is not already listed, and opens a pull request that closes your issue when it merges. A maintainer reviews the pull request and may edit the wording.
 
-No pull request is opened when the category is "Not sure", the link does not load for the checker, or the resource is already in the catalog. A comment on your issue says which, and a maintainer takes it from there.
+Some suggestions get no pull request. The common reasons: the category is "Not sure", the link does not load for the checker, the link goes through a link shortener or fails the site's link safety check, an answer is longer than a card holds, or the resource is already in the catalog. A comment on your issue says which, and a maintainer takes it from there. The workflow runs once, when the issue is opened, so editing the issue afterwards does not start it again.
 
 ### The script route
 
@@ -54,14 +54,14 @@ Search first. The search box on [csoh.org/resources.html](https://csoh.org/resou
 | Cloud Security Newsletters | `resources-newsletters.html` | Regular digests of news, research and tooling |
 | Cloud Security GitHub Projects | `resources-github-projects.html` | Public repositories that practitioners use |
 
-You do not need to touch counts, headings or the structured-data block at the top of the page. `tools/sync_counts.py` recalculates every count from the cards themselves, and `tools/stamp_card_ids.py` gives your new card the `id` that site search links to.
+You do not need to touch counts, headings or the structured-data block at the top of the page: `tools/sync_counts.py` recalculates every count from the cards themselves. The one generated value you do write by hand is the card's `id`, which site search links to (see below). The form and the script write it for you, by running `tools/stamp_card_ids.py`.
 
 ### The card
 
 Open the category page on GitHub, click the pencil icon, and find the card grid, `<div class="resource-grid">`. Copy an existing card or paste this one inside the grid, then change the details:
 
 ```html
-<a href="PASTE_YOUR_URL_HERE" class="card-link" target="_blank" rel="noopener noreferrer">
+<a id="card-your-resource-name" href="PASTE_YOUR_URL_HERE" class="card-link" target="_blank" rel="noopener noreferrer">
     <div class="resource-card" data-tooltip="Extended 2-3 sentence description that appears on hover. Cover what makes it unique, who benefits most, and any prerequisites or cost info.">
         <h3>Your Resource Name</h3>
         <p>Your resource description goes here. Keep it to 1-2 sentences explaining what it does and why it's useful.</p>
@@ -74,6 +74,7 @@ Open the category page on GitHub, click the pencil icon, and find the card grid,
 </a>
 ```
 
+- `id="card-your-resource-name"`: `card-` followed by the name from the `<h3>` in lower case, with each run of characters other than letters and digits turned into one hyphen. `OWASP EKS Goat` becomes `card-owasp-eks-goat`. A check on the pull request (`tools/stamp_card_ids.py --check`) fails when the id is missing or does not match the name, so change it when you copy an existing card. If you have a clone, `python3 tools/stamp_card_ids.py` writes it for you.
 - `PASTE_YOUR_URL_HERE`: the resource's address. Use HTTPS when it exists and link the official source, not a shortener.
 - `data-tooltip="..."`: a fuller description shown on hover. Write `&quot;` for a quote mark and `&amp;` for an ampersand inside it. It is optional, and you can remove the attribute.
 - The `<h3>`: the resource's name.
@@ -90,11 +91,11 @@ Open the category page on GitHub, click the pencil icon, and find the card grid,
 
 **Other:** `Free` • `Paid` • `Open Source`
 
-Some tags have their own colour. Give the `<span>` a second class: `tag ctf` (CTF), `tag tool` (Tool), `tag lab` (Lab or Training), `tag ai-security` (AI Security), `tag certification` (Certification), `tag job` (Job Search). A plain `tag` is grey. The colours adapt to dark mode on their own.
+Some tags have their own colour. Give the `<span>` a second class: `tag ctf` (CTF), `tag tool` (Tool), `tag lab` (Lab or Training), `tag ai-security` (AI Security), `tag certification` (Certification), `tag job` (Job Search), `tag newsletter` (Newsletter), `tag github` (GitHub). A plain `tag` is grey. The colours adapt to dark mode on their own.
 
 ### Preview images
 
-You do not need to add one. Leave the `<img>` out of the card. After your pull request is merged, the housekeeping workflow captures a screenshot of the resource, records it in `preview-mapping.json` and adds the image to the card.
+You do not need to add one. Leave the `<img>` out of the card. After your pull request is merged, the housekeeping workflow makes a preview image for the resource (the page's own social card image when it has one, a screenshot otherwise), records it in `preview-mapping.json` and adds the image to the card.
 
 To supply your own image, upload a JPG of about 150 KB or less to [img/previews/](img/previews/) and add one line to [preview-mapping.json](preview-mapping.json). The key is the card's address exactly as it is written in the `href`, and the value is the image path:
 
@@ -118,8 +119,10 @@ Commit the change to a new branch and open a pull request titled `Add [Resource 
 
 Every pull request is checked by `check-url-safety.yml`, which scans every URL on the site, your new one included. It is a static check of how a URL is written and where it redirects, not a malware or reputation lookup.
 
-- **Blocked:** a URL shortener, a raw IP address, a lookalike hostname, a throwaway top-level domain, or a domain on the maintainers' short blocklist. Replace the URL and push again.
-- **Warned, not blocked:** an `http://` link. Use the HTTPS address if there is one.
+- **Blocked:** a link that ends, after redirects, on a domain on the maintainers' short blocklist, a link whose scheme is not `http`, `https` or `mailto`, or a link that cannot be read as a web address. Replace the URL and push again.
+- **Reported, not blocked:** a URL shortener, a raw IP address, a lookalike hostname, a throwaway top-level domain, or an `http://` link. These are listed in the run's report for the reviewer. Link the real destination, not a shortener, and use the HTTPS address if there is one.
+
+The form route is stricter: it opens no pull request for a link shortener or for a link this check would block. The script asks whether to go on when the check reports a warning.
 
 [tools/CHECK_URL_SAFETY_README.md](tools/CHECK_URL_SAFETY_README.md) describes the checks.
 

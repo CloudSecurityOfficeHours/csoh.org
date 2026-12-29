@@ -1,11 +1,29 @@
 #!/usr/bin/env python3
 """Regenerate VideoObject JSON-LD schema in presentations.html.
 
-Emits one VideoObject per YouTube talk on the presentations page and injects
-the block just before `</head>`, replacing any prior block with the same
-marker comment.
+JSON-LD is structured data in a <script> block that search engines read; a
+VideoObject entry describes one video. This emits one VideoObject per YouTube
+talk on the presentations page and injects the block just before `</head>`,
+replacing any prior block with the same marker comment. It reads and writes
+presentations.html and no other file.
 
-Run whenever presentations are added or edited.
+Who runs it: deploy.yml, in the `build` job, whose output is what AWS and
+Azure serve, so that copy of the page is right whatever the commit holds (the
+GCP image is built from its own checkout without this step and carries the
+committed page); and site-update-deploy.yml, the housekeeping workflow that
+tidies main after a push, which commits the result. Run it by hand after
+adding or editing a presentation card, to see the change:
+
+    python3 tools/update_presentations_schema.py
+
+It takes no options and does not parse its arguments, so any flag, `--help`
+included, still runs it and writes. There is no --check mode. When a card
+cannot be parsed it exits 1 without writing, which fails the workflow step.
+
+tools/sync_recap_videos.py imports the card parser and the serializer from
+this file (extract_videos, build_items, render_block, inject) to put the same
+recordings on the recap pages, and tools/jsonld_safe.py calls render_block in
+its self-test. A change here changes those too.
 
 Card shapes
 -----------
@@ -22,10 +40,9 @@ different places in each:
 
 Matching the anchor and looking for `<h3>`/`<p>` inside it holds only for
 shape 1, and would silently drop shape-2 cards. So extraction is anchored on
-the card `<div>` - one balanced block per card, every field pulled from that
-same block - and
-`main()` refuses to write a schema holding fewer VideoObjects than the page has
-YouTube card links.
+the card `<div>` (one balanced block per card, every field pulled from that
+same block), and `main()` refuses to write a schema holding fewer VideoObjects
+than the page has YouTube card links.
 """
 
 import datetime as dt
@@ -238,12 +255,12 @@ def main() -> int:
         print(f"presentations schema: {exc}", file=sys.stderr)
         return 1
 
-    # A shortfall here means the page grew a card shape this parser does not
-    # understand, which is exactly how two `--with-deck` cards went missing for
-    # as long as that shape existed. Comparing the lists rather than just their
-    # lengths also catches an href paired with the wrong card. Refuse to write a
-    # partial schema; a deploy that fails is cheaper than one that silently
-    # ships less than the page claims.
+    # A shortfall here means the page has a card shape this parser does not
+    # understand. A parser that skipped such a card would write a schema with
+    # fewer videos than the page shows and still report success. Comparing the
+    # lists rather than just their lengths also catches an href paired with
+    # the wrong card. Refuse to write a partial schema; a deploy that fails is
+    # cheaper than one that silently ships less than the page claims.
     got = [v["video_id"] for v in videos]
     if got != expected:
         missing = [vid for vid in expected if vid not in got]

@@ -1,9 +1,20 @@
 # =============================================================================
 # Build from one commit, publish to three clouds (AWS + GCP + Azure)
 # -----------------------------------------------------------------------------
+# This is the workflow that puts the site on the internet. It runs on every
+# push to `main` that touches a published file, and when it is started by hand
+# or by the housekeeping workflow (site-update-deploy.yml); §1 has the details.
+# It reads the repo at one commit and changes three things outside it: the
+# files on the three origins, the container image in Artifact Registry, and
+# Cloudflare's cache. It never commits to the repo.
+#
 # The site is served active/active from three origins behind Cloudflare's Load
-# Balancer. This workflow builds from one commit (`build` stages the files for AWS
-# and Azure, `publish-gcp` builds its own image) and publishes in parallel:
+# Balancer. An origin is a server Cloudflare fetches the site from: an S3
+# bucket behind CloudFront on AWS, a Blob Storage static website on Azure, and
+# an nginx container on Cloud Run on GCP. Active/active means all three answer
+# live traffic at once. This workflow builds from one commit (`build` stages
+# the files for AWS and Azure, `publish-gcp` builds its own image) and
+# publishes in parallel:
 #
 #   validate ──┬─► publish-aws    (S3 sync + CloudFront invalidation) ─┐
 #   build ─────┼─► publish-azure  (Blob $web sync)                     ├─► purge-cloudflare
@@ -14,14 +25,20 @@
 # failed gate still publishes nothing, and the gate's runtime overlaps the
 # staging instead of sitting in front of it.
 #
-# The final job is not optional bookkeeping: it purges the Cloudflare edge only
-# after all three origins are serving the new bytes, then re-derives every
-# versioned asset's SHA-384 from what the edge actually hands back and fails the
-# deploy if it doesn't match the integrity= the live HTML declares.
+# The final job is not optional bookkeeping: it purges the Cloudflare edge
+# (Cloudflare's own cache, which is what a visitor's browser talks to) only
+# after all three origins are serving the new bytes. Then it checks SRI
+# (Subresource Integrity: each page names the SHA-384 hash of the shared
+# scripts and stylesheets it loads in an integrity= attribute, and a browser
+# refuses a file whose bytes do not match). The job re-derives every versioned
+# asset's hash from what the edge and each origin hand back and fails the
+# deploy if one doesn't match the integrity= the live HTML declares. It also
+# compares the live security headers and robots.txt with the repo.
 #
-# Every cloud uses keyless OIDC auth - no long-lived cloud secrets in the repo.
-# The one stored credential is CLOUDFLARE_API_TOKEN, scoped to Zone → Cache
-# Purge on this zone alone (Cloudflare has no OIDC federation).
+# Every cloud uses keyless OIDC sign-in (explained under §2), so there are no
+# long-lived cloud secrets in the repo. The one stored credential is
+# CLOUDFLARE_API_TOKEN, scoped to Zone → Cache Purge on this zone alone
+# (Cloudflare has no OIDC federation).
 # Non-secret resource IDs come from repo Variables (Settings → Variables),
 # populated from the matching `terraform output` (see infra/README.md).
 #
@@ -49,8 +66,9 @@ on:
     branches: [main]
     # ...and even on main, only run if at least one CHANGED file matches a
     # pattern below. No point redeploying the site if a commit only touched,
-    # say, the README or Terraform. Patterns use glob syntax: `*` = any chars
-    # in one path segment, `**` = any depth of subdirectories.
+    # say, the README or one of the checkers under tools/. Patterns use glob
+    # syntax: `*` = any chars in one path segment, `**` = any depth of
+    # subdirectories.
     #
     # THE RULE: if `tools/stage_site.sh` publishes it, it belongs in this list.
     # Anything published but missing here can be edited, committed, and merged
@@ -61,10 +79,10 @@ on:
     #
     # NOTE ON `**.html` vs `*.html`: GitHub's `*` does NOT match `/`, so
     # `'*.html'` means *root-level HTML only*, and a commit touching only
-    # breaches/, meetings/, portfolio/, or homelab/ pages would never deploy.
-    # `**.html` matches at any depth.
+    # pages in a subdirectory (breaches/, meetings/, howto/ and the rest)
+    # would never deploy. `**.html` matches at any depth.
     paths:
-      # --- pages (any depth: root + breaches/ + meetings/ + portfolio/ + homelab/)
+      # --- pages (any depth: the root and every page subdirectory)
       - '**.html'
       # --- shared styles and scripts
       - 'style.css'
@@ -85,6 +103,8 @@ on:
       - 'noscript.css'
       - 'search.css'
       - 'search-init.js'
+      # Not published itself: tools/build_search_index.py folds it into
+      # search-index.json, so an edit changes what the build publishes.
       - 'search-synonyms.json'
       - 'vendor/**'
       # Self-hosted OFL fonts referenced from style.css @font-face rules.
@@ -110,10 +130,12 @@ on:
       - 'chat-screenshots/**'
       - 'email-screenshots/**'
       # The five image files that live at the repo ROOT rather than under img/,
-      # which `img/**` does not reach. favicon.png and the banners are used on
-      # nearly every page (banner.webp is the og:image), and the two
-      # apple-touch icons are fetched by iOS from the root by convention, so
-      # nothing links to them at all.
+      # which `img/**` does not reach. favicon.png is linked from nearly every
+      # page. The banners are the hero image on the pages below the root
+      # (banner.webp, with banner.png as the fallback), and banner.png is the
+      # logo named in the pages' structured data. The two apple-touch icons
+      # are fetched by iOS from the root by convention, so nothing links to
+      # them at all.
       # Verify this list still covers everything published with:
       #   ./tools/stage_site.sh /tmp/dist   # then diff against these patterns
       - 'favicon.png'
@@ -162,7 +184,9 @@ on:
     # change that never goes live.
   # Trigger 2: `workflow_dispatch` adds a "Run workflow" button in the Actions
   # tab so a human can deploy on demand (e.g. to redeploy after a config
-  # change that didn't touch any of the paths above).
+  # change that didn't touch any of the paths above). The same trigger is how
+  # the `redeploy-for-previews` job in site-update-deploy.yml starts a deploy
+  # once it has pushed new preview images.
   workflow_dispatch:
 
 # -----------------------------------------------------------------------------
@@ -240,10 +264,11 @@ jobs:
   # workflows, so without this job a broken page would be live before
   # validate-html reported on it.
   #
-  # Duplicating three fast scripts across two workflows is the deliberate
+  # Duplicating a few fast scripts across two workflows is the deliberate
   # trade. validate-html.yml keeps the fuller treatment (the Nu HTML Checker, PR
   # comments, artifact upload) for pull requests; this job is the narrow,
-  # seconds-long "is it safe to publish" check on the push path.
+  # seconds-long "is it safe to publish" check on the push path. deploy-qa.yml
+  # carries a copy of this job, so add a gate to both.
   # ---------------------------------------------------------------------------
   validate:
     runs-on: ubuntu-latest
@@ -299,18 +324,21 @@ jobs:
           python3 tools/check_private_invites.py --check
 
   # ---------------------------------------------------------------------------
-  # Build the public file set once. tools/build_search_index.py regenerates
-  # /search-index.json, then tools/stage_site.sh produces dist/ - the exact
-  # set of files that should be public (mirrors nginx.conf blocks + Dockerfile
-  # strip list). dist/ is uploaded as an artifact for the object-storage jobs.
+  # Build the public file set once. The steps stamp the next session date,
+  # regenerate /search-index.json and the other derived files, and re-stamp
+  # the SRI hashes. Then tools/stage_site.sh copies the public files into
+  # dist/. What counts as public is decided by tools/site-publish.filter, the
+  # same filter the Dockerfile's first stage applies for the GCP image. dist/
+  # is uploaded as an artifact for the object-storage jobs (AWS and Azure).
   # ---------------------------------------------------------------------------
   # `build` is this job's internal id (referenced later by `needs: [validate, build]`).
   build:
     # This does not wait for `validate`. The two run together, and every
     # publish job waits for both. A failing gate still publishes nothing: the
-    # publishers never start, so the previously-deployed site stays live. What
-    # changes is the clock. The gate takes about as long as the staging, and
-    # running it first added that whole stretch to every deploy.
+    # publishers never start, so the previously-deployed site stays live.
+    # Running them together saves time: the gate takes about as long as the
+    # staging, so running it first would add that whole stretch to every
+    # deploy.
     # `runs-on:` picks the runner type. `ubuntu-latest` is a GitHub-hosted
     # Linux VM, created clean for this job and thrown away when it finishes.
     runs-on: ubuntu-latest
@@ -344,8 +372,8 @@ jobs:
       # no commit to blame, so a --check gate would fail weekly for a reason
       # nobody caused. Stamping here means whatever gets published names the
       # session that was next at publish time, however old the checkout's copy
-      # is. It runs before the search index below, which reads the page text
-      # this step rewrites.
+      # is. It runs first, so the search index and the staging below both work
+      # from the pages as they will be published.
       - name: Stamp the next session date
         run: |
           set -euo pipefail
@@ -376,15 +404,16 @@ jobs:
 
       # Re-stamp SRI hashes + ?v= cache-busts before staging, so the HTML we
       # publish always matches the assets we publish alongside it, even when an
-      # asset edit was pushed without running update_sri.py. (Housekeeping's
-      # SRI fix is committed with a skip-ci marker, so it never deploys and
-      # cannot be the safety net.) dist/ does not exist yet at this point, so
-      # the rglob only walks the source tree. site-update-deploy.yml still
-      # stamps the repo, which keeps the committed HTML tidy.
+      # asset edit was pushed without running update_sri.py. (Housekeeping, the
+      # site-update-deploy.yml workflow, commits its own SRI fix with a CI-skip
+      # marker, so that commit never deploys and cannot be the safety net.)
+      # dist/ does not exist yet at this point, so update_sri.py's rglob only
+      # walks the source tree. Housekeeping still stamps the repo, which keeps
+      # the committed HTML tidy.
       #
       # NOTE: this artifact only feeds AWS and Azure. publish-gcp builds its
-      # image from a fresh checkout, so it runs its own copy of this step -
-      # if you change the logic here, change it there too.
+      # image from a fresh checkout, so it runs its own copy of this step, and
+      # so does deploy-qa.yml. If you change the logic here, change it in both.
       - name: Re-stamp SRI hashes (belt and braces)
         run: |
           set -euo pipefail
@@ -413,14 +442,14 @@ jobs:
       # and makes dist/ self-consistent regardless of who won the race.
       # Housekeeping still commits its copies, for repo tidiness.
       #
-      # NOT moved here, deliberately:
-      #   - update_sitemap.py reads `git log %cs` for each file's <lastmod>.
-      #     This checkout is shallow (no fetch-depth), so every path resolves to
-      #     the single boundary commit and every date comes back identical - a
-      #     plausible wrong answer rather than an error. Making it correct needs
-      #     fetch-depth: 0, i.e. a ~355 MB clone on the deploy critical path, to
-      #     freshen an SEO hint. It stays in housekeeping, which already clones
-      #     deep.
+      # NOT run here, deliberately:
+      #   - update_sitemap.py reads each file's last commit date from `git log`
+      #     for its <lastmod>. This checkout is shallow (no fetch-depth), so
+      #     every path resolves to the single boundary commit and every date
+      #     comes back identical: a plausible wrong answer, with no error.
+      #     Making it correct needs fetch-depth: 0, a full-history clone of
+      #     several hundred megabytes on the deploy critical path, to freshen
+      #     an SEO hint. It stays in housekeeping, which already clones deep.
       #   - preview generation needs Playwright and minutes, not milliseconds.
       #     Instead, housekeeping's `redeploy-for-previews` job dispatches this
       #     workflow once it has pushed new previews.
@@ -475,7 +504,7 @@ jobs:
   publish-aws:
     # Wait until BOTH the gate and the build have succeeded. The artifact
     # comes from `build`. `validate` is in the list so a failed gate still
-    # blocks this job even though `build` no longer waits for it. The three
+    # blocks this job even though `build` does not wait for it. The three
     # publish jobs do not wait for each other, so they run in parallel.
     needs: [validate, build]
     runs-on: ubuntu-latest
@@ -493,8 +522,9 @@ jobs:
       contents: read
       id-token: write   # required for the OIDC token exchange
     steps:
-      # The checksum step below lives in the repo, and this job otherwise has
-      # no checkout. Checkout FIRST. It cleans the workspace, so a dist/
+      # The checksum step below runs a script from the repo
+      # (tools/prepare_s3_sync.py), and nothing else in this job needs a
+      # checkout. Checkout FIRST. It cleans the workspace, so a dist/
       # downloaded before it would be deleted.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -574,9 +604,10 @@ jobs:
           aws s3 sync dist "s3://${{ vars.AWS_BUCKET_NAME }}" \
             --delete --no-progress
 
-      # S3 is the origin, but Cloudflare/CloudFront cache copies at the edge.
-      # After uploading new files we must purge the CDN cache or visitors keep
-      # getting stale pages.
+      # CloudFront sits between Cloudflare and the bucket and keeps its own
+      # cached copies. Drop them after uploading, or Cloudflare would fetch the
+      # previous deploy's pages from CloudFront. This step does not touch
+      # Cloudflare's cache; the purge-cloudflare job at the end does that.
       - name: Invalidate CloudFront
         run: |
           # Tell the CloudFront distribution to drop its cached copies.
@@ -627,8 +658,8 @@ jobs:
       # across all three origins - about one request in three then serves the
       # previous deploy. purge-cloudflare `needs:` all three publish jobs, so
       # it skips too and the edge keeps serving stale objects on top of that.
-      # Nothing repairs it until the next unrelated push, so it is worth one
-      # duplicated step to avoid.
+      # Nothing repairs it until someone re-runs the failed job or the next
+      # deploy runs, so it is worth one duplicated step to avoid.
       - name: Azure login (OIDC)
         id: azlogin
         # First attempt only. A failure here is swallowed so the retry below
@@ -707,9 +738,10 @@ jobs:
               -s dist
 
   # ---------------------------------------------------------------------------
-  # GCP: build the nginx container, Trivy-scan it, push to Artifact Registry,
-  # and deploy a Cloud Run revision. Cloud Run is a direct Cloudflare
-  # origin (ingress=all, no GCLB / Cloud CDN - so no cache invalidation step).
+  # GCP: build the nginx container, scan it for known vulnerabilities with
+  # Trivy, push it to Artifact Registry, and deploy a Cloud Run revision.
+  # Cloud Run is a direct Cloudflare origin (ingress=all, with no Google load
+  # balancer or Cloud CDN in front, so there is no cache invalidation step).
   # ---------------------------------------------------------------------------
   publish-gcp:
     needs: [validate, build]
@@ -818,10 +850,12 @@ jobs:
       # genuinely differs from the stored image: scanning a fresh rebuild while
       # deploying the registry copy would pass on freshly-patched packages
       # while the image actually deployed carried the CVEs. A tag pre-exists on
-      # a rerun, and on a QA promotion (deploy-qa.yml pushes the image and this
-      # job reuses it). So: find out first, then either build (new commit) or
-      # pull (promotion), and scan whichever one is actually going to be
-      # deployed.
+      # a rerun, and on a QA promotion: a commit that deploy-qa.yml already
+      # built, scanned and pushed while it was on the `qa` branch, and that
+      # promote-qa.yml then moved onto `main` (QA_PIPELINE_README.md in this
+      # directory describes the pipeline). So: find out first, then either
+      # build (new commit) or pull (promotion), and scan whichever one is
+      # actually going to be deployed.
       #
       # `describe` exits non-zero when the tag is absent, which is the normal
       # case, so the failure is captured rather than allowed to trip errexit.
@@ -859,28 +893,33 @@ jobs:
             exit 1
           fi
 
-      # Same belt-and-braces re-stamp as the build job, and for the same
-      # reason the search index is rebuilt above: this job bakes its image from
-      # the RAW CHECKOUT (the Dockerfile stages it itself), not from the
-      # corrected dist/ artifact. Without this step, a commit carrying stale
-      # SRI hashes would ship corrected HTML on AWS and Azure but stale-hash
-      # HTML here - browsers reject the assets on the mismatch, and the site
-      # renders unstyled on roughly one request in three. Prevention has to
-      # happen per-origin.
-      #
-      # Skipped on a promotion, for the same reason as the search index above:
-      # deploy-qa.yml ran this identical step before pushing the image, so the
-      # stored bytes already carry corrected hashes.
-      # Same reason as the re-stamp below and the search index above: this job
+      # Same reason as the search index above and the re-stamp below: this job
       # builds from the raw checkout, not from the corrected dist/ artifact, so
       # without this the GCP origin would serve last week's session date while
-      # AWS and Azure serve this week's - on roughly one request in three.
+      # AWS and Azure serve this week's, on roughly one request in three.
+      #
+      # Skipped on a promotion, like every build step in this job. deploy-qa.yml
+      # has no such step, so a promoted image names the session date that was
+      # committed in the checkout, and GCP can show an older date than the
+      # other two origins until the next deploy that builds its own image.
       - name: Stamp the next session date
         if: steps.registry.outputs.exists == 'false'
         run: |
           set -euo pipefail
           python3 tools/sync_next_session.py
 
+      # Same belt-and-braces re-stamp as the build job, and for the same
+      # reason the search index is rebuilt above: this job bakes its image from
+      # the RAW CHECKOUT (the Dockerfile stages it itself), not from the
+      # corrected dist/ artifact. Without this step, a commit carrying stale
+      # SRI hashes would ship corrected HTML on AWS and Azure but stale-hash
+      # HTML here. Browsers reject the assets on the mismatch, and the site
+      # renders unstyled on roughly one request in three. Prevention has to
+      # happen per-origin.
+      #
+      # Skipped on a promotion, for the same reason as the search index above:
+      # deploy-qa.yml ran this identical step before pushing the image, so the
+      # stored bytes already carry corrected hashes.
       - name: Re-stamp SRI hashes (belt and braces)
         if: steps.registry.outputs.exists == 'false'
         run: |
@@ -931,7 +970,7 @@ jobs:
         run: docker pull "${{ steps.tag.outputs.image }}"
 
       # Install Trivy, an open-source vulnerability scanner, so we can check the
-      # image for known security flaws BEFORE it ever reaches the registry.
+      # image for known security flaws BEFORE this job pushes or deploys it.
       - name: Install Trivy
         run: |
           set -euo pipefail
@@ -953,9 +992,9 @@ jobs:
           rm /tmp/trivy.tar.gz
           trivy --version
 
-      # Scan the freshly built image and BLOCK the deploy if serious, fixable
-      # vulnerabilities are found. Flags below (kept above the command so a
-      # comment never lands between backslash-continued lines):
+      # Scan the image this job built or pulled and BLOCK the deploy if serious,
+      # fixable vulnerabilities are found. Flags below (kept above the command
+      # so a comment never lands between backslash-continued lines):
       #   --exit-code 1   fail the job if anything matches
       #   --ignore-unfixed   skip vulns with no fix available (we can't act on
       #                      them, so they shouldn't block shipping)
@@ -966,7 +1005,8 @@ jobs:
       #                      justification + expiry). Without it, a non-
       #                      exploitable, not-yet-patchable CVE in a transitive
       #                      OS package would block every deploy.
-      # The final argument is the exact image we just built.
+      # The final argument is that image: the one built above on a new commit,
+      # or the one pulled from the registry on a promotion or a rerun.
       - name: Trivy scan (fail on HIGH/CRITICAL)
         run: |
           trivy image \
@@ -996,8 +1036,8 @@ jobs:
       # Note the deliberate asymmetry with the build/pull fork above, which
       # still keys off the ORIGINAL check. Re-deciding that here would mean
       # scanning one image and deploying another. The narrow trade is that in a
-      # lost race the locally built image is discarded unscanned-for-nothing, and the
-      # registry copy - scanned by the QA run - is what gets deployed.
+      # lost race this job's own build is scanned and then thrown away, and the
+      # registry copy, which the QA run scanned, is what gets deployed.
       - name: Push container image
         if: steps.registry.outputs.exists == 'false'
         run: |
@@ -1017,8 +1057,10 @@ jobs:
       # `gcloud run deploy` a concurrent run of the same commit could move it.
       # Resolving here and deploying the sha256 collapses that window, so the
       # bytes this job verified are the bytes that run. Cloud Run resolves the
-      # digest anyway - Binary Authorization evaluates the digest-resolved
-      # reference - so this makes that explicit.
+      # digest anyway, and Binary Authorization (the project policy in
+      # infra/terraform/gcp/binary_authorization.tf that lets Cloud Run start
+      # images only from this project's own repositories) evaluates the
+      # digest-resolved reference, so this makes that explicit.
       - name: Resolve image digest
         id: digest
         run: |
@@ -1036,11 +1078,12 @@ jobs:
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
           echo "Deploying by digest: ${ref}"
 
-      # Roll out a new Cloud Run revision running the image we just pushed.
+      # Roll out a new Cloud Run revision running the image resolved above.
       # Cloud Run scales to zero when idle and back up on demand. Flags below
       # (kept above the command so a comment never lands between
       # backslash-continued lines):
-      #   --image   the exact image to run (same reference used all job long)
+      #   --image   the exact image to run: the `path@sha256:...` digest
+      #             reference from the step above, not the tag
       #   --platform managed   Google runs the servers, not us
       #   --ingress all   accept traffic from anywhere; Cloudflare reaches this
       #                   service directly as one of the three origins
@@ -1072,8 +1115,9 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Cloudflare is the CDN actually in front of all three origins. The
-  # CloudFront invalidation in publish-aws only clears CloudFront, which
-  # visitors never touch.
+  # CloudFront invalidation in publish-aws only clears CloudFront, a second
+  # cache between Cloudflare and the S3 bucket. It does nothing to the copies
+  # Cloudflare holds, and those are what visitors are served.
   #
   # Normally the ?v=<content-hash> cache-buster makes a purge unnecessary: new
   # content means a new URL means a guaranteed miss. But that only holds if the
@@ -1171,11 +1215,13 @@ jobs:
           # Passed in rather than looked up at runtime, because two of the three
           # deploy identities cannot look themselves up and should not be
           # widened so they could:
-          #   - the AWS publisher role holds only cloudfront:CreateInvalidation
-          #     (infra/terraform/aws/oidc.tf:146), not GetDistribution;
+          #   - the AWS publisher role's only CloudFront permission is
+          #     cloudfront:CreateInvalidation (the InvalidateDistribution
+          #     statement in infra/terraform/aws/oidc.tf), not GetDistribution;
           #   - the Azure identity holds only Storage Blob Data Contributor
-          #     (infra/terraform/azure/identity.tf:121), a data-plane role,
-          #     while `az storage account show` is a control-plane read.
+          #     (azurerm_role_assignment.github_blob_writer in
+          #     infra/terraform/azure/identity.tf), a data-plane role, while
+          #     `az storage account show` is a control-plane read.
           # Granting either one extra permission to discover a public hostname
           # would trade a real credential boundary for a lookup.
           #
@@ -1307,7 +1353,8 @@ jobs:
       # produces a clean `terraform apply` and reaches nothing. Those headers
       # are also the ONLY source of CSP/HSTS for the Azure origin, which cannot
       # set response headers itself (GCP has nginx-security-headers.conf; AWS
-      # has a CloudFront response headers policy once aws/ is applied).
+      # has the CloudFront response headers policy declared in
+      # infra/terraform/aws/cloudfront.tf).
       #
       # So assert from the outside instead: fail the deploy if what the edge
       # serves has drifted from what this repo declares. Delete this step when
@@ -1330,9 +1377,10 @@ jobs:
       - name: Verify live security headers match the repo (edge, all origins)
         run: python3 tools/check_edge_headers.py --url https://csoh.org/
 
-      # CloudFront is the one origin whose own hostname is public AND which sets
-      # its own headers (aws_cloudfront_response_headers_policy.security, wired
-      # into default_cache_behavior). Without that policy a direct request to
+      # The CloudFront origin's own hostname is public, and its headers come
+      # from a Terraform resource applied separately from this deploy
+      # (aws_cloudfront_response_headers_policy.security, wired into
+      # default_cache_behavior). Without that policy a direct request to
       # *.cloudfront.net returns a fully working copy of the site with no CSP,
       # no HSTS and no X-Frame-Options, and the edge check above cannot see it,
       # because those requests never traverse Cloudflare.
@@ -1344,6 +1392,11 @@ jobs:
       # response headers at all, so this check would fail there by design. That
       # origin is covered only by the edge, which is why the step above must
       # keep its 40 samples.
+      #
+      # The Cloud Run origin is not checked here either. Its hostname is public
+      # too, but its headers come from nginx-security-headers.conf inside the
+      # image, and no step compares that file with rules.tf. Keeping the two in
+      # step is manual (see infra/README.md).
       - name: Verify security headers at the CloudFront origin
         env:
           AWS_ORIGIN: ${{ vars.AWS_ORIGIN_HOST }}

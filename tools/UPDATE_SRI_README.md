@@ -44,7 +44,7 @@ No workflow commits stamps to a pull request branch.
 
 The restamp rewrites one line in every page that loads the asset. Those lines are written again on `main` by the two steps above, so in a pull request they only bury the real change.
 
-After an asset-only change is merged, the deploy log carries a warning that the build corrected stale hashes. That is the deploy build doing its job, and the published site is correct.
+After an asset-only change is merged, the deploy log carries a notice that the build re-stamped the SRI hashes. That is the deploy build doing its job, and the published site is correct.
 
 ---
 

@@ -2,8 +2,18 @@
 """
 URL Normalizer for CSOH Site
 
-Scans all HTML files, strips tracking parameters, upgrades HTTP to HTTPS,
-resolves redirecting URLs, and optionally replaces them in-place.
+Reads the HTML pages at the repository root, strips tracking parameters from
+their links, upgrades HTTP to HTTPS, resolves redirecting URLs, and
+optionally replaces them in-place. Pages in subdirectories (breaches/,
+meetings/ and the rest) are not read, and links to csoh.org itself are never
+rewritten (see is_own_domain).
+
+Who runs it:
+  - site-update-deploy.yml, the housekeeping workflow that runs on each push
+    to main that changes site files, with --apply --cache. It commits the
+    rewritten pages and the cache file straight to main.
+  - normalize-urls.yml, once a month, with --apply and no cache, so every
+    link is requested again. It opens a pull request for a person to read.
 
 Usage:
     python3 tools/normalize_urls.py              # Dry-run (default)
@@ -11,11 +21,34 @@ Usage:
     python3 tools/normalize_urls.py --skip-resolve # Only strip params + HTTPS upgrade
 
     # Back redirect resolution with a persistent cache so only new URLs hit
-    # the network (per-push CI). Add --refresh-cache to re-resolve everything
-    # and rebuild the cache (monthly CI).
+    # the network. Every URL is resolved again once the cache's last full
+    # refresh is older than --cache-ttl-days (default 30), or at once with
+    # --refresh-cache. The cache file is written even in a dry run. Leave
+    # tools/url_resolution_cache.json to the workflow that commits it: a
+    # redirect can depend on where the request comes from.
     python3 tools/normalize_urls.py --apply --cache tools/url_resolution_cache.json
 
     python3 tools/normalize_urls.py --self-test   # planted cases, no network, writes nothing
+
+    --timeout N    seconds one connect or read may take (default 10); a URL
+                   gets at most four times that in all
+    --workers N    URLs resolved at once (default 10)
+
+Exit codes: 2, in either mode, when a redirect ends somewhere that fails the
+URL safety check or holds a character that could break out of an attribute
+(that destination is not written into any page, and the workflow step that
+ran the tool fails). Otherwise 1 from a dry run that found changes to make,
+and 0 in every other case.
+
+What happens to each URL, in order
+----------------------------------
+  1. Tracking parameters are removed (TRACKING_PARAMS).
+  2. http:// becomes https://, except for the hosts in HTTP_ONLY_DOMAINS and
+     for local, private and .onion addresses.
+  3. The result is requested and its redirects are followed. A host in
+     BOT_BLOCKED_DOMAINS (sites that refuse scripts) is never requested.
+     Steps 1 and 2 still apply to those links, and to a link whose request
+     fails.
 
 What a rewrite needs
 --------------------
@@ -79,7 +112,10 @@ TRACKING_PARAMS = {
     '_bhlid',
 }
 
-# Domains that block bots - skip HTTP resolution (sourced from .lychee.toml)
+# Domains that refuse automated requests. Their links are never requested, so
+# no redirect is followed for them; tracking parameters are still stripped
+# and http is still upgraded. Each is also excluded in .lychee.toml, the link
+# checker's config, for the same reason.
 BOT_BLOCKED_DOMAINS = [
     'linkedin.com', 'web.archive.org',
     'blog.appsecco.com', 'bleepingcomputer.com', 'community.sap.com',
@@ -326,7 +362,9 @@ def is_meaningful_redirect(original, resolved):
     if is_signed_download(resolved):
         return False
 
-    # Always expand shortener domains
+    # A shortener's redirect always counts, even one that changes only the
+    # scheme. The caller still wants a permanent chain and a safe destination
+    # before it rewrites the link.
     if is_shortener(original):
         return True
 
@@ -358,11 +396,11 @@ def is_meaningful_redirect(original, resolved):
 def is_own_domain(url):
     """Return True for URLs pointing at csoh.org itself.
 
-    These must never be rewritten by this script - canonical, og:url,
+    These must never be rewritten by this script: canonical, og:url,
     twitter:image, internal navigation, RSS alternate links, etc. all
-    reference our own domain. Following a 301 from /meetings.html to
-    /sessions.html (a real same-site redirect) and "normalizing" the
-    canonical to point at the redirect target would silently consolidate
+    reference our own domain. If one of our pages redirected to another and
+    this script followed it, the first page's canonical link would be
+    "normalized" to point at the second, which would silently consolidate
     two distinct pages into one in search engines.
     """
     try:
@@ -373,9 +411,11 @@ def is_own_domain(url):
 
 
 def collect_all_urls():
-    """Scan all HTML files and return {filepath: [urls]} and deduplicated list.
+    """Scan the root pages; return {filepath: [urls]} and a deduplicated list.
 
-    Same-domain (csoh.org) URLs are excluded - see is_own_domain for why.
+    Only the pages at the repository root are read (`*.html` there), so links
+    on pages in subdirectories are left as they are. Same-domain (csoh.org)
+    URLs are excluded (see is_own_domain for why).
     """
     workspace = Path(__file__).parent.parent
     html_files = sorted(workspace.glob('*.html'))
@@ -399,14 +439,22 @@ def collect_all_urls():
 #
 # Resolving every external URL's redirects over the network is the slowest
 # part of a run (thousands of URLs, almost none of which actually redirect).
-# The result is stable, so we persist {cleaned_url: {resolved, error}} to a
-# JSON file. On an incremental run we only hit the network for URLs we've
-# never seen; a periodic full refresh (--refresh-cache, run monthly) re-checks
-# everything so a redirect or its destination drifting is still caught. URLs
-# that drop off the site are pruned so the file can't grow without bound.
+# The result is stable, so with --cache we persist
+# {cleaned_url: {resolved, error, chain}} to a JSON file, where `chain` is the
+# status code of each redirect hop. The housekeeping workflow
+# (site-update-deploy.yml) passes tools/url_resolution_cache.json and commits
+# it after each run.
+#
+# An incremental run hits the network only for URLs the cache has never seen,
+# and for cached answers that would move a link to another host (see
+# needs_confirming). A full run asks about every URL again, so a redirect or
+# its destination drifting is still caught. A run is full when the cache's
+# last full refresh is older than --cache-ttl-days, or when --refresh-cache
+# is given. URLs that drop off the site are pruned so the file can't grow
+# without bound.
 #
 # Safety is unchanged: the downstream meaningful-redirect + destination
-# safety-check still runs on every URL each run, cache hit or not - the cache
+# safety-check still runs on every URL each run, cache hit or not. The cache
 # only skips the *resolution* network call, never the safety decision.
 
 CACHE_VERSION = 1
@@ -626,15 +674,15 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
                 # anything else looks at it.
                 #
                 # `resolved` can come straight from an external site's 308
-                # Location header (see resolve_url in check_url_safety.py), and
-                # a few lines below it is substituted into page text with a
-                # plain str.replace - i.e. straight inside href="...". A server
-                # that answers with
+                # Location header (see resolve_url_chain in
+                # check_url_safety.py), and apply_to_file() substitutes it
+                # into page text, straight inside href="...". A server that
+                # answers with
                 #     Location: https://ok.example/a"><script src=...></script>
                 # would have that markup written into every page linking to it,
-                # committed by site-update-deploy.yml, and deployed. The most
-                # realistic route in is a link whose domain expired and was
-                # re-registered.
+                # committed to main by site-update-deploy.yml, and published
+                # by the next deploy. The most realistic route in is a link
+                # whose domain expired and was re-registered.
                 #
                 # A real URL never contains these characters unescaped, so
                 # refusing them costs nothing and closes the injection.
@@ -1088,8 +1136,10 @@ def main():
 
     total = print_report(replacements, categories, file_changes, dry_run)
 
-    # Fail loudly if any redirect resolved to an unsafe destination -
-    # block deploy regardless of dry-run / apply mode.
+    # Exit 2 if any redirect resolved to an unsafe destination, in dry-run
+    # and apply mode alike. The workflow step that ran this fails, which
+    # stops the rest of its job. It does not hold back a deploy: deploy.yml
+    # does not wait for either workflow that runs this tool.
     if categories['skipped_unsafe_destination']:
         print("::error::One or more URLs on the site redirect to unsafe "
               "destinations. The originals were kept in HTML, but manual "
