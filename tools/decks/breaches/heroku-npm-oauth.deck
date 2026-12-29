@@ -1,0 +1,601 @@
+title: Heroku / npm OAuth Token Theft 2022
+page: breaches/heroku-npm-oauth.html
+as-of: 2026-12-29
+promise: GitHub says stolen OAuth tokens opened private code at dozens of organizations, npm among them. It has not said which integrator's token opened npm's.
+
+== At a glance: April 2022
+layout: stats
+stat: Dozens | of organizations had private repositories downloaded | Per GitHub, which gave no exact number
+stat: 2015 | date of the archive of about 100,000 npm accounts | Account names, emails and password hashes; taken in April 2022
+stat: Up to 9 | days that GitHub tokens stolen from Heroku kept working | April 7 to 16, 2022 (csoh.org's subtraction)
+No attacker has been named and no motive is known. GitHub has not said which integrator's token opened npm's repositories.
+notes:
+Heroku is a platform as a service owned by Salesforce. For each customer who connected a repository to it, Heroku kept a GitHub OAuth token. On April 7, 2022, an attacker used a compromised token for a Heroku machine account to reach the database that held them, and downloaded them.
+
+GitHub says stolen tokens were then used to download private repositories from dozens of organizations. One was npm, the JavaScript package registry that GitHub owns. Some of npm's repositories held AWS access keys, and the attacker used one to get into npm's AWS account and take files from its cloud storage.
+
+Take the figures in turn. "Dozens" is GitHub's word, with no exact number. The npm records are about 100,000 accounts, in an archive that dates from 2015 and was taken in April 2022. The nine days are this site's subtraction, from April 7 to April 16, when Heroku's tokens were revoked.
+
+Then say the last line of the slide aloud. No source says that Heroku's tokens led to npm, so this deck does not say it either. GitHub reports both as parts of one attack campaign, which is why they share a deck.
+
+== What happened in April 2022
+layout: timeline
+event: April 7 | Heroku's stored GitHub tokens copied, using a machine account token
+event: April 8 | Attacker begins using stolen tokens to list organizations, GitHub told Heroku
+event: April 9 | Some of Heroku's own private repositories downloaded
+event: April 12 | GitHub sees a compromised key in use in npm's AWS account
+event: April 13 | GitHub notifies Salesforce, and finds the wider token theft
+event: April 16 | Heroku's stolen GitHub tokens revoked
+The order does not show that Heroku's tokens opened npm: GitHub has not said which integrator's token did. Spacing is not to scale.
+notes:
+Every date here is in 2022, and every one is on the page.
+
+April 7 is Heroku's date for the copying of the GitHub tokens and the pipeline config vars. April 8 is when the listing of organizations began, by GitHub's account to Heroku. On April 9 some of Heroku's own private repositories were downloaded, with some Heroku source code in them.
+
+On April 12 GitHub Security noticed a compromised AWS key in use on npm's production systems. On April 13 GitHub notified Salesforce about one compromised user, and Heroku disabled that user's token and GitHub account within three hours. That evening GitHub found the wider token theft and revoked the tokens that GitHub and npm used themselves.
+
+Heroku announced the revocation of its integration's tokens on April 16 at 04:04 UTC and completed it at 5:00 p.m. Pacific time the same day, which is 00:00 UTC on April 17.
+
+Two events next to each other on a timeline can look like cause and effect. Between April 9 and April 12 that would be a mistake. The page puts the download of npm's repositories at April 12 or earlier, and nobody has published whose token was used.
+
+== The losses were announced one at a time
+layout: table
+row: Announced in 2022 | What was lost | Days later
+row: April 15, by Heroku | GitHub tokens | 8, from April 7
+row: May 5 (UTC), by Heroku | Password hashes | 28, from April 7
+row: May 18 by private email, May 19 in public, by Heroku | Pipeline config vars | 41, from April 7 to May 18
+row: May 26, by GitHub | Files taken from npm | 44, from detection on April 12
+The day counts are csoh.org's. Heroku gives no date for the theft of the password hashes.
+notes:
+A customer who acted on the first notice alone would have missed most of this table.
+
+Heroku announced the stolen GitHub tokens on April 15. It disclosed the password hashes on May 5, UTC. It disclosed the pipeline config vars by private email on May 18 and in public on May 19. The first three rows are counted from April 7, and the config var row runs to the May 18 email.
+
+GitHub listed what was taken from npm on May 26. That row is counted from April 12, the day GitHub detected the intruder there, so it does not start from the same day as the others.
+
+Heroku dates the theft of the GitHub tokens and the config vars to April 7. For the password hashes it says only that the same compromised token was used, so that row counts from the start of the intrusion and not from a known theft date.
+
+Heroku's incident review followed on June 14, 2022.
+
+== What is stated, what is assessed, what is not known
+layout: compare
+col: Stated | A machine account token opened Heroku's databases (Heroku) | An AWS key from npm's code opened its AWS account (GitHub)
+col: Assessed | An integration led to that token (Heroku, unconfirmed) | No published package changed (GitHub, "currently confident")
+col: Not known | Which integrator's token opened npm's repositories | Who the attacker is, or why
+Disputed: GitHub says Travis CI's OAuth tokens were also stolen and abused. Travis CI says it found no evidence of intrusion into a private customer repository.
+notes:
+Use this slide as the reference for the rest of the deck.
+
+The left column is what the companies state about their own systems. Heroku traces its intrusion to a token for a machine account. GitHub says the attacker used an AWS key from npm's private repositories to enter npm's AWS account.
+
+The middle column is judgment. Heroku says it assessed that the attacker reached the archived repository through a third-party integration, and that it was "unable to definitively confirm" which one. GitHub is "currently confident" that no published package was modified and no new version of an existing package was published. Keep the word currently.
+
+The right column is what nobody has published. GitHub's alert says it believes the attacker used a token "from one of the two affected third-party OAuth applications", and does not say which. The attacker has not been identified. GitHub said early on only that the attacker "may be mining the downloaded private repository contents" for secrets to use elsewhere.
+
+The line under the columns is a dispute between two companies. It has its own slide after stage 04.
+
+If someone in the room says Heroku's tokens opened npm, bring them back to the right column.
+
+== The kill chain, stages 01 to 05
+layout: flow
+step: 01 | Initial Access | Archived repo token, route unconfirmed | T1552.001
+step: 02 | Collection | Heroku's databases read | T1213.006
+step: 03 | Credential Access | GitHub tokens copied | T1528
+step: 04 | Lateral Movement | Tokens used on GitHub | T1550.001
+step: 05 | Collection | Private code cloned | T1213.003
+Stage 04's tokens were issued to Heroku and, GitHub says, Travis CI. Travis CI says it found no evidence of intrusion into a private customer repository.
+notes:
+The page has eight stages. This slide covers the first five, and the next slide covers the three at npm.
+
+Stage 01 is the machine account token, which came from an archived private repository. The route to that repository is Heroku's assessment and is not confirmed. The page gives this stage a second technique, T1199, Trusted Relationship, for that assessed route.
+
+Stage 02 is the token opening Heroku's databases. Its second technique is T1078.004, Valid Accounts: Cloud Accounts. Stage 03 is one of those databases, the one holding customers' GitHub tokens.
+
+Stage 04 is stolen tokens being used on GitHub's API to list organizations and private repositories. GitHub names tokens from two integrators, Heroku and Travis CI. Travis CI disputes its part, so keep both positions together when you say it.
+
+Stage 05 is the cloning. The victims include Heroku itself, which says some of its own private repositories were downloaded on April 9, 2022.
+
+The arrows are the page's stage order. The chain is drawn on two slides on purpose, and the next slide says why.
+
+== The kill chain, stages 06 to 08: inside npm
+layout: flow
+step: 06 | Credential Access | AWS keys in npm's source code | T1552.001
+step: 07 | Initial Access | One key opens npm's AWS account | T1078.004
+step: 08 | Collection | Old backup and some private packages taken | T1530
+These stages are drawn apart from Heroku's because GitHub has not said which integrator's token opened npm's repositories.
+notes:
+These are the last three stages of the page's eight, and all of them concern npm.
+
+Stage 06 is the AWS access keys that sat in some of npm's private repositories. Stage 07 is one of those keys being used to enter npm's AWS account. Stage 08 is what the attacker took from npm's cloud storage.
+
+GitHub owns npm and published the account of what happened there. It believes the attacker downloaded npm's repositories with a token from one of the affected OAuth apps, and has not said which app.
+
+So there is no arrow from the Heroku slide to this one. If you redraw this chain for your own team, leave that gap in. A single line from Heroku's database to npm's storage is easy to draw, and no source supports it.
+
+The arrows on this slide are safe to read as steps. GitHub says the key came from the repositories, the key opened the account, and the account held the files.
+
+The next slides take each stage in turn.
+
+== A Heroku machine account token sat in an archived private repository
+layout: stage
+stage: 01
+phase: Initial Access: Route Not Confirmed
+technique: T1199 | Trusted Relationship
+technique: T1552.001 | Unsecured Credentials: Credentials In Files
+fact: Where it was | an archived private repository holding Heroku source code
+fact: Route in | a third-party integration, Heroku assesses; not confirmed
+fact: Stop | on archiving, revoke tokens and remove integrations
+fact: Detect | scan archived repos and history; paid on GitHub if private
+Archiving makes a repository read-only. It does not revoke a token in the files.
+notes:
+A machine account belongs to a program and not to a person. Heroku determined that the attacker got into this one "from an archived private GitHub repository containing Heroku source code".
+
+How the attacker reached the repository is less certain. Heroku writes: "We assessed that the threat actor accessed the repository via a third-party integration with that repository." It adds that it has "been unable to definitively confirm the third-party integration that was the source of the attack". It names no candidate and gives no date for this step. The page puts it before April 7, 2022.
+
+If Heroku's assessment is right, an integration could still read a repository that nobody worked in. A repository like that is also one that few people check.
+
+The page maps two techniques. T1552.001 is the token in the files. T1199, Trusted Relationship, is the assessed route, so it carries the same uncertainty.
+
+On detection, secret scanning of private repositories is something GitHub sells, as GitHub Secret Protection. Check whether you have it before you count on it.
+
+== The machine account token opened Heroku's databases on April 7, 2022
+layout: stage
+stage: 02
+phase: Collection
+technique: T1078.004 | Valid Accounts: Cloud Accounts
+technique: T1213.006 | Data from Information Repositories: Databases
+fact: Taken on April 7 | customers' GitHub tokens, and pipeline config vars
+fact: Also taken | usernames and salted password hashes; date not given
+fact: Why it worked | one account could read several databases of customer secrets
+fact: Detect | a machine account reading a whole table of secrets
+Config vars hold secrets. Even those of a test copy can hold working credentials.
+notes:
+Heroku's first finding was the database of GitHub tokens, which has its own stage. It then found two more losses.
+
+One was a database "storing usernames and uniquely hashed and salted passwords for customer accounts". The other held "pipeline-level config vars for Review Apps and Heroku CI". Both of those run a copy of an app for testing, so their config vars can hold working credentials. Some customers had also saved a Heroku token in a pipeline config var, and those were exposed as well.
+
+Config vars set on an app itself were a different matter. In its private email of May 18, which a customer posted, Heroku said: "App config vars were not stored in this database and we have no evidence to suggest app config vars were compromised."
+
+Heroku later "placed further restrictions on token permissions, database access, and architecture changes". It reports "no evidence of any unauthorized access to Heroku systems by this actor since April 14, 2022".
+
+The page gives a second detection idea: a machine account using a database it has not used before.
+
+== Two statements about encryption keys, perhaps about different keys
+layout: compare
+col: Heroku's status page, May 7, 2022 (UTC) | The attacker had access to encrypted customer secrets in config vars | It did not say which config vars | It "did not access the encryption key necessary to decrypt config var secrets"
+col: Salesforce's quarterly report, June 1, 2022 | The attacker was able to "download passwords for a subset of customer user accounts" | It was also able to "access the encryption key"
+The filing does not say which key it means or what the key decrypts. Quote the two statements together.
+notes:
+Quote either of these alone and you will mislead people.
+
+On May 7, UTC, Heroku's status page confirmed that the attacker had access to encrypted customer secrets stored in config vars. It added that those secrets are encrypted at rest, and that the attacker did not get the key needed to decrypt them.
+
+Salesforce owns Heroku. Its quarterly report of June 1, 2022 says the attacker was able to "download passwords for a subset of customer user accounts and access the encryption key". It repeated the sentence in its report of November 29, 2023.
+
+The filing does not say which key it means or what that key decrypts. So the two statements may be about different keys, and nothing the page cites settles it.
+
+There is a related open question. Heroku has not said whether the stored GitHub tokens were encrypted. A former Heroku engineer reasoned in May 2022 that they were not, because the attacker could use them and Heroku had said the key was not reached. The filing came after that and says a key was reached, so the reasoning may not hold.
+
+== Heroku's copies of customers' GitHub tokens were downloaded
+layout: stage
+stage: 03
+phase: Credential Access: Heroku's GitHub Tokens
+technique: T1528 | Steal Application Access Token
+fact: Taken | Heroku Dashboard integration's OAuth tokens; number unpublished
+fact: Scope | repo, which includes write access to code
+fact: Revoked | by 5:00 p.m. Pacific time on April 16, 2022
+fact: Detect | a bulk read; one customer's token at a time is normal
+Heroku warned of possible writes. No source read for the page reports a change.
+notes:
+A customer who connects GitHub to Heroku approves an OAuth app, and Heroku receives a token it can use on the customer's behalf. GitHub says it does not store these tokens "in their original, usable formats". Heroku has to keep a usable copy, because it presents the token each time it calls GitHub. That makes the integrator's database the place to steal them from. This last point is this site's own reading.
+
+Each token could do more than the job needed. Heroku asked for GitHub's repo scope, and wrote in May 2022 that "it provides us with greater access than we need to get the integration working". GitHub documents that scope as full access to public and private repositories, "including read and write access to code". Heroku warned customers that the attacker might be able to write to their repositories.
+
+Heroku restored the integration on May 25 with the same permissions, and said it was looking at GitHub Apps and at binding tokens to a certificate. The page's advice is to ask for the narrowest scope, and to encrypt stored tokens with a key that the database's own readers cannot use.
+
+One more difference between sources. The Salesforce filing says the attacker took "stored customer security credentials and passwords for logging into GitHub". Heroku's own account mentions only OAuth tokens.
+
+== What a bearer token is, and what a scope limits
+layout: background
+source: RFC 6750, OAuth 2.0 Bearer Token Usage | https://www.rfc-editor.org/rfc/rfc6750
+credit: Also from RFC 6749, The OAuth 2.0 Authorization Framework (www.rfc-editor.org)
+Whoever holds a bearer token can use it, without proving they hold any key. A token stands for a specific scope and duration of access. Short-lived tokens, one hour or less, can reduce the impact of a leak.
+notes:
+This is background, from two OAuth standards, in general terms.
+
+RFC 6750 defines a bearer token as a security token with the property that any party in possession of it, a bearer, can use it in any way that any other party in possession of it can. Using one does not require the bearer to prove possession of cryptographic key material.
+
+RFC 6749 says access tokens represent specific scopes and durations of access, granted by the resource owner. The scope says what a token may do, and the duration says for how long. RFC 6750 advises issuing short-lived tokens, one hour or less, and says that can reduce the impact of a leak.
+
+There is also a way to make a copied token less useful. RFC 8705, which the page names among its defenses, ties a token to a client certificate, so a copy does not work without the matching private key.
+
+Apply it to this case with the page's own words. Each stolen token was valid and belonged to an app the customer had approved. The attacker did not need a password or a second factor.
+
+Also from RFC 6749: https://www.rfc-editor.org/rfc/rfc6749
+
+== Stolen tokens listed organizations, and targets came from the lists
+layout: stage
+stage: 04
+phase: Lateral Movement
+technique: T1550.001 | Use Alternate Authentication Material: Application Access Token
+fact: Began | April 8, 2022, by GitHub's account to Heroku
+fact: Why it worked | valid tokens; no password or second factor needed
+fact: Detect | a token calling from an address the vendor does not use
+fact: Needs | GitHub Enterprise Cloud, log streaming, API events turned on
+API events cover some endpoints only, and source addresses are hidden by default.
+notes:
+GitHub published the pattern on April 27, 2022. The attacker signed in to GitHub's API with the stolen tokens. For most people who had one of the affected apps authorized, it listed all of that person's organizations. It picked targets from those lists, listed the private repositories of the accounts it wanted, and cloned some of them. GitHub "believes these attacks were highly targeted".
+
+Each token was valid and belonged to an app the customer had approved. So the signs to watch for are in how the token is used. The slide gives one, a call from an address the vendor does not use. The other sign the page gives is an integration's token listing repositories it has no reason to list.
+
+Read the last fact slowly, because it decides whether you can detect this at all. On GitHub Enterprise Cloud, API request events come only through audit log streaming, only for some endpoints, and only once you turn them on.
+
+GitHub published the affected app IDs. In the posts read for the page, it did not publish the attacker's network addresses or user agents.
+
+The page maps only the use of the tokens. ATT&CK versions 19 and 20 have no good fit for listing organizations and repositories on a code host.
+
+== GitHub and Travis CI disagree about Travis CI's part
+layout: compare
+col: GitHub, April 15, 2022 | Has "high confidence" that Heroku's and Travis CI's OAuth tokens "were stolen and abused" | Named both integrators again on April 27 and May 26
+col: Travis CI, April 18, 2022 | The attacker took a key, from Heroku, connecting it to Travis CI | That key opens no Travis CI customer repositories or data | Found "no evidence of intrusion into a private customer repository" | Still reissued GitHub keys and tokens
+No later statement that settles the difference was found for the csoh.org page.
+notes:
+Give both columns the same weight. This deck does not pick a side.
+
+GitHub's words on April 15 were that it had "high confidence that compromised OAuth user tokens from Heroku and Travis-CI-maintained OAuth applications were stolen and abused". It named both integrators again on April 27 and on May 26.
+
+Travis CI answered on April 18. It said the attacker had taken, from Heroku, a key used to connect Heroku with Travis CI. It said this key "does not provide access to any Travis CI customer repositories or any Travis CI customer data", and that it had "found no evidence of intrusion into a private customer repository (i.e. source code)". It still revoked and reissued its customers' GitHub keys and tokens.
+
+There is a smaller difference over dates. GitHub says it told Heroku and Travis CI on April 13 and 14. Travis CI says April 15.
+
+This matters for npm. GitHub believes npm's repositories were opened with a token from one of the two apps, and has not said which. With Travis CI's part disputed as well, the gap cannot be closed by guessing.
+
+== Private code was cloned, and clone records lasted seven days
+layout: stage
+stage: 05
+phase: Collection: Private Repositories Cloned
+technique: T1213.003 | Data from Information Repositories: Code Repositories
+fact: Heroku's own | some private repositories, on April 9, 2022
+fact: npm's | by April 12, 2022; which integrator's token is not published
+fact: GitHub's notices | April 18 if code was downloaded, April 22 if only listed
+fact: Detect | git.clone events in your own store (GitHub Enterprise Cloud)
+GitHub counts dozens of victims. Only Heroku and npm are named in the sources read.
+notes:
+Heroku says some of its own private repositories were downloaded on April 9, 2022. The page puts the npm download at April 12 or earlier, because GitHub believes the AWS key in use that day came from it.
+
+The counts come from different viewpoints. GitHub counts dozens of organizations. Heroku says the cloned repositories it was told about belonged to "a small number of our customers". In April, with its investigation still open, GitHub said it had found "no evidence that other GitHub-owned private repos were cloned".
+
+The heading is the practical point. GitHub's documentation, as archived on April 3, 2022, says "The audit log retains Git events for seven days", and clones are Git events. The current documentation, read on December 29, 2026, still says seven days. Only GitHub Enterprise Cloud customers could read those events, through an API or an export, or by streaming the log to their own storage.
+
+Heroku could not fill the gap, because it had no access to its customers' GitHub logs. This site's reading is that most victims had little chance of finding the clones on their own.
+
+With streaming in place, alert when one identity clones many repositories in a short time.
+
+== Some of npm's private repositories held AWS access keys
+layout: stage
+stage: 06
+phase: Credential Access: AWS Keys in npm's Source Code
+technique: T1552.001 | Unsecured Credentials: Credentials In Files
+fact: Token used | GitHub has not said which integrator's it was
+fact: Not published | the key's age, its repository, or its permissions
+fact: Stop | short-lived role credentials, so there is no key to commit
+fact: Detect | scan full histories, then check which keys still work
+An access key works for anyone who holds it until someone deactivates it.
+notes:
+This is where access to code became access to a cloud account.
+
+GitHub says the attacker took "a set of private npm repositories, some of which included secrets such as AWS access keys". It names no other kind of secret. It believes they were downloaded with a token from one of the affected OAuth apps, and it has not said which one. Do not fill that in for your audience.
+
+A private repository does not protect a key. Every person, integration and token that can read the repository can read the key too. Deleting the key from the current files does not help either, because a clone brings the whole history with it.
+
+The second half of the stop advice is push protection, which blocks a push that contains a key. For private repositories it needs GitHub Secret Protection, a paid product. It is off by default, and anyone with write access can bypass it unless you change that. The GitHub controls slide repeats those conditions.
+
+Later intruders have looked for the same thing. In the Salesloft Drift chain of August 2025, a group used another vendor's stolen OAuth tokens and searched what it exported for AWS keys. The page draws that comparison and does not say the two are connected.
+
+== One key opened npm's AWS account; GitHub noticed on April 12, 2022
+layout: stage
+stage: 07
+phase: Initial Access: npm's AWS Account
+technique: T1078.004 | Valid Accounts: Cloud Accounts
+fact: Reached | npm's production infrastructure, separate from GitHub.com
+fact: First detection | of the whole campaign; no source reports an earlier alert
+fact: Not published | the signal, the key's permissions, or when it was turned off
+fact: Detect | an access key used from a network it has never been used from
+Heroku learned of its breach from GitHub's notice to Salesforce on April 13, 2022.
+notes:
+GitHub's report says: "Using one of these AWS access keys, the actor was able to gain access to npm's AWS infrastructure." GitHub describes this as npm's production infrastructure, and says npm "uses completely separate infrastructure from GitHub.com".
+
+This was the first detection of the whole campaign. GitHub Security saw a compromised key being used on npm's production systems on April 12, 2022 and worked backwards. No source reports an earlier alert about the copying at Heroku on April 7, or about the listing that began on April 8.
+
+Heroku learned of its own breach the next day, when GitHub notified Salesforce about one compromised user. Within three hours it had disabled that user's token and GitHub account.
+
+GitHub has not said what gave the key away. So the detection on the slide is general advice from the page, and not a description of how GitHub caught it. The AWS signals slide adds the GuardDuty findings that fit, with the limits of each.
+
+GitHub does say that "the attacker had access to S3 resources that store npm package contents". S3 is Amazon Simple Storage Service. That is what the next stage is about.
+
+== Taken in April 2022: a 2021 backup, 2015 records, some private packages
+layout: stage
+stage: 08
+phase: Collection: Old Backups and Private Packages in npm's Cloud Storage
+technique: T1530 | Data from Cloud Storage
+fact: Registry backup | package descriptions as of April 7, 2021; no package files
+fact: User archive | from 2015; emails and password hashes of about 100,000 users
+fact: Directory listings | private package names and versions as of April 10, 2022
+fact: Private packages | some contents, from two organizations GitHub has not named
+fact: Changed | no published package; GitHub is "currently confident" of that
+notes:
+Watch the two dates. April 7, 2021 is the date of the backup. April 7, 2022 is the day Heroku's tokens were copied. They are easy to confuse.
+
+The backup was of a registry mirror, skimdb.npmjs.com. It described every public and private package as of April 7, 2021, with version histories, install scripts and maintainers' email addresses. It did not contain the packages themselves.
+
+Inside it was an archive of user records from 2015: account names, email addresses and password hashes for about 100,000 npm users. The hashes used PBKDF2 and salted SHA1, which npm stopped using in 2017 when it moved to bcrypt. GitHub reset the passwords of the affected users.
+
+The directory listings gave the names and version numbers of all private packages as of April 10, 2022, so that theft happened on or after that date. The attacker also took the contents of some private packages belonging to two organizations. GitHub notified both.
+
+The attacker had reached the storage that holds the packages, so npm had to show that nothing was altered. GitHub says it checked logs and events, and verified the hashes of all versions of all packages. GitHub's phrase is "currently confident". Keep it.
+
+== What a salted password hash does, and why slow is better
+layout: background
+source: OWASP Password Storage Cheat Sheet | https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+Hashing is one-way, so a stored hash cannot be decrypted. An attacker can still guess passwords and compare hashes. A unique salt forces cracking one hash at a time. A slow algorithm makes each guess cost more.
+notes:
+This is background, from OWASP's Password Storage Cheat Sheet, in general terms.
+
+OWASP describes hashing as a one-way function: it is impossible to decrypt a hash and obtain the original password. An attacker who has the hashes can still guess. They pick a likely password, calculate its hash and compare.
+
+A salt is a unique, randomly generated string added to each password before hashing. Because it differs for every user, the attacker has to crack hashes one at a time.
+
+Speed is the other half. OWASP says password hashing algorithms should be slow, unlike MD5 and SHA-1, which were designed to be fast. It names Argon2id, bcrypt and PBKDF2 as strong, slow algorithms, and notes that a work factor sets how slow they are.
+
+Apply it here with care. The page says npm's 2015 records used PBKDF2 and salted SHA1, and that npm stopped using both in 2017 when it moved to bcrypt. The page does not say what settings npm used, or whether any password was cracked. GitHub reset the affected passwords.
+
+== Eight defenses against eight stages
+layout: matrix
+columns: 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08
+row: Disconnect, save logs, rotate | 04 | 05 | 06
+row: Treat a first notice as incomplete | 02 | 08
+row: Approve OAuth apps, remove unused | 04
+row: Stream GitHub's logs to your storage | 04 | 05
+row: Include archived repositories | 01
+row: Keep cloud keys out of code | 06 | 08
+row: Protect tokens you store for others | 02 | 03
+row: Delete old backups and old user data | 08
+The mapping is this deck's; the page does not tie its defenses to stage numbers. Stage 07 is empty because no row covers noticing a stolen key in use.
+notes:
+These are the page's eight defenses, in its order. The page does not tie them to stage numbers, so the marks are this deck's. A cell is marked where the defense's own words name something that happens in that stage.
+
+Disconnecting the vendor's app acts on the use of its tokens, saving the logs keeps the clone records, and rotating deals with the secrets in the cloned code. Treating a first notice as incomplete answers stage 02, where password hashes and config vars went as well as GitHub tokens, and stage 08, where npm's user records came to light after GitHub's first notice.
+
+Keeping cloud keys out of code answers stage 06. It is marked at stage 08 too, because the page says to limit each key so that one does not open a whole registry's backups.
+
+Protecting stored tokens covers two stages. Giving each machine account one data store answers stage 02, and encrypting the tokens and asking for the narrowest scope answers stage 03.
+
+Stage 07 has no mark. The defense list does not mention noticing a key while someone else is using it, although the stage itself gives detections. The second discussion question picks that up.
+
+An empty column is a prompt for discussion, not proof that nothing could be done there.
+
+== Disconnect and save the logs first, then rotate, then study them
+layout: checklist
+check: First day of a vendor breach: disconnect its OAuth app until it is clean.
+check: Same day: export the GitHub audit log as JSON, which includes Git events.
+check: Next: rotate every secret in every repository the token could read.
+check: Then: work through the saved log, and look for changes to your code.
+This order is the csoh.org page's own suggestion; no source sets out a full one. GitHub keeps clone records for seven days, and only GitHub Enterprise Cloud customers can export them.
+notes:
+This is for the day a vendor that holds your tokens tells you it was breached.
+
+Be clear about where the order comes from. It is the csoh.org page's suggestion, and no source sets out a full one. It goes further than Heroku's April 15 notice, which put the log review first and told customers to look for credentials to rotate "If you see evidence of exfiltration in your logs".
+
+Disconnect first, and leave the app off until the vendor is clean. Cycode explains why: "if attackers still have access to the platforms, the vector of attack between the integration and the customer still exists".
+
+Export the log the same day, because the clone records have the shortest life. JSON is the format that includes Git events. If you are not on GitHub Enterprise Cloud you cannot export those events, so do not let that hold up the rotating.
+
+Rotate without waiting for proof. The page's reason is that the clone records could expire before the notices of this attack arrived.
+
+Study the logs last, and look for changes to your code as well. The scope on Heroku's tokens included write access. By then the secrets are changed and the log is saved.
+
+== Two first notices that turned out to be incomplete
+layout: table
+row: Who | First notice, April 15, 2022 | What came later
+row: Heroku | The stolen GitHub tokens could not reach customers' Heroku accounts | May 18: some customers' Heroku tokens, in config vars, "would potentially have allowed access"
+row: GitHub | Assessed: the attacker did not "gain access to any user account data or credentials" | May 26: about 100,000 npm user records from 2015 had been taken
+After a breach like this, change everything the vendor stores for you, including passwords, API keys and test environment settings.
+notes:
+Neither first notice was the full story, and both came from companies still investigating.
+
+On April 15 Heroku said the stolen tokens could not reach customers' Heroku accounts. On May 18 it told some customers, in an email one of them posted, that Heroku tokens in their pipeline config vars "would potentially have allowed access to your Heroku account between April 7, 2022 and May 5, 2022". Those are different tokens from the GitHub ones in the first notice. That is the point: the first notice covered one loss, and there were more.
+
+A post quoted by The Record on May 5 had already said "Rotate all config var creds."
+
+GitHub's first notice was overtaken too. On April 15 it assessed that the attacker did not "gain access to any user account data or credentials". On May 26 it reported the user records from the 2015 archive. The April alert still carries the old text, so check the date on anything you quote.
+
+The advice at the bottom of the slide follows from this. Do not limit your response to the item named in the first notice.
+
+== OAuth apps, GitHub logs, archived repositories
+layout: compare
+col: OAuth apps | Make an owner approve them; remove unused ones | Check that access restrictions are on; only new organizations default to on | Prefer a GitHub App where the vendor offers one
+col: GitHub's logs | Stream the audit log to your own storage (GitHub Enterprise Cloud) | Turn on API request events and source addresses | If you cannot read clone events, assume the clone happened
+col: Archived repositories | Scan them for secrets; revoke what you find | Remove the integrations that can read them
+notes:
+Three defenses to put in place while nothing is wrong.
+
+OAuth apps. GitHub warns that without access restrictions, "any OAuth app authorized by an organization member can also access the organization's private resources". New organizations have the restrictions on by default, so the ones to check are those that have never turned them on. A GitHub App is preferable where a vendor offers one, because you choose the repositories and it asks for narrower permissions. Heroku's integration page, read on December 29, 2026, says GitHub Apps support "has not been integrated into the GitHub integration yet".
+
+Logs. An enterprise owner on GitHub Enterprise Cloud can stream the audit log, Git events included, to storage you control and keep it as long as you need. Without API request events and source addresses, you will see that a token was used without seeing where from. GitHub streams API requests only for endpoints it considers relevant to security.
+
+Archived repositories. This answers stage 01. Heroku's own advice applies: "Review any integration that you connect to your GitHub repositories and ensure that the integration is trusted."
+
+== Limit what one key, one backup or one token store gives away
+layout: compare
+col: Cloud keys | IAM roles for workloads in AWS; OpenID Connect for builds that run elsewhere | Limit each remaining key to the actions and buckets it needs
+col: Old backups | A backup made in April 2021 was still in npm's storage in April 2022 | Set an expiry, and check what older data is packed inside
+col: Tokens you store for others | Encrypt them, with the key held in a separate service | Give each machine account one data store | Ask for the narrowest scope
+notes:
+Each column is about how much a single theft yields.
+
+Cloud keys. If a workload uses a role, or a build uses short-lived credentials through OpenID Connect, there is no key to find in the code. Where a key has to exist, narrow it, so that one key does not open a whole registry's backups. This site has a guide to a leaked AWS key for when you find one.
+
+Old backups. The backup made in April 2021 still held user records from 2015, with password hashes made by methods npm had stopped using in 2017. Ask your own team: what is the oldest backup you hold, and what is inside it?
+
+Tokens you store for others. This column is for anyone who runs an integration. Plan for the database being copied. Let only the component that calls the other vendor use the decryption key. Heroku also said it would explore RFC 8705, which ties a token to a client certificate, so that a copied token does not work without the matching private key.
+
+== What each GitHub control needs before you have it
+layout: table
+row: Control | What it needs | What to know
+row: Clone events (git.clone) | GitHub Enterprise Cloud | Kept seven days; stream or export them to keep them
+row: API request events | GitHub Enterprise Cloud, with log streaming, turned on by you | Some endpoints only; source addresses hidden by default
+row: Secret scanning of private repositories | GitHub Secret Protection (paid) | Include archived repositories and full history
+row: Push protection on private repositories | GitHub Secret Protection (paid) | Off by default; anyone with write access can bypass it unless you change that
+notes:
+Check the middle column against your own plan before you put any of these in a detection backlog.
+
+Clone events are the record of stage 05. GitHub keeps them for seven days. Only GitHub Enterprise Cloud customers can read them, by API, export or streaming. Alert when one identity clones many repositories in a short time.
+
+API request events are the record of stage 04. They come only through audit log streaming, only for some endpoints, and only once you turn them on. Source addresses are hidden by default, and without them you see that a token was used but not where from. Look for an integration's token calling from an address the vendor does not use, or listing repositories it has no reason to list.
+
+Secret scanning answers stages 01 and 06. For private repositories GitHub sells it as GitHub Secret Protection. Scan archived repositories and the full history, and then check which of the keys you find still work.
+
+Push protection stops a key before it lands. It needs the same paid product for private repositories, and it is off by default. Anyone with write access can bypass it unless you change that.
+
+== AWS signals, and the limits of each
+layout: table
+row: Signal | What it covers | What to know
+row: GuardDuty InitialAccess finding | Unusual calls that get a token or start a session | Judged against the account's normal pattern
+row: GuardDuty Discovery finding | Unusual calls that list resources | Rated Low by default; do not filter Low out
+row: CloudTrail data events | Object reads in S3 | Off by default
+row: GuardDuty S3 exfiltration finding | Anomalous S3 behavior | Only where S3 Protection is enabled; data events not needed
+Full names: InitialAccess:IAMUser/AnomalousBehavior, Discovery:IAMUser/AnomalousBehavior, Exfiltration:S3/AnomalousBehavior. Also watch for an access key used from a network it has never been used from.
+notes:
+The first two rows belong to stage 07, and the last two to stage 08. The line under the table belongs to stage 07 as well.
+
+The finding names are long, so here they are in full. The two at stage 07 are InitialAccess:IAMUser/AnomalousBehavior and Discovery:IAMUser/AnomalousBehavior. Both flag API calls that do not fit the account's normal pattern. The first covers calls that get a token or start a session, and the second covers calls that list resources. The second is rated Low by default, so a rule that drops Low findings would drop it.
+
+For the storage, object reads are recorded as CloudTrail data events, and those are off by default. Without them, CloudTrail does not record which objects were read.
+
+Separately, GuardDuty can raise Exfiltration:S3/AnomalousBehavior without data events being on, but only where its S3 Protection is enabled.
+
+These are the page's detections for a chain like this one. GitHub has not published the signal that caught the key at npm, so do not present any row as the thing that worked in April 2022.
+
+== Check your own environment
+layout: checklist
+check: Which OAuth apps can read your private repositories, and who approved them?
+check: Do your secret scans cover archived repositories and full history?
+check: Could you read a clone record from eight days ago?
+check: Does any AWS access key in your code history still work?
+check: Can one machine account read several databases of customer secrets?
+check: What user data sits in your oldest backup?
+check: Could you disconnect a vendor's app and export your logs today?
+notes:
+These questions come from the page's defenses, turned around so a team can answer them about itself.
+
+For the first, include apps that individual members approved. Without access restrictions, an app one member authorized can reach the organization's private resources.
+
+For the second, ask to see an archived repository in the scan results. In this case the first token came from one.
+
+For the third, eight days is one day past GitHub's retention for Git events. If the answer is no, decide now that you will treat a possible clone as a real one.
+
+For the fourth, testing matters more than finding. A key in an old commit is only harmless once someone has deactivated it.
+
+For the fifth, look at the accounts your own services use, and count the data stores each can read.
+
+For the sixth, open the backup. The records from 2015 were an archive packed inside a backup made in April 2021.
+
+For the last, try it. Find out who has the rights to disconnect an app and to export the audit log, and whether they can be reached on a weekend.
+
+== Your notice arrives on April 18. What can you still see?
+layout: question
+Imagine an attacker with a token you granted to a vendor, cloning private repositories on April 9, 2022. You hear on April 18. What can your GitHub log still show? If it shows nothing, what do you assume?
+notes:
+The person in the question is invented, and the dates are real. Some of Heroku's own private repositories were downloaded on April 9, 2022, and GitHub finished its first round of notices, to organizations whose code was downloaded, on April 18.
+
+Give the room a minute. Ask people to answer for the GitHub plan they have today, because the answer depends on it.
+
+Then ask a second question. If the log shows nothing, what does that prove? Someone will usually say that an empty log means nothing happened. Let the group argue it out before you show the next slide.
+
+If the group is quick, ask who in their company would receive the notice, and how long it would take to reach somebody who could act on it.
+
+== An April 9 clone would leave GitHub's log by about April 16
+layout: answer
+GitHub kept Git events for seven days, readable only on GitHub Enterprise Cloud.
+- If you were already streaming the log, you still have the record.
+- If you cannot read that record, assume the clone happened, and rotate the secrets.
+notes:
+The page works this through. Unless a customer was already streaming the log, a clone made on April 9 would have left it by about April 16. The notices for downloaded code were finished on April 18.
+
+So an empty log on April 18 proves nothing about April 9. The page's advice is to assume the clone happened if you cannot read clone events at all, and to rotate every secret the repository held.
+
+Other events in the audit log could be kept for up to seven months, which can give false comfort. The log looks full, and the clones are the part that is missing.
+
+The retention has not changed. GitHub's current documentation, read on December 29, 2026, still gives seven days for Git events.
+
+Bring the discussion back to what the group can do this week. An enterprise owner on GitHub Enterprise Cloud can turn on streaming, with Git events included. Everyone else can agree in advance that a vendor breach means rotating without waiting for proof.
+
+== Someone else is using your AWS key. What would tell you?
+layout: question
+Stage 07 has no mark in the defense matrix. The page's list works on keeping keys out of code and limiting what each can do. If a key leaks anyway, what would show you that a stranger is using it?
+notes:
+This question comes from the empty column in the matrix.
+
+Remind the group what is known. The attacker used an AWS key from npm's private repositories to enter npm's AWS account. GitHub Security noticed a compromised key in use on April 12, 2022. That was the first detection of the whole campaign. GitHub has not published what the signal was.
+
+Ask each person to name one signal and the log it lives in. Then ask whether that log is switched on in their own account, and whether anyone would see the alert.
+
+Someone may suggest finding the key in the code first. That is worth doing, and it belongs to stage 06. Keep the group on the moment when the key is already in someone else's hands.
+
+== Watch for a key used from somewhere new
+layout: answer
+Stage 07 on the page gives these detections:
+- An access key used from a network it has never been used from.
+- GuardDuty's InitialAccess and Discovery findings named IAMUser/AnomalousBehavior. Keep Low findings: that Discovery finding is rated Low by default.
+notes:
+Both come from the detect line of stage 07 on the page.
+
+The first needs a baseline. A key that a build system uses from one place is easy to watch, and a key shared by several people is hard. That is one more reason to have fewer keys.
+
+The second is Amazon GuardDuty. Its InitialAccess and Discovery findings for IAM users flag API calls that do not fit the account's normal pattern. The InitialAccess finding covers calls that get a token or start a session. The Discovery finding covers calls that list resources. It is rated Low by default, so check whether your team filters Low findings out.
+
+Be honest about the limit. GitHub has not said what gave the key away at npm, what permissions it carried or when it was turned off. These are signals for a chain like this one, and nobody has said they are what worked.
+
+If the group offered other ideas, compare them with the AWS signals slide and note which logs they need.
+
+== Primary sources
+layout: links
+link: Heroku: April 2022 Incident Review | https://www.heroku.com/blog/april-2022-incident-review/
+link: Heroku Status: Incident 2413 | https://status.heroku.com/incidents/2413
+link: GitHub: security alert on stolen OAuth user tokens | https://github.blog/news-insights/company-news/security-alert-stolen-oauth-user-tokens/
+link: GitHub: npm security update | https://github.blog/news-insights/company-news/npm-security-update-oauth-tokens/
+link: Travis CI: security bulletin | https://travis-ci.community/t/security-bulletin-customer-repositories-have-not-been-accessed/12899
+link: Salesforce: Form 10-Q, June 1, 2022 | https://www.sec.gov/Archives/edgar/data/1108524/000110852422000022/crm-20220430.htm
+link: A customer's copy of Heroku's May 18, 2022 email | https://news.ycombinator.com/item?id=31417993
+link: Cycode: GitHub OAuth compromise | https://cycode.com/blog/github-oauth-compromise-affecting-heroku-and-travis-ci-users/
+The kill chain page links the rest.
+notes:
+These are eight of the sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which links them all.
+
+Heroku's incident review is dated June 14, 2022, and its status page ran from April 15 to the same day. GitHub's alert is dated April 15 and was updated on April 27. Its npm update is dated May 26 and was updated on June 2. Travis CI's bulletin is dated April 18.
+
+The Salesforce filing is the quarterly report for the quarter ended April 30, 2022. The email is a copy that a customer posted on Hacker News, because Heroku sent it privately. Say so if you quote it.
+
+Read the dates before you quote. GitHub's April alert still carries its early assessment about user data, which its May report overtook.
+
+Left out here for space, and linked on the page: Salesforce's later quarterly report, Heroku's plan for restoring the integration, The Record, a former Heroku engineer's newsletter, documentation from GitHub, Heroku and Amazon, RFC 8705 and the MITRE ATT&CK pages.
+
+== Related kill chain, guide and defense topics
+layout: links
+link: Salesloft Drift / UNC6395 | breaches/salesloft-drift-unc6395.html
+link: What to do about a leaked AWS key | howto/leaked-aws-key.html
+link: SaaS security | saas-security.html
+link: Non-human identity | non-human-identity.html
+link: Version control | version-control.html
+link: Software supply chain | software-supply-chain.html
+link: AWS security | aws-security.html
+link: Incident response | incident-response.html
+Salesloft Drift is here for comparison: another vendor's stolen OAuth tokens, then a search for AWS keys. The page does not say the two are connected.
+notes:
+The page compares this case with one other kill chain on this site. In the Salesloft Drift chain of August 2025, a group used another vendor's stolen OAuth tokens and searched what it exported for AWS keys. The comparison is about the method. Do not present the two as related events.
+
+The guide to a leaked AWS key covers what to do when you find one. The page also links a guide to replacing stored build keys with short-lived credentials through OpenID Connect.
+
+The other six are the defense topics the page lists: SaaS security, non-human identity, version control, software supply chain, AWS security and incident response.
+
+Read the kill chain page itself before you present. As of December 29, 2026 it leaves these open: which integrator's token opened npm's repositories, Travis CI's part, the route into Heroku, how the two statements about encryption keys fit together, and who the attacker was.

@@ -486,8 +486,8 @@ PAGES = [
      "Strict CSP, SRI on every shared asset, HSTS and Cross-Origin headers, keyless OIDC deploys, a Trivy-scanned pipeline, and how to verify each claim yourself.",
      "Security"),
     ("breach-lessons.html",
-     "Lessons From 83 Cloud Breaches",
-     "83 cloud breach kill chains, boiled down to the recurring root causes. Learn the initial-access patterns that keep working and the controls...",
+     "Lessons From 84 Cloud Breaches",
+     "84 cloud breach kill chains, boiled down to the recurring root causes. Learn the initial-access patterns that keep working and the controls...",
      "Analysis"),
     ("cloud-breach-year-in-review.html",
      "Cloud Breach Year in Review",
@@ -920,6 +920,10 @@ PAGES = [
     ("breaches/ansible-galaxy.html",
      "Ansible Galaxy 2026 Kill Chain",
      "The Ansible registry went offline, and its team confirmed a security incident. By StepSecurity's analysis, uploads were written to run code in its import worker. No root cause published.",
+     "Breach Kill Chain"),
+    ("breaches/heroku-npm-oauth.html",
+     "Heroku / npm OAuth 2022 Kill Chain",
+     "Stolen GitHub integration tokens, private repos cloned at dozens of organizations, and an AWS key in npm's code.",
      "Breach Kill Chain"),
 
     # ── Portfolio projects ──────────────────────────────────────────────────
