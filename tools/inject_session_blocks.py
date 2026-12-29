@@ -137,6 +137,8 @@ TOPIC_KEYWORDS: dict[str, list[str]] = {
                            "data exfiltration", "data loss prevention", "bucket security",
                            "storage security"],
     "saas-security.html": ["saas security", "saas posture", "saas sprawl", "saas"],
+    "software-supply-chain.html": ["supply chain attack", "supply chain security", "software supply chain",
+                                   "malicious package", "npm package", "sbom"],
     "serverless.html": ["lambda function", "serverless function", "serverless security",
                         "serverless"],
     "landing-zones.html": ["landing zone", "control tower", "aws organizations"],

@@ -143,6 +143,8 @@ THUMBS = [
     ("kubernetes",                 "hex",             "#a78bfa", "Cluster"),
     ("serverless",                 "bolt",            "#fbbf24", "Functions"),
     ("service-mesh-security",      "nodes",           "#818cf8", "Mesh"),
+    ("software-supply-chain", "links", "#fbbf24", "Supply chain"),
+    ("cloud-security-metrics", "checklist", "#38bdf8", "Metrics"),
     ("ci-cd",                      "chevrons",        "#fb7185", "Pipeline"),
     ("landing-zones",              "blueprint",       "#4ade80", "Zones"),
     ("non-human-identity",         "bot",             "#fb923c", "Machines"),
@@ -184,6 +186,9 @@ THUMBS = [
     # differ from each card's neighbours in the two-column grid.
     ("cloud-security-engineer", "shield-keyhole", "#38bdf8", "Generalist"),
     ("cloud-security-detection-engineer", "crosshair", "#f472b6", "Detection"),
+    ("cloud-security-soc-analyst", "eye", "#34d399", "Triage"),
+    ("cloud-security-ai-security-engineer", "chip", "#c084fc", "AI"),
+    ("cloud-security-leader", "compass", "#38bdf8", "Leadership"),
     ("cloud-security-incident-responder", "alert", "#facc15", "Response"),
     ("cloud-security-penetration-tester", "terminal", "#7dd37d", "Offense"),
     ("cloud-security-cnapp-analyst", "panels", "#22d3ee", "Posture"),

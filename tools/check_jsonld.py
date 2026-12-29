@@ -73,11 +73,7 @@ SITE = "https://csoh.org/"
 # Pages that show a visible breadcrumb but carry no BreadcrumbList, accepted
 # as they are. A listed page that gains a BreadcrumbList, loses its visible
 # trail or no longer exists fails the check, so the set cannot go stale.
-VISIBLE_TRAIL_ONLY = frozenset({
-    "403.html", "404.html", "about.html", "chat-resources.html",
-    "code-of-conduct.html", "faq.html", "glossary.html", "privacy.html",
-    "search.html", "security-policy.html", "topics.html",
-})
+VISIBLE_TRAIL_ONLY = frozenset({"403.html", "404.html"})
 
 # Directories that are build output, third-party, or non-published. Any
 # dot-directory (.git, .claude worktrees, etc.) is skipped as well - those

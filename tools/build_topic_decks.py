@@ -405,7 +405,14 @@ class TopicPage:
         return "\n".join(ln for s in self.sections.values() for ln in s.plain)
 
 
+# The ARIA role on the <svg> tag. "group" is what a figure with links inside
+# it carries, so that a screen reader can reach them; "img" is what one without
+# links carries. The picture is the same, so the hashes read both as "img".
+SVG_ROLE_RE = re.compile(r'(<svg\b[^>]*\brole=)"group"')
+
+
 def _svg_key(svg: str) -> str:
+    svg = SVG_ROLE_RE.sub(r'\1"img"', svg)
     return " ".join(NO_GLOSSARY_TSPAN_RE.sub(r"\1", GLOSSARY_A_RE.sub(r"\1", svg)).split())
 
 
@@ -2076,6 +2083,9 @@ def _case_section_hash_sees_svg(tmp: Path) -> None:
     # Control: a glossary link wrapped round an SVG label changes nothing.
     linked = _plant(PAGE, ">Sign images<", '>Sign <a class="glossary-link" href="glossary.html#term-image">images</a><')
     assert section_hashes(linked) == base and figures(linked) == figs
+    # Control: so does the role that lets a screen reader reach the links.
+    grouped = _plant(PAGE, 'role="img" aria-labelledby="cluster-', 'role="group" aria-labelledby="cluster-')
+    assert section_hashes(grouped) == base and figures(grouped) == figs
     # Control: so does the linker's skip marker round a label, while any
     # other <tspan> is a change to the figure.
     marked = _plant(PAGE, ">Sign images<", '>Sign <tspan class="no-glossary">images</tspan><')

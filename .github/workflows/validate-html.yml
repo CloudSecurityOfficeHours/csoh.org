@@ -27,7 +27,8 @@
 #       JSON-LD, glossary usage lists, recap links, slide deck links and
 #       their notes PDFs. For the breach kill chains (a kill chain is one
 #       breach told step by step, on its own page in breaches/): the
-#       indexes, attack maps, hub links and registration. Each has a tool
+#       indexes, attack maps, hub links and registration. Also the what's
+#       new lists. Each has a tool
 #       that owns it; the gate runs that tool with --check and fails if it
 #       would change anything.
 #
@@ -178,6 +179,15 @@ on:
       - 'sitemap.xml'
       - 'img/og/breaches/**'
       - 'tools/generate_og_images.py'
+      # The kill chain index and topic block gate: its tool, the hand-written
+      # tables it reads, and MITRE's names for the techniques.
+      - 'tools/sync_kill_chain_index.py'
+      - 'tools/kill_chain_facets.py'
+      - 'tools/attack_technique_names.json'
+      # The what's new gate, whose tool also writes the feed.
+      - 'tools/sync_whats_new.py'
+      - 'whats-new.xml'
+      - 'tools/sync_news_archive.py'
       # The news date gate reads feed.xml as well as news.html, and
       # imports FUTURE_DATE_GRACE from update_news.py. Anything a step
       # here reads has to be able to trigger the step.
@@ -805,6 +815,40 @@ jobs:
           status=0
           python3 tools/sync_breach_deck_index.py --self-test 2>&1 | tee check-breach-deck-index.log || status=1
           python3 tools/sync_breach_deck_index.py --check 2>&1 | tee -a check-breach-deck-index.log || status=1
+          exit "$status"
+
+      # breach-kill-chain-index.html lists every kill chain by platform, actor,
+      # defense topic and ATT&CK technique, and each topic page shows the
+      # chains and hands-on guides that go with it. All of it is rendered from
+      # the chains' own pages, breach-lessons.html, breach-timeline.html and
+      # two data files, so a new chain, or a changed topics box, puts pages
+      # the pull request never touched out of date. A chain with no line in
+      # tools/kill_chain_facets.py, or a technique with no name in
+      # tools/attack_technique_names.json, fails here with its name. The
+      # self-tests are the controls.
+      - name: Assert the kill chain lists by platform, actor and topic are current
+        id: kill-chain-index
+        run: |
+          set -o pipefail
+          status=0
+          python3 tools/kill_chain_facets.py --self-test 2>&1 | tee check-kill-chain-index.log || status=1
+          python3 tools/sync_kill_chain_index.py --self-test 2>&1 | tee -a check-kill-chain-index.log || status=1
+          python3 tools/sync_kill_chain_index.py --check 2>&1 | tee -a check-kill-chain-index.log || status=1
+          exit "$status"
+
+      # whats-new.html, the short list on the home page and whats-new.xml are
+      # rendered from the publication date on every page, so a page added
+      # without re-running the tool is one the lists leave out. The archive
+      # tool has no --check, because it runs after a news update merges; its
+      # self-test runs here so a broken edit to it fails before that.
+      - name: Assert the what's new lists are current
+        id: whats-new
+        run: |
+          set -o pipefail
+          status=0
+          python3 tools/sync_whats_new.py --self-test 2>&1 | tee check-whats-new.log || status=1
+          python3 tools/sync_whats_new.py --check 2>&1 | tee -a check-whats-new.log || status=1
+          python3 tools/sync_news_archive.py --self-test 2>&1 | tee -a check-whats-new.log || status=1
           exit "$status"
 
       # breach-timeline.html's search field and kill chain index are rendered
