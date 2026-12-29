@@ -69,7 +69,7 @@ USAGE
     python3 tools/rotate_secrets.py roll --due       # everything past its cadence
     python3 tools/rotate_secrets.py roll --all
     python3 tools/rotate_secrets.py roll CLOUDFLARE_API_TOKEN --dry-run
-    python3 tools/rotate_secrets.py --self-test      # how values are shown, against planted cases
+    python3 tools/rotate_secrets.py --self-test      # planted cases: how values are shown, what a dry run asks for
 
 WHO RUNS IT, AND WHAT IT TOUCHES
 --------------------------------
@@ -88,8 +88,10 @@ only command that writes: it sets the Actions secret with `gh secret set`,
 updates the matching key in `.env` when the credential is kept there, and
 revokes the old credential at the provider. With `--dry-run` the script writes
 no secret and revokes nothing. A GUIDED roll still asks you to create the new
-credential at the provider, and that step is real: regenerating the Zoom
-secret invalidates the one CI holds.
+credential at the provider, and that step is real: the credential you make is
+live, and is used by nothing until a real roll writes it or you delete it. The
+Zoom roll is the exception. Regenerating that secret invalidates the one CI
+holds, so a dry run of it stops before asking.
 
 WHAT IT CAN AND CANNOT AUTOMATE
 -------------------------------
@@ -133,9 +135,11 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime as dt
 import getpass
 import hashlib
+import io
 import json
 import os
 import re
@@ -275,7 +279,43 @@ def _redact_self_test() -> int:
         check(redact(short) == f"<{len(short)} chars>", f"a {len(short)}-character value shows its length and no digest")
     check(redact("") == "(empty)" and redact(None) == "(empty)", "control: nothing to show is reported as empty")
 
-    print("self-test:", "FAILED" if failed else "all cases handled")
+    print("self-test (how values are shown):", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
+
+
+def _dry_run_self_test() -> int:
+    """Planted cases for what a dry run may ask the operator to do. Touches nothing."""
+    failed = 0
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    # zoom_mint() ends by asking for the regenerated secret to be pasted in.
+    # Swap that prompt for a recorder, so the test can tell whether the
+    # operator would have been asked, without a terminal and without a value.
+    asked: list[str] = []
+    real_prompt = globals()["prompt_secret"]
+    globals()["prompt_secret"] = lambda label: asked.append(label) or "planted-value"
+    try:
+        for dry_run in (True, False):
+            asked.clear()
+            aborted = False
+            with contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    zoom_mint(Ctx(env={}, dry_run=dry_run))
+                except RollAborted:
+                    aborted = True
+            if dry_run:
+                check(aborted and not asked,
+                      "a dry run of the Zoom roll stops before asking for a regenerated secret")
+            else:
+                check(bool(asked) and not aborted, "control: a real Zoom roll does ask for the new secret")
+    finally:
+        globals()["prompt_secret"] = real_prompt
+
+    print("self-test (what a dry run asks for):", "FAILED" if failed else "all cases handled")
     return 1 if failed else 0
 
 
@@ -1209,6 +1249,14 @@ def pat_revoke(ctx: "Ctx", _v: str) -> None:
 
 
 def zoom_mint(ctx: "Ctx") -> str:
+    # Zoom has no "create a second secret": Regenerate replaces the secret and
+    # the old one stops working at once. A dry run writes nothing, so asking
+    # for a regenerate would leave CI holding a dead secret. Stop first.
+    if ctx.dry_run:
+        raise RollAborted(
+            "dry-run: not asking for a regenerated Zoom secret. Regenerating "
+            "invalidates the one CI holds, and a dry run would not write the new one"
+        )
     open_url_note(
         "https://marketplace.zoom.us/user/build",
         [
@@ -1741,7 +1789,8 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--self-test", action="store_true",
-                   help="check how values are shown against planted cases; reads and contacts nothing")
+                   help="check how values are shown, and what a dry run asks for, against planted cases; "
+                        "reads and contacts nothing")
     sub = p.add_subparsers(dest="cmd")
 
     pa = sub.add_parser("audit", help="inventory, drift and rotation ages (default)")
@@ -1764,7 +1813,9 @@ def main() -> int:
 
     args = p.parse_args()
     if args.self_test:
-        return _redact_self_test()
+        # Run both groups even when the first fails, so one run shows everything.
+        results = [_redact_self_test(), _dry_run_self_test()]
+        return 1 if any(results) else 0
     if not args.cmd:
         args = p.parse_args(["audit"])
     return args.func(args)

@@ -21,8 +21,12 @@ signed in to GitHub. One part also runs in CI: the `secret-audit` job in
 `lint.yml` runs `audit --check`, which is the audit with an exit code of 1 when
 it finds an error (see [In CI](#in-ci)). `audit`, `list` and `verify` change
 nothing. `roll` is the only command that writes a secret or revokes a
-credential. `--self-test` checks, against planted cases, how the script masks a
-value before printing it, and contacts nothing.
+credential. With `--dry-run` it writes and revokes nothing, but a guided roll
+still asks you to create the new credential at the provider, and that
+credential is real. The Zoom roll is the exception: regenerating that secret
+invalidates the one CI holds, so a dry run of it stops before asking.
+`--self-test` checks, against planted cases, how the script masks a value
+before printing it and that the Zoom dry run stops, and contacts nothing.
 
 ## Why this exists
 
