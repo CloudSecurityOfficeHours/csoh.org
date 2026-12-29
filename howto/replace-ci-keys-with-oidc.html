@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description"
+        content="Swap stored cloud keys in GitHub Actions for OpenID Connect on AWS, Azure and Google Cloud, prove the wrong branch is refused, then delete the old keys.">
+    <meta name="author" content="Shawn Nunley">
+    <meta name="keywords"
+        content="GitHub Actions OIDC, OpenID Connect AWS role, federated credential Azure, Workload Identity Federation GitHub, sub claim, immutable subject claim, remove CI keys">
+    <title>Replace cloud keys in GitHub Actions with OpenID Connect - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/howto/replace-ci-keys-with-oidc.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/howto/replace-ci-keys-with-oidc.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/howto/replace-ci-keys-with-oidc.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="author" type="text/plain" href="/humans.txt">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Replace cloud keys in GitHub Actions with OpenID Connect - CSOH">
+    <meta property="og:description"
+        content="Swap stored cloud keys in GitHub Actions for OpenID Connect on AWS, Azure and Google Cloud, prove the wrong branch is refused, then delete the old keys.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-29">
+    <meta property="article:modified_time" content="2026-12-29">
+    <meta property="article:author" content="Shawn Nunley">
+    <meta property="article:section" content="How-To">
+    <meta property="article:tag" content="GitHub Actions">
+    <meta property="article:tag" content="OIDC">
+    <meta property="article:tag" content="AWS">
+    <meta property="article:tag" content="Azure">
+    <meta property="article:tag" content="Google Cloud">
+    <meta property="og:url" content="https://csoh.org/howto/replace-ci-keys-with-oidc.html">
+    <meta property="og:image" content="https://csoh.org/img/og/howto/replace-ci-keys-with-oidc.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Replace cloud keys in GitHub Actions with OpenID Connect">
+    <meta name="twitter:description"
+        content="Swap stored cloud keys in GitHub Actions for OpenID Connect on AWS, Azure and Google Cloud, prove the wrong branch is refused, then delete the old keys.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/howto/replace-ci-keys-with-oidc.jpg">
+
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=c9be7417" as="style"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+    <link rel="stylesheet" href="/style.css?v=c9be7417"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HowTo",
+      "name": "Replace cloud keys in GitHub Actions with OpenID Connect",
+      "description": "Swap stored cloud keys in GitHub Actions for OpenID Connect on AWS, Azure and Google Cloud, prove the wrong branch is refused, then delete the old keys.",
+      "author": {
+        "@type": "Person",
+        "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
+        "name": "Shawn Nunley",
+        "url": "https://csoh.org/about-shawn-nunley.html"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-29",
+      "dateModified": "2026-12-29",
+      "mainEntityOfPage": "https://csoh.org/howto/replace-ci-keys-with-oidc.html",
+      "speakable": {
+        "@type": "SpeakableSpecification",
+        "cssSelector": ["h1", "main p:first-of-type"]
+      },
+      "image": "https://csoh.org/img/og/howto/replace-ci-keys-with-oidc.jpg",
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "List the keys you are replacing (read-only)",
+          "text": "GitHub shows secret names and dates, never values."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Read the subject GitHub will send (read-only)",
+          "text": "GitHub has two formats for the start of the subject."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Create the environment (changes GitHub)",
+          "text": "The end of the subject depends on the job."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "AWS: create the provider and the role (changes AWS)",
+          "text": "The first command tells the account to accept GitHub's tokens."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 5,
+          "name": "Azure: create the app and the federated credential (changes Azure)",
+          "text": "An app registration in Microsoft Entra ID is the identity, a federated credential is the rule, and a role assignment is the permission."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 6,
+          "name": "Google Cloud: create the pool and the provider (changes Google Cloud)",
+          "text": "Google calls this Workload Identity Federation."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 7,
+          "name": "Change the workflow",
+          "text": "Two things are new: id-token: write, which lets the job ask GitHub for a token and gives no write access to anything, and environment."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 8,
+          "name": "Prove that the wrong branch is refused",
+          "text": "A passing deployment shows the rule lets you in."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 9,
+          "name": "Turn off the old keys, then delete them (changes everything)",
+          "text": "Look at when each key was last used. If the time is later than your switch, something else depends on it."
+        }
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://csoh.org/"},
+        {"@type": "ListItem", "position": 2, "name": "How-To Guides", "item": "https://csoh.org/cloud-security-how-to.html"},
+        {"@type": "ListItem", "position": 3, "name": "Replace CI keys with OIDC", "item": "https://csoh.org/howto/replace-ci-keys-with-oidc.html"}
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is the default sub claim in GitHub Actions now?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "For repositories created, renamed or transferred after July 15, 2026 it starts with repo:OWNER@OWNER-ID/REPO@REPO-ID. Older repositories keep repo:OWNER/REPO unless they opt in. What follows is the environment, the branch, the tag or pull_request."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can a pull request from a fork use my cloud role?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Not normally. GitHub gives workflows for pull requests from forks a read-only token, so they cannot get id-token: write unless an administrator has turned on write tokens for them. Workflows using pull_request_target are different, and the GitHub Actions page covers them."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I have to move an old repository to the new subject format?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No, but it closes a gap: if your organization name is ever released, someone else could register it. To move, add a second rule with the new subject, opt in on GitHub, run the workflow, then remove the old rule. Checking repository_id as well, as steps 4 and 6 do, gives the same protection on AWS and Google Cloud."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does this work for GitLab or another CI system?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The method is the same for any system that issues OIDC tokens. The issuer address and the subject format differ, so take both from that system's documentation."
+          }
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html" aria-current="page">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../cloud-security-how-to.html">How-To Guides</a></li>
+            <li><span aria-current="page">Replace CI keys with OIDC</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Replace cloud keys in GitHub Actions with OpenID Connect</h1>
+        <p>A cloud key saved as a GitHub secret works from anywhere, for anyone who copies it, until someone deletes it. <a class="glossary-link" href="../glossary.html#term-oidc">OpenID Connect</a> (OIDC) replaces it with a login that lasts for one job. This page makes the swap for AWS, Azure and Google Cloud, and tests that the wrong branch is turned away.</p>
+          <div class="cta-buttons">
+            <a href="#walkthrough" class="btn btn-primary">Start the walk-through</a>
+            <a href="../ci-cd.html#oidc" class="btn btn-secondary">CI/CD security</a>
+          </div>
+    </section>
+
+    <main class="container contribute-article" id="main-content">
+
+        <p class="page-meta"><time datetime="2026-12-29">Last updated <strong>2026-12-29</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/howto/replace-ci-keys-with-oidc.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+
+        <div class="info-box--blue">
+            <p><strong>Time:</strong> ~2 hours for the first repository &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>You need:</strong> admin on the GitHub repository, permission to create identities in the cloud account, the GitHub command line tool (<code>gh</code>), and the <code>aws</code>, <code>az</code> or <code>gcloud</code> tool for your cloud.</p>
+            <p class="u-mt-075"><strong>How this page was checked:</strong> on December 29, 2026 every step was read against the current GitHub, AWS, Microsoft and Google documentation. The options of each <code>aws</code>, <code>az</code>, <code>gcloud</code> and <code>gh</code> command were checked offline against AWS CLI 2.44.9, Azure CLI 2.94.1, Google Cloud CLI 596.0.1 and <code>gh</code>'s own help. The workflows were not run, and no command was run against a cloud account.</p>
+        </div>
+
+        <div class="toc">
+            <h2>On this page</h2>
+            <!-- page-finder -->
+            <div class="page-finder" role="search">
+                <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+                <div class="search-wrapper">
+                    <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+                </div>
+                <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+            </div>
+            <!-- /page-finder -->
+            <ol>
+                <li><a href="#intro">How it works</a></li>
+                <li><a href="#how-to-use">How to use this guide</a></li>
+                <li><a href="#walkthrough">Walk-through</a></li>
+                <li><a href="#loose">How a loose rule is abused</a></li>
+                <li><a href="#mistakes">Common mistakes</a></li>
+                <li><a href="#faq">Quick answers</a></li>
+            </ol>
+        </div>
+
+        <section id="intro">
+            <h2>How it works</h2>
+            <p>GitHub gives a running job a signed token that says which repository, branch and environment it came from. The job hands that token to the cloud. The cloud checks GitHub's signature, compares the token with a rule you wrote, and returns <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> that expire. No secret is stored on either side.</p>
+            <p>The rule you wrote is the whole control. Every repository on github.com gets its tokens from the same issuer, <code>https://token.actions.githubusercontent.com</code>, so a valid signature proves only that the token came from GitHub. Which repository and which branch may use your role is decided by one comparison on one field, the subject, called <code>sub</code>.</p>
+        </section>
+
+        <section id="how-to-use">
+            <h2>How to use this guide</h2>
+            <p>Intermediate means you have written a workflow and created a role or <a class="glossary-link" href="../glossary.html#term-service-account">service account</a> before. If not, start with <a href="../github-actions.html">GitHub Actions</a> and the <a href="../iam.html#federation">federation section of the IAM page</a>.</p>
+            <p>Do steps 1 to 3, then only the step for your cloud (4, 5 or 6), then 7 to 9. Steps 1 and 2 only read. Steps 3 to 6 add things and leave the old key working, so nothing breaks while you test. Step 9 removes the old key, and it comes last on purpose.</p>
+            <p>A block labelled BASH goes in a terminal. A block labelled YAML goes in a file under <code>.github/workflows/</code>. Keep one terminal open throughout, because later steps use variables set in earlier ones.</p>
+        </section>
+
+        <section id="walkthrough">
+            <h2>Walk-through</h2>
+
+            <h3>1. List the keys you are replacing (read-only)</h3>
+            <p>GitHub shows secret names and dates, never values. Secrets can sit on the repository, an environment or the organization:</p>
+<div class="code-block" data-lang="bash"><pre>REPO=my-org/my-repo
+gh secret list --repo "$REPO"
+gh secret list --org "${REPO%%/*}"
+grep -rnE 'secrets\.|access-key|creds:|credentials_json' .github/workflows</pre></div>
+            <p>Run the last line from a copy of the repository. It shows which job uses which secret. For each cloud key, write down the identity it belongs to and what that identity is allowed to do. The new role should get less if it can.</p>
+
+            <h3>2. Read the subject GitHub will send (read-only)</h3>
+            <p>GitHub has two formats for the start of the subject. The older one uses names. The newer one adds numeric IDs, which are never reused, so someone who registers your old name later cannot match your rule.</p>
+            <div class="comparison-table"><table>
+                <thead><tr><th>Repository</th><th>Subject for a job in the <code>production</code> environment</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Created before July 15, 2026, and not renamed, transferred or opted in since</th><td><code>repo:my-org/my-repo:environment:production</code></td></tr>
+                    <tr><th scope="row">Created, renamed or transferred after that date, or opted in</th><td><code>repo:my-org@1234/my-repo@5678:environment:production</code></td></tr>
+                </tbody>
+            </table></div>
+            <p>GitHub announced the change in its <a href="https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/" target="_blank" rel="noopener noreferrer">changelog in April 2026</a>. It does not apply to GitHub Enterprise Server. Renaming a repository therefore changes its subject and breaks a rule written for the old one. Ask GitHub which prefix yours has:</p>
+<div class="code-block" data-lang="bash"><pre>gh api "repos/$REPO/actions/oidc/customization/sub"
+PREFIX=$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix)
+REPO_ID=$(gh api "repos/$REPO" --jq .id)
+SUBJECT="${PREFIX}:environment:production"
+echo "$SUBJECT"</pre></div>
+            <p>If the first command shows <code>"use_default": false</code>, someone has customized the subject, and yours will not look like the table. Read GitHub's <a href="https://docs.github.com/en/actions/reference/security/oidc" target="_blank" rel="noopener noreferrer">OIDC reference</a> before going on.</p>
+
+            <h3>3. Create the environment (changes GitHub)</h3>
+            <p>The end of the subject depends on the job. A job that names an environment sends <code>:environment:NAME</code>. Otherwise a push sends <code>:ref:refs/heads/BRANCH</code> and a <a class="glossary-link" href="../glossary.html#term-pull-request">pull request</a> sends <code>:pull_request</code>. When an environment is named, the branch is no longer in the subject, so the environment has to limit the branch itself.</p>
+            <p>In the repository, open Settings, then Environments, and create <code>production</code>. Under deployment branches and tags choose <strong>Selected branches and tags</strong> and add <code>main</code>. Avoid "Protected branches only" unless you have protected a branch: with no <a class="glossary-link" href="../glossary.html#term-branch-protection">protected branch</a>, GitHub lets every branch deploy. On a private repository this setting needs a paid GitHub plan. Without it, set <code>SUBJECT="${PREFIX}:ref:refs/heads/main"</code> now, and delete the <code>environment: production</code> line from the workflow in step 7. If the line stays, the subject names the environment and the login is refused.</p>
+
+            <h3>4. AWS: create the provider and the role (changes AWS)</h3>
+            <p>The first command tells the account to accept GitHub's tokens. An account needs it once, so if <code>aws iam list-open-id-connect-providers</code> already lists GitHub, skip it.</p>
+<div class="code-block" data-lang="bash"><pre>aws iam create-open-id-connect-provider \
+  --url https://token.actions.githubusercontent.com \
+  --client-id-list sts.amazonaws.com</pre></div>
+            <p>Next, the rule and the role:</p>
+<div class="code-block" data-lang="bash"><pre>ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+cat &gt; trust.json &lt;&lt;EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"Federated": "arn:aws:iam::${ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com"},
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {"StringEquals": {
+      "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+      "token.actions.githubusercontent.com:sub": "$SUBJECT",
+      "token.actions.githubusercontent.com:repository_id": "$REPO_ID"
+    }}
+  }]
+}
+EOF
+aws iam create-role --role-name github-deploy \
+  --assume-role-policy-document file://trust.json</pre></div>
+            <p>Use <code>StringEquals</code>, which compares exactly. <code>StringLike</code> allows wildcards. The role can do nothing until you attach a permissions policy, so attach the smallest one that lets the deployment work.</p>
+
+            <h3>5. Azure: create the app and the federated credential (changes Azure)</h3>
+            <p>An app registration in Microsoft <a class="glossary-link" href="../glossary.html#term-entra-id">Entra ID</a> is the identity, a federated credential is the rule, and a role assignment is the permission. Set the first two variables to your own values, and pick a display name that no app in your <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a> has. If one has it, <code>az ad app create</code> reuses that app without asking, along with every permission it already holds.</p>
+<div class="code-block" data-lang="bash"><pre>SCOPE=/subscriptions/YOUR-SUBSCRIPTION-ID/resourceGroups/YOUR-GROUP
+ROLE="THE SMALLEST ROLE THAT WORKS"
+APP_ID=$(az ad app create --display-name github-deploy --query appId --output tsv)
+SP_ID=$(az ad sp create --id "$APP_ID" --query id --output tsv)
+cat &gt; credential.json &lt;&lt;EOF
+{
+  "name": "github-production",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "subject": "$SUBJECT",
+  "audiences": ["api://AzureADTokenExchange"]
+}
+EOF
+az ad app federated-credential create --id "$APP_ID" --parameters credential.json
+az role assignment create --assignee-object-id "$SP_ID" \
+  --assignee-principal-type ServicePrincipal --role "$ROLE" --scope "$SCOPE"</pre></div>
+            <p>The subject has to match exactly, including upper and lower case, and there are no wildcards in this kind of credential. Azure accepts a subject with a typing mistake and only fails at login. There is a preview feature, flexible federated credentials, that does allow patterns. You do not need it for one environment.</p>
+
+            <h3>6. Google Cloud: create the pool and the provider (changes Google Cloud)</h3>
+            <p>Google calls this <a class="glossary-link" href="../glossary.html#term-wif">Workload Identity Federation</a>. A pool holds outside identities, and a provider in the pool holds the rule, written as an attribute condition. This also turns on the four Google application programming interfaces (APIs) it needs, if they are off:</p>
+<div class="code-block" data-lang="bash"><pre>PROJECT_ID=my-project
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+gcloud services enable iam.googleapis.com cloudresourcemanager.googleapis.com \
+  iamcredentials.googleapis.com sts.googleapis.com --project="$PROJECT_ID"
+gcloud iam workload-identity-pools create github \
+  --project="$PROJECT_ID" --location=global
+gcloud iam workload-identity-pools providers create-oidc my-repo \
+  --project="$PROJECT_ID" --location=global --workload-identity-pool=github \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.sub == '$SUBJECT' &amp;&amp; assertion.repository_id == '$REPO_ID'"</pre></div>
+            <p>Then grant that repository a role on the one thing it deploys to. This example uses a storage <a class="glossary-link" href="../glossary.html#term-bucket">bucket</a>, which has to have uniform bucket-level access turned on:</p>
+<div class="code-block" data-lang="bash"><pre>POOL="projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github"
+gcloud storage buckets add-iam-policy-binding gs://my-site-bucket \
+  --role=roles/storage.objectUser \
+  --member="principalSet://iam.googleapis.com/$POOL/attribute.repository_id/$REPO_ID"</pre></div>
+            <p>Some Google services do not accept this kind of identity directly. For those, let it act as a service account instead, as Google's <a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines" target="_blank" rel="noopener noreferrer">deployment pipeline guide</a> describes.</p>
+
+            <h3>7. Change the workflow</h3>
+            <p>Two things are new: <code>id-token: write</code>, which lets the job ask GitHub for a token and gives no write access to anything, and <code>environment</code>. The actions are pinned to a full commit, so a moved tag cannot change what runs.</p>
+<div class="code-block" data-lang="yaml"><pre>name: Deploy
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/github-deploy
+          role-session-name: gha-${{ github.run_id }}
+          aws-region: us-east-1
+      - run: aws sts get-caller-identity</pre></div>
+            <p>For Azure or Google Cloud, replace the login step with one of these, and the last line with a command for that cloud, such as <code>az account show</code> or <code>gcloud storage ls gs://my-site-bucket</code>. None of the values is a secret.</p>
+<div class="code-block" data-lang="yaml"><pre>      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: my-project
+          workload_identity_provider: projects/123456789/locations/global/workloadIdentityPools/github/providers/my-repo</pre></div>
+            <p>The three Azure values are variables on the repository. This sets them:</p>
+<div class="code-block" data-lang="bash"><pre>gh variable set AZURE_CLIENT_ID --repo "$REPO" --body "$APP_ID"
+gh variable set AZURE_TENANT_ID --repo "$REPO" \
+  --body "$(az account show --query tenantId --output tsv)"
+gh variable set AZURE_SUBSCRIPTION_ID --repo "$REPO" --body YOUR-SUBSCRIPTION-ID</pre></div>
+            <p>Run it on <code>main</code> and wait for a pass. New Google Cloud settings can take five minutes to apply, and a new Azure federated credential can take several.</p>
+
+            <h3 id="prove">8. Prove that the wrong branch is refused</h3>
+            <p>A passing deployment shows the rule lets you in. It says nothing about who else gets in. Push this file on a branch named <code>oidc-refusal-test</code>. It asks for the same role from the wrong place and fails if it succeeds. For Azure or Google Cloud, change the <code>uses</code> and <code>with</code> lines to the ones you used in step 7, and keep the rest:</p>
+<div class="code-block" data-lang="yaml"><pre>name: OIDC refusal test
+on:
+  push:
+    branches: [oidc-refusal-test]
+jobs:
+  must-be-refused:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - id: login
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/github-deploy
+          aws-region: us-east-1
+      - if: steps.login.outcome == 'success'
+        run: |
+          echo "The wrong branch was given the deploy role"
+          exit 1</pre></div>
+            <p>Then read the log, because a misspelled role name is refused too. On AWS you want <code>Not authorized to perform sts:AssumeRoleWithWebIdentity</code>. On Azure you want <code>AADSTS700213</code>, no matching federated identity record. For Google Cloud, the documentation says the credential is rejected but does not give the message, so confirm that the failure is in the auth step or the first Google call after it.</p>
+            <p>Test two more cases. Add <code>environment: production</code> to the same job on the same branch: GitHub should refuse to start it, because the branch is not allowed to deploy there. Then run the test from a second repository you own, which the cloud should refuse. Delete the branch when you are done.</p>
+
+            <h3>9. Turn off the old keys, then delete them (changes everything)</h3>
+            <p>Look at when each key was last used. If the time is later than your switch, something else depends on it. For AWS, the third line below shows it. Deactivate first, because that can be undone:</p>
+<div class="code-block" data-lang="bash"><pre>OLD_USER=THE_OLD_CI_USER
+OLD_KEY=THE_OLD_KEY_ID
+aws iam get-access-key-last-used --access-key-id "$OLD_KEY"
+aws iam update-access-key --user-name "$OLD_USER" \
+  --access-key-id "$OLD_KEY" --status Inactive</pre></div>
+            <p>Google Cloud service account keys can also be disabled and enabled again. The first command shows when each was last used. It needs the Policy Analyzer <a class="glossary-link" href="../glossary.html#term-api">API</a> to be on, and it can miss the most recent use:</p>
+<div class="code-block" data-lang="bash"><pre>gcloud policy-intelligence query-activity --project="$PROJECT_ID" \
+  --activity-type=serviceAccountKeyLastAuthentication
+OLD_SA=THE_OLD_SERVICE_ACCOUNT_EMAIL
+gcloud iam service-accounts keys list --iam-account="$OLD_SA" --managed-by=user
+gcloud iam service-accounts keys disable THE_KEY_ID --iam-account="$OLD_SA"</pre></div>
+            <p>The Azure command line can only list, reset or delete a <a class="glossary-link" href="../glossary.html#term-client-secret">client secret</a>, so there is no way to switch one off and on again. Before you delete it, look for its key ID in the <a href="https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-service-principal-sign-ins" target="_blank" rel="noopener noreferrer">service principal sign-in logs</a> in Entra, and wait until nothing uses it:</p>
+<div class="code-block" data-lang="bash"><pre>OLD_APP=THE_OLD_APP_ID
+az ad app credential list --id "$OLD_APP"
+az ad app credential delete --id "$OLD_APP" --key-id THE_KEY_ID</pre></div>
+            <p>Leave disabled keys alone for one full release cycle, including any monthly job. Then delete them with <code>aws iam delete-access-key</code> or <code>gcloud iam service-accounts keys delete</code>, and remove the GitHub copy with <code>gh secret delete NAME --repo "$REPO"</code>. A key deleted from GitHub but left active in the cloud is still a live key. If one may already have been copied, treat it as leaked and follow <a href="leaked-aws-key.html">the leaked key guide</a>.</p>
+        </section>
+
+        <section id="loose">
+            <h2>How a loose rule is abused</h2>
+            <p>An attacker does not have to steal anything. They need a place to run a workflow that your rule accepts, and then they ask for the role the same way you do.</p>
+            <div class="comparison-table"><table>
+                <thead><tr><th>What the rule accepts</th><th>Who can use your role</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row"><code>repo:my-org/my-repo:*</code></th><td>Anyone who can push any branch to the repository, reviewed or not</td></tr>
+                    <tr><th scope="row"><code>repo:my-org/*</code></th><td>Anyone who can push to any repository in the organization, or create one</td></tr>
+                    <tr><th scope="row"><code>repo:my-org*</code></th><td>All of the above, and any other organization whose name starts with yours</td></tr>
+                    <tr><th scope="row">Audience only, no subject</th><td>Any repository on GitHub</td></tr>
+                </tbody>
+            </table></div>
+            <p>AWS now refuses to save a GitHub <a class="glossary-link" href="../glossary.html#term-trust-policy">trust policy</a> unless it checks the subject or the workflow file (<code>job_workflow_ref</code>) against something more than a wildcard. It does not go back over roles created earlier until someone edits them. This command, which only reads, lists every role in the account that trusts GitHub, with its conditions:</p>
+<div class="code-block" data-lang="bash"><pre>aws iam list-roles --output json --query "Roles[?contains(to_string(AssumeRolePolicyDocument), 'token.actions.githubusercontent.com')].{Role: RoleName, Conditions: AssumeRolePolicyDocument.Statement[].Condition}"</pre></div>
+            <p>In the 2026 <a href="../breaches/beginner/wfx-loot-github-actions.html">wfx-loot attack</a>, code planted in builds tried to trade GitHub's token for AWS, Azure and Google Cloud access. OIDC does not stop code running inside the one job you trust. It limits that code to one role for a short time, so keep the deploy job small, and run tests and third-party actions in a different job without <code>id-token: write</code>.</p>
+        </section>
+
+        <section id="mistakes">
+            <h2>Common mistakes</h2>
+            <ul>
+                <li><strong>Leaving the old key in place.</strong> The new login works, everyone moves on, and the secret stays valid for years.</li>
+                <li><strong>Naming an environment that any branch can use.</strong> The subject no longer mentions the branch, so an unrestricted environment is a wildcard.</li>
+                <li><strong>Setting <code>id-token: write</code> for the whole workflow.</strong> Put it on the one job that logs in.</li>
+                <li><strong>Using <code>ForAllValues:</code> in an AWS Allow rule.</strong> It is true when the claim is missing, so it can let in a token it was meant to stop.</li>
+                <li><strong>One role for every repository.</strong> Then the weakest repository decides who can deploy the most important one.</li>
+            </ul>
+        </section>
+
+        <section id="faq">
+            <h2>Quick answers</h2>
+            <details open><summary><strong>What is the default sub claim in GitHub Actions now?</strong></summary>
+                <p>For repositories created, renamed or transferred after July 15, 2026 it starts with <code>repo:OWNER@OWNER-ID/REPO@REPO-ID</code>. Older repositories keep <code>repo:OWNER/REPO</code> unless they opt in. What follows is the environment, the branch, the tag or <code>pull_request</code>.</p></details>
+            <details><summary><strong>Can a pull request from a fork use my cloud role?</strong></summary>
+                <p>Not normally. GitHub gives workflows for pull requests from forks a read-only token, so they cannot get <code>id-token: write</code> unless an administrator has turned on write tokens for them. Workflows using <code>pull_request_target</code> are different, and <a href="../github-actions.html#security">the GitHub Actions page</a> covers them.</p></details>
+            <details><summary><strong>Do I have to move an old repository to the new subject format?</strong></summary>
+                <p>No, but it closes a gap: if your organization name is ever released, someone else could register it. To move, add a second rule with the new subject, opt in on GitHub, run the workflow, then remove the old rule. Checking <code>repository_id</code> as well, as steps 4 and 6 do, gives the same protection on AWS and Google Cloud.</p></details>
+            <details><summary><strong>Does this work for GitLab or another CI system?</strong></summary>
+                <p>The method is the same for any system that issues OIDC tokens. The issuer address and the subject format differ, so take both from that system's documentation.</p></details>
+        </section>
+
+        <section class="cta-section">
+            <h2>Where next</h2>
+            <ul>
+                <li><a href="../ci-cd.html">CI/CD security</a>: the rest of the pipeline, including what each cloud's deploy role should not be able to do.</li>
+                <li><a href="../non-human-identity.html#secretless">Non-human identity</a>: the same idea for workloads that are not pipelines.</li>
+                <li><a href="iam-policy-languages.html">IAM policy languages</a>: how to read and write the conditions used here.</li>
+                <li><a href="../breaches/beginner/megalodon-github-actions.html">Megalodon</a>: what happened when an attacker pushed a workflow into thousands of repositories.</li>
+                <li><a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identities-github-immutable-subjects" target="_blank" rel="noopener noreferrer">Microsoft: move to immutable subjects</a>: the migration order for Azure.</li>
+            </ul>
+        </section>
+
+        <aside class="author-card"><picture><source srcset="/img/authors/shawn-nunley.webp" type="image/webp"><img class="author-card__avatar" src="/img/authors/shawn-nunley.jpg" alt="Shawn Nunley" width="80" height="80" loading="lazy" decoding="async"></picture><div class="author-card__body"><p class="author-card__kicker">About the author</p><p class="author-card__name"><a href="/about-shawn-nunley.html" rel="author">Shawn Nunley</a></p><p class="author-card__bio">Founder of Cloud Security Office Hours and Solutions Architect at Wiz. In technology since 1983 and in cloud since the early colocation era at Exodus Communications (1999), now specializing in cloud security across AWS, Azure, and Google Cloud. <a href="/about-shawn-nunley.html">Read more →</a></p></div></aside>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=0f3aeb89" integrity="sha384-25eHml9H+0x2OpkEhYFQdXD33XViGsvY8x/ZNbsDew0V5t4faOB69OEEs4frauVW"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

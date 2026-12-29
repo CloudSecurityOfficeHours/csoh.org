@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description"
+        content="How attacks reach production through packages, builds and releases, which control stops each one, and what to do first as a consumer or publisher of open source.">
+    <meta name="author" content="Shawn Nunley">
+    <meta name="keywords"
+        content="software supply chain security, dependency confusion, typosquatting, lockfile, release cooldown, trusted publishing, SLSA, Sigstore, in-toto, SBOM, VEX, npm security, PyPI security, Cyber Resilience Act">
+    <title>Software Supply Chain Security, From Source to Production - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/software-supply-chain.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/software-supply-chain.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/software-supply-chain.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="author" type="text/plain" href="/humans.txt">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Software Supply Chain Security, From Source to Production - CSOH">
+    <meta property="og:description"
+        content="How attacks reach production through packages, builds and releases, which control stops each one, and what to do first as a consumer or publisher of open source.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2026-12-29">
+    <meta property="article:modified_time" content="2026-12-29">
+    <meta property="article:author" content="Shawn Nunley">
+    <meta property="article:section" content="Topics">
+    <meta property="article:tag" content="Supply chain">
+    <meta property="article:tag" content="Open source">
+    <meta property="article:tag" content="CI/CD">
+    <meta property="article:tag" content="SBOM">
+    <meta property="og:url" content="https://csoh.org/software-supply-chain.html">
+    <meta property="og:image" content="https://csoh.org/img/og/software-supply-chain.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Software Supply Chain Security, From Source to Production">
+    <meta name="twitter:description"
+        content="How attacks reach production through packages, builds and releases, which control stops each one, and what to do first as a consumer or publisher of open source.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/software-supply-chain.jpg">
+
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=c9be7417" as="style"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+    <link rel="stylesheet" href="/style.css?v=c9be7417"
+        integrity="sha384-61AlYJ7QRJcasJJDFmVvNSTRpSLHdFgzx+DxnE4jUo+A/syHaTZfLlLjdWGy/W6h">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Software Supply Chain Security, From Source to Production",
+      "description": "How attacks reach production through packages, builds and releases, which control stops each one, and what to do first as a consumer or publisher of open source.",
+      "author": {
+        "@type": "Person",
+        "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
+        "name": "Shawn Nunley",
+        "url": "https://csoh.org/about-shawn-nunley.html"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2026-12-29",
+      "dateModified": "2026-12-29",
+      "mainEntityOfPage": "https://csoh.org/software-supply-chain.html",
+      "speakable": {
+        "@type": "SpeakableSpecification",
+        "cssSelector": ["h1", "main p:first-of-type"]
+      },
+      "image": "https://csoh.org/img/og/software-supply-chain.jpg"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://csoh.org/"},
+        {"@type": "ListItem", "position": 2, "name": "Topics", "item": "https://csoh.org/topics.html"},
+        {"@type": "ListItem", "position": 3, "name": "Software supply chain", "item": "https://csoh.org/software-supply-chain.html"}
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is a signed package safe?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "A valid signature shows who signed the file and that it has not changed since. SolarWinds, 3CX and TanStack all shipped harmful code with genuine signatures or provenance, because the attacker got in before the signing step. Signatures still catch impostors and swapped files."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Would a vulnerability scanner have caught these attacks?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Usually not in time. A scanner that matches versions against a database finds a malicious version only after someone has reported it, and install-time code may have run by then. It still helps you find every place the version was used."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "If I pin everything, do I miss security fixes?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "You do if nobody updates the pins. Pair pinning with a bot that opens an update after the cooldown, and let security fixes skip the wait. Dependabot's default does this: three days for version updates and no wait for security updates."
+          }
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="glossary.html">Glossary</a></li>
+                            <li><a href="faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="aws-security.html">AWS Security</a></li>
+                            <li><a href="azure-security.html">Azure Security</a></li>
+                            <li><a href="gcp-security.html">GCP Security</a></li>
+                            <li><a href="cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="iam.html">IAM &amp; identity</a></li>
+                            <li><a href="topics.html#workloads">Workloads</a></li>
+                            <li><a href="topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="working-a-finding.html">Working a finding</a></li>
+                            <li><a href="software-supply-chain.html" aria-current="page">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="resources.html">Browse All Resources</a></li>
+                        <li><a href="resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="resources-certifications.html">Certifications</a></li>
+                        <li><a href="ctfs.html">CTF Challenges</a></li>
+                        <li><a href="resources-ai-security.html">AI Security</a></li>
+                        <li><a href="resources-job-search.html">Job Search</a></li>
+                        <li><a href="resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="chat-resources.html">Chat Resources</a></li>
+                        <li><a href="contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="news.html">News</a></li>
+                        <li><a href="threat-research.html">Threat Research</a></li>
+                        <li><a href="breach-timeline.html">Breach Kill Chains</a></li>
+                        <li><a href="breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="learning-path.html">Learning Path</a></li>
+                            <li><a href="cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="calendar.html">Calendar</a></li>
+                            <li><a href="community.html">Community &amp; Signal</a></li>
+                            <li><a href="conferences.html">Conferences</a></li>
+                            <li><a href="present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="meetings.html">Meeting Recaps</a></li>
+                            <li><a href="presentations.html">Presentations</a></li>
+                            <li><a href="speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="whats-new.html">What's New</a></li>
+                            <li><a href="rss.html">RSS Feed</a></li>
+                            <li><a href="contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="index.html">Home</a></li>
+            <li><a href="topics.html">Topics</a></li>
+            <li><span aria-current="page">Software supply chain</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero">
+      <div class="hero-inner">
+        <div class="hero-text">
+          <h1>Software supply chain security</h1>
+          <p>Much of the code you run was written by people you have never met, built on machines you do not control, and fetched from a public registry. This page follows that code from a maintainer's keyboard to your production, and says where attackers get in and what stops them.</p>
+          <div class="cta-buttons">
+            <a href="#chain" class="btn btn-primary">See the chain</a>
+            <a href="#do-first" class="btn btn-secondary">What to do first</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <main class="container contribute-article" id="main-content">
+
+        <p class="page-meta"><time datetime="2026-12-29">Last updated <strong>2026-12-29</strong></time> &middot; <a href="about-shawn-nunley.html" rel="author">By Shawn Nunley</a> &middot; <a href="https://github.com/CloudSecurityOfficeHours/csoh.org/blob/main/software-supply-chain.html" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
+
+        <div class="info-box--blue">
+            <p><strong>The 30-second version:</strong> Your software supply chain is everything that happens to code before you run it: who wrote it, what it depends on, what built it, where it was published, how it was delivered and what your machines do when they receive it. An attacker needs one weak link.</p>
+            <p>If you use open source, commit a <a class="glossary-link" href="glossary.html#term-lockfile">lockfile</a>, stop install scripts from running, wait a few days before taking new versions, and practice finding one package across all your repositories. If you publish it, protect your accounts with <a class="glossary-link" href="glossary.html#term-fido2">passkeys</a>, delete old publishing tokens, and make a person approve each release. Signatures and <a class="glossary-link" href="glossary.html#term-provenance">provenance</a> (a signed record of where code was built) help only if something checks them, and a genuine one can sit on a malicious package.</p>
+        </div>
+
+        <div class="toc">
+            <h2>On this page</h2>
+            <!-- page-finder -->
+            <div class="page-finder" role="search">
+                <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+                <div class="search-wrapper">
+                    <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+                </div>
+                <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+            </div>
+            <!-- /page-finder -->
+            <ol>
+                <li><a href="#chain">The chain, link by link</a></li>
+                <li><a href="#attack-shapes">How the attacks happen</a></li>
+                <li><a href="#when-code-runs">When a package's code runs</a></li>
+                <li><a href="#consumer-controls">Lockfiles, hashes, cooldowns and private registries</a></li>
+                <li><a href="#publishing">If you publish packages</a></li>
+                <li><a href="#evidence">What SLSA, Sigstore, in-toto, SBOM and VEX prove</a></li>
+                <li><a href="#verify">Check the evidence before you trust the package</a></li>
+                <li><a href="#first-hour">The first hour after a dependency is announced as compromised</a></li>
+                <li><a href="#regulation">Regulation that changes engineering work</a></li>
+                <li><a href="#do-first">What to do first</a></li>
+                <li><a href="#faq">Quick answers</a></li>
+            </ol>
+        </div>
+
+        <section id="chain">
+            <h2>The chain, link by link</h2>
+            <p>A <strong>software supply chain</strong> is the path code takes from the person who writes it to the machine that runs it. A <strong>supply chain attack</strong> changes it on the way, so the harm arrives through a channel you already trust.</p>
+            <figure class="diagram-figure" id="supply-chain-links">
+                <svg viewBox="0 0 640 486" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="The software supply chain as six links in order: source, dependencies, build, registry, distribution and consumer. Beside each link, a red marker shows how an attacker gets in and a green line names the control. Source: account taken over or project handed over; control, passkeys and review of every change. Dependencies: lookalike or borrowed package name; control, scoped names and a lockfile. Build: poisoned cache or tampered build machine; control, isolated release builds. Registry: stolen publishing token or a worm; control, trusted publishing and a person's approval. Distribution: file swapped or version label moved; control, immutable releases and saved hashes. Consumer: code runs on install, on start or in the browser; control, scripts off and a cooldown." width="640" height="486">
+                    <g font-family="system-ui, Segoe UI, sans-serif">
+                        <rect width="640" height="486" rx="8" fill="#ffffff"/>
+                        <text x="52" y="30" font-size="13" font-weight="700" fill="#475569">Link in the chain</text>
+                        <text x="248" y="30" font-size="13" font-weight="700" fill="#475569">Attack point, and the control</text>
+                        <line x1="28" y1="68" x2="28" y2="426" stroke="#bae6fd" stroke-width="3"/>
+                        <circle cx="28" cy="68" r="13" fill="#0369a1"/><text x="28" y="73" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">1</text>
+                        <text x="52" y="73" font-size="15" font-weight="700" fill="#0f172a">Source</text>
+                        <path d="M228 56 l9 16 h-18 z" fill="#b91c1c"/><text x="248" y="70" font-size="14" fill="#b91c1c">Account taken over, or project handed over</text>
+                        <text x="248" y="90" font-size="13" fill="#166534">Passkeys, and review of every change</text>
+                        <line x1="52" y1="104" x2="620" y2="104" stroke="#e2e8f0" stroke-width="1"/>
+                        <circle cx="28" cy="140" r="13" fill="#0369a1"/><text x="28" y="145" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2</text>
+                        <text x="52" y="145" font-size="15" font-weight="700" fill="#0f172a">Dependencies</text>
+                        <path d="M228 128 l9 16 h-18 z" fill="#b91c1c"/><text x="248" y="142" font-size="14" fill="#b91c1c">Lookalike or borrowed package name</text>
+                        <text x="248" y="162" font-size="13" fill="#166534">Scoped names, and a lockfile with hashes</text>
+                        <line x1="52" y1="176" x2="620" y2="176" stroke="#e2e8f0" stroke-width="1"/>
+                        <circle cx="28" cy="212" r="13" fill="#0369a1"/><text x="28" y="217" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3</text>
+                        <text x="52" y="217" font-size="15" font-weight="700" fill="#0f172a">Build</text>
+                        <path d="M228 200 l9 16 h-18 z" fill="#b91c1c"/><text x="248" y="214" font-size="14" fill="#b91c1c">Poisoned cache, or tampered build machine</text>
+                        <text x="248" y="234" font-size="13" fill="#166534">Isolated release builds with no shared cache</text>
+                        <line x1="52" y1="248" x2="620" y2="248" stroke="#e2e8f0" stroke-width="1"/>
+                        <circle cx="28" cy="284" r="13" fill="#0369a1"/><text x="28" y="289" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4</text>
+                        <text x="52" y="289" font-size="15" font-weight="700" fill="#0f172a">Registry</text>
+                        <path d="M228 272 l9 16 h-18 z" fill="#b91c1c"/><text x="248" y="286" font-size="14" fill="#b91c1c">Stolen publishing token, or a <a class="glossary-link" href="glossary.html#term-worm">worm</a> using it</text>
+                        <text x="248" y="306" font-size="13" fill="#166534"><a class="glossary-link" href="glossary.html#term-trusted-publishing">Trusted publishing</a>, and a person's approval</text>
+                        <line x1="52" y1="320" x2="620" y2="320" stroke="#e2e8f0" stroke-width="1"/>
+                        <circle cx="28" cy="356" r="13" fill="#0369a1"/><text x="28" y="361" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">5</text>
+                        <text x="52" y="361" font-size="15" font-weight="700" fill="#0f172a">Distribution</text>
+                        <path d="M228 344 l9 16 h-18 z" fill="#b91c1c"/><text x="248" y="358" font-size="14" fill="#b91c1c">File swapped, or version label moved</text>
+                        <text x="248" y="378" font-size="13" fill="#166534"><a class="glossary-link" href="glossary.html#term-immutable-release">Immutable releases</a>, and a hash you saved</text>
+                        <line x1="52" y1="392" x2="620" y2="392" stroke="#e2e8f0" stroke-width="1"/>
+                        <circle cx="28" cy="426" r="13" fill="#0369a1"/><text x="28" y="431" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">6</text>
+                        <text x="52" y="431" font-size="15" font-weight="700" fill="#0f172a">Consumer (you)</text>
+                        <path d="M228 414 l9 16 h-18 z" fill="#b91c1c"/><text x="248" y="428" font-size="14" fill="#b91c1c">Code runs on install, on start or in the browser</text>
+                        <text x="248" y="448" font-size="13" fill="#166534">Install scripts off, and a release cooldown</text>
+                    </g>
+                </svg>
+                <figcaption>Red triangles mark where an attacker gets in. The green line under each one names the main control for that link.</figcaption>
+            </figure>
+            <div class="comparison-table">
+                <table>
+                    <thead>
+                        <tr><th>Link</th><th>What an attacker does there</th><th>What stops or limits it</th><th>One <a class="glossary-link" href="glossary.html#term-kill-chain">kill chain</a></th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">1. Source</th><td>Takes over an account that can change the code, or is given the project</td><td>Passkeys, the same review for every change (bots included), an alert when a maintainer changes</td><td><a href="breaches/beginner/pymilvus-pypi.html">pymilvus</a></td></tr>
+                        <tr><th scope="row">2. Dependencies</th><td>Publishes a lookalike name, registers your private package's name, or adds a harmful package under one you use</td><td>Private names tied to one registry, a check of each new name, a lockfile</td><td><a href="breaches/beginner/event-stream-npm.html">event-stream</a></td></tr>
+                        <tr><th scope="row">3. Build</th><td>Adds code while the software is being built, poisons a saved cache, reads the job's secrets</td><td>Isolated release builds, short-lived <a class="glossary-link" href="glossary.html#term-credentials">credentials</a>, comparing what came out with what went in</td><td><a href="breaches/beginner/solarwinds.html">SolarWinds</a></td></tr>
+                        <tr><th scope="row">4. Registry</th><td>Publishes as you with a stolen token, or attacks the registry's own servers</td><td>Trusted publishing with a person's approval, old tokens deleted</td><td><a href="breaches/beginner/litellm-pypi-teampcp.html">LiteLLM, March 2026</a></td></tr>
+                        <tr><th scope="row">5. Distribution</th><td>Swaps a file or moves a version label after the release, or buys the address it is served from</td><td>Releases that cannot be edited, and a hash you saved earlier</td><td><a href="breaches/beginner/ovhcloud-cli-release-swap.html">OVHcloud CLI</a></td></tr>
+                        <tr><th scope="row">6. Consumer</th><td>Gets code to run when you install, start or load it</td><td>Install scripts off, a release cooldown, limits on where build machines can connect</td><td><a href="breaches/beginner/chaindrop-keyv-npm.html">CHAINDROP / keyv</a></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>If you are writing a threat model, the <a href="https://slsa.dev/spec/v1.2/threats-overview" target="_blank" rel="noopener noreferrer">threats overview</a> in <a class="glossary-link" href="glossary.html#term-slsa">Supply-chain Levels for Software Artifacts</a> (SLSA, a specification for describing how software was built) splits the same path into finer steps.</p>
+        </section>
+
+        <section id="attack-shapes">
+            <h2>How the attacks happen</h2>
+            <p>Nine shapes, each with an example. The linked kill chains tell the stories step by step.</p>
+
+            <h3>Maintainer account takeover</h3>
+            <p>The attacker signs in as someone who is allowed to publish. In <a href="breaches/beginner/npm-debug-chalk-phishing.html">npm debug / chalk</a> (September 2025), an email from npmjs.help, an address made to look like <a class="glossary-link" href="glossary.html#term-npm">npm</a>'s own, led a maintainer to type a password and a live login code into a fake page. Nineteen packages were poisoned, among them chalk and debug. A passkey or security key answers only the real site, so there is nothing to pass on.</p>
+            <p>An old secret can also open the account. In <a href="breaches/beginner/litellm-1-107-release-hijack.html">LiteLLM 1.107.0</a> (October 2026), an admin key had been put in a public repository in May, removed within hours and never cancelled. It led to an owner's GitHub token, and from there to the release workflow.</p>
+
+            <h3>Build pipeline compromise</h3>
+            <p>The source is clean and the output is not. In <a href="breaches/beginner/solarwinds.html">SolarWinds</a>, hidden code went into updates to Orion before they were signed, so the tampered updates passed the signature check. In <a href="breaches/beginner/3cx-x-trader.html">3CX</a>, an old trading app on an employee's personal computer led attackers to the build systems, and 3CX signed and shipped the <a class="glossary-link" href="glossary.html#term-backdoor">backdoor</a> itself. In <a href="breaches/beginner/litellm-pypi-teampcp.html">LiteLLM's March 2026 attack</a>, a poisoned security scanner in the build handed over the publishing token.</p>
+
+            <h3>Cache poisoning</h3>
+            <p>Build systems save downloaded files to make the next run faster. If a run that handles a stranger's code can write to the cache that a release build reads, the stranger's files end up in the release. That happened in <a href="breaches/beginner/ultralytics-cache-poisoning.html">Ultralytics</a> (December 2024) and in <a href="breaches/beginner/mini-shai-hulud-tanstack.html">Mini Shai-Hulud / TanStack</a> (May 2026), where 84 bad versions of 42 packages went out in six minutes.</p>
+            <p>Since June 2026 GitHub gives <a href="https://github.blog/changelog/2026-06-26-read-only-actions-cache-for-untrusted-triggers/" target="_blank" rel="noopener noreferrer">read-only cache access</a> to runs that an outsider can trigger when they share the default branch's cache, and a job can now set its own <a href="https://github.blog/changelog/2026-09-10-control-github-actions-cache-access-with-cache-mode/" target="_blank" rel="noopener noreferrer"><code>cache-mode</code></a>. Declaring write access for such a run brings the risk back.</p>
+
+            <h3>Dependency confusion</h3>
+            <p>An attacker registers the name of your private package on the public registry, and an installer that looks in both places picks the wrong one. The site has no kill chain for this yet. The PyTorch team <a href="https://pytorch.org/blog/compromised-nightly-dependency/" target="_blank" rel="noopener noreferrer">documented a case</a> from December 2022: a package named torchtriton was uploaded to the <a class="glossary-link" href="glossary.html#term-pypi">Python Package Index</a> (PyPI) under the same name PyTorch used on its own index, and pip installed the PyPI one. It affected people who used pip to install the nightly build on Linux between December 25 and 30.</p>
+            <p>pip's own manual calls the <code>--extra-index-url</code> option <a href="https://pip.pypa.io/en/stable/cli/pip_install/" target="_blank" rel="noopener noreferrer">unsafe for private packages</a> for this reason. The fix is to tie each private name to one registry: an npm scope that <a href="https://docs.npmjs.com/cli/v12/using-npm/scope" target="_blank" rel="noopener noreferrer">points at your registry</a>, and that you also own on the public one, or a <a href="https://docs.astral.sh/uv/concepts/indexes/" target="_blank" rel="noopener noreferrer">pinned index in uv</a>.</p>
+
+            <h3>Typosquatting</h3>
+            <p>The attacker publishes a name close to a popular one and waits for a slip. There is no kill chain for this one either. The Rust project <a href="https://blog.rust-lang.org/2025/09/24/crates.io-malicious-crates-fasterlog-and-asyncprintln/" target="_blank" rel="noopener noreferrer">reported two</a> in September 2025: faster_log and async_println copied a real logging package, kept its features working, and searched log files for cryptocurrency keys. They had been up for four months. A lockfile does not help, because you chose the wrong name yourself. Have a second person read each new dependency.</p>
+
+            <h3>A project handed to a stranger</h3>
+            <p>Nothing is broken into. In <a href="breaches/beginner/event-stream-npm.html">event-stream</a> (2018), an unpaid author gave a package with about 2 million downloads a week to a volunteer who asked. In <a href="breaches/beginner/xz-utils-backdoor.html">XZ Utils</a>, someone using the name Jia Tan spent about two years doing honest work before two 2024 releases carried a hidden backdoor. The part that unpacked it was only in the release download, so reading the repository would have missed it.</p>
+
+            <h3>A release swapped after publishing</h3>
+            <p>The version number stays the same and the file behind it changes. In <a href="breaches/beginner/ovhcloud-cli-release-swap.html">OVHcloud CLI</a> (October 2026), someone used a developer's GitHub account to replace files on five existing releases, and replaced the checksums file on at least three of them. In <a href="breaches/beginner/tj-actions-changed-files.html">tj-actions</a> (March 2025), attackers moved version labels such as v45 to point at their own code. In <a href="breaches/beginner/codecov-bash-uploader.html">Codecov</a> (2021), one line was added to a script that thousands of projects ran, and the tampering went on, at intervals, for two months. In both the OVHcloud and Codecov cases, a customer who checked the file caught the change.</p>
+
+            <h3>Self-spreading worms</h3>
+            <p><a href="breaches/beginner/shai-hulud-npm-worm.html">Shai-Hulud</a> (September 2025) ran the moment a poisoned package was installed, gathered the computer's keys, and used the developer's own npm token to poison up to 20 more of their packages. More than 500 packages were hit. <a href="breaches/beginner/chaindrop-keyv-npm.html">CHAINDROP</a> (August 2026) worked in a similar way and added a trap that affects how you respond: read <a href="#first-hour">the first hour</a> before you cancel anything.</p>
+
+            <h3>A third-party script on your pages</h3>
+            <p>A script tag that loads code from someone else's address is a dependency with no version and no lockfile. In <a href="breaches/beginner/polyfill-io.html">Polyfill.io</a> (2024), the web address and its GitHub account were sold, and the new owner used it to send harmful code to some phone visitors of the sites that still loaded it. Remove scripts you do not need, and host your own copy of the rest. For a file that never changes, <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Subresource_Integrity" target="_blank" rel="noopener noreferrer">Subresource Integrity</a> makes the browser refuse anything that does not match the hash in your page.</p>
+        </section>
+
+        <section id="when-code-runs">
+            <h2>When a package's code runs</h2>
+            <p>When the code runs decides which defenses get a chance to act. There are four moments.</p>
+            <ul>
+                <li><strong>At install.</strong> npm packages can declare <code>preinstall</code>, <code>install</code> and <code>postinstall</code> scripts. Python source packages run their own build code, and pip's documentation says that by default it <a href="https://pip.pypa.io/en/stable/topics/secure-installs/" target="_blank" rel="noopener noreferrer">"involves running arbitrary code from distributions"</a>.</li>
+                <li><strong>When the interpreter starts.</strong> Python reads <code>.pth</code> files from its package folder each time it starts, and <a href="https://docs.python.org/3/library/site.html" target="_blank" rel="noopener noreferrer">executes any line that begins with <code>import</code></a>. <a href="breaches/beginner/microsoft-agent-framework-pypi.html">Microsoft agent-framework</a> (November 2026) used this, so the hidden code ran at every Python start even if the package was never used.</li>
+                <li><strong>On import or on use.</strong> The code waits until your program loads or calls the package. The two Rust packages above worked this way.</li>
+                <li><strong>In your visitor's browser.</strong> The debug / chalk code went out inside finished apps and redirected payments made by the people using them.</li>
+            </ul>
+            <p>Install time matters most for theft: the code runs with the access of the person or job installing it, before a test has run. Those machines often hold cloud keys, registry tokens and access to source code.</p>
+            <p>The package managers have been closing this. npm 12, released in July 2026, <a href="https://github.blog/changelog/2026-07-08-npm-install-time-security-and-gat-bypass2fa-deprecation/" target="_blank" rel="noopener noreferrer">no longer runs install scripts</a> unless you allow them. pnpm <a href="https://pnpm.io/supply-chain-security" target="_blank" rel="noopener noreferrer">blocks them too</a>, and Yarn's <a href="https://yarnpkg.com/configuration/yarnrc" target="_blank" rel="noopener noreferrer"><code>enableScripts</code></a> is off by default. In npm 12 you list the packages that want a script, then approve the ones you need:</p>
+            <div class="code-block" data-lang="bash"><pre>npm approve-scripts --allow-scripts-pending
+npm approve-scripts esbuild</pre></div>
+            <p>These come from npm's documentation and were not run for this page. The first command only lists. The second writes a version-pinned entry to <code>package.json</code>, so the approval is reviewed like code. (esbuild is only an example.) On older npm versions, <code>npm ci --ignore-scripts</code> does the blunt version. For Python, <code>--only-binary :all:</code> makes pip refuse source packages, which stops build code but not a <code>.pth</code> file inside a ready-made package.</p>
+            <p>Turning scripts off does nothing about the other three moments. For those, limit what the machine holds and where it can connect.</p>
+        </section>
+
+        <section id="consumer-controls">
+            <h2>Lockfiles, hashes, cooldowns and private registries</h2>
+            <p>Each of these four controls has a gap that another one covers.</p>
+            <div class="comparison-table">
+                <table>
+                    <thead>
+                        <tr><th>Control</th><th>What it does</th><th>What it does not stop</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">Lockfile</th><td>Records the exact version of every package, including the ones your packages bring in, so a build does not pick up a new version by surprise</td><td>A bad version that you, or an update bot, lock in. A project that installs without using the lockfile</td></tr>
+                        <tr><th scope="row">Hash <a class="glossary-link" href="glossary.html#term-pinning">pinning</a></th><td>Refuses a file whose contents changed, even when the name and version are the same</td><td>A version that was bad from the start. The hash then matches the bad file</td></tr>
+                        <tr><th scope="row">Release cooldown</th><td>Skips versions younger than a set age, so others have time to find the bad ones</td><td>Anything that stays hidden longer than the wait. A swapped file on an old release. It also delays urgent fixes unless you exempt them</td></tr>
+                        <tr><th scope="row">Private registry or proxy</th><td>Gives every build one source, where you can apply an age limit, block a name, keep copies and see who downloaded what</td><td>A bad version it has already passed through. The copy that keeps you working when the public registry is down also stays after the public registry deletes it</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>Install from the lockfile, and fail when it does not match</h3>
+            <p>In <a class="glossary-link" href="glossary.html#term-ci-cd">continuous integration</a> (CI), use a command that refuses to change the lockfile. For npm that is <a href="https://docs.npmjs.com/cli/v12/commands/npm-ci" target="_blank" rel="noopener noreferrer"><code>npm ci</code></a>, which stops when the lockfile and <code>package.json</code> disagree and never writes to either. For pip, record a hash for every requirement:</p>
+            <div class="code-block" data-lang="bash"><pre>npm ci
+python -m pip install --require-hashes --only-binary :all: -r requirements.txt</pre></div>
+            <p>Both were checked for this page with a small package made for the purpose, and no registry involved. pip 26.2.1 refused a package whose file had been changed after its hash was recorded. npm 11.6.0 did the same with the error <code>EINTEGRITY</code>, but only once its local cache was cleared. With the good file still in its cache, npm installed that copy and did not mention the changed one. Neither machine ran the changed file, but only one of them raised an alarm.</p>
+            <p>pip's documentation notes that a hash supplied by the index itself is not a useful guard against tampering, and the OVHcloud attacker replaced the checksums file along with the downloads. Save the hash in your own repository when you first review the file.</p>
+
+            <h3>Set a cooldown</h3>
+            <p>pnpm's documentation says that <a href="https://pnpm.io/settings/dependency-resolution" target="_blank" rel="noopener noreferrer">in most cases malicious releases are found and removed within an hour</a>. The kill chains show similar times for some attacks: about 31 minutes for pymilvus, an hour and 44 minutes for LiteLLM 1.107.0, about 4 hours for <a href="breaches/beginner/nx-s1ngularity.html">Nx</a> and about 12 hours for the first bad Ultralytics version. A wait of a few days would have skipped all four. It would not have helped with event-stream, unnoticed for about six and a half weeks, or with OVHcloud, where the swapped files sat on releases that were weeks or months old. A saved hash covers the second case.</p>
+            <div class="comparison-table">
+                <table>
+                    <thead>
+                        <tr><th>Tool</th><th>Setting</th><th>Default, from its documentation</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">npm</th><td><a href="https://docs.npmjs.com/cli/v12/using-npm/config" target="_blank" rel="noopener noreferrer"><code>min-release-age</code></a>, in days</td><td>Off</td></tr>
+                        <tr><th scope="row">pnpm</th><td><a href="https://pnpm.io/supply-chain-security" target="_blank" rel="noopener noreferrer"><code>minimumReleaseAge</code></a>, in minutes</td><td>1440 (one day)</td></tr>
+                        <tr><th scope="row">Yarn</th><td><a href="https://yarnpkg.com/features/security" target="_blank" rel="noopener noreferrer"><code>npmMinimalAgeGate</code></a></td><td>One day</td></tr>
+                        <tr><th scope="row">pip</th><td><a href="https://pip.pypa.io/en/stable/cli/pip_install/" target="_blank" rel="noopener noreferrer"><code>--uploaded-prior-to P3D</code></a>, here three days</td><td>Off</td></tr>
+                        <tr><th scope="row">uv</th><td><a href="https://docs.astral.sh/uv/concepts/resolution/" target="_blank" rel="noopener noreferrer"><code>exclude-newer = "7 days"</code></a></td><td>Off</td></tr>
+                        <tr><th scope="row">Dependabot</th><td><a href="https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference" target="_blank" rel="noopener noreferrer"><code>cooldown</code></a></td><td>Three days for version updates, none for security updates</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>These settings were read from the documentation in December 2026 and not tried here. npm's manual warns that the age limit also blocks <code>npm audit fix</code> when the fix is too new, and offers <code>min-release-age-exclude</code> for that. A cooldown also relies on somebody else checking the new version while you wait. Cooldowns for editor extensions are covered on the <a href="ci-cd.html#workstation">CI/CD page</a>.</p>
+
+            <h3>Pin the other things you download</h3>
+            <p>Lockfiles do not cover the tools your pipeline fetches. GitHub Actions can be pinned to a commit, as the <a href="github-actions.html#security">GitHub Actions page</a> shows, and since October 2026 GitHub also has a <a href="https://github.blog/changelog/2026-10-28-github-actions-workflow-lockfiles-are-generally-available/" target="_blank" rel="noopener noreferrer">lockfile for workflows</a>. Container images can be <a href="containers.html#supply-chain">pinned by digest</a>. For an installer script or a binary, keep the hash in your repository and check it before every run.</p>
+        </section>
+
+        <section id="publishing">
+            <h2>If you publish packages</h2>
+            <p>Your release process is part of someone else's supply chain, and that includes internal packages other teams install.</p>
+
+            <h3>Protect the accounts</h3>
+            <p>Use a passkey or a hardware security key on both the registry and the code host. PyPI has <a href="https://blog.pypi.org/posts/2024-01-01-2fa-enforced/" target="_blank" rel="noopener noreferrer">required two-factor authentication (2FA)</a> for every user since January 2024. npm requires 2FA to publish, or a token that is set to bypass it, and Elastic Security Labs ties the spread of CHAINDROP on npm to those bypass tokens. On each npm package, choose <a href="https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification" target="_blank" rel="noopener noreferrer">"Require two-factor authentication and disallow tokens"</a>. npm is <a href="https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/" target="_blank" rel="noopener noreferrer">targeting February 28, 2027</a> to end direct publishing with bypass tokens, so a pipeline that uses one needs a plan now.</p>
+
+            <h3>Use trusted publishing, then keep going</h3>
+            <p>With <strong>trusted publishing</strong>, the registry accepts a release from one named workflow, which proves its identity with a short-lived token. No long-lived publishing secret is stored, so there is none to leak. The short-lived one can still be taken while a job runs, as it was at TanStack. Both <a href="https://docs.npmjs.com/trusted-publishers" target="_blank" rel="noopener noreferrer">npm</a> and <a href="https://docs.pypi.org/trusted-publishers/security-model/" target="_blank" rel="noopener noreferrer">PyPI</a> support it. It uses the same mechanism as <a href="ci-cd.html#oidc">OpenID Connect (OIDC) sign-in to a cloud account</a>.</p>
+            <p>What you must now protect is the workflow. The first two bad Ultralytics versions, LiteLLM 1.107.0, pymilvus 3.0.6 and the TanStack packages all went out under the projects' own trusted identity. PyPI's documentation tells you to treat a trusted publisher as if it were an <a class="glossary-link" href="glossary.html#term-api">API</a> token. These steps narrow the gap:</p>
+            <ul>
+                <li>Make a person approve each release. On PyPI, that is a dedicated GitHub environment with required reviewers. On npm, <a href="https://docs.npmjs.com/cli/v12/commands/npm-stage" target="_blank" rel="noopener noreferrer">staged publishing</a> holds a version until a maintainer approves it with 2FA. Leave direct publishing switched off in npm's trusted publisher settings, or the workflow can skip the wait. The pymilvus project added an approval the same morning.</li>
+                <li>Build in one job and publish in another. The publishing job should install nothing and run no outside code, because the permission to publish covers everything in that job.</li>
+                <li>Do not restore a cache in a release build. npm's sample workflow turns package caching off and says never to use it there.</li>
+                <li>Delete the old tokens the day you switch. The last two bad Ultralytics versions went out through a token nobody had cancelled.</li>
+                <li>Alert on a release you did not start. By SLSA's account, both TanStack runs that published malicious packages finished with the status "failure".</li>
+            </ul>
+
+            <h3>Make releases impossible to edit</h3>
+            <p>Turn on GitHub's <a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases" target="_blank" rel="noopener noreferrer">immutable releases</a>. Once a release is published, its files cannot be changed and its tag cannot be moved. OVHcloud named the missing setting as the main issue in its case. It covers only releases published after you turn it on. GitHub recommends creating a draft, attaching every file, then publishing.</p>
+
+            <h3>Plan the handover</h3>
+            <p>When you no longer want to maintain a package, archive it or pass it to someone with a public record in the project. If your company depends on a project run by one volunteer, offer money and review time.</p>
+        </section>
+
+        <section id="evidence">
+            <h2>What SLSA, Sigstore, in-toto, SBOM and VEX prove</h2>
+            <p>An <strong>attestation</strong> is a signed statement about a piece of software. <strong>Provenance</strong> is the attestation that says where, when and how it was built.</p>
+            <div class="comparison-table">
+                <table>
+                    <thead>
+                        <tr><th>Name</th><th>What it is</th><th>What it shows</th><th>What it does not show</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row"><a class="glossary-link" href="glossary.html#term-sigstore">Sigstore</a></th><td>Signing tied to an identity, such as a workflow, with a public log of signatures</td><td>This identity signed this exact file</td><td>That the identity was used by its owner, or that the file is safe</td></tr>
+                        <tr><th scope="row">in-toto attestation</th><td>A <a href="https://github.com/in-toto/attestation/blob/main/spec/README.md" target="_blank" rel="noopener noreferrer">standard envelope</a> for signed statements about software</td><td>Who made a statement, and which file it is about</td><td>That the statement is true</td></tr>
+                        <tr><th scope="row">SLSA Build Level 1</th><td>Provenance exists</td><td>How the build says it was made. Useful for finding mistakes</td><td>Anything against an attacker. It is easy to forge</td></tr>
+                        <tr><th scope="row">SLSA Build Level 2</th><td>A hosted build platform signs the provenance</td><td>The file came from that platform and that repository, and was not changed afterwards</td><td>That builds were kept apart, or that the signing identity was out of their reach</td></tr>
+                        <tr><th scope="row">SLSA Build Level 3</th><td>A hardened platform that keeps builds apart</td><td>Other runs could not influence this one, and its build steps could not reach the key that signs the provenance</td><td>That the source was honest, or that the platform itself was not broken into</td></tr>
+                        <tr><th scope="row">SLSA Source track</th><td>New in version 1.2: four levels for how source changes are controlled, up to two-person review</td><td>That the project's rules for changing code were enforced</td><td>That the reviewers spotted the problem</td></tr>
+                        <tr><th scope="row"><a class="glossary-link" href="glossary.html#term-sbom">Software bill of materials</a> (SBOM)</th><td>A list of the parts in a piece of software, in the SPDX or CycloneDX format</td><td>What the author says is inside</td><td>That the list is complete, or that any part is safe</td></tr>
+                        <tr><th scope="row"><a class="glossary-link" href="glossary.html#term-vex">Vulnerability Exploitability eXchange</a> (VEX)</th><td>A statement of whether a product is affected by a known flaw</td><td>The supplier's position on one flaw in one product</td><td>That the supplier is right. It says nothing about flaws nobody has reported</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>PyPI's documentation puts the limit in one line: <a href="https://docs.pypi.org/attestations/security-model/" target="_blank" rel="noopener noreferrer">"An attestation will tell you where a PyPI package came from, but not whether you should trust it."</a></p>
+            <p>In the TanStack attack, the bad packages carried npm's genuine badge of origin. Several reports called it valid SLSA Build Level 3 provenance. <a href="https://slsa.dev/blog/2026/05/mini-shai-hulud-what-slsa-can-and-cannot-do" target="_blank" rel="noopener noreferrer">SLSA's own review</a> says the attestations were cryptographically valid but the platform behind them did not meet Level 3, and that npm's built-in provenance reaches Level 2. A Level 3 platform has to keep one build from poisoning another's cache. On GitHub, <a class="glossary-link" href="glossary.html#term-build-attestation">artifact attestations</a> alone give <a href="https://docs.github.com/en/actions/concepts/security/artifact-attestations" target="_blank" rel="noopener noreferrer">Level 2</a>, and a shared reusable workflow is the documented way to Level 3.</p>
+            <p>The current specification is <a href="https://slsa.dev/spec/v1.2/" target="_blank" rel="noopener noreferrer">version 1.2</a>. The project is <a href="https://slsa.dev/blog/2026/11/slsa-tooling-next-chapter" target="_blank" rel="noopener noreferrer">deprecating its older tools</a>, slsa-github-generator and slsa-verifier, and gives a migration path.</p>
+            <p>An SBOM helps most with one question: "are we affected?" In <a href="breaches/beginner/log4shell.html">Log4Shell</a>, the US government's review found that response teams <a href="https://www.cisa.gov/sites/default/files/publications/CSRB-Report-on-Log4-July-11-2022_508.pdf" target="_blank" rel="noopener noreferrer">often could not find the vulnerable code</a> in their own systems. In July 2026 the US Cybersecurity and Infrastructure Security Agency (<a class="glossary-link" href="glossary.html#term-cisa">CISA</a>) and partner agencies published <a href="https://www.cisa.gov/resources-tools/resources/2026-minimum-elements-software-bill-materials-sbom" target="_blank" rel="noopener noreferrer">updated minimum elements</a>, which add a hash for each component and a field for how the SBOM was generated. The <a href="vulnerability-management.html#sbom">vulnerability management page</a> shows how to make one and how VEX statuses work.</p>
+        </section>
+
+        <section id="verify">
+            <h2>Check the evidence before you trust the package</h2>
+            <p>SLSA's specification says that <a href="https://slsa.dev/spec/v1.2/verifying-artifacts" target="_blank" rel="noopener noreferrer">provenance does nothing unless somebody inspects it</a>. These commands do the inspecting. They come from each tool's documentation and <strong>were not run for this page</strong>.</p>
+            <p>npm, after an install, checks registry signatures and provenance for what is in the project:</p>
+            <div class="code-block" data-lang="bash"><pre>npm audit signatures</pre></div>
+            <p>A file you downloaded from a GitHub release, first against the repository that should have built it, then against an immutable release (run the second inside a clone of the repository):</p>
+            <div class="code-block" data-lang="bash"><pre>gh attestation verify ./tool-linux-amd64.tar.gz -R example-org/tool
+gh release verify-asset v1.4.0 ./tool-linux-amd64.tar.gz</pre></div>
+            <p>A PyPI file, where the repository is the one you expect and the last argument is the file's direct address:</p>
+            <div class="code-block" data-lang="bash"><pre>pypi-attestations verify pypi --repository https://github.com/pypa/sampleproject "$WHEEL_DIRECT_URL"</pre></div>
+            <p>What you compare matters more than which tool you use:</p>
+            <ul>
+                <li>State the repository and workflow you expect. A check that passes for any valid signature accepts an attacker's own signed package.</li>
+                <li>Treat a missing attestation as a finding when earlier versions had one. The poisoned LiteLLM versions in March 2026 and both agent-framework versions had no matching tag in the project's repository. pnpm can enforce part of this with <a href="https://pnpm.io/supply-chain-security" target="_blank" rel="noopener noreferrer"><code>trustPolicy: no-downgrade</code></a>, which refuses a version whose evidence is weaker than that of earlier releases.</li>
+                <li>Compare the package with its source for the few dependencies that matter most. The agent-framework packages contained a file the source did not. For pymilvus 3.0.6, a comparison with the release tag showed no difference, because the attacker changed the source first.</li>
+                <li>Make a failed check stop the deploy. For containers, that belongs at <a href="containers.html#supply-chain">admission to the cluster</a>.</li>
+            </ul>
+            <p>Start with your own artifacts, because you already know which repository and workflow should have built them.</p>
+        </section>
+
+        <section id="first-hour">
+            <h2>The first hour after a dependency is announced as compromised</h2>
+            <p>You are finding out whether you fetched it, whether it ran and what it could reach. Write down times as you go.</p>
+            <ol>
+                <li>
+                    <p><strong>Get the exact facts.</strong> You need the package, the bad versions, the hours they were available, and whether the code runs on install, on start or on use. Start from the maintainer's notice and an advisory database. This query to <a href="https://google.github.io/osv.dev/post-v1-query/" target="_blank" rel="noopener noreferrer">OSV</a>, a public vulnerability database, was run for this page on December 29, 2026:</p>
+                    <div class="code-block" data-lang="bash"><pre>curl -s -d '{"package":{"name":"agent-framework","ecosystem":"PyPI"},"version":"1.26.1"}' https://api.osv.dev/v1/query</pre></div>
+                    <p>It returned two records, <code>MAL-2026-20101</code> and <code>PYSEC-2026-4388</code>. An empty answer, <code>{}</code>, means only that OSV has no record yet. The <a href="https://docs.github.com/en/code-security/concepts/vulnerability-reporting-and-management/github-advisory-database" target="_blank" rel="noopener noreferrer">GitHub Advisory Database</a> keeps malware apart from ordinary flaws, so search it with <code>type:malware</code>.</p>
+                </li>
+                <li>
+                    <p><strong>Stop new copies arriving.</strong> Block the bad versions at your private registry if you have one, and check whether it already holds a copy. Pause update bots and any pipeline that installs without a lockfile.</p>
+                </li>
+                <li>
+                    <p><strong>Find where it went.</strong> Search the lockfiles on every branch, then build logs for the hours the version was up, then container images and SBOMs, then laptops. A project with no lockfile leaves no record in the repository, so look in the logs. In one repository:</p>
+                    <div class="code-block" data-lang="bash"><pre>git grep -n -F 'agent-framework' $(git for-each-ref --format='%(refname)' refs/heads refs/remotes) -- '*lock*' '*requirements*'
+npm ls keyv --all</pre></div>
+                    <p>The first line searches every branch you have fetched. The second shows what brought a package into an npm project, here keyv.</p>
+                </li>
+                <li>
+                    <p><strong>Cut off machines that ran it, before you clean them.</strong> Disconnect the network and keep the disk. Do not start the affected tool to look around. With a <code>.pth</code> file, every Python start runs the code again.</p>
+                </li>
+                <li>
+                    <p><strong>Check for a trap, then cancel credentials from a clean machine.</strong> For CHAINDROP, SANS reports a watcher that checks a stolen GitHub token every 60 seconds and runs the attackers' orders when the token stops working. SANS gives the order: cut the machine off, copy the watcher's files, remove the watcher and hooks, and only then cancel tokens. If the build machine was discarded after its job, there is nothing left to isolate, so cancel its credentials at once.</p>
+                </li>
+                <li>
+                    <p><strong>Cancel everything the machine could reach.</strong> Include cloud keys, registry tokens, code host tokens, <a class="glossary-link" href="glossary.html#term-ssh">Secure Shell</a> (SSH) keys and keys for <a class="glossary-link" href="glossary.html#term-ai">AI</a> tools. Changing a secret may not end sessions that are already open, so revoke those as well. The <a href="incident-response.html#credentials">incident response page</a> covers this for each cloud.</p>
+                </li>
+                <li>
+                    <p><strong>Look for what was done with them.</strong> Check for new public repositories, new workflow files on any branch, changed editor and assistant settings files, packages published in your name, and unfamiliar calls in the cloud logs.</p>
+                </li>
+                <li>
+                    <p><strong>Decide what you shipped.</strong> If a build in that window produced an artifact, rebuild it from a clean lockfile and tell the people who received it. The debug / chalk code did its harm there, in finished apps.</p>
+                </li>
+            </ol>
+            <p>Uninstalling the package is not enough. Several of these attacks left files, services or editor settings that stay behind.</p>
+        </section>
+
+        <section id="regulation">
+            <h2>Regulation that changes engineering work</h2>
+            <p>Status as of December 29, 2026. This is a summary for engineers, not legal advice.</p>
+            <h3>European Union: the Cyber Resilience Act</h3>
+            <p><a href="https://eur-lex.europa.eu/eli/reg/2024/2847/oj" target="_blank" rel="noopener noreferrer">Regulation (EU) 2024/2847</a> covers products with digital elements supplied commercially in the EU, paid or free, software included. It applies in stages:</p>
+            <ul>
+                <li><strong>In force since September 11, 2026: reporting.</strong> A manufacturer must send an early warning <a href="https://digital-strategy.ec.europa.eu/en/policies/cra-reporting" target="_blank" rel="noopener noreferrer">within 24 hours</a> of learning that a flaw in its product is being actively exploited, or of a severe security incident affecting the product, and a full notification within 72 hours. This includes products already on the market. To meet it, you need to know quickly which shipped versions contain a component.</li>
+                <li><strong>From December 11, 2027: the main duties.</strong> Manufacturers must exercise due diligence on third-party components, open source included (Article 13). They must draw up a machine-readable SBOM that covers at least the top-level dependencies (Annex I, Part II). When they find a flaw in a component, they must report it to whoever maintains it. A product placed on the market before that date comes under these duties only if it is substantially modified afterwards.</li>
+            </ul>
+            <p>Open source that is <a href="https://digital-strategy.ec.europa.eu/en/policies/cra-open-source" target="_blank" rel="noopener noreferrer">not supplied as part of a commercial activity</a> is out of scope. Organizations that support commercially used open source over time ("stewards") have lighter duties, and their reporting starts in December 2027.</p>
+            <h3>United States: federal suppliers</h3>
+            <p><a href="https://www.govinfo.gov/content/pkg/FR-2021-05-17/html/2021-10460.htm" target="_blank" rel="noopener noreferrer">Executive Order 14028</a> (May 2021) set off the federal work on SBOMs and on suppliers attesting to secure development. The memos behind the common attestation form, M-22-18 and M-23-16, were rescinded on January 23, 2026 by <a href="https://www.whitehouse.gov/wp-content/uploads/2026/01/M-26-05-Adopting-a-Risk-based-Approach-to-Software-and-Hardware-Security.pdf" target="_blank" rel="noopener noreferrer">M-26-05</a>. Each agency now sets its own policy, may still use the form, and may require a current SBOM on request. For a cloud platform, the memo says that term should ask for an SBOM of the running <a class="glossary-link" href="glossary.html#term-production-environment">production environment</a>, so be ready to produce one.</p>
+        </section>
+
+        <section id="do-first">
+            <h2>What to do first</h2>
+            <p>Both lists are in order, and a small team can stop after the first four items of each. The effort figures are rough estimates for a handful of repositories.</p>
+            <h3>If you use open source</h3>
+            <ol>
+                <li>Commit lockfiles and make CI install only from them. One to two hours for each repository.</li>
+                <li>Turn install scripts off, and approve the few you need. Half a day, mostly spent finding which builds break.</li>
+                <li>Set a cooldown of a few days, with a tested way to exempt a security fix. An hour for each repository, or once at a proxy.</li>
+                <li>Practice the search. Pick a package and find every place it is used. Half a day the first time. Turn on malware alerts as well. Dependabot has <a href="https://github.blog/changelog/2026-03-17-dependabot-now-detects-malware-in-npm-dependencies/" target="_blank" rel="noopener noreferrer">offered them for npm</a> since March 2026, and GitHub now <a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/malware-alerts" target="_blank" rel="noopener noreferrer">lists other ecosystems too</a>, pip, Maven and NuGet among them. They are off until you enable them.</li>
+                <li>Pin actions, images and downloaded tools. Half a day for each repository, then a bot can keep the pins current.</li>
+                <li>Take long-lived keys off laptops and build runners, and limit where runners can connect. Weeks. This limits the damage from any theft on this page. Start with the <a href="non-human-identity.html#secretless">secretless patterns</a>.</li>
+                <li>Verify provenance on your own artifacts, then on your most important dependencies. Days for the first, ongoing for the second.</li>
+                <li>Put a private registry in front of the public ones. Weeks, plus someone to run it. Do it earlier if you have private package names to protect.</li>
+            </ol>
+            <h3>If you publish</h3>
+            <ol>
+                <li>Put passkeys or security keys on registry and code host accounts. Under an hour for each person.</li>
+                <li>List who and what can publish, and delete old tokens. One to two hours. Include bots and former maintainers.</li>
+                <li>Turn on immutable releases. Minutes.</li>
+                <li>Move to trusted publishing with a required approval. Half a day for each package.</li>
+                <li>Separate the build job from the publishing job, with no cache in either. Half a day.</li>
+                <li>Publish attestations, and tell users the exact command that checks them. About a day.</li>
+                <li>Write down how you would pull a bad release, and who takes over the project. Half a day.</li>
+            </ol>
+        </section>
+
+        <section id="faq">
+            <h2>Quick answers</h2>
+            <details open>
+                <summary><strong>Is a signed package safe?</strong></summary>
+                <p>A valid signature shows who signed the file and that it has not changed since. SolarWinds, 3CX and TanStack all shipped harmful code with genuine signatures or provenance, because the attacker got in before the signing step. Signatures still catch impostors and swapped files.</p>
+            </details>
+            <details>
+                <summary><strong>Would a vulnerability scanner have caught these attacks?</strong></summary>
+                <p>Usually not in time. A scanner that matches versions against a database finds a malicious version only after someone has reported it, and install-time code may have run by then. It still helps you find every place the version was used.</p>
+            </details>
+            <details>
+                <summary><strong>If I pin everything, do I miss security fixes?</strong></summary>
+                <p>You do if nobody updates the pins. Pair pinning with a bot that opens an update after the cooldown, and let security fixes skip the wait. Dependabot's default does this: three days for version updates and no wait for security updates.</p>
+            </details>
+        </section>
+
+        <section class="cta-section">
+            <h2>Where next</h2>
+            <ul>
+                <li><a href="ci-cd.html">CI/CD security</a>: how the pipeline works, and how to deploy without stored cloud keys.</li>
+                <li><a href="github-actions.html#security">GitHub Actions security</a>: pinning actions, workflow permissions and unsafe triggers.</li>
+                <li><a href="version-control.html#security">Version control security</a>: <a class="glossary-link" href="glossary.html#term-branch-protection">branch protection</a>, <a class="glossary-link" href="glossary.html#term-commit-signing">signed commits</a> and <a class="glossary-link" href="glossary.html#term-secret-scanning">secret scanning</a> for the source link.</li>
+                <li><a href="containers.html#supply-chain">Container supply chain</a>: image digests, signing and admission checks.</li>
+                <li><a href="what-practitioners-think-about-supply-chain-security.html">What practitioners think about supply chain security</a>: where people in the weekly sessions agree and disagree.</li>
+                <li><a href="breach-timeline.html">Breach timeline</a>: every kill chain linked above, and the rest.</li>
+            </ul>
+        </section>
+
+        <!-- SESSION_BLOCK_START -->
+      <section class="section session-echo" id="from-the-sessions">
+        <h2>From the Friday sessions</h2>
+        <p>This topic is not settled. The CSOH community has worked through it on these live Friday calls:</p>
+        <ul class="session-echo-list">
+        <li class="session-echo-item">
+          <a class="session-echo-link" href="meetings/2026-10-30.html">
+            <time datetime="2026-10-30">Friday, October 30, 2026</time>
+            <span class="session-echo-title">Claude Code Backdoor and SBOM Limits</span>
+          </a>
+          <p class="session-echo-summary">Friday&#x27;s session covered the Claude Code extension backdoor on Cursor&#x27;s marketplace, then SBOMs, asset inventory, and automating remediation. Shawn opened the session by welcoming new participants and encouraging networking.</p>
+        </li>
+        <li class="session-echo-item">
+          <a class="session-echo-link" href="meetings/2026-05-01.html">
+            <time datetime="2026-05-01">Friday, May 1, 2026</time>
+            <span class="session-echo-title">CSOH website overhaul, SBOMs and the EU Cyber Resilience Act, DevSecOps hiring</span>
+          </a>
+          <p class="session-echo-summary">Neil discussed the evolution and current state of Software Bill of Materials (SBOM) implementation, noting that while initially met with skepticism, there is now legitimate demand and usage for SBOMs in the industry…</p>
+        </li>
+        <li class="session-echo-item">
+          <a class="session-echo-link" href="meetings/2026-04-24.html">
+            <time datetime="2026-04-24">Friday, April 24, 2026</time>
+            <span class="session-echo-title">AI &#x27;token-maxxing&#x27; debate, Bitwarden CLI supply-chain breach, funding open-source maintainers</span>
+          </a>
+          <p class="session-echo-summary">The Cloud Security Office Hours meeting focused on discussions about AI token usage and supply chain security threats. Participants, including Tyler, Stryker, and Neil, debated the merits and challenges of &quot;token maxing&quot; in AI…</p>
+        </li>
+        <li class="session-echo-item">
+          <a class="session-echo-link" href="meetings/2026-04-10.html">
+            <time datetime="2026-04-10">Friday, April 10, 2026</time>
+            <span class="session-echo-title">Open-source supply chain attacks, GitHub Actions hardening, early-computing nostalgia</span>
+          </a>
+          <p class="session-echo-summary">The meeting focused on discussing the current crisis in open source security, particularly regarding supply chain attacks and the impact of generative AI tools like Claude on vulnerability research. Participants, including Neil, Jay,…</p>
+        </li>
+        </ul>
+        <p class="session-echo-cta"><a href="sessions.html">Join the next Friday session</a> to argue with us in real time, or <a href="meetings.html">browse all 127 recaps</a>.</p>
+      </section>
+      <!-- SESSION_BLOCK_END -->
+
+        <!-- kill-chains:start -->
+        <section class="section topic-chains" id="real-breaches" aria-labelledby="real-breaches-title">
+          <h2 id="real-breaches-title">Kill chains and hands-on practice</h2>
+          <p>Real breaches where this topic mattered, step by step. Each name opens the plain-language version.</p>
+          <ul class="topic-chain-list">
+            <li>
+              <strong><a href="breaches/beginner/pymilvus-pypi.html">pymilvus PyPI Hijack</a></strong> <span class="chain-meta">December 2026, <a href="breaches/pymilvus-pypi.html" data-technical aria-label="pymilvus PyPI Hijack, technical version">technical version</a></span>
+              <span class="topic-chain-vector">Way in: The Milvus project's automation account, used by an unauthorized party; how it came to be used is not known</span>
+            </li>
+            <li>
+              <strong><a href="breaches/beginner/microsoft-agent-framework-pypi.html">Microsoft agent-framework PyPI Hijack</a></strong> <span class="chain-meta">November 2026, <a href="breaches/microsoft-agent-framework-pypi.html" data-technical aria-label="Microsoft agent-framework PyPI Hijack, technical version">technical version</a></span>
+              <span class="topic-chain-vector">Way in: A client certificate for Microsoft's internal release service, which Wiz assesses was compromised, used from Microsoft-owned IP space; how it was obtained is not known</span>
+            </li>
+            <li>
+              <strong><a href="breaches/beginner/litellm-1-107-release-hijack.html">LiteLLM 1.107.0</a></strong> <span class="chain-meta">October 2026, <a href="breaches/litellm-1-107-release-hijack.html" data-technical aria-label="LiteLLM 1.107.0, technical version">technical version</a></span>
+              <span class="topic-chain-vector">Way in: Exposed key removed from the repository but never revoked</span>
+            </li>
+            <li>
+              <strong><a href="breaches/beginner/ovhcloud-cli-release-swap.html">OVHcloud CLI Release Swap</a></strong> <span class="chain-meta">October 2026, <a href="breaches/ovhcloud-cli-release-swap.html" data-technical aria-label="OVHcloud CLI Release Swap, technical version">technical version</a></span>
+              <span class="topic-chain-vector">Way in: A developer's GitHub account, which OVHcloud traces to an extension on a personal laptop; mutable release assets, with the checksums file beside them</span>
+            </li>
+            <li>
+              <strong><a href="breaches/beginner/chaindrop-keyv-npm.html">CHAINDROP / keyv</a></strong> <span class="chain-meta">August 2026, <a href="breaches/chaindrop-keyv-npm.html" data-technical aria-label="CHAINDROP / keyv, technical version">technical version</a></span>
+              <span class="topic-chain-vector">Way in: Compromised maintainer plus npm tokens able to bypass 2FA</span>
+            </li>
+          </ul>
+          <p class="topic-chain-more"><a href="breach-kill-chain-index.html#topic-software-supply-chain">All 19 kill chains on software supply chain security</a></p>
+          <h3>Try it yourself</h3>
+          <ul class="topic-practice">
+            <li><span class="practice-kind">How-to</span> <a href="howto/replace-ci-keys-with-oidc.html">Replace CI keys with OIDC</a></li>
+          </ul>
+        </section>
+        <!-- kill-chains:end -->
+
+      <aside class="author-card"><picture><source srcset="/img/authors/shawn-nunley.webp" type="image/webp"><img class="author-card__avatar" src="/img/authors/shawn-nunley.jpg" alt="Shawn Nunley" width="80" height="80" loading="lazy" decoding="async"></picture><div class="author-card__body"><p class="author-card__kicker">About the author</p><p class="author-card__name"><a href="/about-shawn-nunley.html" rel="author">Shawn Nunley</a></p><p class="author-card__bio">Founder of Cloud Security Office Hours and Solutions Architect at Wiz. In technology since 1983 and in cloud since the early colocation era at Exodus Communications (1999), now specializing in cloud security across AWS, Azure, and Google Cloud. <a href="/about-shawn-nunley.html">Read more →</a></p></div></aside>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2026 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="about.html">About</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a href="code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="security-policy.html">Security</a></li>
+        <li><a href="accessibility.html">Accessibility</a></li>
+        <li><a href="how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=0f3aeb89" integrity="sha384-25eHml9H+0x2OpkEhYFQdXD33XViGsvY8x/ZNbsDew0V5t4faOB69OEEs4frauVW"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
