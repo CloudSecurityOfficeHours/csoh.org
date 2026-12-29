@@ -52,7 +52,7 @@ The curriculum, written by practitioners. The site nav has five groups: **Learn*
 | 🛠️ [CSPM vs CNAPP vs CWPP vs CIEM vs DSPM](https://csoh.org/cspm-vs-cnapp.html) | The acronym soup decoded: when you need each tool |
 | ✅ [Cloud Security Best Practices](https://csoh.org/cloud-security-best-practices.html) | The controls that actually prevent breaches, in our order of priority |
 | 🗺️ [Vendor Landscape](https://csoh.org/vendor-landscape.html) | <!--count:vendors_floor-->320+<!--/count--> cloud-security vendors across <!--count:vendor_categories-->32<!--/count--> categories. No rankings, just orientation |
-| 📖 [Glossary](https://csoh.org/glossary.html) | <!--count:glossary_terms-->514<!--/count--> cloud-security terms, plain-English, every cross-reference hyperlinked |
+| 📖 [Glossary](https://csoh.org/glossary.html) | <!--count:glossary_terms-->517<!--/count--> cloud-security terms, plain-English, every cross-reference hyperlinked |
 | ❓ [FAQ](https://csoh.org/faq.html) | Format, mailing list, recording policy, contributing, presenter pitches (FAQ schema) |
 
 #### By Cloud
@@ -123,7 +123,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 |---|---|
 | 📰 [Cloud Security News](https://csoh.org/news.html) | The 120 most recent articles, refreshed every 3 hours from <!--count:feeds-->63<!--/count--> sources |
 | 🔬 [Threat Research Sources](https://csoh.org/threat-research.html) | Curated directory of vendor research, IOC feeds, advisories (includes a Supply Chain Attacks section) |
-| 🔗 [Breach Kill Chains](https://csoh.org/breach-timeline.html) | <!--count:breaches-->79<!--/count--> real cloud breaches mapped to MITRE ATT&CK |
+| 🔗 [Breach Kill Chains](https://csoh.org/breach-timeline.html) | <!--count:breaches-->83<!--/count--> real cloud breaches mapped to MITRE ATT&CK |
 | 📅 [Year in Review](https://csoh.org/cloud-breach-year-in-review.html) | Annual reviews of the cloud/SaaS/supply-chain breaches that defined 2021 through 2026. Each review has a slide deck |
 
 ### Careers
@@ -200,7 +200,7 @@ Cross-cutting entry points that sit outside the topic menus (everything else liv
 
 | Resource | What it is |
 |---|---|
-| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->890+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
+| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->910+<!--/count--> tools, labs, CTFs, certifications (top-level nav link, auto-refreshed weekly) |
 | 🔍 [Site-wide Search](https://csoh.org/search.html) | MiniSearch full-text index across every page, with section-anchor results and synonym expansion |
 
 ## 🎓 Getting Started
@@ -212,7 +212,7 @@ Our recommended learning sequence:
 1. **Get the Lay of the Land**: [What is Cloud Security?](https://csoh.org/what-is-cloud-security.html) (pillar overview of the field)
 2. **Follow the Roadmap**: [Cloud Security Learning Path](https://csoh.org/learning-path.html) (beginner → advanced with milestones, free labs, study targets)
 3. **Master the Fundamentals**: [Best Practices](https://csoh.org/cloud-security-best-practices.html) and the [Shared Responsibility Model](https://csoh.org/shared-responsibility-model.html)
-4. **Decode the Acronyms**: [Glossary](https://csoh.org/glossary.html) (<!--count:glossary_terms-->514<!--/count--> terms, every cross-reference hyperlinked)
+4. **Decode the Acronyms**: [Glossary](https://csoh.org/glossary.html) (<!--count:glossary_terms-->517<!--/count--> terms, every cross-reference hyperlinked)
 5. **Get Hands-On**: [CTF Challenges](https://csoh.org/ctfs.html) and [Resources](https://csoh.org/resources.html) for practice
 6. **Choose a Certification**: [Cloud Security Certifications guide](https://csoh.org/cloud-security-certifications.html) (CCSK, CCSP, AWS, Azure, GCP, CKS)
 7. **Read Real Breaches**: [Breach Kill Chains](https://csoh.org/breach-timeline.html) (see how attacks actually happen)
@@ -403,9 +403,9 @@ Version-control fundamentals (branching, commits, pull requests, and history hyg
 The site's own security model as a worked example: the strict CSP and the rest of the security-header set, SRI on every shared asset, analytics without tracking, the dependency and build supply chain, keyless OIDC deploys with no long-lived cloud credentials, the CI security gates, and how to verify each claim yourself. It is the fourth "Behind the Scenes" page, the security counterpart to the deploy, Actions, and Terraform explainers.
 
 ### 📚 Resources ([`resources.html`](https://csoh.org/resources.html))
-Comprehensive catalog of **<!--count:resources_floor-->890+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
+Comprehensive catalog of **<!--count:resources_floor-->910+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
 
-#### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->90+<!--/count--> entries)
+#### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->100+<!--/count--> entries)
 - **CloudGoat**: Open-source, AWS vulnerable environments by Rhino Security Labs
 - **AWSGoat**: Vulnerable AWS stack from INE (formerly AppSecEngineer)
 - **Kubernetes Goat**: K8s containerized application with intentional vulnerabilities
@@ -430,7 +430,7 @@ Comprehensive catalog of **<!--count:resources_floor-->890+<!--/count--> cloud s
 - **Compliance & Config Management**: Cloud Custodian, Checkov, Open Policy Agent (OPA), Kyverno
 - **Vulnerability Management**: Trivy, Grype, OSV-Scanner, Nuclei
 
-#### 🎓 Certifications & Professional Development (<!--count:cat_certs_floor-->100+<!--/count--> entries)
+#### 🎓 Certifications & Professional Development (<!--count:cat_certs_floor-->110+<!--/count--> entries)
 - **AWS**: Security Specialty, Solutions Architect, Cloud Practitioner
 - **Microsoft**: SC-500, SC-100, SC-200, SC-300
 - **Google Cloud**: Professional Cloud Security Engineer
@@ -450,7 +450,7 @@ Comprehensive catalog of **<!--count:resources_floor-->890+<!--/count--> cloud s
 - **Interview Prep**: Technical interview guides
 - **Career Development**: Mentorship, networking resources
 
-#### 📬 Cloud Security Newsletters (<!--count:cat_news-->64<!--/count--> entries)
+#### 📬 Cloud Security Newsletters (<!--count:cat_news-->66<!--/count--> entries)
 - **Cloud & AppSec**: tl;dr sec, CloudSecList, AWS Security Digest, Cloud Security Newsletter, Resilient Cyber
 - **AI security**: Agentic Security Newsletter, Unsupervised Learning
 - **Specialist**: Detection Engineering Weekly, This Week in 4n6, Latio Pulse, The Cloud Security Guy (careers)
@@ -459,7 +459,7 @@ Comprehensive catalog of **<!--count:resources_floor-->890+<!--/count--> cloud s
 - **Identity & supply chain**: Identity Jedi, The Non-Human & AI Identity Journal, OpenSSF Newsletter, Reasonable Application Security
 - **Careers, GRC & leadership**: Simply Cyber, The Career Compass, Becoming Cyber, The GRC Engineer, CISO Series, Risk and Cyber
 
-#### 🐙 Cloud Security GitHub Projects (<!--count:cat_github-->120<!--/count--> entries)
+#### 🐙 Cloud Security GitHub Projects (<!--count:cat_github-->123<!--/count--> entries)
 - **Posture & audit**: Prowler, ScoutSuite, Cloud Custodian, Steampipe, Cartography
 - **IaC, images & policy as code**: Trivy, Checkov, OPA, Conftest, Kyverno
 - **Kubernetes, runtime & supply chain**: Kubescape, Falco, Cosign, in-toto, Harden-Runner
@@ -527,7 +527,7 @@ Plain-English landing page for both feeds: `feed.xml` (cloud-security news, refr
 
 ### 📖 Glossary ([`glossary.html`](https://csoh.org/glossary.html))
 A plain-English glossary of cloud-security acronyms and concepts:
-- **<!--count:glossary_terms-->514<!--/count--> terms** across 13 sections: cloud models, IAM, network, data, detection, the *PM family, supply-chain, ATT&CK, AI/LLM, DevOps, standards bodies
+- **<!--count:glossary_terms-->517<!--/count--> terms** across 13 sections: cloud models, IAM, network, data, detection, the *PM family, supply-chain, ATT&CK, AI/LLM, DevOps, standards bodies
 - **Live search** filters terms and definitions as you type, hiding sections with no matches
 - **Cross-linked**: every glossary term mentioned in any other definition is automatically hyperlinked to its entry (see `tools/crosslink_glossary.py`)
 - Targeted terms (arrived via `#term-...` anchor) get a yellow highlight so the reader can immediately spot them
@@ -556,7 +556,7 @@ A community-maintained library of **step-by-step cloud breach reconstructions**,
 
 ### Current incidents covered
 
-All <!--count:breaches-->79<!--/count--> reconstructions, one row each. Key Techniques names up to four techniques from that page's own kill chain: a selection, not the whole chain.
+All <!--count:breaches-->83<!--/count--> reconstructions, one row each. Key Techniques names up to four techniques from that page's own kill chain: a selection, not the whole chain.
 
 | Incident | Year | Provider | Key Techniques |
 |---|---|---|---|
@@ -639,10 +639,14 @@ All <!--count:breaches-->79<!--/count--> reconstructions, one row each. Key Tech
 | [NemesIIS](https://csoh.org/breaches/nemesiis-iis.html) | 2026 | IIS / ASP.NET / Cloud VMs | T1595.002, T1190, T1059.003, T1552.001 |
 | [Ivanti ITSM / Storm-3429](https://csoh.org/breaches/ivanti-storm-3429.html) | 2026 | Azure | T1199, T1078.004, T1114.002, T1098.001 |
 | [ScyllaDB Cloud](https://csoh.org/breaches/scylladb-cloud.html) | 2026 | AWS / CI/CD / Managed Database | T1190, T1555, T1078.004, T1199 |
+| [W3C / Nu HTML Checker](https://csoh.org/breaches/w3c-html-checker.html) | 2026 | Open Source / Public Web Service | T1190, T1552.004, T1021.004, T1114 |
+| [Coupler.io](https://csoh.org/breaches/coupler-io.html) | 2026 | Data Integration SaaS | T1585, T1190, T1059, T1552, T1078 |
+| [pymilvus PyPI Hijack](https://csoh.org/breaches/pymilvus-pypi.html) | 2026 | PyPI / GitHub Actions | T1078.004, T1195.002, T1677, T1204.005 |
+| [Ansible Galaxy](https://csoh.org/breaches/ansible-galaxy.html) | 2026 | Package Registry / AWS / Kubernetes | T1190, T1059.006, T1552.005, T1213.006 |
 
 The recurring root causes across all of these are synthesized in **[breach-lessons.html](https://csoh.org/breach-lessons.html)**, and the incidents that defined each year are collected in the **[Cloud Breach Year in Review](https://csoh.org/cloud-breach-year-in-review.html)** series ([2021-2022](https://csoh.org/cloud-breach-year-in-review-2021-2022.html), [2023](https://csoh.org/cloud-breach-year-in-review-2023.html), [2024](https://csoh.org/cloud-breach-year-in-review-2024.html), [2025](https://csoh.org/cloud-breach-year-in-review-2025.html), [2026](https://csoh.org/cloud-breach-year-in-review-2026.html)). Every kill chain has a slide deck, to read alone or present, listed on **[breach-kill-chain-decks.html](https://csoh.org/breach-kill-chain-decks.html)**. Each year-in-review page also has a slide deck, linked near the top of that page.
 
-Every chain has a **beginner version** in `breaches/beginner/`: the same incident in plain language, with diagrams and every term defined, for readers new to cloud security. A reading-level switch at the top of both pages moves between the two. Beginner versions so far: [0ktapus / Twilio 2022](https://csoh.org/breaches/beginner/0ktapus-twilio.html), [1Password 2026](https://csoh.org/breaches/beginner/1password-github-backend.html), [3CX / X_TRADER 2023](https://csoh.org/breaches/beginner/3cx-x-trader.html), [ARTEX / Exposed Secrets to Azure 2026](https://csoh.org/breaches/beginner/artex-github-secrets-azure.html), [Azure API Management Classic 2026](https://csoh.org/breaches/beginner/azure-apim-classic-secrets.html), [Barracuda 44-Hour Intrusion 2026](https://csoh.org/breaches/beginner/barracuda-44-hour-intrusion.html), [Binance / TraderTraitor Hot Wallet Theft 2026](https://csoh.org/breaches/beginner/binance-tradertraitor-signing-service.html), [Black October: AI Developer Platforms 2026](https://csoh.org/breaches/beginner/black-october-ai-platforms.html), [Bybit / Safe{Wallet} Cold Wallet Theft 2025](https://csoh.org/breaches/beginner/bybit-safe-wallet.html), [Capital One 2019](https://csoh.org/breaches/beginner/capital-one.html), [CHAINDROP / keyv npm Worm 2026](https://csoh.org/breaches/beginner/chaindrop-keyv-npm.html), [Change Healthcare 2024](https://csoh.org/breaches/beginner/change-healthcare-alphv.html), [ChaosDB / Cosmos DB 2021](https://csoh.org/breaches/beginner/chaosdb-cosmos.html), [CircleCI 2023](https://csoh.org/breaches/beginner/circleci-session-theft.html), [Cloudflare Thanksgiving Intrusion 2023](https://csoh.org/breaches/beginner/cloudflare-thanksgiving-2023.html), [Codecov Bash Uploader 2021](https://csoh.org/breaches/beginner/codecov-bash-uploader.html), [Codefinger S3 Ransomware 2025](https://csoh.org/breaches/beginner/codefinger-s3.html), [Cursor / Tampered Claude Code Extension 2026](https://csoh.org/breaches/beginner/cursor-marketplace-claude-code.html), [Entra ID Actor Token 2025](https://csoh.org/breaches/beginner/entra-id-actor-token.html), [event-stream / npm 2018](https://csoh.org/breaches/beginner/event-stream-npm.html), [GMO Onamae.com Desktop Cloud 2026](https://csoh.org/breaches/beginner/gmo-onamae-desktop-cloud.html), [GTG-1002 / Claude Code 2025](https://csoh.org/breaches/beginner/anthropic-gtg-1002.html), [Hex.pm 2026](https://csoh.org/breaches/beginner/hexpm-registry-rce.html), [Hugging Face / OpenAI Agent 2026](https://csoh.org/breaches/beginner/huggingface-openai-agent.html), [Hugging Face Agent Intrusion 2026](https://csoh.org/breaches/beginner/huggingface-agent-intrusion-timeline.html), [Ivanti ITSM / Storm-3429 2026](https://csoh.org/breaches/beginner/ivanti-storm-3429.html), [Kaseya VSA / REvil 2021](https://csoh.org/breaches/beginner/kaseya-vsa-revil.html), [LastPass 2022-23](https://csoh.org/breaches/beginner/lastpass.html), [Lightdash Cloud 2026](https://csoh.org/breaches/beginner/lightdash-cloud.html), [LiteLLM / PyPI 2026](https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html), [LiteLLM 1.107.0 Release Hijack 2026](https://csoh.org/breaches/beginner/litellm-1-107-release-hijack.html), [Log4Shell 2021](https://csoh.org/breaches/beginner/log4shell.html), [M365 Token Spray and Replay 2026](https://csoh.org/breaches/beginner/m365-token-spray-replay.html), [Megalodon / GitHub Actions 2026](https://csoh.org/breaches/beginner/megalodon-github-actions.html), [Miasma / Azure durabletask 2026](https://csoh.org/breaches/beginner/miasma-microsoft-github-repos.html), [Microsoft agent-framework PyPI Hijack 2026](https://csoh.org/breaches/beginner/microsoft-agent-framework-pypi.html), [Microsoft SAS Leak 2023](https://csoh.org/breaches/beginner/microsoft-sas-leak.html), [Midnight Blizzard / Microsoft 2024](https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html), [Mini Shai-Hulud / TanStack npm 2026](https://csoh.org/breaches/beginner/mini-shai-hulud-tanstack.html), [Mitnick / Novell 1994](https://csoh.org/breaches/beginner/mitnick-novell.html), [MOVEit / Cl0p 2023](https://csoh.org/breaches/beginner/moveit-cl0p.html), [NemesIIS 2026](https://csoh.org/breaches/beginner/nemesiis-iis.html), [npm debug / chalk 2025](https://csoh.org/breaches/beginner/npm-debug-chalk-phishing.html), [Nx / s1ngularity 2025](https://csoh.org/breaches/beginner/nx-s1ngularity.html), [Okta / LAPSUS$ 2022](https://csoh.org/breaches/beginner/okta-lapsus-sitel.html), [Okta Support System 2023](https://csoh.org/breaches/beginner/okta-support-har.html), [Oracle EBS / Cl0p 2025](https://csoh.org/breaches/beginner/oracle-ebs-cl0p.html), [OVHcloud CLI Release Swap 2026](https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html), [PHP2Shell / PAN-OS Firewalls 2026](https://csoh.org/breaches/beginner/php2shell-pan-os.html), [PLAID KARTE 2026](https://csoh.org/breaches/beginner/plaid-karte.html), [Polyfill.io 2024](https://csoh.org/breaches/beginner/polyfill-io.html), [Polymarket / DebugBear RUM Drainer 2026](https://csoh.org/breaches/beginner/polymarket-debugbear-rum-drainer.html), [Promptware Kill Chain 2024-26](https://csoh.org/breaches/beginner/promptware.html), [Qubole Cross-Account Trust Abuse 2026](https://csoh.org/breaches/beginner/qubole-cross-account-trust.html), [Rackspace Spot 2026](https://csoh.org/breaches/beginner/rackspace-spot.html), [Redis Development Systems 2026](https://csoh.org/breaches/beginner/redis-ci-backups.html), [Salesloft Drift / UNC6395 2025](https://csoh.org/breaches/beginner/salesloft-drift-unc6395.html), [Scattered Spider / MGM 2023](https://csoh.org/breaches/beginner/scattered-spider-mgm.html), [ScyllaDB Cloud 2026](https://csoh.org/breaches/beginner/scylladb-cloud.html), [Shai-Hulud npm Worm 2025](https://csoh.org/breaches/beginner/shai-hulud-npm-worm.html), [SharePoint ToolShell 2025](https://csoh.org/breaches/beginner/sharepoint-toolshell.html), [Snowflake / UNC5537 2024](https://csoh.org/breaches/beginner/snowflake-unc5537.html), [SolarWinds 2020](https://csoh.org/breaches/beginner/solarwinds.html), [Storm-0501 Cloud Ransomware 2025](https://csoh.org/breaches/beginner/storm-0501-cloud-ransomware.html), [Storm-0558 2023](https://csoh.org/breaches/beginner/storm-0558.html), [Storm-0940 / ConnectWise Cloud Backup 2026](https://csoh.org/breaches/beginner/storm-0940-connectwise.html), [Storm-2949 / Entra ID SSPR 2026](https://csoh.org/breaches/beginner/storm-2949-entra-sspr.html), [Storm-3168 / JADEPUFFER Azure Destruction 2026](https://csoh.org/breaches/beginner/storm-3168-jadepuffer-azure.html), [Suspected AI-Assisted AWS Compromise 2026](https://csoh.org/breaches/beginner/ai-assisted-aws-72-hours.html), [tj-actions/changed-files 2025](https://csoh.org/breaches/beginner/tj-actions-changed-files.html), [Uber 2022](https://csoh.org/breaches/beginner/uber.html), [Ultralytics / PyPI 2024](https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html), [UNC6040 / Salesforce Vishing 2025](https://csoh.org/breaches/beginner/unc6040-salesforce-vishing.html), [VAPOR PANDA / ARTEX Campaign 2026](https://csoh.org/breaches/beginner/vapor-panda-artex.html), [Vercel / Context.ai 2026](https://csoh.org/breaches/beginner/vercel-context-ai-oauth.html), [Vimeo / Anodot 2026](https://csoh.org/breaches/beginner/vimeo-anodot-shinyhunters.html), [wfx-loot / WFX Phantom 2026](https://csoh.org/breaches/beginner/wfx-loot-github-actions.html), [WorkOS Escaped Research Agent 2026](https://csoh.org/breaches/beginner/workos-escaped-research-agent.html), [XZ Utils Backdoor 2024](https://csoh.org/breaches/beginner/xz-utils-backdoor.html).
+Every chain has a **beginner version** in `breaches/beginner/`: the same incident in plain language, with diagrams and every term defined, for readers new to cloud security. A reading-level switch at the top of both pages moves between the two. Beginner versions so far: [0ktapus / Twilio 2022](https://csoh.org/breaches/beginner/0ktapus-twilio.html), [1Password 2026](https://csoh.org/breaches/beginner/1password-github-backend.html), [3CX / X_TRADER 2023](https://csoh.org/breaches/beginner/3cx-x-trader.html), [Ansible Galaxy 2026](https://csoh.org/breaches/beginner/ansible-galaxy.html), [ARTEX / Exposed Secrets to Azure 2026](https://csoh.org/breaches/beginner/artex-github-secrets-azure.html), [Azure API Management Classic 2026](https://csoh.org/breaches/beginner/azure-apim-classic-secrets.html), [Barracuda 44-Hour Intrusion 2026](https://csoh.org/breaches/beginner/barracuda-44-hour-intrusion.html), [Binance / TraderTraitor Hot Wallet Theft 2026](https://csoh.org/breaches/beginner/binance-tradertraitor-signing-service.html), [Black October: AI Developer Platforms 2026](https://csoh.org/breaches/beginner/black-october-ai-platforms.html), [Bybit / Safe{Wallet} Cold Wallet Theft 2025](https://csoh.org/breaches/beginner/bybit-safe-wallet.html), [Capital One 2019](https://csoh.org/breaches/beginner/capital-one.html), [CHAINDROP / keyv npm Worm 2026](https://csoh.org/breaches/beginner/chaindrop-keyv-npm.html), [Change Healthcare 2024](https://csoh.org/breaches/beginner/change-healthcare-alphv.html), [ChaosDB / Cosmos DB 2021](https://csoh.org/breaches/beginner/chaosdb-cosmos.html), [CircleCI 2023](https://csoh.org/breaches/beginner/circleci-session-theft.html), [Cloudflare Thanksgiving Intrusion 2023](https://csoh.org/breaches/beginner/cloudflare-thanksgiving-2023.html), [Codecov Bash Uploader 2021](https://csoh.org/breaches/beginner/codecov-bash-uploader.html), [Codefinger S3 Ransomware 2025](https://csoh.org/breaches/beginner/codefinger-s3.html), [Coupler.io 2026](https://csoh.org/breaches/beginner/coupler-io.html), [Cursor / Tampered Claude Code Extension 2026](https://csoh.org/breaches/beginner/cursor-marketplace-claude-code.html), [Entra ID Actor Token 2025](https://csoh.org/breaches/beginner/entra-id-actor-token.html), [event-stream / npm 2018](https://csoh.org/breaches/beginner/event-stream-npm.html), [GMO Onamae.com Desktop Cloud 2026](https://csoh.org/breaches/beginner/gmo-onamae-desktop-cloud.html), [GTG-1002 / Claude Code 2025](https://csoh.org/breaches/beginner/anthropic-gtg-1002.html), [Hex.pm 2026](https://csoh.org/breaches/beginner/hexpm-registry-rce.html), [Hugging Face / OpenAI Agent 2026](https://csoh.org/breaches/beginner/huggingface-openai-agent.html), [Hugging Face Agent Intrusion 2026](https://csoh.org/breaches/beginner/huggingface-agent-intrusion-timeline.html), [Ivanti ITSM / Storm-3429 2026](https://csoh.org/breaches/beginner/ivanti-storm-3429.html), [Kaseya VSA / REvil 2021](https://csoh.org/breaches/beginner/kaseya-vsa-revil.html), [LastPass 2022-23](https://csoh.org/breaches/beginner/lastpass.html), [Lightdash Cloud 2026](https://csoh.org/breaches/beginner/lightdash-cloud.html), [LiteLLM / PyPI 2026](https://csoh.org/breaches/beginner/litellm-pypi-teampcp.html), [LiteLLM 1.107.0 Release Hijack 2026](https://csoh.org/breaches/beginner/litellm-1-107-release-hijack.html), [Log4Shell 2021](https://csoh.org/breaches/beginner/log4shell.html), [M365 Token Spray and Replay 2026](https://csoh.org/breaches/beginner/m365-token-spray-replay.html), [Megalodon / GitHub Actions 2026](https://csoh.org/breaches/beginner/megalodon-github-actions.html), [Miasma / Azure durabletask 2026](https://csoh.org/breaches/beginner/miasma-microsoft-github-repos.html), [Microsoft agent-framework PyPI Hijack 2026](https://csoh.org/breaches/beginner/microsoft-agent-framework-pypi.html), [Microsoft SAS Leak 2023](https://csoh.org/breaches/beginner/microsoft-sas-leak.html), [Midnight Blizzard / Microsoft 2024](https://csoh.org/breaches/beginner/midnight-blizzard-microsoft.html), [Mini Shai-Hulud / TanStack npm 2026](https://csoh.org/breaches/beginner/mini-shai-hulud-tanstack.html), [Mitnick / Novell 1994](https://csoh.org/breaches/beginner/mitnick-novell.html), [MOVEit / Cl0p 2023](https://csoh.org/breaches/beginner/moveit-cl0p.html), [NemesIIS 2026](https://csoh.org/breaches/beginner/nemesiis-iis.html), [npm debug / chalk 2025](https://csoh.org/breaches/beginner/npm-debug-chalk-phishing.html), [Nx / s1ngularity 2025](https://csoh.org/breaches/beginner/nx-s1ngularity.html), [Okta / LAPSUS$ 2022](https://csoh.org/breaches/beginner/okta-lapsus-sitel.html), [Okta Support System 2023](https://csoh.org/breaches/beginner/okta-support-har.html), [Oracle EBS / Cl0p 2025](https://csoh.org/breaches/beginner/oracle-ebs-cl0p.html), [OVHcloud CLI Release Swap 2026](https://csoh.org/breaches/beginner/ovhcloud-cli-release-swap.html), [PHP2Shell / PAN-OS Firewalls 2026](https://csoh.org/breaches/beginner/php2shell-pan-os.html), [PLAID KARTE 2026](https://csoh.org/breaches/beginner/plaid-karte.html), [Polyfill.io 2024](https://csoh.org/breaches/beginner/polyfill-io.html), [Polymarket / DebugBear RUM Drainer 2026](https://csoh.org/breaches/beginner/polymarket-debugbear-rum-drainer.html), [Promptware Kill Chain 2024-26](https://csoh.org/breaches/beginner/promptware.html), [pymilvus PyPI Hijack 2026](https://csoh.org/breaches/beginner/pymilvus-pypi.html), [Qubole Cross-Account Trust Abuse 2026](https://csoh.org/breaches/beginner/qubole-cross-account-trust.html), [Rackspace Spot 2026](https://csoh.org/breaches/beginner/rackspace-spot.html), [Redis Development Systems 2026](https://csoh.org/breaches/beginner/redis-ci-backups.html), [Salesloft Drift / UNC6395 2025](https://csoh.org/breaches/beginner/salesloft-drift-unc6395.html), [Scattered Spider / MGM 2023](https://csoh.org/breaches/beginner/scattered-spider-mgm.html), [ScyllaDB Cloud 2026](https://csoh.org/breaches/beginner/scylladb-cloud.html), [Shai-Hulud npm Worm 2025](https://csoh.org/breaches/beginner/shai-hulud-npm-worm.html), [SharePoint ToolShell 2025](https://csoh.org/breaches/beginner/sharepoint-toolshell.html), [Snowflake / UNC5537 2024](https://csoh.org/breaches/beginner/snowflake-unc5537.html), [SolarWinds 2020](https://csoh.org/breaches/beginner/solarwinds.html), [Storm-0501 Cloud Ransomware 2025](https://csoh.org/breaches/beginner/storm-0501-cloud-ransomware.html), [Storm-0558 2023](https://csoh.org/breaches/beginner/storm-0558.html), [Storm-0940 / ConnectWise Cloud Backup 2026](https://csoh.org/breaches/beginner/storm-0940-connectwise.html), [Storm-2949 / Entra ID SSPR 2026](https://csoh.org/breaches/beginner/storm-2949-entra-sspr.html), [Storm-3168 / JADEPUFFER Azure Destruction 2026](https://csoh.org/breaches/beginner/storm-3168-jadepuffer-azure.html), [Suspected AI-Assisted AWS Compromise 2026](https://csoh.org/breaches/beginner/ai-assisted-aws-72-hours.html), [tj-actions/changed-files 2025](https://csoh.org/breaches/beginner/tj-actions-changed-files.html), [Uber 2022](https://csoh.org/breaches/beginner/uber.html), [Ultralytics / PyPI 2024](https://csoh.org/breaches/beginner/ultralytics-cache-poisoning.html), [UNC6040 / Salesforce Vishing 2025](https://csoh.org/breaches/beginner/unc6040-salesforce-vishing.html), [VAPOR PANDA / ARTEX Campaign 2026](https://csoh.org/breaches/beginner/vapor-panda-artex.html), [Vercel / Context.ai 2026](https://csoh.org/breaches/beginner/vercel-context-ai-oauth.html), [Vimeo / Anodot 2026](https://csoh.org/breaches/beginner/vimeo-anodot-shinyhunters.html), [W3C / Nu HTML Checker 2026](https://csoh.org/breaches/beginner/w3c-html-checker.html), [wfx-loot / WFX Phantom 2026](https://csoh.org/breaches/beginner/wfx-loot-github-actions.html), [WorkOS Escaped Research Agent 2026](https://csoh.org/breaches/beginner/workos-escaped-research-agent.html), [XZ Utils Backdoor 2024](https://csoh.org/breaches/beginner/xz-utils-backdoor.html).
 
 To add a kill chain or nominate an incident, see [CONTRIBUTING_KILL_CHAINS.md](CONTRIBUTING_KILL_CHAINS.md).
 
@@ -705,7 +709,7 @@ csoh.org/
 ├── shared-responsibility-model.html # Provider vs. customer security split
 ├── cloud-security-best-practices.html # Practitioner's controls checklist
 ├── vendor-landscape.html       # 320+ cloud-security vendors across 32 categories
-├── glossary.html               # 514 cloud security terms with live search & cross-links
+├── glossary.html               # 517 cloud security terms with live search & cross-links
 ├── topics.html                 # Topic map: the curriculum pages, grouped by section
 ├── faq.html                    # Frequently asked questions (FAQPage schema)
 │
@@ -748,7 +752,7 @@ csoh.org/
 │
 │  ── Breach kill chains ──
 ├── breach-timeline.html        # Index of breach kill chains (per-breach pages in breaches/)
-├── breach-lessons.html         # Cross-incident synthesis: recurring root causes across the 79 chains
+├── breach-lessons.html         # Cross-incident synthesis: recurring root causes across the 83 chains
 ├── breach-kill-chain-decks.html # Slide decks made from the kill chains (list generated from tools/decks/breaches/published.json)
 ├── cloud-breach-year-in-review.html       # Every-year hub for the reviews below
 ├── cloud-breach-year-in-review-2021-2022.html # 2021-2022 review
@@ -842,7 +846,7 @@ csoh.org/
 ├── google66d489593949bd4c.html # Google Search Console verification token
 │
 │  ── Subdirectory page sets ──
-├── breaches/                   # 79 per-breach kill chain pages (Capital One, SolarWinds, etc.)
+├── breaches/                   # 83 per-breach kill chain pages (Capital One, SolarWinds, etc.)
 │   └── beginner/               # Beginner versions of kill chains (breaches/beginner/): plain language, diagrams, every term defined
 ├── meetings/                   # 127 per-meeting recap pages (split from meetings.html)
 ├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
@@ -1426,7 +1430,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 - ✅ **CollectionPage**: resource hub pages eligible for sitelinks rich results
 - ✅ **Event** + **VirtualLocation** + **Schedule**: weekly Friday Zoom session
 - ✅ **VideoObject**: each YouTube talk on `presentations.html` and meeting recaps
-- ✅ **DefinedTermSet**: the glossary, with <!--count:glossary_terms-->514<!--/count--> individual terms
+- ✅ **DefinedTermSet**: the glossary, with <!--count:glossary_terms-->517<!--/count--> individual terms
 
 **Entity schema.** Who/what is responsible for the content:
 - ✅ **Organization**: CSOH itself, with founding date, contact point, sameAs links, search action
@@ -1445,18 +1449,18 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->441<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->449<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
 - ✅ **`security.txt`** (RFC 9116) for vulnerability disclosure, at both `/.well-known/security.txt` and `/security.txt`
 - ✅ Site-wide **canonical URLs** to consolidate ranking signals
-- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->514<!--/count--> terms auto-linked to the glossary across the top-level guides, breach pages, meeting recaps and how-to guides; `homelab/` and `portfolio/` are left out on purpose ([tools/crosslink_pages.py](tools/crosslink_pages.py))
+- ✅ **Glossary cross-linking**: first occurrence of each of <!--count:glossary_terms-->517<!--/count--> terms auto-linked to the glossary across the top-level guides, breach pages, meeting recaps and how-to guides; `homelab/` and `portfolio/` are left out on purpose ([tools/crosslink_pages.py](tools/crosslink_pages.py))
 
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->346<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->350<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)
