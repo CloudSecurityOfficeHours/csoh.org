@@ -207,7 +207,7 @@ python3 tools/check_mobile_layout.py
 
 `check_docs_consistency.py --check` fails only on what it can fix itself; run
 `--fix` and commit the result. Everything else it finds is reported to the
-weekly `documentation-review` tracking issue for a human, and nothing it does
+weekly documentation review pull request for a human, and nothing it does
 ever deletes a file. See [docs/EDITORIAL_STANDARDS.md](docs/EDITORIAL_STANDARDS.md)
 for the standard it enforces.
 
@@ -310,7 +310,7 @@ below for the full walk-through.
 | --- | --- | --- | --- |
 | [`check-pagespeed.yml`](.github/workflows/check-pagespeed.yml) | Mon 14:00 | Google PageSpeed Insights (mobile + desktop). Scores light mode, home page only | Appends row to `seo-audits/SCORECARD.md`; opens issue on regression |
 | [`run-seo-audit.yml`](.github/workflows/run-seo-audit.yml) | Mon 14:15 | Structural SEO check across every indexable page (counted at runtime) | Appends row to `seo-audits/SCORECARD.md`; opens issue on regression |
-| [`weekly-docs-review.yml`](.github/workflows/weekly-docs-review.yml) | Mon 15:00 | Reviews a rotating quarter of the site for accuracy, neutrality, and tone. Every accuracy finding must end in a `Source:` line. Read that line first: it is the triage signal | Opens a PR with the proposed edits |
+| [`weekly-docs-review.yml`](.github/workflows/weekly-docs-review.yml) | Mon 15:00 | Reviews a rotating quarter of the site for accuracy, neutrality, and tone. Every accuracy finding must end in a `Source:` line. Read that line first: it is the triage signal | Opens or refreshes one PR, `docs-review/weekly`, with the fixes that passed a meaning check and the site gates. What needs a person is a checklist in its description and carries over; tick an item to decline it. Never auto-merged |
 | [`check-reading-list-staleness.yml`](.github/workflows/check-reading-list-staleness.yml) | 1st of month, 07:00 | RSS-feed staleness check on `cloud-security-reading-list.html` | Opens or refreshes a sticky issue labeled `reading-list-staleness` |
 | [`check-meeting-staleness.yml`](.github/workflows/check-meeting-staleness.yml) | Mon 15:00 | Checks the newest meeting recap isn't older than the threshold | Opens or refreshes a sticky issue labeled `meeting-staleness` |
 | [`check-conference-staleness.yml`](.github/workflows/check-conference-staleness.yml) | 1st of month, 14:00 | Flags "Next:" dates on `conferences.html` that have already passed | Opens or refreshes a sticky issue labeled `conference-staleness` |

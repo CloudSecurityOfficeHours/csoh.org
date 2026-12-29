@@ -109,6 +109,7 @@ Some tools fetch from the network when they run, among them `check_all_site_urls
 | `build_topic_decks.py` | The same for the topic decks in `tools/decks/topics/`, built on the breach deck builder. Rendering lives in `topic_deck_render.py` | [README](DECKS_README.md#topic-outline-format) |
 | `build_beginner_decks.py` | The same for the beginner kill chain decks in `tools/decks/beginner/`, built on the breach deck builder with a beginner page model and gate. Rendering lives in `beginner_deck_render.py` | [README](DECKS_README.md#beginner-kill-chain-decks) |
 | `deai_segments.py` | Extracts prose segments for a style-only rewrite and applies a rewrite only when a mechanical check proves it changed no markup, link, number, hedge or quote ([EDITORIAL_STANDARDS.md](../docs/EDITORIAL_STANDARDS.md) section 9) | [README](DEAI_SEGMENTS_README.md) |
+| `docs_review.py` | Decides which fixes from the weekly documentation review may be applied, applies them one finding at a time behind the site gates, carries open findings from week to week and writes the pull request description | [README](DOCS_REVIEW_README.md) |
 
 ### Gates and audits (report or fail, never edit content)
 

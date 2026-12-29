@@ -6,7 +6,8 @@ verdict twice.
 A weekly consistency review needs one stable standard to check against, or
 "consistent" ends up meaning whatever the reviewer inferred that week. This file
 is the source of truth. `tools/check_docs_consistency.py` enforces the mechanical half; the
-weekly review in `.github/workflows/weekly-docs-review.yml` judges the rest.
+weekly review in `.github/workflows/weekly-docs-review.yml` judges the rest and
+opens a pull request with the fixes it can make.
 
 Scope is every word we ship: page prose, resource-card descriptions and
 tooltips, glossary definitions, meeting recaps, breach reconstructions, JSON-LD
@@ -93,7 +94,8 @@ the recent ones say what the community currently cares about.
 - "Emerging", "new", and "increasingly" age badly. If the recaps show a topic has
   been routine for a year, the framing is wrong.
 
-This is a judgment call and it is reported for a human, never auto-applied.
+This is a judgment call. The weekly review may propose a reworded sentence in its
+pull request; a missing topic or section is listed there for a human to write.
 
 ## 5. Mechanics
 
@@ -130,31 +132,47 @@ This is a judgment call and it is reported for a human, never auto-applied.
 ## 7. Deletion
 
 Nothing in the automated pipeline deletes anything. `check_docs_consistency.py`
-only rewrites values in place, and the weekly review runs with no edit tool at
-all.
+only rewrites values in place, and `tools/docs_review.py`, which applies the
+weekly review's fixes, refuses an edit that removes a paragraph, list item, card
+or section.
 
 Removing a page, a resource card, a glossary entry, or a section is a human
-decision every time. Candidates are collected in the weekly tracking issue with
-the reason, and stay there until a human acts. An entry that looks dead is often
+decision every time. Candidates are listed in the weekly review pull request with
+the reason, and carry over from week to week until a human acts. An entry that looks dead is often
 deliberate: `check_glossary_coverage.py` has an `UNREACHABLE` list of headwords
 that intentionally never auto-link, and dropping one because it looked orphaned
 would be wrong.
 
 ## 8. What the weekly review may change on its own
 
-Only what `tools/check_docs_consistency.py` decides mechanically, where the
-correct value is derivable from something already in the repo:
+Nothing reaches the site without a person: the review opens a pull request and
+never approves or merges it. Two kinds of change may be in it.
+
+**Mechanical**, decided by `tools/check_docs_consistency.py`, where the correct
+value is derivable from something already in the repo:
 
 - a visible date resynced to the page's own JSON-LD `dateModified`
 - a count resynced to the real number of cards or files
 
-An em-dash is not on that list. The script reports it. The rewrite (a comma,
-a period, a colon, or parentheses) is a human edit. A spaced hyphen is not a
-mechanical substitute.
+An em-dash is not on that list. The script reports it. The rewrite is a comma, a
+period, a colon, or parentheses, and a spaced hyphen is not a mechanical
+substitute.
 
-Everything else (accuracy, neutrality, temperature, reading level, voice,
-external reference currency, and every deletion) is reported to the tracking
-issue and waits for you.
+**Edits to page text**, for an accuracy finding with a named source, and for
+neutrality, temperature, reading level and voice findings. A model proposes the
+edit, and it is applied only when all three of these hold:
+
+1. `tools/docs_review.py` allows it. That tool is the list of what is refused:
+   generated blocks, policy and recorded pages, removed paragraphs, links the
+   finding does not name, large additions, dashes.
+2. A second session that sees only the finding and both versions passes it
+   against "The rewrite must not change the claim" in §9.
+3. The site's gates pass with it in place.
+
+Everything else is listed in the pull request's description and waits for you:
+new sections, deletions, unverified claims, changes to a tool or a generated
+block, and any fix that failed one of the three. Ticking an item there declines
+it for good. The rest carry over.
 
 ## 9. Voice: prose that reads as generated
 
