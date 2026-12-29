@@ -1417,6 +1417,28 @@ function initCodeBlocks() {
         });
         block.appendChild(btn);
     });
+    makeScrollersFocusable();
+}
+
+// A code block or table wider than its box scrolls sideways. Some browsers let
+// a keyboard reach such a box only if it can take focus, so one that overflows
+// and holds no link or button becomes a tab stop, named by the nearest heading.
+function makeScrollersFocusable() {
+    document.querySelectorAll('main pre, main .comparison-table, main .table-scroll').forEach(function (box) {
+        if (box.scrollWidth <= box.clientWidth || box.hasAttribute('tabindex') || box.querySelector('a[href], button')) return;
+        box.tabIndex = 0;
+        box.setAttribute('role', 'region');
+        let el = box, heading = null;
+        while (el && !heading) {
+            for (let s = el.previousElementSibling; s && !heading; s = s.previousElementSibling) {
+                heading = s.matches('h2, h3, h4') ? s : s.querySelector('h2, h3, h4');
+            }
+            el = el.parentElement;
+        }
+        const kind = box.matches('pre') ? 'Code' : 'Table';
+        const name = heading && heading.firstChild ? heading.firstChild.textContent.trim() : '';
+        box.setAttribute('aria-label', name ? kind + ': ' + name : kind);
+    });
 }
 
 // A clickable link on each section heading. The heading text already names
