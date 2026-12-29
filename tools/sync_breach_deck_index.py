@@ -5,7 +5,7 @@ breach kill chain decks.
 
 tools/decks/breaches/published.json records every breach deck that is public
 (`build_breach_decks.py --record` writes it). This tool renders an index of
-the decks, grouped by incident year, and one card per entry between the
+the decks, grouped by the year each attack was first reported, and one card per entry between the
 page's two marker comments:
 
     <!--breach-decks:start-->
@@ -20,10 +20,11 @@ deck's card on breach-timeline.html. Its "Read the kill chain" link opens the
 beginner version when breaches/beginner/<slug>.html exists, with a "Technical
 version" link beside it, as tools/sync_beginner_links.py does on the rest of
 the page; otherwise it opens the technical page. The finder offers a button for each
-industry the listed decks carry (tools/breach_industries.py). Cards follow the timeline's order, newest incident
-first, so the list reads like the hub it comes from. Above the cards sits a
+industry the listed decks carry (tools/breach_industries.py). Cards follow the timeline's order, most recently
+reported first, so the list reads like the hub it comes from. Above the cards sits a
 card finder (tools/card_finder.py, card-finder.js): a search field and an
-index of the decks by incident year. An index entry opens the kill chain, not
+index of the decks by the year the attack was first reported (the
+timeline card's data-reported date). An index entry opens the kill chain, not
 its card: the beginner version with a "Technical" link beside it, or the
 technical page when the chain has no beginner version. The slide
 count and as-of tags carry data-finder-skip, because every card has them and
@@ -80,7 +81,7 @@ from build_breach_decks import (  # noqa: E402
 )
 from build_beginner_decks import BEGINNER  # noqa: E402
 from breach_industries import INDUSTRIES, read_line, render_line, synonym_map  # noqa: E402
-from card_finder import Entry, render_finder  # noqa: E402
+from card_finder import Entry, render_finder, reported_date  # noqa: E402
 from deck_notes import notes_link  # noqa: E402
 from card_finder import splice as splice_region  # noqa: E402
 
@@ -97,7 +98,7 @@ EXT = 'target="_blank" rel="noopener noreferrer"'
 
 # A breach card on the timeline. Attributes are matched loosely so a card that
 # gains one is still read rather than silently dropped.
-TIMELINE_CARD_RE = re.compile(r'<li\b[^>]*\bclass="breach-card"[^>]*>(.*?)</li>', re.S)
+TIMELINE_CARD_RE = re.compile(r'<li\b([^>]*\bclass="breach-card"[^>]*)>(.*?)</li>', re.S)
 CARD_HREF_RE = re.compile(r'\bhref="breaches/([a-z0-9-]+)\.html"')
 CARD_YEAR_RE = re.compile(r'<span\b[^>]*\bclass="inc-year"[^>]*>\s*(\d{4})\s*</span>')
 CARD_PROV_RE = re.compile(r'<span\b[^>]*\bclass="prov-tag\b[^"]*"[^>]*>(.*?)</span>', re.S)
@@ -114,6 +115,7 @@ class Deck:
     year: str
     provider: str
     industries: tuple[str, ...] = ()
+    reported_year: str = ""  # the year the index lists it under
     beginner: bool = False  # breaches/beginner/<slug>.html exists
     # The chain's beginner slide deck, when one is published. The card leads
     # with it and takes its promise, slide count and as-of date from the
@@ -124,26 +126,29 @@ class Deck:
     beginner_slides: int = 0
 
 
-def timeline_order(timeline_html: str) -> dict[str, tuple[int, str, str, tuple[str, ...]]]:
-    """slug -> (position, incident year, platform, industries), in the order
-    the hub lists them. The platform is the card's plain text, unescaped. The
+def timeline_order(timeline_html: str) -> dict[str, tuple[int, str, str, tuple[str, ...], str]]:
+    """slug -> (position, incident year, platform, industries, year first
+    reported), in the order the hub lists them. The last falls back to the
+    incident year when the card has no valid data-reported date, which
+    sync_breach_timeline_index.py reports. The platform is the card's plain text, unescaped. The
     industries are whatever the card's line names that the vocabulary knows;
     a wrong line is sync_breach_timeline_index.py's to report."""
-    order: dict[str, tuple[int, str, str, tuple[str, ...]]] = {}
+    order: dict[str, tuple[int, str, str, tuple[str, ...], str]] = {}
     for m in TIMELINE_CARD_RE.finditer(timeline_html):
-        card = m.group(1)
+        card = m.group(2)
         href = CARD_HREF_RE.search(card)
         year = CARD_YEAR_RE.search(card)
         prov = CARD_PROV_RE.search(card)
         provider = " ".join(htmllib.unescape(re.sub(r"<[^>]+>", "", prov.group(1))).split()) if prov else ""
         if href and href.group(1) not in order:
-            order[href.group(1)] = (len(order), year.group(1) if year else "", provider,
-                                    tuple(read_line(card)[0]))
+            incident_year = year.group(1) if year else ""
+            order[href.group(1)] = (len(order), incident_year, provider, tuple(read_line(card)[0]),
+                                    reported_date(m.group(1))[:4] or incident_year)
     return order
 
 
 def collect(root: Path) -> tuple[list[Deck], list[str], int]:
-    """Every published deck that can be listed, newest incident first, a
+    """Every published deck that can be listed, most recently reported first, a
     finding for each one that cannot, and how many kill chains on the
     timeline have no listed deck."""
     findings: list[str] = []
@@ -189,7 +194,7 @@ def collect(root: Path) -> tuple[list[Deck], list[str], int]:
         if slug not in order:
             findings.append(f"{slug}: no card links {page} on {TIMELINE}, so the deck has no place in the list")
             continue
-        position, year, provider, industries = order[slug]
+        position, year, provider, industries, reported_year = order[slug]
         placed.append((position, Deck(
             slug=slug,
             title=deck.title,
@@ -200,6 +205,7 @@ def collect(root: Path) -> tuple[list[Deck], list[str], int]:
             year=year,
             provider=provider,
             industries=industries,
+            reported_year=reported_year,
             beginner=(root / "breaches" / "beginner" / f"{slug}.html").is_file(),
         )))
     placed.sort(key=lambda p: p[0])
@@ -348,9 +354,10 @@ def render_card(d: Deck) -> list[str]:
 
 def render_index(decks: list[Deck]) -> list[str]:
     """The card finder: a search field, a button per industry the listed
-    decks carry, and the decks by incident year."""
+    decks carry, and the decks by the year each attack was first
+    reported."""
     return render_finder(
-        [Entry(f"deck-{d.slug}", d.title, d.year,
+        [Entry(f"deck-{d.slug}", d.title, d.reported_year,
                f"breaches/beginner/{d.slug}.html" if d.beginner else f"breaches/{d.slug}.html",
                f"breaches/{d.slug}.html" if d.beginner else "") for d in decks],
         input_id="deckSearch",
@@ -374,11 +381,11 @@ def count_line(n: int, b: int, missing: int) -> str:
     noun = "deck" if n == 1 else "decks"
     if missing or b == 0:
         count = f"{n} {noun} so far" if missing else f"{n} {noun}, one for every kill chain"
-        return f"{count}, newest incident first."
+        return f"{count}, most recently reported first."
     if b < n:
         also = "1 of them also has a beginner deck so far." if b == 1 else f"{b} of them also have a beginner deck so far."
-        return f"{n} {noun}, one for every kill chain, newest incident first. {also}"
-    return f"{n} kill chains, each with a beginner deck and a technical deck, newest incident first."
+        return f"{n} {noun}, one for every kill chain, most recently reported first. {also}"
+    return f"{n} kill chains, each with a beginner deck and a technical deck, most recently reported first."
 
 
 def render_region(decks: list[Deck], missing: int) -> list[str]:
@@ -596,7 +603,7 @@ def self_test() -> int:
         root = _fixture(tmp / "2b", {"aaa": {"id": ID_A}, "bbb": {"id": ID_B}}, [("bbb", "2026"), ("aaa", "2024")])
         expect(sync(root, check=False) == 0, "a fully covered timeline rewrites cleanly")
         full = (root / PAGE).read_text(encoding="utf-8")
-        expect("2 decks, one for every kill chain, newest incident first." in full,
+        expect("2 decks, one for every kill chain, most recently reported first." in full,
                "with every kill chain covered, the count says so")
         expect("so far" not in full and "not listed yet" not in full,
                "with every kill chain covered, nothing says more decks are coming")
@@ -625,7 +632,11 @@ def self_test() -> int:
         order = timeline_order('<li data-x="1" class="breach-card" id="q"><a href="breaches/q.html">'
                                '<span class="inc-year">2023</span>'
                                '<span data-y="2" class="prov-tag prov-gcp">GCP</span></a></li>')
-        expect(order == {"q": (0, "2023", "GCP", ())}, "timeline cards with other attributes are still read")
+        expect(order == {"q": (0, "2023", "GCP", (), "2023")}, "timeline cards with other attributes are still read")
+        order = timeline_order('<li class="breach-card" id="q" data-reported="2024-02-01"><a href="breaches/q.html">'
+                               '<span class="inc-year">2023</span></a></li>')
+        expect(order == {"q": (0, "2023", "", (), "2024")},
+               "the year first reported is read beside the incident year")
 
         # Industries come from the timeline cards. bbb carries Finance and
         # Retail; aaa carries none; zzz carries Legal but has no deck.
@@ -689,7 +700,7 @@ def self_test() -> int:
         expect(sync(root, check=False) == 0 and (root / PAGE).read_text(encoding="utf-8") == page,
                "idempotent_with_beginner: a second sync changes nothing")
         expect(sync(root, check=True) == 0, "idempotent_with_beginner: --check passes after a rewrite")
-        expect("2 decks, one for every kill chain, newest incident first. 1 of them also has a beginner deck so far."
+        expect("2 decks, one for every kill chain, most recently reported first. 1 of them also has a beginner deck so far."
                in page, "count_line_states: one of two has a beginner deck")
 
         # A card with no beginner deck is what the tool writes without any
@@ -701,22 +712,22 @@ def self_test() -> int:
                "card_without_beginner_unchanged: a card with no beginner deck is byte-equal to the plain card")
 
         # The count line in each state.
-        expect(count_line(3, 0, 0) == "3 decks, one for every kill chain, newest incident first."
-               and count_line(3, 0, 2) == "3 decks so far, newest incident first.",
+        expect(count_line(3, 0, 0) == "3 decks, one for every kill chain, most recently reported first."
+               and count_line(3, 0, 2) == "3 decks so far, most recently reported first.",
                "count_line_states: no beginner deck, with and without chains missing")
-        expect(count_line(3, 2, 1) == "3 decks so far, newest incident first.",
+        expect(count_line(3, 2, 1) == "3 decks so far, most recently reported first.",
                "count_line_states: chains still missing keep today's line")
         expect(count_line(3, 2, 0)
-               == "3 decks, one for every kill chain, newest incident first. 2 of them also have a beginner deck so far."
+               == "3 decks, one for every kill chain, most recently reported first. 2 of them also have a beginner deck so far."
                and count_line(3, 1, 0)
-               == "3 decks, one for every kill chain, newest incident first. 1 of them also has a beginner deck so far.",
+               == "3 decks, one for every kill chain, most recently reported first. 1 of them also has a beginner deck so far.",
                "count_line_states: some chains have a beginner deck")
-        expect(count_line(3, 3, 0) == "3 kill chains, each with a beginner deck and a technical deck, newest incident first.",
+        expect(count_line(3, 3, 0) == "3 kill chains, each with a beginner deck and a technical deck, most recently reported first.",
                "count_line_states: every chain has both decks")
         root = with_beginner("12", {"aaa": ID_BEG, "bbb": ID_BEG2})
         sync(root, check=False)
         both = (root / PAGE).read_text(encoding="utf-8")
-        expect("2 kill chains, each with a beginner deck and a technical deck, newest incident first." in both
+        expect("2 kill chains, each with a beginner deck and a technical deck, most recently reported first." in both
                and "so far" not in both, "count_line_states: rendered when every chain has both")
 
         # A beginner entry whose chain has no listed technical deck.
