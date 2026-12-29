@@ -1,0 +1,507 @@
+title: pymilvus PyPI Hijack
+page: breaches/pymilvus-pypi.html
+as-of: 2026-12-28
+promise: A project's own release workflow published a credential stealer to PyPI. The payload failed before sending, and how the bot account came to be used is not known.
+
+== At a glance: December 22, 2026
+layout: stats
+stat: 31 min | pymilvus 3.0.6 was listed on PyPI | Rounded from 30 min 41 s in PyPI's journal
+stat: 2,624 | downloads of 3.0.6 in public data, per Milvus | Not a count of affected users
+stat: 0/120 | sandbox runs of the payload as shipped that reached the send | Per Upwind
+The credential stealer failed on its own bug before sending. How the bot account came to be used is not disclosed.
+notes:
+pymilvus is the official Python SDK for Milvus, an open-source vector database developed by Zilliz and used in AI search and retrieval applications.
+
+On December 22, 2026, someone acting as the project's merge bot pushed a credential stealer to the default branch and created a GitHub release. The project's own workflow built it and published it to PyPI as version 3.0.6.
+
+Take the three numbers in turn. The first is rounded from 30 minutes 41 seconds, this site's subtraction between two entries in PyPI's journal. The second is Milvus's figure from public download data. Milvus says it can include automated builds, mirrors and repeated downloads, and does not represent the number of affected users. The third is Upwind's: it ran the real injected code in a sandbox, and none of the runs reached the point of sending data.
+
+Say two things aloud before going on. The payload failed, by Milvus's own analysis and several independent ones. And nobody has said how the account came to be used. Milvus's words are "an unauthorized party used a PyMilvus CI account to publish two releases". The other release was a development build, 3.1.0rc122, on TestPyPI, PyPI's separate test index.
+
+== What happened on December 22, in UTC
+layout: timeline
+event: 07:02 to 07:04 | The bot account opens and closes a trial pull request
+event: 07:06 | It pushes the stealer straight to master (GitHub)
+event: 07:24 | It creates a release; 3.0.6 reaches PyPI
+event: 07:25 | It reverts master; the package stays on PyPI
+event: 07:41 | Upwind opens a public issue
+event: 07:55 | PyPI's journal records 3.0.6 removed
+Who was behind these actions by the account is not known. Spacing is not to scale.
+notes:
+Every time here is on the page, in UTC, on December 22, 2026. The slide shows hours and minutes; here are the seconds where the page has them.
+
+The account opened pull request #4035 at 07:02:13 and closed it at 07:04:36 by deleting its branch. It pushed to master at 07:06:37. That push also sent a development build, 3.1.0rc122, to TestPyPI at 07:07:14.
+
+At 07:24:01 it created the tag and release. PyPI's journal shows the new release at 07:24:24. At 07:25:43 the same account reverted master, and PyPI was not touched.
+
+Upwind opened issue #4037 at 07:41:06. PyPI's journal shows the removal at 07:55:05. Milvus says that by 08:02 it had removed both releases and rotated the account's credentials. A maintainer reset master at 08:20:46.
+
+Version 3.0.7 followed at 04:18 UTC on December 23, and Milvus's advisory on December 24.
+
+The markers are evenly spaced, so do not read the gaps as durations.
+
+== What is known, what is inferred, what nobody has said
+layout: compare
+col: Known | An unauthorized party used the bot account (Milvus) | The project's own workflow published the package | The payload fails before it sends (Milvus, others)
+col: Inferred | Someone else held a working credential (Endor Labs, moderate) | The revert was the attacker's (Endor Labs)
+col: Not known | How the account came to be used | Bypass or changed setting on master | Who pushed the revert (Upwind, Snyk) | Who was behind it
+notes:
+Use this slide as the reference for the rest of the deck.
+
+Known. Milvus says an unauthorized party used a PyMilvus CI account to publish two releases. The build and upload were done by the project's own workflow. Milvus says "an error in the malicious code caused it to fail before sending data", and independent analyses agree.
+
+Inferred. Endor Labs reads the public event record as two processes using the account at once, and rates its reading of a working credential in someone else's hands as moderate. SafeDep says the pattern "suggests that someone stole a credential" and adds "We do not know how they got it." Endor labels the revert the attacker's.
+
+Not known. Neither Milvus's advisory nor the 3.0.7 release notes say how the party got in. Upwind says it cannot tell from outside whether the direct push used a bypass permission or a settings change. Upwind and Snyk both say who pushed the revert is not known. The attack is not attributed.
+
+If someone in the room says the token was stolen, bring them back to the middle column.
+
+== Four hijacks: would a source comparison show it?
+layout: table
+row: Case | What was published | Differs from source?
+row: LiteLLM, March | Two releases with no matching Git tag | Yes
+row: LiteLLM 1.107.0 | A build from a lookalike repository | Yes
+row: Microsoft agent-framework | Wheels repacked outside the repository | Yes
+row: pymilvus 3.0.6 | A faithful build of the tagged source (Upwind, OX Security) | No
+By Socket's account, CHAINDROP's keyv 6.0.0 went out in a similar way in August.
+notes:
+This is why the case earns its own deck.
+
+In the first three, checking the package against the project's own source would have shown a difference. LiteLLM's two March releases had no matching tag in Git. LiteLLM 1.107.0 was built from a lookalike repository. The agent-framework wheels were repacked outside the repository.
+
+For pymilvus 3.0.6 the check shows nothing. The malicious code was in the project's source at the release tag. Upwind says every package file "matches the git tree at the tag, so nothing was added during the build", and OX Security says a comparison "shows no difference".
+
+Be fair about what is new. By Socket's account, the keyv 6.0.0 release in the CHAINDROP chain went out in a similar way in August: the project's own release workflow built source that was already trojanized.
+
+What pymilvus adds is an unusually detailed public record of the moment that mattered. One automation account could push to the branch and create a release, and nobody else had to agree.
+
+== The kill chain, stages 01 to 05
+layout: flow
+step: 01 | Initial Access, Route Unknown | Bot account used | T1078.004
+step: 02 | Execution | Trial pull request | T1677
+step: 03 | Supply Chain | Push to master | T1195.002
+step: 04 | Supply Chain | Release publishes it | T1195.002
+step: 05 | Stealth, If the Attacker Did It | Source reverted | -
+How the account came to be used, and who pushed the revert, are not known. The page gives stage 04 a second technique, T1677.
+notes:
+The page has nine stages. This slide covers everything that happened inside the project, and the next covers what the package did and how it ended.
+
+Stage 01 is the use of the bot account. The route is unknown, so the page maps the use of the account and no technique for how it came to be used.
+
+Stage 02 is a trial pull request, which ran the payload in the project's own tests. Stage 03 is the same code pushed straight to master. Stage 04 is one GitHub release, which set off the project's publishing workflow. The page maps that stage to T1677 as well as T1195.002.
+
+Stage 05 is the revert. If the attacker pushed it, ATT&CK's technique would be Indicator Removal, T1070. That is not established, so the page carries no technique tag for the stage, and neither does this slide.
+
+Read the arrows as the page's stage order.
+
+== The kill chain, stages 06 to 09
+layout: flow
+step: 06 | Execution | Runs on import | T1204.005
+step: 07 | Credential Access | Reads into memory | T1552.001
+step: 08 | Exfiltration, Designed and Never Reached | Crashes before sending | T1048.003
+step: 09 | Response | Removed, fixed | -
+Stage 08's technique is the design only; no source reports data theft. The page adds a second technique to stages 06 and 07.
+notes:
+Stage 06 is the payload starting when a program imports the package. The page maps it to T1204.005 and T1059.006.
+
+Stage 07 is collection: environment variables, cloud and Git credentials, shell history and the settings folders of AI coding tools. It got part of the way, into memory only. The page maps it to T1552.001 and T1552.003.
+
+Stage 08 is the send, which never happens. T1048.003 describes what the code was built to do. Keep that distinction whenever you put this slide in front of people: the technique is there because defenders should recognize the design, and it does not record a theft.
+
+Stage 09 is the response. It has no technique.
+
+The next slides take each stage in turn.
+
+== Someone acts as the merge bot, and no source knows how
+layout: stage
+stage: 01
+phase: Initial Access, Route Unknown
+technique: T1078.004 | Valid Accounts: Cloud Accounts
+fact: Account | sre-ci-robot, the project's regular merge bot
+fact: Route in | not disclosed
+fact: Inference | a second party held a working credential (Endor Labs, moderate)
+fact: Accessible repositories | 177, by Milvus's review of seven days of activity
+fact: Detect | the bot acting from a new address or with a new token
+notes:
+Treat this stage as an unknown. Milvus says an "unauthorized party used a PyMilvus CI account" and that it rotated the credentials. It does not say how the party got in. StepSecurity says the maintainers "have not said how the account was compromised", and Socket calls the route "unconfirmed".
+
+Endor Labs has the most specific reading and labels it moderate. The bot's ordinary automation kept labeling and commenting in other Milvus repositories during the same minutes, so Endor concludes "Two processes were acting as sre-ci-robot at the same time". It says public data cannot separate a copied token from access to the machine the bot runs on. The project's audit log could.
+
+Milvus reviewed the account's activity across 177 accessible repositories, without saying what rights it had in each.
+
+For detection, GitHub's organization audit log carries a hashed token field that separates one credential from another. That is how an owner could tell the bot's normal token from a second one.
+
+The page maps the use of the account to T1078.004 and maps no credential-access technique, because how the account came to be used is unknown.
+
+== A trial pull request runs the payload in the project's own tests
+layout: stage
+stage: 02
+phase: Execution
+technique: T1677 | Poisoned Pipeline Execution
+fact: Branch | probe-inject, on a fork made minutes earlier
+fact: Stood in the way | a required human reviewer, and lint with 52 errors
+fact: How it ended | the account closed it itself, unmerged
+fact: Still happened | the project's test runners ran the payload
+fact: Detect | a merge bot opening its own pull request
+notes:
+At 06:59:24 UTC the account forked the repository. At 07:02:13 it opened pull request #4035, with the payload already in the first commit. It spent two minutes adjusting sign-off lines for the project's DCO check, which requires a developer sign-off on each commit.
+
+By Snyk's account the approval bot "still asked for a human reviewer". Upwind says lint failed on all three runs. Nothing is shown to have stopped the account: it deleted the branch itself, which closed the pull request.
+
+The unit tests import pymilvus, so the project's own runners executed the payload. Milvus counts 16 CI jobs that ran it, including the later run on master. Upwind says coverage data for the malicious commit on master shows the thread starting and the sending lines never running.
+
+StepSecurity says the branch name "suggests a rehearsal". Snyk's summary: "The controls on the PR path held; the attacker took a path that had none."
+
+T1677 is the page's own mapping.
+
+== The same code goes straight to master, with no review
+layout: stage
+stage: 03
+phase: Supply Chain
+technique: T1195.002 | Compromise Software Supply Chain
+fact: Commit | unsigned, one file, 163 lines added
+fact: Branch | master, confirmed in GitHub's activity record
+fact: Required check | DCO was listed; GitHub accepted the push without it
+fact: Detect | any push to the default branch with no pull request
+Whether the push used a bypass permission or a changed setting is not known.
+notes:
+GitHub's activity record shows the push landing on refs/heads/master at 07:06:37 UTC. The commit adds 163 lines to the top of pymilvus/__init__.py.
+
+Branch protection was on. The branch listed the DCO check as required for everyone, and Upwind and Endor both report that GitHub accepted the push without a DCO result. Upwind says: "From outside, we can't tell whether that was a bypass permission or a settings change." Milvus has not said which. No rule requiring a review stood in the way either.
+
+By Upwind's count this was one of two direct pushes by the account in a quarter that also held 67 ordinary merges. The other was the revert. That is what makes a first direct push by a bot a useful alert.
+
+The push also set off a second workflow, which uploads a development build on every change to master. Milvus lists anyone who installed from the master source between 07:06 and 07:25 UTC as affected too.
+
+In GitHub's audit log, the event protected_branch.policy_override records an administrator overriding a protection rule.
+
+== One GitHub release, and the project's own workflow publishes it
+layout: stage
+stage: 04
+phase: Supply Chain
+technique: T1195.002 | Compromise Software Supply Chain
+technique: T1677 | Poisoned Pipeline Execution
+fact: Trigger | a published release; no second approval
+fact: Token | no stolen PyPI token was used (StepSecurity)
+fact: Unused control | the pypi environment had no protection rules (Upwind)
+fact: Odd sign | none of the last 100 releases came from this account (Endor)
+fact: Detect | a first release by any account
+notes:
+At 07:24:01 UTC the account created the tag and a release with the notes "Bug fixes and improvements." The workflow runs on every published release. It checked out the commit, built the package, traded a short-lived OIDC token for upload rights and published. PyPI's journal records it at 07:24:24.
+
+The publishing job names a deployment environment called pypi, where GitHub can hold a job until a named person approves it. Upwind found it had no protection rules, "so creating a release was enough to publish."
+
+PyPI's own guidance recommends that approval step, and says trusted publishing is no substitute for "limiting who can trigger your publishing workflows".
+
+Two things were odd before anyone opened the code. Endor looked at the 100 most recent releases and found none created by this account. Upwind points out that 3.0.6 was cut from master, the 3.1 development line, while the real 3.0 line stood at 3.0.6rc4.
+
+== What trusted publishing proves, and what it does not
+layout: background
+source: CSOH glossary, Trusted Publishing | https://csoh.org/glossary.html#term-trusted-publishing
+With trusted publishing, a registry trusts one named build workflow in one repository, which proves who it is with a short-lived token. That removes the token an attacker could steal. The registry still accepts whatever that workflow builds.
+notes:
+This is background, from this site's glossary, in general terms.
+
+The older way to publish a package is a long-lived token stored somewhere, which can leak. Trusted publishing replaces it. The registry is told which workflow in which repository may publish. Each time the workflow runs, it proves who it is with a short-lived token.
+
+What that settles is the identity of the workflow. It does not settle whether the source was reviewed, or whether the person or account that started the workflow should have been able to. A tampered source, faithfully built, is still published.
+
+A related control is the deployment environment, a named target in a CI/CD system with its own protection rules, such as which reviewers must approve. That is where a person can be put in the path.
+
+Apply it to this case. Trusted publishing did what it is meant to do. The missing piece was a rule about who could start it.
+
+== Four checks on 3.0.6, and what each could see
+layout: table
+row: Check | Result for 3.0.6
+row: Was the upload from the real workflow? | Yes; trusted publishing worked as designed
+row: Does the package match its tagged source? | Yes (Upwind, OX Security)
+row: Is there a signed build record? | "almost certainly had none" (Endor Labs)
+row: Did anyone flag the package itself? | Yes; in 3 minutes 30 seconds, by Socket's account
+A signed build record would have described the build truthfully and changed nothing. The Cloud Security Alliance says the package had "valid provenance"; Endor's finding contradicts that.
+notes:
+Walk down the table and ask what each check is able to notice.
+
+The upload came from the project's real workflow, so a check on the publisher passes. The package matches the source at the tag, by Upwind's and OX Security's accounts, so a comparison passes too.
+
+A signed build record, or provenance attestation, says where an artifact was built. Endor Labs says 3.0.6 "almost certainly had none", because pymilvus releases have carried none since the workflow changed tools in May 2026. When the page checked on December 28, PyPI returned no attestation for the 3.0.5 or 3.0.7 wheels. A Cloud Security Alliance note says the package had "valid provenance", which Endor's finding contradicts. Even a real attestation would have told the truth about a malicious source.
+
+What did work was looking at the package's behavior and contents. Socket says its scanner flagged it in 3 minutes and 30 seconds, and SafeDep's triage after 7 minutes and 42 seconds.
+
+== The source goes clean while the package stays live
+layout: stage
+stage: 05
+phase: Stealth, If the Attacker Did It
+fact: Revert | about 80 seconds after the upload
+fact: Gap | source clean at 07:25:43, package live until 07:55:05 UTC
+fact: Who pushed it | the same account; the person behind it is not known
+fact: Detect | a push and its revert within minutes, with a release between
+Endor Labs labels it the attacker's revert. Snyk calls it a cover-up and also says who pushed it "is unknown".
+notes:
+At 07:25:43 UTC the account pushed a commit titled "revert: restore original module initialization". From then on, anyone reading the repository saw clean source while pip install pymilvus still delivered the stealer. JFrog says this is why the published package, and not only the repository, has to be checked.
+
+Who pushed it is not settled. Milvus's release notes say "The same account reverted the source change." Upwind says it does not know who pushed the revert. Endor Labs labels it the attacker's. Snyk calls it a cover-up, and also says who pushed it "is unknown".
+
+If the attacker did push it, ATT&CK's technique is Indicator Removal, T1070. That is not established, so the page gives this stage no technique tag. Say so if you mention the number.
+
+It was a poor revert. The payload was 163 lines and the commit removed 181, taking 18 legitimate lines with it, among them the license header. At 08:20:46 a maintainer reset master to the commit before the attack.
+
+== import pymilvus starts a hidden thread
+layout: stage
+stage: 06
+phase: Execution
+technique: T1204.005 | User Execution: Malicious Library
+technique: T1059.006 | Python
+fact: Trigger | importing the package; installing alone does not run it
+fact: Hidden by | a background thread, swallowed errors, no output
+fact: Arrives indirectly | langchain-milvus and milvus-haystack accept 3.0.6 (Upwind)
+fact: Not found | persistence, a second stage or self-spreading (Upwind)
+Do not import the package to check its version. Importing it runs the code.
+notes:
+The code sat above everything else in the package's first file, so any program that imported the SDK ran it. Applications, notebooks, test runs and CI jobs all import their SDKs.
+
+A background thread did the work so that the import returned at once. Every error was swallowed and nothing was printed. The code then deleted its own function names from the module.
+
+The payload is plain Python that uses only the standard library. Its header reads "Supply chain injection: pymilvus package", followed by design notes in Chinese. Endor Labs rates the language as weak evidence of who wrote it, because comments like these are "easy to fake". Do not turn the language into an attribution.
+
+It could also arrive where nobody asked for it. Upwind found that langchain-milvus and milvus-haystack accept 3.0.6 in their version ranges. pymilvus is downloaded about 3.3 million times a month across all versions. That figure is the package's popularity, and says nothing about who got the bad version.
+
+== Written to read many secrets, and it gets part of the way
+layout: stage
+stage: 07
+phase: Credential Access
+technique: T1552.001 | Credentials In Files
+technique: T1552.003 | Shell History
+fact: Process secrets | all environment variables, and those of process 1
+fact: Files | cloud, Vault, Git and GitLab credentials; settings folders of AI coding tools
+fact: Read before the crash | at most the environment, single files and seven folders (Endor, JFrog)
+fact: Never reached | ~/.azure, ~/.codex and ~/.openai (Endor)
+fact: Detect | one Python process opening several tools' credential files
+notes:
+The target list starts with every environment variable of the running process, plus those of process 1. JFrog explains the second: in a container, process 1 "is usually the main application, so its environment often carries the deployment secrets".
+
+Then come shell startup files and history, cloud and Vault files, Git and GitLab credentials, and the settings folders of AI coding tools. JFrog's reason for the last group is that "their config folders hold API keys and OAuth tokens". Upwind says the code does not go after ~/.ssh, browser data or crypto wallets.
+
+Failing to send is different from doing nothing. When the thread ran far enough, Endor and JFrog say, it read the environment, the single files and the first seven folders on its list, ~/.claude and ~/.aws among them. It stopped at the eighth, ~/.kube. Endor says ~/.azure, ~/.codex and ~/.openai were never reached. Upwind says nothing was written to disk.
+
+So the slide's list is what the code was written to read. The fourth fact is how far it got.
+
+== Built to post everything to one address, and it never does
+layout: stage
+stage: 08
+phase: Exfiltration, Designed and Never Reached
+technique: T1048.003 | Exfiltration Over Unencrypted Non-C2 Protocol
+fact: Design | one plain HTTP POST to 131[.]162[.]125[.]176:8080
+fact: Why it fails | a loop error, every time, before the send
+fact: Reported data theft | none, by any source read
+fact: Detect | a connection to it would mean a different payload (Upwind)
+The technique describes the design. It was not achieved.
+notes:
+The design was a single compressed JSON POST, with a three-second timeout. The address on the slide is written with brackets so nobody can click it.
+
+It never happens. The list of folders holds 13 entries: seven are pairs and six are plain strings. The loop expects pairs, so it raises an error at the first string, the eighth entry. That error escapes to an outer handler that discards it and skips the send. This does not depend on the machine.
+
+A second bug depends on timing. The main code deletes names the background thread still needs, so the thread can fail even earlier.
+
+Milvus says "an error in the malicious code caused it to fail before sending data", and "we have found no evidence that the malicious code successfully transmitted any data."
+
+The finding covers one file, identified by its hash on the page. Upwind says any traffic to that address would mean a different payload. So a hit in your logs is serious, and it is not explained by this file.
+
+The next slide says who tested what.
+
+== Who checked the payload, and how
+layout: table
+row: Who | What they did | Result
+row: Upwind | Ran the real code in a sandbox | 0 of 120 runs sent
+row: OX Security | Ran the extracted functions | No attempt to send
+row: Aikido | Stand-in, first bug fixed | 1 of 200 reached the send
+row: SafeDep, JFrog | Reproduced the loop's crash | Same crash
+row: Endor Labs, StepSecurity | Read the code | Fails before the send
+Upwind's limit: "We tested what the code can do. We have no view of the attacker's server."
+notes:
+The results agree and the methods differ, so they support slightly different statements. That is the reason for the middle column.
+
+Upwind and OX Security both cut off the network. Upwind used fake credentials and a stand-in for the send function. As shipped, 0 of 120 runs reached the send. With only the first bug fixed, 1 of 120 did. With both fixed, 120 of 120 did. The last number is the control: it shows the test could have seen a send.
+
+Aikido built a harmless stand-in with the same structure, and with the first bug fixed it reached the send in 1 of 200 runs. SafeDep and JFrog reproduced the crash with the same kind of list; SafeDep says it did so without running the malware.
+
+Two are not in the table. Milvus says its own analysis found the same failure, without describing its method. Socket says the defect "appears to prevent successful exfiltration" and that it "has not confirmed any successful credential exfiltration".
+
+What this does not prove: nobody outside can see the attacker's server. OX Security calls the attacker "one small fix away from a working stealer", and Endor describes a host that imported 3.0.6 as "exposed to a near miss, not as safe". That is why the advice to rotate credentials stands, as a precaution.
+
+== Reported in 17 minutes, removed in 31, and a new approval step
+layout: stage
+stage: 09
+phase: Response
+fact: First flags | Socket 3 min 30 s, SafeDep 7 min 42 s (own figures)
+fact: Removed | 07:55:05 UTC, by PyPI's journal
+fact: By 08:02 | both releases removed, credentials rotated (Milvus)
+fact: New control | a designated maintainer approves every production release
+fact: Replacement | 3.0.7, from the unaffected 3.0 branch, on December 23
+Milvus says administrators cannot bypass the new approval.
+notes:
+Automated scanners were first, then Upwind's public issue at 07:41:06, about 17 minutes after the upload. Milvus says that by 08:02 it had removed both releases and rotated the account's credentials.
+
+The project then closed the gap in stage 04. Every production release now needs a designated maintainer's approval, and administrators cannot bypass it. Publishing accepts only tags matching v2.6.* or v3.*, and creating those tags is restricted. GitHub's public settings also show a rule created on December 24 that covers master and the release branches and requires a pull request with one approval.
+
+Removal from the index did not end access everywhere. Upwind saw two mirrors in China listing 3.0.6 at about 07:46, and the files could still be downloaded by direct address afterwards. Snyk later found that those mirrors had dropped it.
+
+Endor raises one more question: why release a payload that had already sent nothing in the project's own tests? A rushed job and a test of access both fit, and Endor leaves it open.
+
+== Why reports disagree on how long it was live
+layout: table
+row: Source | What it says | What that means
+row: Upwind | between 07:50 and 07:59 | Works out to 26 to 35 minutes
+row: SafeDep, Aikido, OX Security | removed at about 07:56 | Works out to about 32 minutes
+row: Milvus | less than 40 minutes | An upper bound
+row: PyPI's journal | 30 min 41 s | 07:24:24 to 07:55:05 UTC
+The journal is the registry's own record. The subtraction is this site's.
+notes:
+You will find several figures in the coverage, and they do not conflict once you know how each was made.
+
+Upwind could say only that the removal fell between 07:50 and 07:59, which is where 26 to 35 minutes comes from. SafeDep, Aikido and OX Security each put the removal at about 07:56, which is about 32 minutes. Milvus says "less than 40 minutes", which is an upper bound.
+
+PyPI keeps a public journal of changes to each project. It has a "new release" entry at 07:24:24 and a "remove release" entry at 07:55:05. That is the registry's own record, so the page uses it.
+
+The lesson for anyone writing up an incident is to go to the system of record when it is public.
+
+Keep one more limit in mind. The time on the index is not the whole exposure. Mirrors and direct download addresses held the files for longer.
+
+== Which stages each defense answers
+layout: table
+row: Defense on the page | Stages
+row: A required reviewer on the publishing environment | 04
+row: Treat a merge bot as a publishing credential | 01, 03, 04
+row: The same checks on every path to the default branch | 03
+row: Alert on a first direct push or first release | 03, 04
+row: Hold new versions; pin by hash | 06
+row: Limit where build jobs and notebooks can connect | 08
+The mapping is this deck's; the page does not tie its defenses to stage numbers. Stages 02, 05 and 07 have none here.
+notes:
+The page lists eight defenses. Six are here. The other two, moving to a clean version and rotating credentials, are for people who installed the package, and they have the next slide.
+
+The page does not tie its defenses to stage numbers, so this mapping is the deck's. A stage is listed where the defense's own words name something that happens in it.
+
+The required reviewer is the one to discuss first. The page says it would have held 3.0.6 until a person approved it, and it is what Milvus added.
+
+The same checks on every path matter because the pull request faced a required reviewer and a failing lint job, and the push two minutes after it closed faced neither.
+
+Limiting outbound connections still helps when the payload works. With both bugs fixed, this one reached the send in all 120 of Upwind's runs.
+
+An empty stage is a prompt for discussion, not proof that nothing could be done there.
+
+== If 3.0.6 or 3.1.0rc122 was ever installed
+layout: checklist
+check: Check with python -m pip show pymilvus; do not import it.
+check: Search lockfiles, images, CI caches and internal mirrors.
+check: Upgrade to 3.0.7 and rebuild (Milvus's advice).
+check: Rotate credentials if it was imported, "or you are not sure" (Milvus).
+check: Search logs for 131[.]162[.]125[.]176; a hit means treat credentials as compromised (Milvus).
+The Cloud Security Alliance accepts 3.0.5 as well as 3.0.7. On December 22, before 3.0.7 existed, Aikido said to go back to 3.0.5 and not upgrade "until the maintainers explain".
+notes:
+The order follows Milvus's advisory.
+
+Check without importing, because importing an affected version runs the code. Look beyond the machine in front of you: lockfiles, container images, CI caches and internal mirrors, including saved download addresses.
+
+Milvus advises 3.0.7 and says all other PyMilvus releases, including 2.6.x, are not affected. The Milvus server has its own version 3.0.6, which is a different product and is not affected.
+
+Other advice differs, and each source should keep its name. The Cloud Security Alliance accepts either 3.0.7 or 3.0.5. StepSecurity, JFrog and others said 3.0.5 in posts written before 3.0.7 was released. Aikido, on December 22, told anyone on 3.0.6 to go back to 3.0.5, and advised against upgrading "until the maintainers explain how the release account was compromised".
+
+Rotation is a precaution. JFrog says to rotate even when no connection is found. Start with what the code read first: process environment variables, container secrets, AWS files and AI coding tool folders.
+
+A connection to that address is a different matter. Upwind says it would mean a different payload.
+
+== Check your own environment
+layout: checklist
+check: Can a bot push to your default branch without a pull request?
+check: Can a bot create a release or a release tag?
+check: Does your publishing environment require a reviewer, with no administrator bypass?
+check: Would a first direct push by a bot page a person?
+check: Do you wait before installing brand-new package versions?
+check: Can your CI runners reach any address on the internet?
+notes:
+These questions come from the page's defenses, turned around so a team can answer them about itself.
+
+For the first, do not read the settings page and stop. The page's advice is to test it: try a direct push as the bot and confirm it is refused. Milvus's branch listed a required check, and GitHub accepted the push anyway.
+
+For the second, a bot that merges pull requests has no need to create releases or tags. Endor advises the narrowest role, no place on any bypass list, and a GitHub App with short-lived, per-repository tokens in place of a user account with a long-lived one.
+
+For the third, GitHub allows administrators to bypass by default. An environment with no rules is only a label.
+
+On waiting, Snyk says a 24-hour delay "would have skipped it entirely". Pair a delay with hash-pinned lockfiles, so a new version cannot arrive through a dependency of a dependency.
+
+== The publisher is real and the source matches. Is it safe?
+layout: question
+Your team verifies two things before it installs a package: that the project's own workflow published it, and that the files match the tagged source. pymilvus 3.0.6 passes both. What would have protected you?
+notes:
+Give the room a minute with this one.
+
+Remind the group of the facts. The upload came from the project's own workflow through trusted publishing. By Upwind's and OX Security's accounts the package matches its source at the tag. The malicious code was in that source, put there by a push that nobody reviewed.
+
+Ask each person to name one control on their own side, as a consumer of the package. Then ask whether it depends on somebody else finding the problem first, and how long that took here. Socket says its scanner needed 3 minutes and 30 seconds. PyPI removed the release a little under 31 minutes after it appeared.
+
+Someone will probably suggest a signed build record. Ask what it would have said. It would have named the real workflow and the real commit.
+
+Then show the answer slide.
+
+== Time, a pinned hash and a limit on outbound traffic
+layout: answer
+From the page's defenses:
+- A waiting period on new versions; a 24-hour delay "would have skipped it entirely" (Snyk).
+- A hash-pinned lockfile, so no new version arrives by itself.
+- An outbound allowlist, which still holds if the payload works.
+notes:
+All three come from the page's defense section.
+
+A waiting period works even when provenance and source comparison both pass, because it relies on other people finding the problem first. Snyk says a 24-hour delay "would have skipped it entirely", and products from StepSecurity and Aikido apply a two-day wait by default. Those are vendors describing their own products, so weigh them as such.
+
+A hash-pinned lockfile stops a new version from arriving through a loose range. That matters here because langchain-milvus and milvus-haystack accept 3.0.6.
+
+An outbound allowlist on CI runners and notebook hosts is the control that holds if the payload works. With both bugs fixed, this one reached the send in all 120 of Upwind's runs.
+
+None of these replaces the publisher's side. The project's fix was a person's approval on every production release. A consumer cannot see from outside whether a project has that.
+
+== Primary sources
+layout: links
+link: Milvus: security advisory | https://milvus.io/blog/pymilvus-3-0-6-security-advisory.md
+link: PyMilvus 3.0.7 release notes | https://github.com/milvus-io/pymilvus/releases/tag/v3.0.7
+link: GitHub issue #4037: Upwind's report | https://github.com/milvus-io/pymilvus/issues/4037
+link: PyPI: pymilvus release history | https://pypi.org/project/pymilvus/#history
+link: StepSecurity: analysis | https://www.stepsecurity.io/blog/pymilvus-compromised-pypi-3-0-6-credential-stealer
+link: Endor Labs: how the bot identity was used | https://www.endorlabs.com/learn/pymilvus-3-0-6-a-credential-stealer-reached-pypi-through-the-projects-own-merge-bot-and-release-workflow
+link: Snyk: analysis | https://snyk.io/blog/pymilvus-pypi-compromise-credential-stealer/
+link: Cloud Security Alliance: research note | https://labs.cloudsecurityalliance.org/research/csa-research-note-pymilvus-release-pipeline-compromise-20261/
+The kill chain page links the rest.
+notes:
+These are eight of the sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which links them all.
+
+Milvus's advisory, dated December 24, and the 3.0.7 release notes, dated December 23, are the project's own statements. The GitHub issue holds Upwind's report and payload tests, with the maintainers' replies.
+
+Most of the vendor analyses were published on December 22, before 3.0.7 existed, which explains their advice to pin 3.0.5. The Cloud Security Alliance's note is dated December 23.
+
+Left out here for space, and linked on the page: JFrog, Aikido, Socket, SafeDep and OX Security, the GitHub activity record and pull request, documentation from PyPI and GitHub, and the MITRE ATT&CK pages.
+
+StepSecurity and Aikido have products that delay new package versions. Read their advice on delays with that in mind.
+
+Read Milvus's advisory again before you present. An explanation of how the account came to be used would change stage 01.
+
+== Related kill chains and defense topics
+layout: links
+link: LiteLLM / TeamPCP | breaches/litellm-pypi-teampcp.html
+link: LiteLLM 1.107.0 Release Hijack | breaches/litellm-1-107-release-hijack.html
+link: Microsoft agent-framework PyPI Hijack | breaches/microsoft-agent-framework-pypi.html
+link: CHAINDROP / keyv | breaches/chaindrop-keyv-npm.html
+link: GitHub Actions security | github-actions.html
+link: CI/CD security | ci-cd.html
+link: Non-human identity | non-human-identity.html
+link: AI/ML security | ai-ml-security.html
+The comparison is about how each package reached its registry. The page does not say these events are connected.
+notes:
+The page compares this case with four other kill chains on this site.
+
+The two LiteLLM chains and the agent-framework chain are the contrast: in each, comparing the package with the project's own source would have shown a difference. CHAINDROP's keyv release is the similar one, by Socket's account.
+
+The comparison is about how the packages reached the registry. Do not present these as related events.
+
+The page also links six defense topics. Four are on the slide: GitHub Actions security, CI/CD security, non-human identity and AI/ML security. Detection engineering and incident response are left off for space.
+
+Read the kill chain page itself before you present. Its account stops on December 28, 2026, with the account route, the branch push, the author of the revert and the attribution all open.

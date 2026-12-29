@@ -1,0 +1,661 @@
+title: W3C / Nu HTML Checker 2026
+page: breaches/w3c-html-checker.html
+as-of: 2026-12-28
+promise: W3C says an attacker used a flaw in its public HTML checker to run commands, then moved to other internal systems over the next 32 hours with SSH keys and passwords found along the way.
+
+== At a glance: December 2026
+layout: stats
+stat: 32 | hours of movement to other internal systems (W3C) | After the first commands; not given as time to detection
+stat: 9.8 | CVSS 3.1 score of the checker flaw | The maintainers' score for CVE-2026-161211
+stat: No | fixed release existed on December 19 | The first, 26.12.22, came on December 22
+Not disclosed: how many accounts, hashes, mailboxes, records or servers, and who the attacker is. Investigation open on December 28.
+notes:
+Start with the headline figures, and with what each one measures.
+
+The World Wide Web Consortium, W3C, publishes web standards and runs a public service that checks HTML pages for errors. The software behind it is the Nu HTML Checker, also called vnu, an open source program that other organizations run themselves.
+
+The 32 hours is W3C's figure for how long the attacker moved to other internal systems after the first commands. W3C gives no start time and does not call it the time to detection, although CSO Online's coverage uses it that way.
+
+The 9.8 is the CVSS 3.1 score the checker's maintainers gave the flaw. It had no CVE ID until December 28, when it became CVE-2026-161211.
+
+26.12.22 is the first fixed version. It was published on December 22, so no fixed release existed on the day W3C was attacked.
+
+Then what is missing. W3C has given no counts of anything: accounts, hashes, mailboxes, records or servers. It has not named the attacker, and it promises a fuller report once its investigation is complete.
+
+One more item for later in the deck: on December 26 W3C discovered a second, smaller intrusion, and has not said whether it is linked to the first.
+
+== What happened, and when
+layout: timeline
+event: December 19 | W3C: attacker runs commands on the servers hosting the checker
+event: December 20 | Token alert leads to discovery; first intrusion's last activity 16:40 UTC
+event: December 21 | W3C publishes its account
+event: December 22 | Maintainers publish the advisory and fixed version 26.12.22
+event: December 26 | W3C discovers a second, smaller intrusion; link not stated
+event: December 28 | The flaw receives its CVE ID
+Spacing is not to scale. W3C gives no time of day for the first command, for the alert or for the cutoff.
+notes:
+The markers are evenly spaced and not to scale.
+
+On December 19, 2026, by W3C's account, the attacker used the checker's vulnerability to run commands on the servers hosting it. W3C gives no time of day.
+
+On December 20 an alert about an access token W3C had not created led to the discovery. W3C cut off access the same day, and says it has seen no attacker activity since 16:40 UTC.
+
+W3C published its account on December 21. That is one day after discovery, and one day before the checker's maintainers published their advisory and the fixed release, 26.12.22, on December 22.
+
+On December 26 W3C discovered what it calls "a secondary intrusion of smaller scope and impact". The December 20 time belongs to the first intrusion only.
+
+On December 28 the flaw received its CVE ID. On the same day the status page still showed the incident as being monitored.
+
+Resist computing an entry time from the 32 hours and the 16:40. W3C does not give one, and does not say that the 32 hours end at that time.
+
+December 19 and 20 were a Saturday and a Sunday.
+
+== Two accounts, kept apart
+layout: compare
+col: W3C describes the intrusion | Commands on December 19 | Movement, copied data, response | Has not published the request sent
+col: The advisory describes the flaw | A request could name its own schema | One kind of schema runs as code | Does not describe the attack on W3C
+W3C names the vulnerability by linking to the maintainers' advisory. How the flaw works is the advisory's account; what happened to W3C is W3C's.
+notes:
+This deck rests on two primary accounts, and they answer different questions.
+
+W3C's blog post of December 21, since updated, and its status page describe the intrusion: the entry through the checker, the commands, the movement, what was copied, and the response.
+
+The maintainers' advisory and fix commits describe the flaw: which request parameters took a schema address, and why one kind of schema could run a command.
+
+W3C joins the two with a link. It has not said which parameter the attacker used or published the request. So when you present stage 01, say that the mechanism is the advisory's, and when you present stage 02, say that the commands are W3C's account.
+
+Three more sources analyze the case. Phoenix Security and Corgea each published an analysis of the code. A Cloud Security Alliance research note draws on W3C, the advisory and Phoenix, so it is not a third independent look.
+
+They differ in places. Corgea's analysis says the SSH keys and passwords were found on the validator servers. W3C says "along the way", and this deck follows W3C.
+
+No source says where W3C's servers run, so nothing here claims that a cloud account was involved.
+
+== Which ways of running the checker are affected
+layout: table
+row: How it runs | Exposure before 26.12.22
+row: Web service: servlet, vnu.war or Docker image | Commands and local file reads
+row: Service on the Maven artifact, declared Saxon-HE | Local file reads only
+row: Command line, vnu or vnu.jar | "isn't affected by itself" (advisory)
+row: Wrapper passing on untrusted schema URLs | Same as the web service
+The dividing line is who chooses the schema: the person running the checker, or whoever sends the request.
+notes:
+Many teams run this checker in a build job, so settle early who is affected.
+
+The web service is. That covers the servlet class nu.validator.servlet.Main, the vnu.war file and the Docker image, in versions before 26.12.22. A request could run commands and read local files.
+
+A service built on the Maven artifact is partly affected. With the Saxon-HE version the artifact declares, the Java calls are refused, but the function that reads local files still works. With Saxon-PE or Saxon-EE, the Java calls work too.
+
+The command line "isn't affected by itself", in the advisory's words, because its schema option takes schemas from the person running it. By Phoenix Security's reading, a build job that calls the command with fixed schemas needs the version bump and no incident response.
+
+A wrapper changes that. Anything that hands untrusted schema URLs to the command line, or to the SimpleDocumentValidator class, is affected the same way as the web service.
+
+You may see a download figure quoted: 883,238 npm downloads of vnu-jar from November 22 to December 21, 2026, by Phoenix's count. Phoenix reads most of that as command-line use, so it does not measure exposed services.
+
+== Copied, exposed, or not changed
+layout: table
+row: What | W3C's words
+row: Account credential directory | "copied"; passwords held as hashes
+row: Staff and board mailboxes | "a number of" them, "copied or read"
+row: Databases, documents, tickets, source code | Treated as exposed
+row: Specifications and published documents | Verified as not changed
+W3C treats everything the attacker could read as exposed, which is wider than what it says was copied. It gives no counts, and has no evidence of misuse so far.
+notes:
+W3C separates what was copied from what could have been read. Keep that difference when you retell this.
+
+On account credentials it is definite: "The attacker copied the directory that stores W3C account credentials." Passwords in it are held as hashes, not in plain text.
+
+On mail it says "a number of staff and board mailboxes were copied or read". It gives no number and does not say which word applies to which mailbox.
+
+For the rest it applies a rule: "We treat everything the attacker could read as exposed." Under that rule it lists internal databases, "including member and participant records", internal documents and support tickets, source code and configuration, and the credentials that secure communications between its servers. Exposed does not mean that all of it was taken.
+
+W3C says it has verified that its specifications and published documents were not changed.
+
+On misuse, W3C says it has no evidence so far. That is an absence of evidence, and the investigation was still open on December 28.
+
+No figure exists for accounts, hashes, mailboxes, records or servers. If you see one quoted, ask where it came from.
+
+== The kill chain on one slide
+layout: flow
+step: 01 | Initial Access | Flaw in public checker | T1190
+step: 02 | Execution | Commands on hosting servers | T1059
+step: 03 | Credential Access | SSH keys, system passwords | T1552
+step: 04 | Lateral Movement | Other internal systems | T1021.004
+step: 05 | Collection | Account directory copied | T1213
+step: 06 | Collection | Mail copied or read | T1114
+step: 07 | Detection and Containment | Unknown token alert | -
+step: 08 | After Containment | Second intrusion | -
+W3C has not said whether stage 08 is linked to the rest. Stages 03 and 04 overlap.
+notes:
+Eight stages, six with a technique and two without.
+
+Stage 01 is the entry, a flaw in the public checker. Stage 02 is the commands on the servers hosting it, on December 19.
+
+Stages 03 and 04 belong together. W3C says the attacker used SSH keys and system passwords "they found along the way", so credentials were found and used in turn while moving. The slide draws them as two boxes for teaching.
+
+Stages 05 and 06 are what the attacker collected: the account credential directory, whatever else was within reach, and mail.
+
+Stage 07 is the alert about an access token W3C had not created, and the response the same day. No technique is mapped, because W3C does not say who created the token.
+
+Stage 08 is a separate intrusion that W3C discovered on December 26. The arrow into that box is the order of events and nothing more. W3C has not said how it happened or whether the two are linked.
+
+Whose mappings these are: Phoenix Security maps Exploit Public-Facing Application, Unsecured Credentials, Valid Accounts, Remote Services: SSH, Data from Information Repositories and Email Collection. The execution technique in stage 02, and the private key and code repository sub-techniques, are the csoh.org page's own.
+
+== A request could choose the checker's rules
+layout: stage
+stage: 01
+phase: Initial Access
+technique: T1190 | Exploit Public-Facing Application
+fact: Entry (W3C) | a flaw in the Nu HTML Checker, a public service
+fact: Flaw (advisory) | any schema a request named was compiled; no login needed
+fact: Fix that day | none; 26.12.22 came on December 22
+fact: Request sent | not disclosed, nor how W3C ran the checker
+Defend: upgrade to 26.12.22, which refuses any schema not loaded at startup and drops Schematron support.
+notes:
+W3C's statement of the entry point is one sentence: "The attacker got in through a vulnerability in one of our public web services, the Nu HTML Checker". The rest of this stage describes the flaw as the maintainers' advisory and fix commit explain it.
+
+A checker compares a document with a schema, a file of rules. The web service took the schema's address from two request parameters, schema and preset. The advisory says they took arbitrary schema URLs, data: URLs included, and the checker fetched and compiled any schema named that way. A data: URL carries its content inside itself, so an attacker would not need to host a file.
+
+No fixed release existed when W3C was attacked. The last vulnerable npm release, 26.12.17, came out on December 17, and 26.12.22 followed on December 22 at 09:44 UTC.
+
+The behaviour was old. Phoenix Security found a commit from July 30, 2012 that already counted externally supplied Schematron schemas.
+
+The container's defaults matter to anyone who runs it. Phoenix notes that it listens on every address on port 8888 and runs as root inside the container unless the operator changes that.
+
+W3C has not said which form of the checker it ran, or how.
+
+== From a schema to a command, in the advisory's account
+layout: table
+row: Link | What happens
+row: Request names a schema | Through the schema or preset parameter
+row: Checker fetches it | No check that it is a known schema
+row: Schematron becomes XSLT | Its rules are XPath expressions
+row: Saxon 9.1 runs the result | Java extension functions were enabled
+row: An expression calls Java | java.lang.Runtime.exec() runs a command
+The fix breaks the chain at three links: unknown schemas are refused, Schematron support is dropped, and Saxon no longer ships.
+notes:
+This slide is the mechanism, and all of it is the advisory's and the fix commits' account. W3C has not published what was sent to its servers.
+
+Most schema formats only describe structure. Schematron is different, because its rules are XPath expressions. The checker compiled a Schematron schema to XSLT, a language for transforming XML, and ran the result on the copy of Saxon 9.1 bundled with it.
+
+That version "has reflexive Java extension functions enabled", the advisory says, "so XPath expressions in the schema could call any Java method". One of those methods starts a program. The command would run as the user the checker ran as. The same schema could also read local files.
+
+The fix takes out three links. The function that resolves schemas now refuses any it did not load at startup, Schematron support is gone from the bundled validator, and Saxon is no longer shipped.
+
+There is a relative on this site. The leaked exploit in the Oracle E-Business Suite / Cl0p kill chain ended in the same Java call, also by way of an XSL stylesheet.
+
+Do not demonstrate this against a service you do not own. For your own services, the version number answers the question.
+
+== What XSLT injection is
+layout: background
+source: CSOH Glossary: XSLT Injection | https://csoh.org/glossary.html#term-xslt-injection
+In XSLT injection, an application processes a stylesheet an attacker supplied or controls, so its instructions run on the server. Processors can often read files, fetch URLs and call code in the host language.
+notes:
+Background, from the csoh.org glossary, in general terms.
+
+XSLT stands for Extensible Stylesheet Language Transformations. A stylesheet is a set of instructions for turning one XML document into another. The glossary defines XSLT injection as a flaw in which an application processes a stylesheet that an attacker supplied or controls, so the stylesheet's instructions run on the server.
+
+XSLT processors can often read files, fetch URLs and call code in the host language. That is what turns the flaw into file theft, server-side request forgery or remote code execution.
+
+The glossary's advice is to process only trusted stylesheets, with extension functions and external fetches turned off.
+
+Back to the kill chain page for the incident: by the advisory's account the attacker does not send a stylesheet directly. The request names a Schematron schema, the checker itself compiles that schema to XSLT, and the bundled processor had Java extension functions enabled. The lesson carries over: a rules file from a stranger is code if the engine behind it can run code.
+
+== Commands on the servers behind the validator
+layout: stage
+stage: 02
+phase: Execution
+technique: T1059 | Command and Scripting Interpreter
+fact: When (W3C) | December 19, 2026; no time of day given
+fact: Where (W3C) | "the servers hosting that service"
+fact: Not disclosed | commands, user account, tools
+fact: Signal | any program the checker's Java process starts
+The technique is the csoh.org page's choice. Defend: an unprivileged, isolated container, and an alert when its Java process starts anything.
+notes:
+W3C writes: "On 19 December they used it to run commands on the servers hosting that service." It gives no time, no number of servers, and no detail of the commands, the account or any tools.
+
+On a server like this, a command started by the checker is unusual enough to detect. Phoenix "found no code in the service source that starts processes", and Corgea says that "The checker never needs to spawn a shell". A shell, curl or wget whose parent is the checker's Java process is a strong sign of exploitation.
+
+Two practical points. Where vnu.war is deployed, this page suggests watching the servlet container's own Java process, which no source spells out. In the project's container image a wget every 30 seconds is the built-in health check, so judge it by its parent.
+
+Access logs are a weaker signal. The checker's form sends its parameters in the body of a POST request, and most access logs do not record bodies. Phoenix says the checker's own output logs each HTTP or HTTPS address it fetches, but not data: URLs.
+
+No source says whether W3C had process monitoring on these servers.
+
+Command and Scripting Interpreter is this page's mapping, the closest technique for commands run through an exploited service.
+
+== SSH keys and system passwords, found along the way
+layout: stage
+stage: 03
+phase: Credential Access
+technique: T1552 | Unsecured Credentials
+technique: T1552.004 | Unsecured Credentials: Private Keys
+fact: Found (W3C) | SSH keys and system passwords; where stored not disclosed
+fact: Included | credentials its configuration and backup systems rely on (W3C)
+fact: Number and age | not disclosed; "some long-standing credentials gave broad access" (W3C)
+Techniques: the first is Phoenix Security's, the second the csoh.org page's. Defend: keep no secrets on a host that processes internet content.
+notes:
+W3C's sentence is: "They used SSH keys and system passwords they found along the way, including credentials our configuration and backup systems rely on."
+
+The words "along the way" matter. W3C does not say that the first keys were on the validator servers, although Corgea's analysis puts them there. It does not say where any key or password was stored, whether the keys had passphrases, or how many there were.
+
+The kind of credential explains the reach. A configuration management system has to log in to the machines it configures. A backup system has to read what it backs up. The Cloud Security Alliance's note makes the general point: such credentials "tend to be powerful by design, since they need to read or write across a fleet". Whoever holds one inherits that reach.
+
+W3C's plans fit this reading. They include hardening both systems and moving secrets into a dedicated secrets manager.
+
+For detection, Phoenix lists reads of .ssh, .env, cloud credential files or /proc by the checker's user.
+
+Unsecured Credentials is Phoenix's mapping. The Private Keys sub-technique is this page's addition for the SSH keys. No source says whether the attacker searched by hand or with a tool.
+
+== What an exposed private key gives an attacker
+layout: background
+source: MITRE ATT&CK: Private Keys | https://attack.mitre.org/techniques/T1552/004/
+Private keys are used for authentication, so a copied key can stand in for its owner. ATT&CK describes adversaries searching compromised systems for insecurely stored key files, including in the .ssh folder of a user's home directory.
+notes:
+Background, from the MITRE ATT&CK page for this sub-technique, in general terms.
+
+ATT&CK describes adversaries searching compromised systems for private key and certificate files that are insecurely stored. Private cryptographic keys and certificates are used for authentication, for encryption and decryption, and for digital signatures.
+
+It lists common file extensions such as .key, .pem and .ppk, and common places to look, such as the .ssh folder in a user's home directory on Unix-like systems and the matching folder under a Windows user profile. Attack tools may search for those extensions automatically.
+
+The practical meaning is simple. SSH lets a person or a program log in to a remote machine and run commands on it. If a key file sits on a server and opens other servers, then whoever controls the first server can use it to reach the others.
+
+Back to the kill chain page for the incident: W3C says SSH keys were used, among them credentials its configuration and backup systems rely on. It does not say where they were stored or how they were found.
+
+== From one public service to many internal servers
+layout: stage
+stage: 04
+phase: Lateral Movement
+technique: T1078 | Valid Accounts
+technique: T1021.004 | Remote Services: SSH
+fact: Duration (W3C) | "over the next 32 hours"
+fact: Read access | many servers, configuration management, source code (W3C)
+fact: Accounts | some taken over, later locked; number not disclosed
+Mappings: Phoenix Security. Defend: no route from public services to configuration management, backup or identity systems.
+notes:
+From the validator servers, W3C says, "over the next 32 hours, they moved to other internal systems". The result was "read access to many of our servers, our configuration management system and our source code repositories".
+
+From here the attacker was using real credentials. No source reports a second exploit, and no source describes individual logins.
+
+Quote the 32 hours with care. W3C gives it as time spent moving after the first commands. CSO Online describes the incident as "live for over 32 hours before it was detected", which W3C does not say.
+
+Was it read access only? W3C says that after reviewing recent changes to its source code and configuration, "none of the attacker's changes remain". This page reads that sentence as meaning the attacker made changes of some kind. W3C does not say so outright or describe any. It says separately that its specifications and published documents were not altered.
+
+Phoenix Security maps both techniques. Remote Services: SSH rests on W3C's statement that SSH keys were used.
+
+The Defend line has a detection half as well: alert on SSH sessions that start from a public service host.
+
+== What network segmentation does
+layout: background
+source: CSOH Glossary: Network Segmentation | https://csoh.org/glossary.html#term-network-segmentation
+Segmentation divides a network into zones and controls the traffic between them, so a machine in one zone cannot reach systems in the others. Without it, one foothold can reach most of the internal network.
+notes:
+Background, from the csoh.org glossary, in general terms.
+
+Network segmentation means dividing a network into separate zones and controlling the traffic allowed between them, so that an account or machine in one zone cannot reach systems in the others. Without it, one foothold, such as a stolen VPN login, can reach most of the internal network.
+
+A related entry, microsegmentation, is the same idea at a finer grain: isolation between individual workloads, typically enforced by host agents, cloud security groups or Kubernetes network policy.
+
+Both limit what the glossary calls blast radius, the scope of damage if a credential, an identity or a system is compromised.
+
+Back to the kill chain page for the incident. W3C's own finding is that "a single compromised public service could reach too much of our internal network". The page's advice for a service that processes internet content is a segment with no route to configuration management, backup or identity systems.
+
+Ask the room which of their public services could open a connection to a backup server today, and how they would find out.
+
+== The account directory copied, much more exposed
+layout: stage
+stage: 05
+phase: Collection
+technique: T1213 | Data from Information Repositories
+technique: T1213.003 | Data from Information Repositories: Code Repositories
+fact: Copied (W3C) | account credential directory, passwords hashed
+fact: Exposed (W3C) | member and participant records, documents, source code
+Not disclosed: the hash algorithm and the number of accounts. Defend: limit, and alert on, bulk reads of the credential store.
+notes:
+On account credentials W3C is definite: "The attacker copied the directory that stores W3C account credentials. Passwords are not stored in plain text, but hashes can be attacked offline."
+
+For the rest it applies its rule, that everything the attacker could read is treated as exposed. The list includes internal databases with member and participant records, internal documents and support tickets, "including some Member-only and Board documents", source code and configuration, and credentials that secure communications between servers. The status page also says the access included "our internal database data". Say exposed for these, and not stolen.
+
+The hashes are the part that reaches people outside W3C. Anyone holding them can guess passwords without touching W3C's systems, and resetting a W3C password does nothing for another site where the same password was used. W3C has reset all account passwords.
+
+W3C does not say whether "directory" means a directory service or a folder of files, so the page maps no credential dumping technique here.
+
+Data from Information Repositories is Phoenix's mapping. The Code Repositories sub-technique is this page's, for the source code.
+
+== How stolen password hashes are attacked offline
+layout: background
+source: OWASP Password Storage Cheat Sheet | https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+A hash cannot be decrypted, but it can be guessed: pick a likely password, hash it, and compare. Strong passwords stored with slow, modern algorithms resist this; fast hashing lets an attacker try many guesses quickly.
+notes:
+Background, from the OWASP Password Storage Cheat Sheet, in general terms.
+
+Hashing is a one-way function. It is not possible to decrypt a hash and get the password back, and a stolen hash cannot itself be used to log in as the victim.
+
+It can be guessed. The attacker picks a password the victim may have chosen, calculates its hash, and compares the two. If they match, the password is known. The process is repeated over large lists: passwords from other breached sites, common words, or every possible combination.
+
+How well that works depends on the algorithm and on the password. OWASP recommends slow algorithms such as Argon2id, bcrypt or PBKDF2, with a unique salt for each password, so that every hash has to be attacked separately. It says fast algorithms are not suitable, because they let attackers make large numbers of guesses quickly. Strong passwords stored with modern algorithms and good practice should be effectively impossible to crack.
+
+Back to the kill chain page for the incident: W3C has not named its algorithm, so nobody outside can say how hard its hashes are to guess. The advice is the same either way. Change the password anywhere it was reused.
+
+== Staff and board mail, searched for money terms
+layout: stage
+stage: 06
+phase: Collection
+technique: T1114 | Email Collection
+fact: Mailboxes | "a number of" them, "copied or read" (W3C)
+fact: Searches | payment, banking and cryptocurrency terms (W3C)
+fact: Motive | "suggests a financial motive": W3C's inference
+fact: Mail sent | no evidence the attacker sent any (W3C)
+Defend: keep mail storage out of reach of public service hosts.
+notes:
+W3C says "a number of staff and board mailboxes were copied or read" and gives no number.
+
+What the attacker did with the mail is the only published clue to intent: "The attacker searched through the stolen mail for payment, banking and cryptocurrency terms, which suggests a financial motive." The inference is W3C's own. It adds that some messages "relate to invoices and bank transfers, as normal business mail does".
+
+W3C says it has no evidence so far that the information was misused, and none that the attacker sent email from W3C systems.
+
+Stolen business mail is useful for payment fraud because it holds real threads, names and invoices. W3C asks its contacts to confirm any request to change bank details or pay urgently by voice or another channel they trust, and warns that phishing messages "may quote real W3C conversations". No source reports such a message having been sent.
+
+The page stays at the parent technique, Email Collection, because W3C does not say whether the mail was taken from files on a server or through a mail service.
+
+The page's other three controls here are keeping mail out of reach of fleet credentials, alerting on bulk mailbox reads, and verifying payment changes by voice.
+
+== An access token W3C had not created
+layout: stage
+stage: 07
+phase: Detection and Containment
+fact: Signal (W3C) | "an access token we had not created"
+fact: Token's creator | not disclosed, nor which system it was for
+fact: Access cut off | December 20, the day of discovery (W3C)
+fact: Reset | all W3C account passwords, as a precaution
+fact: Offline | the HTML validator and five other checking services
+No technique is mapped, because W3C does not say who created the token. Defend: alert on credentials your own process did not create.
+notes:
+Detection came from one alert: "On 20 December an alert about an access token we had not created led us to discovering the intrusion." W3C does not say which system the token was for, who created it, or what raised the alert. The obvious reading is that the attacker created it, but W3C does not say so, and the page maps no technique.
+
+W3C cut off the attacker's access the same day. It shut down the affected services, revoked the stolen keys and tokens, and blocked the attacker's addresses. It has seen no attacker activity from that intrusion since 16:40 UTC on December 20.
+
+In a list without dates, it says it also locked the accounts that had been taken over, started replacing every credential its systems use, "from database passwords to TLS certificates", and cleaned or rebuilt the affected servers.
+
+The HTML validator stays offline until the flaw is fixed and "the service runs in a more isolated environment". Five other checking services were suspended as a precaution.
+
+The alert that worked was about a credential, and W3C mentions none from the servers themselves. Faster alerting is on its own list: it plans to "add alerting so that unusual activity is caught within minutes, not hours".
+
+== A second, smaller intrusion on December 26
+layout: stage
+stage: 08
+phase: After Containment
+fact: Discovered (W3C) | December 26, 2026; "smaller scope and impact"
+fact: How it happened | not disclosed, nor when it began or what was reached
+fact: Link to the first | not stated by W3C
+fact: Disabled | publication tools, community tools on labs.w3.org, htmldiff
+fact: Expected back (W3C) | "early January"
+No technique is mapped. The csoh.org page suggests: after a breach through one public tool, review every other public tool in the same network.
+notes:
+The Updates section of W3C's post has one entry: "On 26 December 2026 we discovered a secondary intrusion of smaller scope and impact". W3C then disabled more public services: automated publication, the spec generator, the pubrules checker, community tools on labs.w3.org, and htmldiff. It expects to reopen them in early January.
+
+That is all that is public. W3C does not say how it happened, when it began, what was reached, or whether the same attacker was behind it. "Secondary" is W3C's word, and the page does not read it as a statement that the two are connected.
+
+No source says that any of the tools disabled on December 26 was the way in.
+
+As of December 28 the status page still showed the incident as being monitored, with validation services and TR publication, the service that publishes W3C's technical reports, under maintenance.
+
+The Defend line is this page's suggestion. The general problem W3C named after the first intrusion was that a public service could reach too much of its internal network, and other public tools in the same network deserve the same question.
+
+Read W3C's post again before you present. This is the part most likely to have changed.
+
+== Why it spread, in W3C's own words
+layout: compare
+col: Reach | "a single compromised public service could reach too much of our internal network" | Plan: isolate services that process content from the internet
+col: Credentials | "some long-standing credentials gave broad access" | Plan: a dedicated secrets manager, stronger administrator access
+W3C blames both for the spread. The csoh.org page's reading: isolation leaves a stolen key unusable from that host, and narrow credentials limit what an open path is worth.
+notes:
+W3C's own finding is the most useful sentence in its post: "The attack spread because a single compromised public service could reach too much of our internal network, and because some long-standing credentials gave broad access."
+
+Those are two separate failures. By the page's reading, isolation would have left a stolen key with nowhere to be used from that host. Narrow credentials would have limited what an open path was worth.
+
+Neither depends on knowing about the flaw. No fixed release existed on December 19, so there was no patch to apply. What could be controlled was what the entry led to.
+
+W3C lists four plans: isolate services that process content from the internet, harden its backup and configuration management systems, move secrets into a dedicated secrets manager and strengthen administrator access, and add faster alerting.
+
+The page calls this way of spreading, from one public service to credentials with wide access, a common one in cloud accounts too. No source says where W3C's servers run, so present that as a parallel and not as a fact about W3C's network.
+
+== Which stages each defense names
+layout: matrix
+columns: 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08
+row: Upgrade to 26.12.22 | 01
+row: Isolate the checker; watch its processes | 02
+row: No secrets on the host; secrets manager | 03
+row: Segment public services; alert on SSH | 04
+row: Limit, and alert on, bulk reads | 05 | 06
+row: Alert on credentials you did not create | 07
+row: Review every other public tool | 08
+row: Treat the old host as compromised | -
+The csoh.org page made these matches. The last row is for afterwards.
+notes:
+This matrix sets eight of the page's defenses against its eight stages. A cell is marked only where the page itself makes the tie: in the stage's Defend line, or by a step number in the defense section.
+
+Read down the first column. Only the upgrade is marked on stage 01, and it did not exist on December 19. Rows two to seven do not depend on knowing about the flaw.
+
+Isolation appears twice. On stage 02 it is about the checker's own container and user. On stage 04 it is about what the network lets that host reach.
+
+The bulk read row covers two stores: the account credential store on stage 05 and mailboxes on stage 06.
+
+The alert on credentials you did not create sits on stage 07, because that is where it worked for W3C. The page's defense section pairs it with an alert on SSH sessions from a public host, which would point at stage 04.
+
+The last row names no stage. Treating an old host as possibly compromised is the maintainers' advice for afterwards, and it covers whatever happened on that host.
+
+No source names a control for the second intrusion, because nothing about its method is public.
+
+== If you run the checker as a web service
+layout: checklist
+check: Find every instance: servlet, vnu.war or container
+check: Upgrade to 26.12.22 or later and confirm the running version
+check: Do not trust a versioned container tag; Corgea says they are all old
+check: Preserve logs and a disk image, then rebuild (Phoenix)
+check: Rotate every credential the checker's user could read (maintainers)
+check: Follow each exposed key to the hosts it opens (Phoenix)
+The maintainers say to treat any instance that untrusted clients could reach as possibly compromised. Upgrading does nothing about a key already read.
+notes:
+This is the order the page gives, with the source of each step.
+
+Find the instances. As a web service the checker runs as a servlet, as vnu.war or as a container.
+
+Upgrade to 26.12.22 or later. The fixed service accepts only the schemas it loads at startup, and answers any other address with "Only built-in schemas are supported." The fix covers the npm, Maven, jar, war and container forms. Corgea warns that the versioned container tags are all old, so a pinned tag is a vulnerable checker. Phoenix says to pull again and check the jar's version inside the image, by reading Implementation-Version in its manifest.
+
+Then assume the worst about the old host. The maintainers tell operators to "rotate every credential the checker's user could read". Phoenix and the Cloud Security Alliance both say to preserve logs and a disk image first and then rebuild from a clean image. The Alliance's note draws on Phoenix, so count that as one line of advice.
+
+Phoenix adds the step W3C's case shows the need for: follow each exposed key to the hosts it opens, and check those as well.
+
+== If you cannot upgrade today, or only use the command line
+layout: compare
+col: Cannot upgrade today | Take it away from untrusted clients | Or reject any non-empty schema or preset that is not exactly a presets-file value | Filter POST bodies too
+col: Command line or CI only | Not affected by itself | Look for wrappers passing on schema URLs | Upgrade anyway | 26.12.22 drops Schematron schemas
+The filter is the maintainers' workaround. It reduces exposure and does nothing for a host that is already compromised.
+notes:
+Two situations that are not the simple case.
+
+If you cannot upgrade today, take the service away from untrusted clients or filter it. The maintainers' workaround is a reverse proxy that rejects every request whose schema or preset is non-empty and is not exactly one of the values in the presets file. It "has to cover POST bodies as well as query strings", because the checker's form sends both parameters in the body.
+
+If you only run the checker from the command line, it is not affected by itself, because the person running it chooses the schema. You are exposed if a job starts the checker as a service on a shared runner, or if a script passes someone else's schema address to the command line or to SimpleDocumentValidator.
+
+Plan for one change. Version 26.12.22 no longer accepts Schematron schemas on the command line either, so a team that uses its own needs a separate Schematron processor.
+
+Look for bundled copies as well. Phoenix found that html5validator 0.4.2 on PyPI carries an old vnu.jar inside it. It runs the command line, so it is not exposed by itself, and a package scanner will not see the jar.
+
+== Hunting: where to look on the web side and the host
+layout: table
+row: Look for | What to know
+row: schema or preset values not in presets file | POST bodies are rarely logged
+row: Addresses in the checker's own output | data: URLs do not appear (Phoenix)
+row: Programs the checker's process starts | None expected; judge any wget by its parent
+row: Reads of credential files by its user | .ssh, .env, cloud files, /proc (Phoenix)
+row: New SSH sessions or tokens from the host | A session points at stage 04
+Start at December 19, or earlier if logs allow. A clean access log is not a clearance.
+notes:
+The page's hunt covers the web side first and then the host.
+
+In access logs, look for schema or preset values that are not in the presets file, above all ones that start with data: or point to a host you do not know. The value is a space-separated list, so check every address in it. The checker's form sends both by POST, and most access logs do not record bodies, so a clean log is not a clearance.
+
+The checker's own output helps. Phoenix says it logs each HTTP or HTTPS address it fetches, including schemas sent by POST. data: URLs do not appear there.
+
+On the host, look for child processes of the checker's Java process, or, by this page's suggestion, of the servlet container that hosts vnu.war. Then reads of .ssh and other credential files by its user, and new SSH sessions or access tokens that originate from the host.
+
+In the project's container image a wget every 30 seconds is the built-in health check, so judge a wget there by its parent process.
+
+Start at December 19, and earlier if your logs allow. W3C has published no addresses, hashes or tool names to match against. Corgea reports that a working exploit has been public since December 22, so activity after that date may come from anyone.
+
+== Why a clean scan before December 28 proves little
+layout: timeline
+event: December 19 | W3C attacked; no advisory and no fixed release
+event: December 22 | Advisory published with a GHSA number and no CVE
+event: December 23 | Phoenix: npm audit still reports 0 vulnerabilities for 26.12.17
+event: December 28 | CVE assigned; GitHub's advisory database and OSV list the flaw
+Rescan now. When read on December 28, GitHub's entry for the Maven artifact named no patched version; 26.12.22 is the fix.
+notes:
+This timeline is about scanners, not about the attacker.
+
+W3C was attacked on December 19. The advisory came out on December 22 with a GitHub advisory number, GHSA-h42g-x9f9-rgvr, and no CVE. Phoenix ran npm audit against the vulnerable 26.12.17 on December 22 and again on December 23, and "Both runs reported 0 vulnerabilities."
+
+The CVE record, CVE-2026-161211, was published on December 28 at 21:11 UTC. GitHub's advisory database and OSV have carried the flaw since the same day. So rescan anything that came back clean before then, and keep an inventory by component as well as by CVE.
+
+Two traps remain. When read on December 28, GitHub's entry for the Maven artifact named no patched version, so a Maven alert may show no fix, although 26.12.22 is on Maven Central. And CVE-2025-15104 is an earlier, separate request forgery flaw in the same project. A closed ticket for that one says nothing about this one.
+
+CISA's Known Exploited Vulnerabilities catalog, version 2026.12.28, does not list the flaw. That means little, because the catalog was released at 18:50 UTC, before the CVE record was published.
+
+== Check your own environment
+layout: checklist
+check: Which of our public services fetch or parse content from strangers?
+check: What internal systems could each of them open a connection to?
+check: Are there keys, passwords or cloud roles on those hosts?
+check: Which credentials do configuration management and backup hold, and how far do they reach?
+check: Would a token created outside our process page someone on a weekend?
+check: Do we run the Nu HTML Checker, or something that bundles it?
+Validators, PDF converters, link previewers, image processors and linters all belong on the first list.
+notes:
+Turn the page's defenses into questions about your own estate.
+
+Start with services that process content from the internet. The page names PDF converters, link previewers, image processors and linters beside validators. The checker fetches arbitrary addresses by design, so the maintainers say "it shouldn't be able to reach internal services at all".
+
+Then reach. For each service, list what it can open a connection to. Phoenix and the Cloud Security Alliance give the same settings: bind to loopback behind a proxy, run as a non-root user with no secrets on disk, and deny outbound traffic to internal networks and cloud metadata addresses. For cloud, this page adds that the workload should have no instance role or service account beyond what it needs.
+
+Then the two systems W3C names, configuration management and backup. This page suggests SSH certificates that expire in hours, separate credentials for each group of servers, and backup systems that pull from hosts, so that no host holds a credential for the backups. W3C has not said which of these it lacked.
+
+Then alerting. The alert that caught this intrusion was about an access token, and December 19 and 20 were a weekend.
+
+== No patch exists yet. What still helps?
+layout: question
+On December 19 there was no advisory and no fixed release for the checker. Suppose an attacker can already run commands on one of your public validators. Which of your controls would limit what happens next?
+notes:
+Give the room a minute with this one.
+
+The facts from the page: the last vulnerable npm release came out on December 17, W3C was attacked on December 19, and the fixed release followed on December 22. There was no patch to apply on the day.
+
+W3C says the attacker then moved to other internal systems over the next 32 hours, using SSH keys and system passwords found along the way.
+
+Ask people to pick one real public service they run and walk it forward. What user does it run as? What files can that user read? What can the host connect to? Who would notice?
+
+Someone will suggest a web application firewall. Ask what it would match. The checker's form sends its parameters in the body of a POST request. The maintainers' own filter is a workaround written after the flaw was known, and it has to cover POST bodies as well as query strings.
+
+Someone else will say the service has no secrets on it. Ask how they know, and whether that includes a cloud role.
+
+Keep one limit in view. W3C has not said where its keys were stored, so do not assume they were on the validator host.
+
+== Controls that did not depend on the flaw
+layout: answer
+From the page's defenses, none of which needs a patch:
+- An unprivileged, isolated checker with no secrets on disk.
+- No route to configuration management, backup or identity.
+- Short-lived, narrow fleet credentials.
+- Alerts on processes, SSH sessions and unknown tokens.
+notes:
+Every line here comes from the page's Defend lines and defense section.
+
+The first limits what the initial command can read. The page's advice is a non-root user, an isolated container and no secrets on disk, because command execution inherits whatever the host's user and identity can do.
+
+The second limits where a stolen key can be used. W3C's own finding is that one compromised public service could reach too much of its internal network, and isolation is the first item on its list of plans.
+
+The third limits what a key is worth. W3C says some long-standing credentials gave broad access. The page suggests SSH certificates that expire in hours in place of standing keys, and separate credentials for each group of servers.
+
+The fourth is about noticing. The checker's Java process has no reason to start other programs. An SSH session that starts from a public service host is unusual. And the alert that did work for W3C was about an access token it had not created.
+
+Say plainly that these are controls the page recommends. W3C has not said which of them it had or lacked, beyond its two findings and its list of plans.
+
+Bring the group's answers back to the list, and ask which one they could put in place this month.
+
+== The old host held a key to other servers. Now what?
+layout: question
+You ran the checker as a public service, and you have now upgraded it. The old host also held an SSH key that opens a dozen servers. What is left to do before you call this closed?
+notes:
+This question comes from the page's defense section. The host and the dozen servers are invented for the exercise. They are not a description of W3C.
+
+The facts from the page: the maintainers say to treat any instance that untrusted clients could reach as possibly compromised, and to rotate every credential the checker's user could read. Upgrading alone does nothing about a key that has already been read.
+
+Let the group list what the upgrade leaves untouched. The key itself. The servers it opens. Anything those servers hold. Any account or token created in the meantime. The evidence on the old host, which a hurried rebuild would destroy.
+
+Someone will say the access log shows nothing odd. The form sends its parameters by POST, and most access logs do not record bodies, so a clean log is not a clearance.
+
+Someone will say nobody would bother with their validator. Corgea reports that a working exploit has been public since December 22, so activity after that date may come from anyone.
+
+Let the group put its steps in order before you show the next slide. The order matters, because the evidence has to be saved before the rebuild.
+
+== Preserve, rebuild, rotate, then follow the key
+layout: answer
+In order, with sources:
+- Save logs and a disk image, then rebuild (Phoenix).
+- Rotate every credential the checker's user could read (maintainers).
+- Check each host the key opens (Phoenix).
+- Look for tokens you did not create.
+notes:
+The order starts with evidence. Phoenix and the Cloud Security Alliance both say to preserve logs and a disk image first, and then rebuild from a clean image. The Alliance's note draws on Phoenix.
+
+Then rotation. The maintainers' words are "rotate every credential the checker's user could read". That is wider than the one key you know about.
+
+Then follow the key. Phoenix says to take each exposed key to the hosts it opens and check those as well. W3C's case shows why: by its account, keys and passwords found along the way took the attacker from one public service to many internal servers.
+
+Then look for what was added. The page's advice is to alert when a credential is created that your own process did not create, across source control, cloud accounts and the identity provider. Run the same search backwards, from December 19 or earlier.
+
+W3C did much of this. It revoked every key, token and session the attacker used, locked the accounts, cleaned or rebuilt the affected servers, and checked the others for anything the attacker left behind.
+
+It found a second, smaller intrusion on December 26, and has not said whether the two are linked.
+
+== Primary sources
+layout: links
+link: W3C: Security incident of 19-20 December 2026 | https://www.w3.org/blog/2026/security-incident-of-19-20-december-2026/
+link: W3C status page: System intrusion | https://status.w3.org/incidents/rldclvrkyfxb
+link: Checker maintainers: GHSA-h42g-x9f9-rgvr | https://github.com/validator/validator/security/advisories/GHSA-h42g-x9f9-rgvr
+link: Fix commit: refuse schemas from request-supplied URLs | https://github.com/validator/validator/commit/cf8fa88594121556003c3cd852aab6e014b925c1
+link: CVE Program: CVE-2026-161211 | https://www.cve.org/CVERecord?id=CVE-2026-161211
+link: Phoenix Security: analysis | https://phoenix.security/nu-html-checker-rce-ghsa-h42g-x9f9-rgvr/
+link: Corgea: analysis | https://corgea.com/research/nu-html-checker-vnu-schematron-rce-w3c-breach-december-2026
+link: Cloud Security Alliance: research note | https://labs.cloudsecurityalliance.org/research/csa-research-note-nu-html-checker-rce-w3c-breach-20261223-cs/
+Read on December 28, 2026. W3C promises a fuller report.
+notes:
+These are eight of the sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which links them all.
+
+W3C's post is dated December 21, 2026. It now links to the advisory and carries a December 26 update. Its status page opened the incident on December 22 and still read as being monitored on December 28. Read both again before you present.
+
+The maintainers' advisory was published on December 22. The CVE record followed on December 28.
+
+Phoenix Security's and Corgea's analyses are dated December 23 as read. The Cloud Security Alliance's research note is also dated December 23, and draws on W3C, the advisory and Phoenix.
+
+Left off here for space, and linked on the page: two more fix commits, the release tag, the Dockerfile, the npm registry entry, the GitHub Advisory Database and OSV entries, CISA's catalog, the record for the earlier and separate CVE-2025-15104, articles from The Hacker News, CSO Online and BleepingComputer, and the MITRE ATT&CK pages for the techniques.
+
+== Related kill chain and defense topics
+layout: links
+link: Oracle E-Business Suite / Cl0p | breaches/oracle-ebs-cl0p.html
+link: Network security | network-security.html
+link: Container security | containers.html
+link: Vulnerability management | vulnerability-management.html
+link: Zero trust | zero-trust.html
+link: IAM and cloud identity | iam.html
+link: Detection engineering | detection-engineering.html
+link: Incident response | incident-response.html
+The Oracle chain's leaked exploit ended in the same Java call, by way of an XSL stylesheet. The page draws no other link between the two.
+notes:
+The page links one other kill chain on this site, and for one reason. In the Oracle E-Business Suite / Cl0p chain, the leaked exploit ended in the same Java call that the checker's advisory describes, also by way of an XSL stylesheet. That is a similarity between two flaws. Nobody has connected the attackers, and W3C's attacker is not named.
+
+The seven topic pages cover the defenses in this deck. Network security and zero trust go with isolation. Container security goes with running the checker as an unprivileged user with nothing on disk. IAM goes with narrow, short-lived credentials. Vulnerability management goes with the scanner gap. Detection engineering and incident response go with the token alert and what W3C did next.
+
+If you have time for one follow-up, take the isolation question. List the services you run that parse content from the internet, and find out what each one can reach.
+
+Read the kill chain page itself before you present. W3C's investigation was still open on December 28, it promises a fuller report, and it has not explained the December 26 intrusion. Any of those could change this deck.
