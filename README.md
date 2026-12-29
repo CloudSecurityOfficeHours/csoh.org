@@ -985,6 +985,7 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `backfill_zoom_summaries.py` | Bulk-import every Zoom AI Companion summary on the account | [README](tools/BACKFILL_ZOOM_SUMMARIES_README.md) |
 | `rebuild_recaps.py` | Rebuilds a recap under review, and everything generated from it, from its source file `meetings/src/YYYY-MM-DD.md`; also carries sources between runs of the publish workflow and prunes the sources of merged recaps | [README](tools/REBUILD_RECAPS_README.md) |
 | `vet_new_resources.py` | Run by `update-resources.yml` after the model has added cards and before the pull request is opened: drops each new card on the `resources-<category>.html` pages whose link is not a public web address, matches `removed_resources.json`, or does not answer with a 2xx status. It never removes a card that was already on the page | docstring |
+| `resource_issue_to_card.py` | Run by `resource-suggestion-pr.yml` when someone submits the Resource Suggestion issue form: reads the form's answers, and either adds one card to the matching `resources-<category>.html` page or declines with a reason (category "Not sure", a link that is not a public web address, already listed, on `removed_resources.json`, blocked by `check_url_safety.py`, or not answering with a 2xx status). Every field is escaped, and the pull request text it writes carries none of the submitter's free text except the cleaned name | docstring |
 
 **Generators that stamp pages (run after content changes)**
 
