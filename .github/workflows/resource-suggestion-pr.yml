@@ -16,9 +16,11 @@
 #      only `${{ }}` values that reach a shell are passed through `env:`.
 #   2. No model reads it. The card is built by checked-in code that escapes
 #      every field, so the card is predictable from the form.
-#   3. No write credential exists while the text or the submitted link is
-#      being processed. The csoh-ci App token is minted after the card is
-#      built and checked, and holds contents and pull-requests only.
+#   3. The machine that reads the text and fetches the submitted link holds
+#      no secret and no token that can write. That is the `build-card` job.
+#      The csoh-ci App key exists only in the `open-pr` job, on a second
+#      machine, which takes two files and four short values from the first
+#      and checks each one before it uses it.
 #   4. Nothing approves or merges the pull request. The csoh-ci App is exempt
 #      from the Security Impact Review, so a person reading the diff is the
 #      review these pull requests get.
@@ -42,10 +44,12 @@ on:
     # `opened` only. An edit or a reopen does not start a second run, so a
     # submitter cannot change the text after the fact and have it rebuilt.
     types: [opened]
-  # `workflow_dispatch:` adds a "Run workflow" button for maintainers. Use it
-  # to file a form whose category was "Not sure", or to rebuild a pull request
-  # whose branch conflicts with main because another card landed first: the
-  # branch is rebuilt on the current page, which discards edits made to it.
+  # `workflow_dispatch:` adds a "Run workflow" button for people with write
+  # access. Use it to file a form whose category was "Not sure", or to rebuild
+  # a pull request whose branch conflicts with main because another card
+  # landed first: the branch is rebuilt on the current page, which discards
+  # edits made to it. Unlike `issues`, a run by hand uses the copy of this
+  # file on whichever branch is picked in that dialog.
   workflow_dispatch:
     inputs:
       issue:
@@ -70,7 +74,7 @@ on:
 
 # -----------------------------------------------------------------------------
 # §2 - Permissions (matches "Anatomy / §2" on github-actions.html)
-# The built-in token is read-only here; the job below adds what it needs.
+# The built-in token is read-only here; each job below adds what it needs.
 # -----------------------------------------------------------------------------
 # There is no `id-token: write` and no `environment:`, so this workflow cannot
 # obtain a cloud credential.
@@ -84,6 +88,10 @@ permissions:
 concurrency:
   # The issue number comes from the event, or from the form a maintainer
   # filled in. Two runs for one issue would both push the same branch.
+  #
+  # Do not widen this to one group for every issue. GitHub keeps one waiting
+  # run per group and cancels the one that was waiting before it, so a burst
+  # of submissions would drop all but the first and the last without a word.
   group: resource-suggestion-${{ github.event.issue.number || inputs.issue }}
   # `false` = a second run for the same issue waits for the first.
   cancel-in-progress: false
@@ -91,52 +99,74 @@ concurrency:
 # `env:` at the top level sets a variable for every step.
 env:
   # The most generated pull requests that may be open at once. Each one starts
-  # the pull request checks and a preview deploy, so a burst of submissions
-  # must not become an unbounded number of them. Past the limit an issue gets
-  # a comment and waits for a maintainer, who can run this workflow by hand
-  # once some have been merged or closed.
+  # the pull request checks, so a burst of submissions must not become an
+  # unbounded number of them. Past the limit an issue gets a comment and waits
+  # for a maintainer, who can run this workflow by hand once some have been
+  # merged or closed.
   MAX_OPEN_PRS: '10'
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
-# One job: read the issue, build the card, check it, open the pull request.
+# Two jobs on two machines: `build-card` reads the form and builds the card,
+# `open-pr` checks what it is handed and opens the pull request.
 # -----------------------------------------------------------------------------
 jobs:
-  open-pr:
-    # The form's title starts with "Resource:". Other issues (bug reports, the
-    # tracking issues other workflows keep) never start a machine. The title is
-    # only a cheap first filter: the tool decides from the body whether this
-    # is the form, and does nothing when it is not. The comparison is an
-    # expression GitHub evaluates, not shell, so the title is never executed.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, 'Resource:')
+  # THE SPLIT INTO TWO JOBS IS A SECURITY CONTROL. READ BEFORE MERGING THEM.
+  #
+  # A runner is sent every secret its job names when the job starts, and holds
+  # them in memory for the whole job, whichever step they are written under.
+  # So "mint the token in a later step" keeps a secret out of an earlier
+  # step's environment, and does not keep it off the machine. If a bug in the
+  # parser or in Python's URL handling ever let a submission run code, that
+  # code would be on the same machine as the App key, and the csoh-ci App is
+  # on the Main ruleset's bypass list.
+  #
+  # This job names no secret, and its token can only read. What it hands on
+  # is one page, one pull request body and four short values, and the second
+  # job treats all six as untrusted.
+  build-card:
+    # Any issue a person opens starts this job, whatever its title: the tool
+    # decides from the body whether it is the form, and does nothing when it
+    # is not. A title test would miss a form whose pre-filled title the
+    # submitter replaced. Issues opened by a bot (the tracking issues other
+    # workflows keep) are left alone. `user.type` is a field GitHub sets, not
+    # text the submitter typed, and the comparison is an expression GitHub
+    # evaluates, not shell.
+    if: github.event_name == 'workflow_dispatch' || github.event.issue.user.type != 'Bot'
     runs-on: ubuntu-latest
-    # Safety cap. A normal run fetches two web pages and opens a pull request.
-    timeout-minutes: 15
-    # What the built-in token may do in this job. It never pushes: the branch
-    # and the pull request are made with the App token minted further down.
+    # Safety cap. A normal run takes under a minute. The tool gives each
+    # address a wall-clock limit of its own, so a link that never finishes
+    # answering ends as "did not load" long before this.
+    timeout-minutes: 5
+    # What the built-in token may do in this job: read, and nothing else.
     permissions:
-      contents: read        # clone the repo
-      issues: write         # comment on the issue
-      pull-requests: read   # count the generated pull requests already open
+      contents: read   # clone the repo
+      issues: read     # fetch the issue
+    # `outputs:` publishes values from this job's steps to the job that names
+    # it in `needs:`. They come from the machine that read the submission, so
+    # `open-pr` checks each one: `outcome` only chooses which steps run,
+    # `code` and `page` must be values the tool knows, and `title` must be a
+    # title the tool writes for this issue.
+    outputs:
+      outcome: ${{ steps.card.outputs.outcome }}
+      code: ${{ steps.card.outputs.code }}
+      page: ${{ steps.card.outputs.page }}
+      title: ${{ steps.card.outputs.title }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # Leave no credential on disk. The steps that need a token are
-          # handed one explicitly.
+          # Leave no credential on disk.
           persist-credentials: false
-          # Full history, which the create-PR action needs to build its branch.
-          fetch-depth: 0
 
       # Fetch the issue by number, as JSON, into the runner's temp folder.
       # Reading it from the API instead of from the event keeps one code path
       # for both triggers, and means no issue text passes through this file.
       - name: Read the issue
-        id: issue
         env:
           # `gh` reads its credential from GH_TOKEN. This is the job's own
-          # token, which can read issues and write only comments.
+          # read-only token.
           GH_TOKEN: ${{ github.token }}
           # The number reaches the script as an environment variable. Writing
           # `${{ inputs.issue }}` inside the script would paste a maintainer's
@@ -144,23 +174,23 @@ jobs:
           ISSUE: ${{ github.event.issue.number || inputs.issue }}
         run: |
           set -euo pipefail
-          # Digits only: the value is about to become part of an API path.
+          # Digits only, with no leading zero: the value is about to become
+          # part of an API path, and "007" would name issue 7 under a second
+          # branch and a second concurrency group.
           case "$ISSUE" in
-            ''|*[!0-9]*)
-              echo "::error::The issue number must be digits only."
+            ''|0*|*[!0-9]*)
+              echo "::error::The issue number must be digits only, with no leading zero."
               exit 1
               ;;
           esac
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
-          echo "number=$ISSUE" >> "$GITHUB_OUTPUT"
 
       # THE TOOL IS THE REVIEW THIS TEXT GETS BEFORE A PERSON SEES IT.
       #
       # resource_issue_to_card.py reads the form's answers, declines what it
       # should not file (its header lists the reasons), and otherwise adds one
       # escaped card to one category page. It fetches the submitted link, so
-      # this step is given no token: there is none in its environment for a
-      # hostile page or a bug in the parser to reach.
+      # this step is given no token at all.
       #
       # `-s -E` keep Python from loading packages or settings from outside the
       # checkout, and `-B` stops it leaving bytecode in the working tree.
@@ -183,36 +213,166 @@ jobs:
           python3 -s -E -B tools/resource_issue_to_card.py \
             --issue-json "$RUNNER_TEMP/issue.json" \
             --pr-body "$RUNNER_TEMP/pr-body.md" \
-            --comment "$RUNNER_TEMP/comment.md" \
             --summary "$GITHUB_STEP_SUMMARY" \
             --github-output "$GITHUB_OUTPUT" \
             "${args[@]}"
 
-      # The second lock on what the pull request can contain. The tool says
-      # which page it changed; this step refuses any name that is not one of
-      # the eight category pages, stamps the new card's id (a CI gate fails a
-      # card without one), and then requires that page to be the only file
-      # that differs from the checkout, with at most one line replaced: the
-      # line that ends the previous card, which the new card is appended to.
-      # Untracked files are listed WITHOUT --exclude-standard, so a
-      # git-ignored file counts too.
-      - name: Stamp the card id and check what changed
+      # Stamp the new card's id (a CI gate fails a card without one), then put
+      # the two files the next job takes into a folder of their own, under
+      # fixed names. The page's real name travels as the `page` output.
+      - name: Stamp the card id and set the two files aside
         if: steps.card.outputs.outcome == 'card'
         env:
           PAGE: ${{ steps.card.outputs.page }}
         run: |
           set -euo pipefail
+          python3 -s -E -B tools/stamp_card_ids.py
+          mkdir "$RUNNER_TEMP/handoff"
+          cp -- "$PAGE" "$RUNNER_TEMP/handoff/page.html"
+          cp -- "$RUNNER_TEMP/pr-body.md" "$RUNNER_TEMP/handoff/pr-body.md"
+
+      # Hand the two files to the next job as an "artifact": a bundle GitHub
+      # stores for the run, which another job can download. Jobs do not share
+      # a disk, so this is how files move between them.
+      #
+      # `path:` names the two files one by one. Do not replace the list with a
+      # folder or a wildcard: the next job reads these two names and nothing
+      # else, and the list is the other half of that.
+      - name: Hand the page and the pull request text to the next job
+        if: steps.card.outputs.outcome == 'card'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          # The label the next job downloads the bundle by.
+          name: resource-suggestion-card
+          path: |
+            ${{ runner.temp }}/handoff/page.html
+            ${{ runner.temp }}/handoff/pr-body.md
+          # Fail the step when a file is missing, instead of uploading a
+          # bundle without it.
+          if-no-files-found: error
+          # The bundle is needed only for the minutes between the two jobs.
+          retention-days: 1
+          # Running a failed run again uploads under the same name.
+          overwrite: true
+
+  # `open-pr` is the second job. It runs on a fresh machine that never saw the
+  # submission: its own checkout, its own copy of every action, its own
+  # Python. This is the only place the App key exists.
+  #
+  # FROM `build-card` IT TAKES SIX THINGS AND CHECKS EACH. `outcome` chooses
+  # which steps run. `code` and `page` are refused unless they are values the
+  # tool knows. `title` is refused unless it is a title the tool writes for
+  # this issue. The page is laid over this job's own checkout and must differ
+  # from it by one card. The pull request body is refused if it holds a
+  # CI-skip marker; beyond that it is text a person reads in the pull
+  # request. The issue number comes from the event, never from the first job.
+  open-pr:
+    # `needs:` makes this job wait for `build-card`, skip when it failed or
+    # was skipped, and lets the expressions below read its outputs.
+    needs: build-card
+    # Nothing to do for an issue that was not the form.
+    if: needs.build-card.outputs.outcome == 'card' || needs.build-card.outputs.outcome == 'declined'
+    runs-on: ubuntu-latest
+    # Safety cap. A normal run clones the repo and opens one pull request.
+    timeout-minutes: 10
+    # What the built-in token may do in this job. It never pushes: the branch
+    # and the pull request are made with the App token minted further down.
+    permissions:
+      contents: read        # clone the repo
+      # Post the comment. The same permission would let this token edit,
+      # label or close an issue; no step here does.
+      issues: write
+      pull-requests: read   # count the generated pull requests already open
+
+    steps:
+      # A second clone, on this machine. Both jobs of one run check out the
+      # commit the run started from, so the page built in `build-card` is laid
+      # over the same version it was built from.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Leave no credential on disk. The steps that need a token are
+          # handed one explicitly.
+          persist-credentials: false
+          # Full history, which the create-PR action needs to build its branch.
+          fetch-depth: 0
+
+      # The issue number, from the event or the maintainer's form, checked the
+      # same way the first job checked it.
+      - name: Read the issue number
+        id: issue
+        env:
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+        run: |
+          set -euo pipefail
+          case "$ISSUE" in
+            ''|0*|*[!0-9]*)
+              echo "::error::The issue number must be digits only, with no leading zero."
+              exit 1
+              ;;
+          esac
+          echo "number=$ISSUE" >> "$GITHUB_OUTPUT"
+
+      # Download the bundle into the runner's temp folder, OUTSIDE the
+      # checkout. Nothing from the first job lands in the working tree until
+      # the next step copies one file there.
+      - name: Fetch the page and the pull request text
+        if: needs.build-card.outputs.outcome == 'card'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: resource-suggestion-card
+          # `runner.temp` is a scratch folder GitHub empties for every job.
+          path: ${{ runner.temp }}/handoff
+
+      # THIS STEP IS THE BOUNDARY BETWEEN THE TWO JOBS.
+      #
+      # It refuses a page name that is not one of the eight category pages,
+      # copies the handed-over page onto that one file, and then requires the
+      # working tree to differ from the checkout by that file alone, and by no
+      # more than one card's worth of lines: the id stamp has nothing left to
+      # add, between 2 and 40 lines were added (a card with every tag ticked
+      # is 30), and at most one line was replaced, which is the line that ends
+      # the previous card. Untracked files are listed WITHOUT
+      # --exclude-standard, so a git-ignored file counts too.
+      #
+      # It then asks the tool whether the title and the body are text it
+      # writes for this issue. Only after all of that does a token exist.
+      #
+      # What this does NOT do is judge the card's wording. A person does that
+      # in the pull request.
+      - name: Take the one page and check what changed
+        if: needs.build-card.outputs.outcome == 'card'
+        env:
+          HANDOFF: ${{ runner.temp }}/handoff
+          ISSUE: ${{ steps.issue.outputs.number }}
+          PAGE: ${{ needs.build-card.outputs.page }}
+          TITLE: ${{ needs.build-card.outputs.title }}
+        run: |
+          set -euo pipefail
+          # GITHUB_SHA is the commit this run started from. On any other
+          # commit the copied page could silently undo changes made since.
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::This checkout is not the commit the run started from, so the page may not fit it."
+            exit 1
+          fi
           case "$PAGE" in
             resources-ctf-challenges.html|resources-labs-training.html|\
             resources-security-tools.html|resources-certifications.html|\
             resources-ai-security.html|resources-job-search.html|\
             resources-newsletters.html|resources-github-projects.html) ;;
             *)
-              echo "::error::The tool named a page that is not a category page."
+              echo "::error::The first job named a page that is not a category page."
               exit 1
               ;;
           esac
-          python3 -s -E -B tools/stamp_card_ids.py
+          for name in page.html pr-body.md; do
+            if [ ! -f "$HANDOFF/$name" ] || [ -L "$HANDOFF/$name" ]; then
+              echo "::error::$name is missing from the bundle, or is not a plain file."
+              exit 1
+            fi
+          done
+          cp -- "$HANDOFF/page.html" "$PAGE"
+          cp -- "$HANDOFF/pr-body.md" "$RUNNER_TEMP/pr-body.md"
           python3 -s -E -B tools/stamp_card_ids.py --check
           changed="$(git diff --name-only HEAD; git ls-files --others)"
           if [ "$changed" != "$PAGE" ]; then
@@ -220,12 +380,21 @@ jobs:
             printf '%s\n' "$changed"
             exit 1
           fi
-          # `--numstat` prints "added<TAB>removed<TAB>path" for the file.
+          # `--numstat` prints "added<TAB>removed<TAB>path", with "-" in place
+          # of both numbers for a file git reads as binary.
           read -r added removed _ < <(git diff --numstat HEAD -- "$PAGE")
-          if [ "$added" -lt 2 ] || [ "$removed" -gt 1 ]; then
+          case "$added$removed" in
+            ''|*[!0-9]*)
+              echo "::error::git could not count the lines changed in $PAGE. No pull request will be opened."
+              exit 1
+              ;;
+          esac
+          if [ "$added" -lt 2 ] || [ "$added" -gt 40 ] || [ "$removed" -gt 1 ]; then
             echo "::error::$PAGE changed by +$added -$removed lines, which is not one card appended. No pull request will be opened."
             exit 1
           fi
+          python3 -s -E -B tools/resource_issue_to_card.py \
+            --check-title "$TITLE" --issue "$ISSUE" --pr-body "$RUNNER_TEMP/pr-body.md"
 
       # Count the pull requests this workflow has open, by their branch name,
       # from this repository only (a fork can name a branch anything). The
@@ -233,7 +402,7 @@ jobs:
       # blocked by itself.
       - name: Count the generated pull requests already open
         id: cap
-        if: steps.card.outputs.outcome == 'card'
+        if: needs.build-card.outputs.outcome == 'card'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ steps.issue.outputs.number }}
@@ -256,13 +425,11 @@ jobs:
       # the pull request can start the downstream checks (the built-in token
       # cannot start workflows on a pull request it opens).
       #
-      # DELIBERATELY AFTER EVERYTHING ABOVE. The csoh-ci App is on the Main
-      # ruleset's bypass list, so its token is not minted until the form has
-      # been parsed, the link fetched and the change confirmed to be one card
-      # on one page. A step added above this one must not be given a secret.
+      # AFTER EVERY CHECK ABOVE, AND ONLY WHEN THERE IS A PULL REQUEST TO
+      # OPEN. The csoh-ci App is on the Main ruleset's bypass list.
       - name: Mint installation token
         id: app-token
-        if: steps.card.outputs.outcome == 'card' && steps.cap.outputs.over == 'false'
+        if: needs.build-card.outputs.outcome == 'card' && steps.cap.outputs.over == 'false'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
         with:
           client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
@@ -277,42 +444,53 @@ jobs:
       # named for the issue. Running again for the same issue rebuilds that
       # branch and updates the same pull request.
       #
-      # The commit message is fixed text. The title and the body come from
-      # the tool, which puts nothing of the submitter's in them except the
-      # cleaned resource name, and refuses a CI-skip marker in either: a
-      # squash merge builds main's commit message from them, and a marker
-      # there would stop the deploy without any error.
+      # The commit message is fixed text. The title is the one checked above:
+      # a merge can copy it into main's commit message, where a CI-skip
+      # marker would stop the deploy without any error and an issue reference
+      # could close an issue nobody meant to close.
+      #
+      # The branch of a merged pull request is deleted by the repository's
+      # own setting. One closed without merging keeps its branch until a
+      # person deletes it (the closed pull request has a button for that) or
+      # this workflow is run again for the same issue and reuses it.
       - name: Create Pull Request
         id: cpr
-        if: steps.card.outputs.outcome == 'card' && steps.cap.outputs.over == 'false'
+        if: needs.build-card.outputs.outcome == 'card' && steps.cap.outputs.over == 'false'
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
           token: ${{ steps.app-token.outputs.token }}
           # Commit this path and no other. The step above already failed the
           # job if anything else changed; this holds even if that step is
           # edited away.
-          add-paths: ${{ steps.card.outputs.page }}
+          add-paths: ${{ needs.build-card.outputs.page }}
           commit-message: 'Add the resource suggested in issue #${{ steps.issue.outputs.number }}'
-          title: ${{ steps.card.outputs.title }}
+          # Without this the action names whoever started the run as the
+          # commit's author, which on an `issues` run is the submitter. The
+          # card was written by this workflow; the pull request body credits
+          # the person who suggested it.
+          author: 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
+          title: ${{ needs.build-card.outputs.title }}
           # `body-path:` reads the description from a file, so its Markdown
           # never has to be quoted into this YAML. It ends with "Closes #N",
           # which closes the issue when the pull request merges.
           body-path: ${{ runner.temp }}/pr-body.md
           branch: resource-suggestion/issue-${{ steps.issue.outputs.number }}
-          # Delete the branch once the pull request is merged or closed.
-          delete-branch: true
-          labels: content
+          labels: automated, content
       # There is deliberately no approval step and no auto-merge step here.
 
-      # Tell the submitter what happened. The text is fixed: either the pull
-      # request's address, or the sentence the tool wrote for the reason no
-      # card was built. Nothing the submitter typed is repeated back.
+      # Tell the submitter what happened. Every sentence is fixed text: the
+      # pull request's address, or the sentence the tool keeps for the reason
+      # no card was built, looked up here from the reason's code. Nothing the
+      # submitter typed, and no file from the first job, is posted.
       - name: Comment on the issue
-        if: steps.card.outputs.outcome == 'card' || steps.card.outputs.outcome == 'declined'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ steps.issue.outputs.number }}
-          OUTCOME: ${{ steps.card.outputs.outcome }}
+          OUTCOME: ${{ needs.build-card.outputs.outcome }}
+          CODE: ${{ needs.build-card.outputs.code }}
+          # For a declined form: the page that already lists the resource,
+          # when that is the reason. Empty for every other reason.
+          LISTED_ON: ${{ needs.build-card.outputs.page }}
           OVER: ${{ steps.cap.outputs.over }}
           PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
           # `created` for a new pull request, `updated` when a run by hand
@@ -321,23 +499,28 @@ jobs:
         run: |
           set -euo pipefail
           file="$RUNNER_TEMP/comment.md"
-          if [ "$OUTCOME" = "card" ]; then
-            if [ "$OVER" = "true" ]; then
-              printf '%s\n' \
-                "Thanks for the suggestion. It passed the automatic checks, but the limit on automatically opened pull requests has been reached, so none was opened for it yet." \
-                "" \
-                "A maintainer will read this issue and add the card." > "$file"
-            elif [ -n "$PR_URL" ] && [ "$PR_OPERATION" = "updated" ]; then
-              printf '%s\n' \
-                "The pull request for this suggestion was rebuilt on the current site: $PR_URL" > "$file"
-            elif [ -n "$PR_URL" ]; then
-              printf '%s\n' \
-                "Thanks for the suggestion. A pull request that adds this resource to the catalog is open: $PR_URL" \
-                "" \
-                "A maintainer will review it and may edit the wording before merging. This issue closes when it merges." > "$file"
-            else
-              echo "::error::A card was built but no pull request was opened or updated."
-              exit 1
+          if [ "$OUTCOME" = "declined" ]; then
+            # The tool refuses a code or a page it does not know.
+            args=(--decline-comment "$CODE")
+            if [ -n "$LISTED_ON" ]; then
+              args+=(--listed-on "$LISTED_ON")
             fi
+            python3 -s -E -B tools/resource_issue_to_card.py "${args[@]}" --comment "$file"
+          elif [ "$OVER" = "true" ]; then
+            printf '%s\n' \
+              "Thanks for the suggestion. It passed the automatic checks, but the limit on automatically opened pull requests has been reached, so none was opened for it yet." \
+              "" \
+              "A maintainer will read this issue and add the card." > "$file"
+          elif [ -n "$PR_URL" ] && [ "$PR_OPERATION" = "updated" ]; then
+            printf '%s\n' \
+              "The pull request for this suggestion was rebuilt on the current site: $PR_URL" > "$file"
+          elif [ -n "$PR_URL" ]; then
+            printf '%s\n' \
+              "Thanks for the suggestion. A pull request that adds this resource to the catalog is open: $PR_URL" \
+              "" \
+              "A maintainer will review it and may edit the wording before merging. This issue closes when it merges." > "$file"
+          else
+            echo "::error::A card was built but no pull request was opened or updated."
+            exit 1
           fi
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$file"
