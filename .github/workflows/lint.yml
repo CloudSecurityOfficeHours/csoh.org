@@ -295,7 +295,8 @@ jobs:
   # These tools read text nobody here wrote: news feeds, calendar entries,
   # meeting summaries and transcripts from Zoom, pull request titles and
   # diffs, issue form submissions, resources a model proposes, workflow run
-  # records, URLs, redirect answers, names typed at a prompt. Each has guards
+  # records, URLs, redirect answers, names typed at a prompt, and files that a
+  # job which read the web hands to a job that can push. Each has guards
   # against what such text can do, and a `--self-test` that feeds the guards
   # planted hostile input and benign controls. A guard that is deleted or
   # loosened keeps working on ordinary input, so the self-test is the only
@@ -313,7 +314,8 @@ jobs:
   # as a failed case and not as a request. The self-tests that need Pillow or
   # a browser (tools/generate_preview.py) are not here: site-update-deploy.yml
   # runs its `--self-test`, which needs Pillow, in a job that installs it, and
-  # `--self-test-browser` is run by hand. The gates in validate-html.yml run
+  # `--self-test-browser` is run by hand. Its `--self-test-take` needs neither,
+  # so it has a step of its own below. The gates in validate-html.yml run
   # their own self-tests beside the check they belong to.
   # ---------------------------------------------------------------------------
   self-tests:
@@ -340,6 +342,7 @@ jobs:
             tools/pr_files_to_diff.py \
             tools/add_meeting.py \
             tools/sync_calendar.py \
+            tools/check_pagespeed.py \
             update_news.py \
             tools/normalize_urls.py \
             tools/check_url_safety.py \
@@ -368,3 +371,9 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+
+      # The part of generate_preview.py that runs beside the key that pushes
+      # to main: what it accepts from the job that loaded the pages. These
+      # cases need no Pillow.
+      - name: Run the planted cases for taking previews
+        run: python3 -s -B tools/generate_preview.py --self-test-take

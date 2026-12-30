@@ -56,13 +56,15 @@ Usage
     python3 tools/sync_calendar.py --ics FILE      # render from a saved feed
     python3 tools/sync_calendar.py --now 2026-12-01T09:00:00-08:00   # render as of another instant
     python3 tools/sync_calendar.py --limit 6       # this many occurrences, for one run
-    python3 tools/sync_calendar.py --self-test     # prove the parser and scrubber
+    python3 tools/sync_calendar.py --take FILE     # take the cards from a page another job rendered
+    python3 tools/sync_calendar.py --self-test     # prove the parser, the scrubber and --take
 
 --check is not wired into CI on purpose, for the same reason as
 sync_next_session.py: the page goes stale every Friday on its own, with no
 commit to blame. Freshness comes from update-calendar.yml running this every
-6 hours and opening a PR when the output moved. When calendar.html is the only
-file in the PR, the workflow approves it and turns on auto-merge.
+6 hours and opening a PR when the output moved. The job that reads the feed
+hands its page to a second job, which runs --take, opens the PR, approves it
+and turns on auto-merge.
 
 --self-test runs in update-calendar.yml before every render, and in lint.yml.
 """
@@ -78,6 +80,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -818,6 +821,83 @@ def refuse_join_details(occs: list[Occurrence]) -> None:
         )
 
 
+# What render() writes, tag by tag. A page handed over by another job may use
+# these and nothing else.
+TAKE_TAGS = {
+    "div": {"class", "id", "data-no-preview", "aria-hidden"},
+    "h3": {"id"}, "time": {"datetime"}, "p": {"class"}, "strong": set(), "br": set(),
+    "a": {"href", "class", "target", "rel"}, "span": {"class"},
+}
+
+
+class _BlockCheck(HTMLParser):
+    """Collects what a block of cards holds beyond TAKE_TAGS."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.problems: list[str] = []
+        self.open: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in TAKE_TAGS:
+            self.problems.append("an element the renderer never writes")
+            return
+        for name, value in attrs:
+            if name not in TAKE_TAGS[tag]:
+                self.problems.append("an attribute the renderer never writes")
+            elif name == "href" and value != "sessions.html" and not is_web_url(value or ""):
+                self.problems.append("a link that is not a web address")
+        if tag != "br":
+            self.open.append(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.open or self.open.pop() != tag:
+            self.problems.append("tags that do not match up")
+
+    def handle_comment(self, data: str) -> None:
+        self.problems.append("a comment")
+
+    handle_decl = handle_pi = unknown_decl = handle_comment
+
+
+def block_problems(block: str) -> list[str]:
+    checker = _BlockCheck()
+    checker.feed(block)
+    if checker.rawdata or "<" in re.sub(r"</?[a-z][a-z0-9]*(?:\s[^<>]*)?>", "", block):
+        checker.problems.append("a tag that is cut short")
+    checker.close()
+    if checker.open:
+        checker.problems.append("tags that do not match up")
+    return sorted({*checker.problems, *leak_shapes(block)})
+
+
+def take(handed: Path, page_path: Path = PAGE) -> None:
+    """Take the cards from a calendar.html that another job rendered.
+
+    That job read the feed, so its page is judged as if a stranger wrote it:
+    it must match this checkout's page outside the markers, and between them
+    hold only the elements, attributes and links render() writes. The page is
+    merged with no person reading it. The message names the kind of problem and
+    never the text, because the job log is public."""
+    if handed.is_symlink() or not handed.is_file() or handed.stat().st_size > MAX_FEED_BYTES:
+        raise SystemExit("calendar: nothing written. There is no page of a sane size to take the cards from")
+    try:
+        text = handed.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        raise SystemExit("calendar: nothing written. The page handed over is not UTF-8 text") from None
+    original = page_path.read_bytes().decode("utf-8")
+    if text.count(START_MARK) != 1 or text.count(END_MARK) != 1:
+        raise SystemExit("calendar: nothing written. The page handed over does not hold each marker once")
+    block = text.split(START_MARK, 1)[1].split(END_MARK, 1)[0].strip("\n").removesuffix("\n" + " " * 16)
+    if stamp(original, block) != text:
+        raise SystemExit("calendar: nothing written. The page handed over differs outside the markers")
+    problems = block_problems(block)
+    if problems:
+        raise SystemExit("calendar: nothing written. The cards handed over hold " + "; ".join(problems))
+    page_path.write_bytes(text.encode("utf-8"))
+    print(f"  {page_path.name}: cards taken")
+
+
 def run(source: str, now: datetime, check: bool, page_path: Path = PAGE, limit: int = LIMIT) -> int:
     events, top = parse_calendar(fetch(source))
     occs = occurrences(events, top, now, limit=limit)
@@ -1099,6 +1179,48 @@ def self_test() -> int:
                   "a title that still looks like join details stops the run, named by date and kind only")
         check(page.read_text(encoding="utf-8") == before, "the stopped run wrote nothing")
 
+        # --take: a page rendered by another job, judged by the job that can push.
+        handed = Path(tmp) / "handed.html"
+        mine = page.read_text(encoding="utf-8")
+        cards_at = "<p>Hello</p>"
+
+        def takes(text: str | bytes) -> bool:
+            """True when it was taken. A refusal must leave the page alone."""
+            page.write_text(mine, encoding="utf-8")
+            handed.unlink(missing_ok=True)
+            handed.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+            try:
+                take(handed, page)
+            except SystemExit:
+                check(page.read_text(encoding="utf-8") == mine, "  and the refusal wrote nothing")
+                return False
+            return page.read_text(encoding="utf-8") == text
+
+        check(takes(stamp(mine, block)), "take: the fixture's cards are taken")
+        check(takes(stamp(mine, render([]))), "take: the empty-calendar message is taken")
+        check(takes(stamp(mine, cards_at)), "control: a plain paragraph is taken")
+        check(not takes(stamp(mine, block).replace("<main>", "<main><p>x</p>")), "take: an edit outside the markers is refused")
+        check(not takes(stamp(mine, block) + "\n" + END_MARK), "take: a second end marker is refused")
+        for bad in ("<script>alert(1)</script>", "<img src=x onerror=alert(1)>", '<p onclick="x()">a</p>',
+                    '<p style="color:red">a</p>', '<a href="javascript:alert(1)">a</a>',
+                    '<a href="//evil.example/">a</a>', '<a href="news.html">a</a>', "<iframe></iframe>",
+                    "<form action=x></form>", "<!-- hidden -->", "<p>a", "</section><p>a</p>", "<p>a</p><p",
+                    "<svg></svg>", "<![CDATA[x]]>", "<?php x ?>"):
+            check(not takes(stamp(mine, bad)), f"take: {bad} is refused")
+        check(not takes(stamp(mine, "<p>https://zoom.us/j/81234567890?pwd=x</p>")), "take: a join link is refused")
+        check(not takes(b"\xff\xfe"), "take: a file that is not UTF-8 is refused")
+        check(not takes("x" * (MAX_FEED_BYTES + 1)), "take: an oversized file is refused")
+        page.write_text(mine, encoding="utf-8")
+        handed.unlink()
+        handed.symlink_to(page)
+        for what in ("a symbolic link", "a missing file"):
+            try:
+                take(handed, page)
+                check(False, f"take: {what} is refused")
+            except SystemExit:
+                check(True, f"take: {what} is refused")
+            handed.unlink(missing_ok=True)
+
     print("self-test:", "FAILED" if failed else "all detectors fired")
     return 1 if failed else 0
 
@@ -1110,9 +1232,13 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=LIMIT, help=f"occurrences to render (default {LIMIT})")
     ap.add_argument("--check", action="store_true", help="report whether calendar.html is stale; exit 1 if so, write nothing")
     ap.add_argument("--self-test", action="store_true", help="plant known cases and confirm each is handled")
+    ap.add_argument("--take", type=Path, metavar="FILE", help="take the cards from a calendar.html another job rendered, after checking them")
     args = ap.parse_args()
     if args.self_test:
         return self_test()
+    if args.take:
+        take(args.take)
+        return 0
     now = datetime.fromisoformat(args.now) if args.now else datetime.now(SITE_TZ)
     if now.tzinfo is None:
         now = now.replace(tzinfo=SITE_TZ)

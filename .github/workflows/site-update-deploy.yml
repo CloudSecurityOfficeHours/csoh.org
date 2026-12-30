@@ -7,8 +7,8 @@
 # and commits each one's output back to main if anything changed:
 #
 #   1. SRI hashes + ?v= cache-bust keys        (update_sri.py)
-#   2. URL safety scan, which stops the job    (check_all_site_urls.py)
-#      if it finds anything unsafe
+#   2. URL safety scan, which stops all but    (check_all_site_urls.py)
+#      item 1 if it finds anything unsafe
 #   3. URL normalization                       (normalize_urls.py)
 #   4. presentations VideoObject schema        (update_presentations_schema.py)
 #   5. recap recording links + video schema    (sync_recap_videos.py)
@@ -19,6 +19,17 @@
 #  10. preview images for new resource cards   (generate_preview.py), then
 #                                               image optimization, WebP
 #                                               siblings, and a mapping sync
+#
+# Items 2, 3 and 10 deal with text and pages that strangers control: they
+# follow the links in the site's pages and load the sites behind new cards. The
+# csoh-ci App key, which can push to main past the ruleset, must never be on
+# the machine that does that. So the work is split into jobs, each on its own
+# machine:
+#
+#   check-links          the scan, and following redirects. No secret.
+#   capture-previews     loading pages and decoding images. No secret.
+#   commit-housekeeping  holds the key. Reads what the other two hand over as
+#                        data it has to check, and makes every commit.
 #
 # (SRI is Subresource Integrity: the hash a page states for each script and
 # stylesheet it loads. The comment on step 1 below explains it.)
@@ -120,8 +131,9 @@ on:
 # from least-privilege and granting only what's needed is the safe default.
 # Read-only on the auto-injected GITHUB_TOKEN. Every step that pushes
 # commits (SRI, sitemap, previews, etc.) uses an installation token minted
-# from the csoh-ci GitHub App (see the "Mint installation token" step). The
-# default token only needs to clone the repo.
+# from the csoh-ci GitHub App (see the "Mint installation token" step), and
+# all of them are in the one job that mints it. The default token only needs
+# to clone the repo.
 # (`contents: read` = may read repo files; it cannot write/push.)
 permissions:
   # `contents: read` lets the run read repo files (needed to check them out)
@@ -161,154 +173,60 @@ concurrency:
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
-# Two jobs. The first mints an App token, checks out, then runs each
-# housekeeping script and commits-and-pushes only what changed. The second
-# starts deploy.yml when the first has pushed new preview images.
+# Four jobs. Two read the outside world and hold no key; the third checks what
+# they produced, runs each housekeeping script and commits-and-pushes only
+# what changed. The fourth starts deploy.yml when new preview images were
+# pushed.
 # -----------------------------------------------------------------------------
 # `jobs:` holds one or more jobs. A "job" is an independent unit of work that
 # runs on its own fresh virtual machine. Jobs run in parallel unless one
-# declares that it `needs:` another, as the second job here does. Steps in a
+# declares that it `needs:` another, as three of the jobs here do. Steps in a
 # job share the same filesystem and run in order; a failed step fails the
 # whole job unless it is guarded (e.g. `if: always()`).
 jobs:
-  # `update-sri-and-previews` is the job's id (our name for it). Everything
-  # indented under it belongs to this one job.
-  update-sri-and-previews:
-    # Pinned because the pinned Playwright (1.59.0, installed below) cannot
-    # install Chromium on newer Ubuntu images. Lift the pin when Playwright is
-    # bumped to a release that supports the newer image (1.61 and later list
-    # Ubuntu 26.04).
-    runs-on: ubuntu-24.04
-    # Hard cap on the whole job. This job does the same redirect-resolving URL
-    # scan that check-url-safety.yml and normalize-urls.yml cap at 15 minutes,
-    # plus Playwright screenshots. Without a cap, a single hung HTTP request
-    # would keep the run, and the `deploy-pipeline` lock it holds, alive for
-    # GitHub's 6-hour default unless a newer push cancelled it first. 60
-    # minutes is generous headroom for the slowest legitimate run (a full
-    # cache-expired URL re-resolve plus a large preview batch) while still
-    # bounding the lock.
-    timeout-minutes: 60
-    # A job's `outputs:` are how a LATER job reads a value from this one.
-    # `redeploy-for-previews` (at the bottom) reads this to decide whether to
-    # run at all.
-    outputs:
-      previews_pushed: ${{ steps.commit_previews.outputs.pushed }}
+  # ---------------------------------------------------------------------------
+  # JOB 1 - check-links
+  # Scans every URL and follows the ones not resolved before. Names no secret,
+  # saves no credential, and cannot push. A runner holds every secret its job
+  # names for the whole job, whatever step uses it, so keep the App key out of
+  # this job and the next.
+  # ---------------------------------------------------------------------------
+  check-links:
+    runs-on: ubuntu-latest
+    # Hard cap on the job. It does the same redirect-resolving URL scan that
+    # check-url-safety.yml and normalize-urls.yml cap at 15 minutes. Without a
+    # cap, a single hung HTTP request would keep the run, and the
+    # `deploy-pipeline` lock it holds, alive for GitHub's 6-hour default
+    # unless a newer push cancelled it first. 30 minutes leaves room for a
+    # full re-resolve when the cache has expired.
+    timeout-minutes: 30
     # `steps:` is the ordered list of actions/commands the job runs, top to
-    # bottom, on that VM. Each `- name:` below is one step.
+    # bottom, on that VM. Each `- name:` below is one step. A step either
+    # `uses:` a prebuilt, shareable action or `run:`s raw shell commands.
     steps:
-      # This is the first step. Two ways a step can do work: `uses:` runs a
-      # prebuilt, shareable action (someone else's packaged code), while
-      # `run:` (seen later) executes raw shell commands. This step `uses:` an
-      # action. `id:` gives the step a handle so later steps can read its
-      # outputs (e.g. `steps.app-token.outputs.token`).
-      # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
-      # App. The housekeeping steps below push commits straight to main, and
-      # the auto-injected GITHUB_TOKEN cannot do that: this workflow gives it
-      # read access only (§2), and the ruleset that protects main rejects
-      # direct pushes. The App is on that ruleset's bypass list, so a push
-      # made with its token is accepted.
-      - name: Mint installation token
-        id: app-token
-        # The text after `@` pins the action to one exact Git commit (a SHA),
-        # not a movable tag like `v3`. Pinning by SHA means a compromised
-        # upstream tag can't silently swap in malicious code on our next run;
-        # the `# vX.Y.Z` comment just records which release that SHA is.
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
-        # `with:` passes inputs to the action above (like function arguments).
-        with:
-          # `${{ ... }}` is a GitHub Actions expression, evaluated before the
-          # step runs. `secrets.NAME` reads an encrypted repo secret (stored
-          # in Settings, never printed in logs) - here the App's credentials.
-          # `client-id` (the Iv23.* string from the App's settings page) -
-          # the older `app-id` (numeric App ID) was deprecated in v3.x.
-          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
-          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
-          # Ask for less than the App holds. Naming any `permission-*` input
-          # limits the token to the ones named: this job only pushes its own
-          # commits to main. Without the Workflows permission the token cannot
-          # carry a change to a file under .github/workflows/, so GitHub
-          # refuses a push that would.
-          permission-contents: write
-
       # The VM starts empty, so the first thing almost every workflow does is
       # `actions/checkout` to clone this repo's code onto the machine.
-      # App-authenticated full clone. fetch-depth: 0 = no shallow clone, so
-      # the `git pull --rebase` fallback in the push-retry steps below has
-      # real history to replay our commit onto.
+      # The text after `@` pins the action to one exact Git commit (a SHA),
+      # not a movable tag like `v7`. Pinning by SHA means a compromised
+      # upstream tag can't silently swap in malicious code on our next run;
+      # the `# vX.Y.Z` comment just records which release that SHA is.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        # `with:` passes inputs to the action above (like function arguments).
         with:
-          # Reuse the App token from the previous step (via its `id`) as the
-          # clone credential. checkout saves it, so later `git push` commands
-          # in `run:` steps authenticate as the App without re-supplying it.
-          token: ${{ steps.app-token.outputs.token }}
-          fetch-depth: 0
+          # Do not leave the job's token in .git/config, where anything
+          # running on this machine could read it.
+          persist-credentials: false
 
-      # The fresh VM has no project tooling pre-configured, so we install what
-      # the scripts need. Install Python - most of the housekeeping scripts
-      # are Python. Pin to a release with a Pillow wheel; the latest Python can
-      # be newer than the pinned Pillow release supports.
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.14'
 
-      # `run: |` - the `|` is YAML for "a multi-line block"; every indented
-      # line below is one shell command, run in order in the same shell.
-      # Install Playwright + Pillow (used by generate_preview.py to capture
-      # and resize screenshots) plus a headless Chromium binary.
-      # Pinned versions: bump deliberately when needed rather than picking
-      # up whatever PyPI happens to ship today (supply-chain reproducibility).
-      - name: Install dependencies
-        run: |
-          pip install 'playwright==1.59.0' 'Pillow==12.2.0'
-          playwright install chromium
-
-      # SRI = Subresource Integrity. Each <script> and <link rel="stylesheet">
-      # tag carries a sha384 hash of the file it loads; browsers refuse to
-      # use the file if the hash mismatches, so a page whose hash is behind
-      # its stylesheet renders unstyled. update_sri.py recomputes the hash,
-      # and the ?v= cache-busting key, of every asset in its ASSETS list and
-      # stamps both into every page. deploy.yml runs the same script in its
-      # own build, so the published pages are correct with or without this
-      # step; this step keeps the pages committed in the repo in step with
-      # the assets, which is what a local preview of the checkout loads.
-      # This step sets the pattern most steps below reuse: run a Python script
-      # that rewrites files, then commit & push ONLY if something actually
-      # changed. Read the inline comments here once and the later steps will
-      # look familiar.
-      - name: Update SRI hashes in HTML files (MUST RUN BEFORE DEPLOY)
-        id: sri
-        run: |
-          python3 update_sri.py
-          # `git diff --quiet` exits 0 if there's nothing changed, 1 if there is.
-          if git diff --quiet; then
-            # Set a step output so later steps can ask "did SRI change?"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No SRI changes to commit"
-          else
-            # Configure git as the bot identity, then commit & push.
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            # The quotes hand `*.html` to git unexpanded. Git matches it in
-            # every directory, so this stages the pages in the subfolders too,
-            # and nothing that is not HTML.
-            git add '*.html'
-            # The CI-skip marker in this commit message tells GitHub Actions
-            # not to start any workflow for this push. Without it the push
-            # would start this workflow again, and a second deploy.
-            git commit -m "chore: update SRI hashes for CSS/JS files [skip ci]"
-            # If the push fails because something else pushed to main first,
-            # pull with rebase and retry. See file header for context.
-            git push || (git pull --rebase origin main && git push)
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "SRI changes committed"
-          fi
-
       # Scan every URL in our HTML with the same static checks the per-PR
-      # workflow runs. A failure here stops the rest of THIS job, so no URL is
-      # normalized and no preview is captured from a page that failed the
-      # scan. It does not stop the site from publishing: deploy.yml starts
+      # workflow runs. A failure here fails this job, so no URL is normalized
+      # and no preview is captured from a page that failed the scan. It does
+      # not stop the site from publishing: deploy.yml starts
       # from the same push and does not wait for this workflow.
       # How the stop works: by default, if any command in a step exits with
       # a nonzero code the whole step fails and the rest of the job is
@@ -359,12 +277,11 @@ jobs:
           # If the file is missing, just warn instead of failing the step.
           if-no-files-found: warn
 
-      # Strip tracking params and resolve redirects on every URL in the pages
-      # at the repository root (the tool does not read subdirectories). Same script
-      # as the monthly normalize-urls workflow, which opens a PR; this step
-      # commits its changes straight to main.
-      - name: Normalize URLs (strip tracking params, resolve redirects)
-        id: normalize
+      # Follow every link not resolved before and record where it leads. The
+      # pages rewritten here are thrown away with this machine. What crosses
+      # to the other jobs is the cache: a JSON map from each URL to its
+      # destination. They rewrite their own copies of the pages from it.
+      - name: Resolve redirects
         run: |
           # `tee` writes output to a file AND prints it. PIPESTATUS[0] is
           # the exit code of the FIRST command in the pipe (Python), not tee.
@@ -378,11 +295,11 @@ jobs:
             --cache tools/url_resolution_cache.json 2>&1 | tee normalize-output.txt
           NORM_EXIT=${PIPESTATUS[0]}
           # Exit code 2 from normalize_urls.py = a redirect went to an
-          # unsafe destination. Fail the step, which stops the rest of this
-          # job. It does not hold back a deploy: deploy.yml starts from the
-          # same push and does not wait for this workflow.
+          # unsafe destination. Fail the job, which stops the steps that
+          # depend on it. It does not hold back a deploy: deploy.yml starts
+          # from the same push and does not wait for this workflow.
           if [ "$NORM_EXIT" -eq 2 ]; then
-            echo "::error::Normalization detected redirects to unsafe destinations - blocking deploy"
+            echo "::error::Normalization detected redirects to unsafe destinations"
             exit 1
           fi
           # With --apply the tool exits 0 or 2, so any other code means it
@@ -391,17 +308,358 @@ jobs:
           if [ "$NORM_EXIT" -ne 0 ]; then
             echo "::warning::URL normalization exited with code $NORM_EXIT - some redirects may not have been resolved"
           fi
-          # Stage normalized HTML plus the refreshed resolution cache. Scope
-          # the staging to these paths only - other steps (URL safety) may
-          # leave report files modified, and we don't want to commit those.
+
+      # An artifact is also how one job hands a file to another. The file is
+      # named, not found with a pattern, so nothing else can cross.
+      - name: Hand over where the links lead
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: url-resolutions
+          path: tools/url_resolution_cache.json
+          if-no-files-found: error
+          # Only the later jobs of this run read it.
+          retention-days: 1
+          # Lets "Re-run all jobs" replace the file from the first attempt.
+          overwrite: true
+
+  # ---------------------------------------------------------------------------
+  # JOB 2 - capture-previews
+  # Loads the pages behind new resource cards in a browser, and decodes the
+  # images they offer. Names no secret, saves no credential, cannot push.
+  # ---------------------------------------------------------------------------
+  capture-previews:
+    # `needs:` waits for `check-links` and skips this job when it failed, so
+    # no page is loaded when a URL failed the safety scan.
+    needs: check-links
+    # Pinned because the pinned Playwright (1.59.0, installed below) cannot
+    # install Chromium on newer Ubuntu images. Lift the pin when Playwright is
+    # bumped to a release that supports the newer image (1.61 and later list
+    # Ubuntu 26.04).
+    runs-on: ubuntu-24.04
+    # Room for a large batch of screenshots, while still bounding the lock.
+    timeout-minutes: 45
+    # What the commit job may read from this one: true or false.
+    outputs:
+      captured: ${{ steps.collect.outputs.captured }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pin to a release with a Pillow wheel; the latest Python can be newer
+      # than the pinned Pillow release supports.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Fetch where the links lead
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: url-resolutions
+          # `runner.temp` is a scratch folder GitHub empties for every job.
+          path: ${{ runner.temp }}/links
+
+      # A preview's file name follows from its card's URL. The commit job looks
+      # for the names of the normalized URLs, so normalize here first. Nothing
+      # is requested: every answer comes from the file.
+      - name: Normalize URLs from the first job's answers
+        env:
+          LINKS: ${{ runner.temp }}/links
+        run: |
+          python3 tools/normalize_urls.py --apply \
+            --resolutions "$LINKS/url_resolution_cache.json" \
+            --cache tools/url_resolution_cache.json
+
+      # Pillow decodes and writes images. Pinned: bump deliberately rather
+      # than picking up whatever PyPI happens to ship today (supply-chain
+      # reproducibility).
+      - name: Install Pillow
+        run: pip install 'Pillow==12.2.0'
+
+      # Look for resource cards on the site that don't yet have a preview
+      # screenshot. Sets a step output so the next two steps know whether
+      # to actually generate them.
+      - name: Check for missing previews
+        id: check_previews
+        run: |
+          # --check exits 0 whether or not previews are missing, so the report
+          # text is the signal for that. A non-zero exit means the script
+          # crashed, and it fails this step: a report cut short by a crash has
+          # no "Found" line and would otherwise read as "nothing is missing".
+          # The empty-report test below covers a run that printed nothing.
+          python3 tools/generate_preview.py --check > preview-check.txt
+          if [ ! -s preview-check.txt ]; then
+            echo "::error::generate_preview.py --check printed nothing; it did not run to completion."
+            exit 1
+          fi
+          if grep -q "Found.*resources without previews" preview-check.txt; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+            echo "Found resources without previews"
+          else
+            echo "missing=false" >> "$GITHUB_OUTPUT"
+            echo "All resources have previews"
+          fi
+          cat preview-check.txt
+
+      # This `if:` reads the output the previous step published
+      # (steps.check_previews.outputs.missing) and runs only when it equals the
+      # string 'true'. Note the quotes: step outputs are always text, so we
+      # compare against the string 'true', not a YAML boolean. If it's 'false'
+      # this step (and the next one) are skipped, saving time.
+      # Capture a preview for every URL that's missing one: the page's own
+      # og:image social card when it has one, otherwise a headless-Chromium
+      # screenshot, and a placeholder image when every capture fails. Runs
+      # only if the previous step found something missing.
+      #
+      # The pages behind those URLs are chosen by whoever added the card, so
+      # the script limits what a capture may touch (public web addresses only,
+      # bounded known image formats). `--self-test` feeds those limits planted
+      # cases first; if one fails, no page is loaded.
+      - name: Generate missing previews
+        if: steps.check_previews.outputs.missing == 'true'
+        run: |
+          python3 tools/generate_preview.py --self-test
+          python3 tools/generate_preview.py --batch-auto
+
+      # Squeeze ONLY the JPGs the generate step just produced (strip metadata,
+      # recompress at quality 85). jpegoptim is idempotent, so re-running it on
+      # the hundreds of already-optimized previews is wasted CI time. New
+      # previews show up as untracked files; a regenerated one shows as
+      # modified. Nothing else writes to
+      # img/previews before this step, so git status is an exact list of what
+      # the generate step touched.
+      - name: Optimize images
+        if: steps.check_previews.outputs.missing == 'true'
+        run: |
+          # The Ubuntu VM lets us install system packages on the fly.
+          # `apt-get update` refreshes the package lists; `install -y` then
+          # installs jpegoptim, answering "yes" to any prompt automatically.
+          sudo apt-get update
+          sudo apt-get install -y jpegoptim
+          # Collect new (untracked) + modified preview JPGs. `git diff` never
+          # lists untracked files, so `ls-files --others` is the other half.
+          { git ls-files --others --exclude-standard -- 'img/previews/*.jpg'
+            git diff --name-only -- 'img/previews/*.jpg'
+          } | sort -u > new-previews.txt
+          if [ -s new-previews.txt ]; then
+            echo "Optimizing $(wc -l < new-previews.txt) new/changed preview(s):"
+            cat new-previews.txt
+            # `-r` skips running jpegoptim at all if the list is empty;
+            # `-d '\n'` splits on newlines so paths with spaces stay intact.
+            xargs -r -d '\n' jpegoptim --strip-all --max=85 < new-previews.txt
+          else
+            echo "No new or changed previews to optimize."
+          fi
+          rm -f new-previews.txt
+
+      # Give every new preview JPG a WebP sibling BEFORE the HTML sync below.
+      # Cards are served as <picture><source type="image/webp">, and a
+      # WebP-capable browser does not fall back to the <img> when the srcset
+      # 404s - so a JPG without a WebP sibling means --fix-html has to unwrap
+      # the <picture> and we lose WebP delivery for that card. Idempotent:
+      # skips previews whose .webp is already up to date.
+      - name: Generate WebP siblings for previews
+        run: |
+          python3 tools/generate_webp.py img/previews
+
+      # Copy what was made into one folder. Three kinds of file go in: each new
+      # or changed preview JPG with its WebP, a WebP written for a JPG that had
+      # none, and an empty marker for each capture that is only a placeholder.
+      # The mapping is left out on purpose: the commit job writes its own.
+      - name: Collect the new previews
+        id: collect
+        env:
+          OUT: ${{ runner.temp }}/previews
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          { git ls-files --others --exclude-standard -- 'img/previews/*.jpg'
+            git diff --name-only -- 'img/previews/*.jpg'
+          } | sort -u | while IFS= read -r jpg; do
+            cp -- "$jpg" "$OUT/"
+            webp="${jpg%.jpg}.webp"
+            if [ -f "$webp" ]; then cp -- "$webp" "$OUT/"; fi
+            marker="img/previews/.placeholders/${jpg##*/}.placeholder"
+            if [ -f "$marker" ]; then cp -- "$marker" "$OUT/"; fi
+          done
+          git ls-files --others --exclude-standard -- 'img/previews/*.webp' |
+            while IFS= read -r webp; do cp -- "$webp" "$OUT/"; done
+          if [ -n "$(ls -A "$OUT")" ]; then
+            echo "captured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "captured=false" >> "$GITHUB_OUTPUT"
+            echo "No new previews to hand over."
+          fi
+
+      - name: Hand over the previews
+        if: steps.collect.outputs.captured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: captured-previews
+          path: ${{ runner.temp }}/previews
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # ---------------------------------------------------------------------------
+  # JOB 3 - commit-housekeeping
+  # Holds the App key and pushes to main. It makes no request to any site the
+  # pages link to, opens no browser and decodes no image, so it installs
+  # nothing. What the first two jobs produced is untrusted here: each piece is
+  # checked by the tool that takes it, and every file name and every page
+  # change is worked out on this machine.
+  # ---------------------------------------------------------------------------
+  commit-housekeeping:
+    needs: [check-links, capture-previews]
+    # Runs even when a job above failed, because the SRI commit does not
+    # depend on them. Two steps below stop this job at the point where it
+    # would need what the failed job did not deliver. `!cancelled()` and not
+    # `always()`: a run replaced by a newer push must not start this job.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A job's `outputs:` are how a LATER job reads a value from this one.
+    # `redeploy-for-previews` (at the bottom) reads this to decide whether to
+    # run at all.
+    outputs:
+      previews_pushed: ${{ steps.commit_previews.outputs.pushed }}
+    steps:
+      # `id:` gives the step a handle so later steps can read its outputs
+      # (e.g. `steps.app-token.outputs.token`).
+      # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
+      # App. The housekeeping steps below push commits straight to main, and
+      # the auto-injected GITHUB_TOKEN cannot do that: this workflow gives it
+      # read access only (§2), and the ruleset that protects main rejects
+      # direct pushes. The App is on that ruleset's bypass list, so a push
+      # made with its token is accepted.
+      - name: Mint installation token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          # `${{ ... }}` is a GitHub Actions expression, evaluated before the
+          # step runs. `secrets.NAME` reads an encrypted repo secret (stored
+          # in Settings, never printed in logs) - here the App's credentials.
+          # `client-id` (the Iv23.* string from the App's settings page) -
+          # the older `app-id` (numeric App ID) was deprecated in v3.x.
+          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
+          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
+          # Ask for less than the App holds. Naming any `permission-*` input
+          # limits the token to the ones named: this job only pushes its own
+          # commits to main. Without the Workflows permission the token cannot
+          # carry a change to a file under .github/workflows/, so GitHub
+          # refuses a push that would.
+          permission-contents: write
+
+      # App-authenticated full clone. fetch-depth: 0 = no shallow clone, so
+      # the `git pull --rebase` fallback in the push-retry steps below has
+      # real history to replay our commit onto.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Reuse the App token from the previous step (via its `id`) as the
+          # clone credential. checkout saves it, so later `git push` commands
+          # in `run:` steps authenticate as the App without re-supplying it.
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+
+      # Every script this job runs uses the standard library only. There is no
+      # `pip install` here, and there should not be one: whatever it installed
+      # would run beside the App key.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+
+      # SRI = Subresource Integrity. Each <script> and <link rel="stylesheet">
+      # tag carries a sha384 hash of the file it loads; browsers refuse to
+      # use the file if the hash mismatches, so a page whose hash is behind
+      # its stylesheet renders unstyled. update_sri.py recomputes the hash,
+      # and the ?v= cache-busting key, of every asset in its ASSETS list and
+      # stamps both into every page. deploy.yml runs the same script in its
+      # own build, so the published pages are correct with or without this
+      # step; this step keeps the pages committed in the repo in step with
+      # the assets, which is what a local preview of the checkout loads.
+      # This step sets the pattern most steps below reuse: run a Python script
+      # that rewrites files, then commit & push ONLY if something actually
+      # changed. Read the inline comments here once and the later steps will
+      # look familiar.
+      - name: Update SRI hashes in HTML files (MUST RUN BEFORE DEPLOY)
+        id: sri
+        run: |
+          python3 update_sri.py
+          # `git diff --quiet` exits 0 if there's nothing changed, 1 if there is.
+          if git diff --quiet; then
+            # Set a step output so later steps can ask "did SRI change?"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No SRI changes to commit"
+          else
+            # Configure git as the bot identity, then commit & push.
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            # The quotes hand `*.html` to git unexpanded. Git matches it in
+            # every directory, so this stages the pages in the subfolders too,
+            # and nothing that is not HTML.
+            git add '*.html'
+            # The CI-skip marker in this commit message tells GitHub Actions
+            # not to start any workflow for this push. Without it the push
+            # would start this workflow again, and a second deploy.
+            git commit -m "chore: update SRI hashes for CSS/JS files [skip ci]"
+            # If the push fails because something else pushed to main first,
+            # pull with rebase and retry. See file header for context.
+            git push || (git pull --rebase origin main && git push)
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "SRI changes committed"
+          fi
+
+      # The rest of this job starts from the links the first job checked. When
+      # that job failed, stop here, with a red run.
+      - name: Stop if the links were not checked
+        env:
+          LINKS_RESULT: ${{ needs.check-links.result }}
+        run: |
+          if [ "$LINKS_RESULT" != "success" ]; then
+            echo "::error::The check-links job did not succeed, so nothing after the SRI commit runs. See that job."
+            exit 1
+          fi
+
+      # Into the runner's temp folder, OUTSIDE the checkout.
+      - name: Fetch where the links lead
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: url-resolutions
+          path: ${{ runner.temp }}/links
+
+      # Strip tracking params and resolve redirects on every URL in the pages
+      # at the repository root (the tool does not read subdirectories). Same script
+      # as the monthly normalize-urls workflow, which opens a PR; this step
+      # commits its changes straight to main.
+      #
+      # THIS STEP IS THE BOUNDARY WITH THE FIRST JOB. `--resolutions` takes
+      # every answer from the file and makes no request. The tool rebuilds the
+      # file field by field, refuses one that is not the shape it writes, and
+      # runs its safety checks on each destination again. So the first job can
+      # say where a link on a root page leads, and nothing more: it cannot add
+      # markup, touch another file, or change a URL that is not in a page.
+      # That much is not reviewed by a person before it reaches main.
+      - name: Normalize URLs (strip tracking params, resolve redirects)
+        id: normalize
+        env:
+          LINKS: ${{ runner.temp }}/links
+        run: |
+          # Any nonzero exit fails the step: 2 is an unsafe destination, 3 a
+          # file that was refused. Neither leaves anything worth committing.
+          python3 tools/normalize_urls.py --apply \
+            --resolutions "$LINKS/url_resolution_cache.json" \
+            --cache tools/url_resolution_cache.json
+          # Stage normalized HTML plus the refreshed resolution cache.
           # The cache changes whenever a new URL is resolved, even when no HTML
           # changed, so we commit on either. `git diff --cached --quiet` then
           # tells us whether anything is actually staged (avoids an empty
           # commit failing under `bash -e`).
           git add '*.html'
-          if [ -f tools/url_resolution_cache.json ]; then
-            git add tools/url_resolution_cache.json
-          fi
+          git add tools/url_resolution_cache.json
           if git diff --cached --quiet; then
             echo "No URL or cache changes"
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -553,91 +811,40 @@ jobs:
         run: |
           python3 tools/check_news_banners.py
 
-      # Look for resource cards on the site that don't yet have a preview
-      # screenshot. Sets a step output so the next two steps know whether
-      # to actually generate them.
-      - name: Check for missing previews
-        id: check_previews
+      # The commits above do not need the captures, so they are made first.
+      - name: Stop if the previews were not captured
+        env:
+          CAPTURE_RESULT: ${{ needs.capture-previews.result }}
         run: |
-          # --check exits 0 whether or not previews are missing, so the report
-          # text is the signal for that. A non-zero exit means the script
-          # crashed, and it fails this step: a report cut short by a crash has
-          # no "Found" line and would otherwise read as "nothing is missing".
-          # The empty-report test below covers a run that printed nothing.
-          python3 tools/generate_preview.py --check > preview-check.txt
-          if [ ! -s preview-check.txt ]; then
-            echo "::error::generate_preview.py --check printed nothing; it did not run to completion."
+          if [ "$CAPTURE_RESULT" != "success" ]; then
+            echo "::error::The capture-previews job did not succeed, so no preview is committed. See that job."
             exit 1
           fi
-          if grep -q "Found.*resources without previews" preview-check.txt; then
-            echo "missing=true" >> "$GITHUB_OUTPUT"
-            echo "Found resources without previews"
-          else
-            echo "missing=false" >> "$GITHUB_OUTPUT"
-            echo "All resources have previews"
-          fi
-          cat preview-check.txt
 
-      # This `if:` reads the output the previous step published
-      # (steps.check_previews.outputs.missing) and runs only when it equals the
-      # string 'true'. Note the quotes: step outputs are always text, so we
-      # compare against the string 'true', not a YAML boolean. If it's 'false'
-      # this step (and the next one) are skipped, saving time.
-      # Capture a preview for every URL that's missing one: the page's own
-      # og:image social card when it has one, otherwise a headless-Chromium
-      # screenshot, and a placeholder image when every capture fails. Runs
-      # only if the previous step found something missing.
+      - name: Fetch the previews
+        if: needs.capture-previews.outputs.captured == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: captured-previews
+          path: ${{ runner.temp }}/previews
+
+      # THIS STEP IS THE BOUNDARY WITH THE SECOND JOB. --take works out which
+      # cards have no preview, and what each one's file is called, from the
+      # pages on this machine. It then reads those names from the folder and
+      # no others, refuses anything that is not a small JPEG or WebP, and
+      # writes preview-mapping.json itself. It checks the first bytes of an
+      # image and never decodes one. Its planted cases run first.
       #
-      # The pages behind those URLs are chosen by whoever added the card, so
-      # the script limits what a capture may touch (public web addresses only,
-      # bounded known image formats). `--self-test` feeds those limits planted
-      # cases first; if one fails, no page is loaded.
-      - name: Generate missing previews
-        if: steps.check_previews.outputs.missing == 'true'
+      # It runs with an empty folder too: a card whose image is already in the
+      # repository then gains its mapping.
+      - name: Take the previews that cards are waiting for
+        env:
+          PREVIEWS: ${{ runner.temp }}/previews
         run: |
-          python3 tools/generate_preview.py --self-test
-          python3 tools/generate_preview.py --batch-auto
-
-      # Squeeze ONLY the JPGs the generate step just produced (strip metadata,
-      # recompress at quality 85). jpegoptim is idempotent, so re-running it on
-      # the hundreds of already-optimized previews is wasted CI time. New
-      # previews show up as untracked files; a regenerated one shows as
-      # modified. Nothing else writes to
-      # img/previews before this step, so git status is an exact list of what
-      # the generate step touched.
-      - name: Optimize images
-        if: steps.check_previews.outputs.missing == 'true'
-        run: |
-          # The Ubuntu VM lets us install system packages on the fly.
-          # `apt-get update` refreshes the package lists; `install -y` then
-          # installs jpegoptim, answering "yes" to any prompt automatically.
-          sudo apt-get update
-          sudo apt-get install -y jpegoptim
-          # Collect new (untracked) + modified preview JPGs. `git diff` never
-          # lists untracked files, so `ls-files --others` is the other half.
-          { git ls-files --others --exclude-standard -- 'img/previews/*.jpg'
-            git diff --name-only -- 'img/previews/*.jpg'
-          } | sort -u > new-previews.txt
-          if [ -s new-previews.txt ]; then
-            echo "Optimizing $(wc -l < new-previews.txt) new/changed preview(s):"
-            cat new-previews.txt
-            # `-r` skips running jpegoptim at all if the list is empty;
-            # `-d '\n'` splits on newlines so paths with spaces stay intact.
-            xargs -r -d '\n' jpegoptim --strip-all --max=85 < new-previews.txt
-          else
-            echo "No new or changed previews to optimize."
-          fi
-          rm -f new-previews.txt
-
-      # Give every new preview JPG a WebP sibling BEFORE the HTML sync below.
-      # Cards are served as <picture><source type="image/webp">, and a
-      # WebP-capable browser does not fall back to the <img> when the srcset
-      # 404s - so a JPG without a WebP sibling means --fix-html has to unwrap
-      # the <picture> and we lose WebP delivery for that card. Idempotent:
-      # skips previews whose .webp is already up to date.
-      - name: Generate WebP siblings for previews
-        run: |
-          python3 tools/generate_webp.py img/previews
+          set -euo pipefail
+          mkdir -p "$PREVIEWS"
+          python3 tools/generate_preview.py --self-test-take
+          python3 tools/generate_preview.py --take "$PREVIEWS"
 
       # Always sync HTML <img src> paths to preview-mapping.json, even
       # when no new previews were generated this run - contributors
@@ -707,8 +914,8 @@ jobs:
   # soon as the previews are on main.
   #
   # It is a separate job so that `actions: write` (permission to start a
-  # workflow) belongs to one API call, not to the job above, which loads
-  # untrusted web pages in a browser.
+  # workflow) belongs to one API call, not to a job that runs scripts over
+  # the site's content.
   #
   # It cannot loop: deploy.yml never pushes, so it never triggers this
   # workflow. If the content push's deploy is still running, the dispatched
@@ -717,8 +924,8 @@ jobs:
   redeploy-for-previews:
     # `needs:` waits for that job to finish successfully; `if:` then reads the
     # output it published.
-    needs: update-sri-and-previews
-    if: needs.update-sri-and-previews.outputs.previews_pushed == 'true'
+    needs: commit-housekeeping
+    if: needs.commit-housekeeping.outputs.previews_pushed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Job-level `permissions:` REPLACE the workflow-level block for this job,

@@ -567,6 +567,12 @@ def chatter_findings(markdown: str) -> list[str]:
     return [label for label, rx in CHATTER_RULES if rx.search(body)]
 
 
+def review_note(date: str, chatter: list[str]) -> str:
+    """One flagged recap, as --review-notes writes it. `rebuild_recaps.py
+    --review-notes` accepts this form and no other, so change them together."""
+    return f"`meetings/{date}.html`: {'; '.join(chatter)}"
+
+
 # Planted cases for chatter_findings, run by --self-test.
 #
 # The flagged cases are sentences of the shape Zoom wrote into a published
@@ -844,7 +850,7 @@ def main() -> int:
                 successes += 1
                 print(f"  [ok ] {date}  from meetings/src/{date}.md")
                 if chatter:
-                    review_notes.append(f"`meetings/{date}.html`: {'; '.join(chatter)}")
+                    review_notes.append(review_note(date, chatter))
             else:
                 failures.append((date, f"add_meeting rc={rc}"))
                 print(f"  [fail] {date}  add_meeting exited {rc}", file=sys.stderr)
@@ -905,7 +911,7 @@ def main() -> int:
             successes += 1
             print(f"  [ok ] {date}  tags={tags}")
             if chatter:
-                review_notes.append(f"`meetings/{date}.html`: {'; '.join(chatter)}")
+                review_notes.append(review_note(date, chatter))
         else:
             failures.append((date, f"add_meeting rc={rc}"))
             print(f"  [fail] {date}  add_meeting exited {rc}", file=sys.stderr)

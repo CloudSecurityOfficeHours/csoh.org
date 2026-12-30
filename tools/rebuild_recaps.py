@@ -26,11 +26,15 @@ links that a rebuild from an old source would undo. So a rebuild with no
 dates leaves merged recaps alone, and --prune deletes their source files.
 
 The other modes serve the workflows (see REBUILD_RECAPS_README.md). The
-weekly publish-recaps.yml uses --downstream, --carry-over, --prune and
---edit-links, rebuild-recaps.yml uses --list-pages, and Lint runs --self-test:
+weekly publish-recaps.yml uses --carry-over and --downstream in the job that
+reads Zoom, and --take, --review-notes, --prune and --edit-links in the job
+that opens the pull request. rebuild-recaps.yml uses --list-pages, and Lint
+runs --self-test:
 
     --downstream PAGE...   run only the steps that follow add_meeting.py
     --carry-over REF       copy the sources of unpublished recaps from REF
+    --take DIR             copy in the recaps another job wrote; print the new pages
+    --review-notes FILE    print the backfill's review notes; refuse any other text
     --prune                delete the sources of merged recaps
     --edit-links           print a Markdown link to edit each source
     --list-pages           print the page path of each recap under review
@@ -178,6 +182,101 @@ def prune(repo: Path, base: str) -> list[str]:
             (source_dir(repo) / f"{iso}.md").unlink()
             removed.append(iso)
     return removed
+
+
+# Whole-site files a new recap changes besides the HTML pages.
+TAKE_DATA = ("recaps.xml", "sitemap.xml", "meetings-search-index.json", "glossary-usage.json")
+MAX_TAKE_BYTES = 20_000_000
+FIRST_SESSION = dt.date(2020, 1, 1)
+
+
+def _bundled(bundle: Path, rel: str) -> bytes | None:
+    """One file of the bundle, or None when it holds no such file.
+
+    Raises ValueError for anything but a plain file of a sane size that is the
+    kind of file its name says."""
+    path = bundle
+    for part in Path(rel).parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError(f"{rel} is, or is inside, a symbolic link")
+    if not path.exists():
+        return None
+    if not path.is_file():
+        raise ValueError(f"{rel} is not a regular file")
+    if path.stat().st_size > MAX_TAKE_BYTES:
+        raise ValueError(f"{rel} is too large")
+    data = path.read_bytes()
+    if rel.endswith(".jpg"):
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise ValueError(f"{rel} is not a JPEG")
+        return data
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError(f"{rel} is not UTF-8 text") from None
+    if "\0" in text:
+        raise ValueError(f"{rel} holds a NUL character")
+    return data
+
+
+def take(repo: Path, bundle: Path, today: dt.date) -> tuple[list[str], int]:
+    """Copy in what the job that read Zoom wrote. Returns the new recap pages
+    and how many files in the bundle were not read.
+
+    Zoom's text passed through that job, so its bundle is judged as if a
+    stranger packed it. Every path is worked out here: the pages git tracks,
+    the files in TAKE_DATA, and, for each date with no recap in this checkout,
+    that date's page, source and social card. So the bundle can change what a
+    page says, which is what the pull request is reviewed for, but it cannot
+    add a script, a workflow or a page of its own. Everything is checked
+    before anything is written.
+
+    Two kinds of file that carry counts are left for this job to write itself
+    with sync_counts.py: the Markdown docs and tools/generate_og_images.py."""
+    if not bundle.is_dir():
+        raise ValueError("there is no bundle to take recaps from")
+    listing = _git(repo, "ls-files", "-z")
+    if listing.returncode != 0:
+        raise ValueError("git could not list the files in this checkout")
+    tracked = set(listing.stdout.decode("utf-8").split("\0")) - {""}
+    wanted = sorted(p for p in tracked if p.endswith(".html") and not p.startswith("tools/"))
+    wanted += [p for p in TAKE_DATA if p in tracked]
+    pages = []
+    for offset in range((today - FIRST_SESSION).days + 1):
+        iso = (FIRST_SESSION + dt.timedelta(days=offset)).isoformat()
+        page = f"meetings/{iso}.html"
+        if page not in tracked:
+            pages.append(page)
+            wanted += [page, f"meetings/src/{iso}.md", f"img/og/meetings/{iso}.jpg"]
+
+    found = {rel: data for rel in wanted if (data := _bundled(bundle, rel)) is not None}
+    if not found:
+        raise ValueError("the bundle holds nothing this job can use")
+    for rel, data in found.items():
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    held = sum(1 for p in bundle.rglob("*") if p.is_symlink() or not p.is_dir())
+    return [page for page in pages if page in found], held - len(found)
+
+
+def read_review_notes(text: str) -> list[str]:
+    """The recaps the backfill flagged, for the pull request description.
+
+    A line is kept only in the form backfill_zoom_summaries.review_note()
+    writes, with a real date and that guard's own labels. Anything else raises
+    ValueError, so no text from a recap can reach the description this way."""
+    import backfill_zoom_summaries  # it imports this module
+
+    labels = {label for label, _ in backfill_zoom_summaries.CHATTER_RULES}
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        m = re.fullmatch(r"- `(meetings/[\d-]+\.html)`: (.+)", line)
+        page = PAGE_RE.fullmatch(m.group(1)) if m else None
+        if not page or not _is_date(page.group(1)) or not set(m.group(2).split("; ")) <= labels:
+            raise ValueError(f"line {number} of the review notes is not one the backfill writes")
+    return lines
 
 
 def validate_sources(repo: Path, dates: list[str]) -> list[tuple[str, str]]:
@@ -381,6 +480,81 @@ def run_self_test() -> int:
         check(carry_over(repo, "no-such-ref") == [],
               "carry over: no such branch means there is nothing to carry")
 
+    # --take: a bundle packed by the job that read Zoom, judged by the job
+    # that can push. Each case starts from a fresh repository.
+    jpeg = b"\xff\xd8\xff\xe0card"
+    merged, draft = "meetings/2026-01-02.html", "meetings/2026-01-09.html"
+
+    def taken(files: dict, link: str = "", today: str = "2026-02-01"):
+        """(paths changed in the repository, new pages, unread count), or None
+        when the bundle was refused. A refused bundle must change nothing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, bundle = Path(tmp) / "repo", Path(tmp) / "bundle"
+            start = {merged: b"<html>merged</html>", "index.html": b"<html>home</html>",
+                     "recaps.xml": b"<rss/>", "tools/og/t.html": b"template", "tools/x.py": b"code"}
+            for base, contents in ((repo, start), (bundle, files)):
+                base.mkdir()
+                for rel, data in contents.items():
+                    (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (base / rel).write_bytes(data)
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+            if link:
+                target = bundle / link
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.symlink_to(repo / "tools" / "x.py")
+            try:
+                result = take(repo, bundle, dt.date.fromisoformat(today))
+            except ValueError:
+                result = None
+            now = {str(p.relative_to(repo)): p.read_bytes()
+                   for p in repo.rglob("*") if p.is_file() and ".git" not in p.parts}
+            changed = {k for k in now.keys() | start.keys() if now.get(k) != start.get(k)}
+            if result is None:
+                return "changed a file" if changed else None
+            return (changed, *result)
+
+    recap = {draft: b"<html>new</html>", "meetings/src/2026-01-09.md": b"# CSOH 2026-01-09\n",
+             "img/og/meetings/2026-01-09.jpg": jpeg, "index.html": b"<html>home 2</html>",
+             "recaps.xml": b"<rss>2</rss>"}
+    check(taken(recap) == (set(recap), [draft], 0),
+          "take: a recap, its source, its card, a changed page and the feed are taken")
+    hostile = {".github/workflows/deploy.yml": b"x", "tools/x.py": b"x", "tools/og/t.html": b"x",
+               "evil.html": b"x", "evil.js": b"x", "preview-mapping.json": b"{}",
+               "meetings/2026-13-45.html": b"x", "meetings/evil.html": b"x", "meetings/src/evil.md": b"x",
+               "meetings/2026-02-06.html": b"x", "img/og/meetings/2026-01-02.jpg": jpeg,
+               "meetings/src/2026-01-02.md": b"x"}
+    check(taken({**recap, **hostile}) == (set(recap), [draft], len(hostile)),
+          "take: a workflow, a script, a new page that is no recap, a date still to come and "
+          "a merged recap's card or source are left in the bundle")
+    check(taken({"meetings/src/2026-01-09.md": b"# CSOH 2026-01-09\n"})
+          == ({"meetings/src/2026-01-09.md"}, [], 0),
+          "take: a source with no page is kept, so a reviewer's edits are not lost")
+    check(taken({**recap, "img/og/meetings/2026-01-09.jpg": b"<svg/>"}) is None,
+          "take: a card that is not a JPEG is refused and nothing is written")
+    check(taken({**recap, draft: b"\xff\xfe\x00"}) is None, "take: a page that is not UTF-8 text is refused")
+    check(taken({**recap, "index.html": b"a\x00b"}) is None, "take: a page that holds a NUL is refused")
+    check(taken({**recap, "recaps.xml": b"x" * (MAX_TAKE_BYTES + 1)}) is None,
+          "take: an oversized file is refused")
+    check(taken({}, link="index.html") is None, "take: a symbolic link is refused")
+    check(taken({}, link="meetings") is None,
+          "take: a folder that is a symbolic link is refused")
+    check(taken({}) is None and taken({"evil.js": b"x"}) is None,
+          "take: a bundle with nothing usable is an error, not a quiet success")
+
+    note = "- `meetings/2026-01-09.html`: travel remark; recording notice"
+    check(read_review_notes(note + "\n") == [note], "review notes: a line in the guard's own words is kept")
+    check(read_review_notes("") == [], "control: no notes is not an error")
+    for bad in ("- `meetings/2026-01-09.html`: [click](https://evil.example)",
+                "- `meetings/2026-01-09.html`: travel remark @someone",
+                "- `index.html`: travel remark", "- `meetings/2026-13-45.html`: travel remark",
+                "- `meetings/2026-01-09.html`: ", "<img src=x>"):
+        check(raises(lambda bad=bad: read_review_notes(bad)), f"review notes: {bad!r} is refused")
+    import backfill_zoom_summaries
+    check(read_review_notes("- " + backfill_zoom_summaries.review_note(
+        "2026-01-09", [label for label, _ in backfill_zoom_summaries.CHATTER_RULES])) != [],
+        "review notes: what the backfill writes with every label is accepted")
+
     names = [[Path(c[0]).name, *c[1:]] for c in downstream_commands(["meetings/2026-01-09.html"], og=False)]
     check(names == [
         ["build_meetings_search_index.py"],
@@ -423,7 +597,7 @@ def run_self_test() -> int:
         for f in failures:
             print(f"  FAIL: {f}", file=sys.stderr)
         return 1
-    print("✓ rebuild_recaps: sources, review state, carry over, prune, edit links, downstream order")
+    print("✓ rebuild_recaps: sources, review state, carry over, prune, edit links, take, downstream order")
     return 0
 
 
@@ -448,6 +622,10 @@ def main(argv: list[str] | None = None) -> int:
                       help="Print a Markdown link to edit each source under review.")
     mode.add_argument("--list-pages", action="store_true",
                       help="Print the page path of each recap under review.")
+    mode.add_argument("--take", metavar="DIR", type=Path,
+                      help="Copy in the recaps another job wrote, and print the new recap pages.")
+    mode.add_argument("--review-notes", metavar="FILE", type=Path,
+                      help="Print the backfill's review notes, or fail if they hold anything else.")
     mode.add_argument("--self-test", action="store_true",
                       help="Run the planted cases and exit; touches nothing in the repo.")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "CloudSecurityOfficeHours/csoh.org"),
@@ -475,6 +653,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.list_pages:
             print_lines(list_pages(REPO_ROOT, args.base))
+            return 0
+        if args.take is not None:
+            pages, unread = take(REPO_ROOT, args.take, dt.datetime.now(dt.timezone.utc).date())
+            if unread:
+                # A count and no names: the names were chosen on the other machine.
+                print(f"warning: {unread} file(s) in the bundle are not ones a recap run writes; "
+                      "they were not taken", file=sys.stderr)
+            print_lines(pages)
+            return 0
+        if args.review_notes is not None:
+            try:
+                text = args.review_notes.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                raise ValueError("the review notes could not be read") from None
+            print_lines(read_review_notes(text))
             return 0
         dates = parse_dates(args.dates) if args.dates else under_review(REPO_ROOT, args.base)
         return rebuild(dates, args.og)
