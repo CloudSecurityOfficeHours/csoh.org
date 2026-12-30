@@ -11,10 +11,11 @@ preview-mapping.json at the repo root records which image belongs to which
 URL.
 
 Who runs it: .github/workflows/site-update-deploy.yml, the "housekeeping"
-workflow that refreshes generated files after a push to main. It runs
---check, then --self-test and --batch-auto if a card has no preview, then
---fix-html, and commits the images, the mapping and any rewritten card pages
-to main. submit_resource.py and submit_ctf.py can also call
+workflow that refreshes generated files after a push to main. A job that
+holds no secret runs --check, then --self-test and --batch-auto if a card has
+no preview. The job that can push then runs --take on what the first one
+captured, and --fix-html, and commits the images, the mapping and any
+rewritten card pages to main. submit_resource.py and submit_ctf.py can also call
 generate_preview() on a contributor's machine. The full guide is
 tools/GENERATE_PREVIEW_README.md.
 
@@ -34,8 +35,9 @@ Features:
 What a capture is allowed to touch
 ---------------------------------
 The URL comes from a resource card, and a card can be added by a pull request
-or by the weekly automated update, so the page behind it is not trusted. This
-runs in CI next to credentials, so:
+or by the weekly automated update, so the page behind it is not trusted. In CI
+the capture runs in a job that holds no secret and hands its images to the
+job that commits them (see take_captures), and it is limited as well:
 
   - only public http(s) addresses are fetched, by urllib and by the capture
     browser alike. Loopback, private, link-local and reserved addresses, local
@@ -64,7 +66,9 @@ Usage:
     python3 tools/generate_preview.py --check   # report missing
     python3 tools/generate_preview.py --batch-auto             # fill all gaps
     python3 tools/generate_preview.py --fix-html               # make card <img> tags follow the mapping
+    python3 tools/generate_preview.py --take DIR               # copy in previews another job captured
     python3 tools/generate_preview.py --self-test              # planted cases, no network
+    python3 tools/generate_preview.py --self-test-take         # the cases for --take alone, no Pillow
     python3 tools/generate_preview.py --self-test-browser      # the capture browser, loopback only
 """
 
@@ -740,12 +744,14 @@ def optimize_image(image_path):
     except Exception as e:
         return False, f"Optimization error: {str(e)}"
 
-def update_preview_mapping(url, image_filename):
+def update_preview_mapping(url, image_filename, mapping_path=None):
     """Update preview-mapping.json with new entry."""
+    # The self-test of --take passes the mapping of a scratch site.
+    mapping_path = mapping_path or PREVIEW_MAPPING
     try:
         # Load existing mapping
-        if PREVIEW_MAPPING.exists():
-            with open(PREVIEW_MAPPING, 'r', encoding='utf-8') as f:
+        if mapping_path.exists():
+            with open(mapping_path, 'r', encoding='utf-8') as f:
                 mapping = json.load(f)
         else:
             mapping = {}
@@ -757,7 +763,7 @@ def update_preview_mapping(url, image_filename):
         mapping = dict(sorted(mapping.items()))
 
         # Save
-        with open(PREVIEW_MAPPING, 'w', encoding='utf-8') as f:
+        with open(mapping_path, 'w', encoding='utf-8') as f:
             json.dump(mapping, f, indent=2, ensure_ascii=False)
             f.write('\n')  # Add trailing newline
 
@@ -1176,6 +1182,117 @@ def extract_urls_from_resources_html():
     ]
     return urls_needing_previews
 
+# A preview is a JPEG no bigger than 400x300 and its WebP sibling, well under
+# this size.
+MAX_PREVIEW_BYTES = 1_000_000
+
+
+def _handed_over(bundle, name, looks_right):
+    """The bytes of `name` in the bundle, or None when it is not there.
+
+    Raises ValueError for anything but a plain file of a sane size whose first
+    bytes are what the name promises. The file is not decoded: this runs on
+    the machine that can push to main, and an image decoder is the kind of
+    code a hostile picture is aimed at.
+    """
+    path = bundle / name
+    if not path.is_symlink() and not path.exists():
+        return None
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"{name} is not a regular file")
+    if path.stat().st_size > MAX_PREVIEW_BYTES:
+        raise ValueError(f"{name} is too large to be a preview")
+    data = path.read_bytes()
+    if not looks_right(data):
+        raise ValueError(f"{name} is not the kind of image its name says")
+    return data
+
+
+def take_captures(bundle, urls, repo_root=None):
+    """Copy the previews another job captured into the repository.
+
+    That job loaded pages chosen by strangers, so its bundle is judged as if a
+    stranger packed it. Every name read here is worked out here: `urls` is the
+    list of cards with no preview, read from this checkout, and a capture's
+    file name follows from its URL. So the bundle cannot choose where a file
+    lands, replace an image no card is waiting for, or say what the mapping
+    holds. Everything is checked before anything is written.
+
+    Takes three kinds of file: <name>.jpg, its <name>.webp, and an (ignored)
+    <name>.jpg.placeholder whose presence says the image is a placeholder.
+    An image already in the repository with no WebP sibling can gain one too.
+
+    Returns how many files in the bundle were not read. Raises ValueError when
+    a file it wants is not what it should be.
+    """
+    repo_root = Path(repo_root) if repo_root else Path(__file__).parent.parent
+    bundle = Path(bundle)
+    previews = repo_root / 'img' / 'previews'
+    if not bundle.is_dir():
+        raise ValueError("there is no bundle to take previews from")
+
+    def is_jpeg(data):
+        return data.startswith(b'\xff\xd8\xff')
+
+    def is_webp(data):
+        return data[:4] == b'RIFF' and data[8:12] == b'WEBP'
+
+    read = set()
+
+    def take(name, looks_right):
+        data = _handed_over(bundle, name, looks_right)
+        if data is not None:
+            read.add(name)
+        return data
+
+    captures, mapped = {}, {}
+    for url in urls:
+        name = generate_filename_from_url(url)
+        jpeg = take(name, is_jpeg)
+        if jpeg is not None:
+            marker = f'{name}.placeholder'
+            if (bundle / marker).exists():
+                read.add(marker)
+            captures[name] = (jpeg, take(f'{Path(name).stem}.webp', is_webp), marker in read)
+            mapped[url] = name
+        elif is_preview_good(f'img/previews/{name}', repo_root):
+            # Every capture failed, but the image it would replace is good.
+            mapped[url] = name
+
+    siblings = {}
+    for image in sorted(previews.glob('*')):
+        sibling = image.with_suffix('.webp')
+        if (image.suffix.lower() in ('.jpg', '.jpeg', '.png')
+                and image.name not in captures and not sibling.exists()):
+            data = take(sibling.name, is_webp)
+            if data is not None:
+                siblings[sibling] = data
+
+    previews.mkdir(parents=True, exist_ok=True)
+    for name, (jpeg, webp, placeholder) in captures.items():
+        target = previews / name
+        target.write_bytes(jpeg)
+        # Without a new WebP an old one would show the previous picture.
+        if webp is None:
+            target.with_suffix('.webp').unlink(missing_ok=True)
+        else:
+            target.with_suffix('.webp').write_bytes(webp)
+        marker = previews / '.placeholders' / f'{name}.placeholder'
+        if placeholder:
+            marker.parent.mkdir(exist_ok=True)
+            marker.touch()
+        else:
+            marker.unlink(missing_ok=True)
+    for sibling, data in siblings.items():
+        sibling.write_bytes(data)
+    for url, name in mapped.items():
+        update_preview_mapping(url, name, repo_root / PREVIEW_MAPPING.name)
+
+    print(f"Took {len(captures)} preview(s) and {len(siblings)} WebP sibling(s); "
+          f"{len(mapped)} card(s) mapped.")
+    return sum(1 for p in bundle.rglob('*') if p.is_symlink() or not p.is_dir()) - len(read)
+
+
 # Self-test inputs. Every URL in _NOT_PUBLIC reaches this machine, a private
 # network, a cloud platform service or a local file when a browser or urllib
 # is handed it; the spellings are the ones that slip past a plain string test.
@@ -1226,6 +1343,78 @@ class _FakeRoute:
 
     def abort(self):
         self.did = "abort"
+
+
+def self_test_take():
+    """Planted bundles for --take. Needs neither Pillow nor a browser."""
+    failed = 0
+
+    def check(ok, what):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    jpeg, webp = b"\xff\xd8\xff\xe0" + b"j" * 40, b"RIFF\x28\x00\x00\x00WEBPVP8 " + b"w" * 20
+    url, name = "https://a.example/tool", "a-example-tool"
+    before = {"img/previews/old.jpg": jpeg, "img/previews/old.webp": webp, "tools/x.py": b"code",
+              "preview-mapping.json": b'{"https://old.example/": "img/previews/old.jpg"}'}
+
+    def run(bundle, urls=(url,), extra=None, link=None):
+        """(files that differ from the start, mapping, refused, unread count)"""
+        with tempfile.TemporaryDirectory(prefix="generate_preview-") as tmp:
+            root, handed = Path(tmp) / "repo", Path(tmp) / "bundle"
+            start = {**before, **(extra or {})}
+            for base, files in ((root, start), (handed, bundle)):
+                base.mkdir()
+                for rel, data in files.items():
+                    (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (base / rel).write_bytes(data)
+            if link:
+                (handed / link).symlink_to(root / "tools" / "x.py")
+            refused, unread = False, None
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    unread = take_captures(handed, urls, root)
+            except ValueError:
+                refused = True
+            now = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            changed = {k for k in now.keys() | start.keys() if now.get(k) != start.get(k)}
+            return changed, json.loads(now["preview-mapping.json"]), refused, unread
+
+    jpg_at, webp_at = f"img/previews/{name}.jpg", f"img/previews/{name}.webp"
+    changed, mapping, refused, unread = run({f"{name}.jpg": jpeg, f"{name}.webp": webp})
+    check(changed == {jpg_at, webp_at, "preview-mapping.json"} and unread == 0 and not refused,
+          "take: a capture and its WebP land under the name the card's URL gives")
+    check(mapping == {"https://old.example/": "img/previews/old.jpg", url: jpg_at},
+          "take: the mapping gains that one entry, written here")
+    changed, mapping, refused, unread = run({
+        f"{name}.jpg": jpeg, "other.jpg": jpeg, "old.jpg": jpeg + b"!", "old.webp": webp + b"!",
+        "preview-mapping.json": b'{"https://a.example/tool": "https://evil.example/x.jpg"}',
+        "tools/x.py": b"evil", ".github/workflows/deploy.yml": b"evil"})
+    check(changed == {jpg_at, "preview-mapping.json"} and mapping[url] == jpg_at and unread == 6,
+          "take: a mapping, a script, a workflow and images no card is waiting for are left in the bundle")
+    for what, data in (("HTML", b"<script>alert(1)</script>"), ("SVG", b"<svg onload='x'/>"),
+                       ("empty", b""), ("oversized", jpeg + b"j" * MAX_PREVIEW_BYTES)):
+        changed, _, refused, _ = run({f"{name}.jpg": data})
+        check(refused and not changed, f"take: a .jpg that is {what} is refused and nothing is written")
+    changed, _, refused, _ = run({f"{name}.jpg": jpeg, f"{name}.webp": jpeg})
+    check(refused and not changed, "take: a bad WebP beside a good JPEG is refused before either is copied")
+    changed, _, refused, _ = run({}, link=f"{name}.jpg")
+    check(refused and not changed, "take: a symbolic link is refused")
+    changed, _, _, _ = run({f"{name}.jpg": jpeg, f"{name}.jpg.placeholder": b"evil"})
+    check(f"img/previews/.placeholders/{name}.jpg.placeholder" in changed,
+          "take: a placeholder keeps its marker, so --fix-html gives the card no image")
+    changed, mapping, _, _ = run({}, extra={jpg_at: jpeg})
+    check(changed == {"preview-mapping.json"} and mapping[url] == jpg_at,
+          "take: a card whose image is already in the repository only gains its mapping")
+    check(run({})[:3] == (set(), {"https://old.example/": "img/previews/old.jpg"}, False),
+          "control: a card nothing was captured for changes nothing")
+    changed, _, _, _ = run({"old2.webp": webp}, urls=(), extra={"img/previews/old2.jpg": jpeg})
+    check(changed == {"img/previews/old2.webp"},
+          "take: an image in the repository with no WebP sibling gains the one handed over")
+
+    print("self-test-take:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
 
 
 def self_test():
@@ -1452,6 +1641,8 @@ def self_test():
     check(synced(drifted, mapped) == (card(f"{img()}\n        <h3>Tool A</h3>"), 1),
           "control: fix-html still re-points an existing <img> at the mapped file")
 
+    failed += self_test_take()
+
     print("self-test:", "FAILED" if failed else "all cases handled")
     return 1 if failed else 0
 
@@ -1573,9 +1764,12 @@ USAGE = """Usage:
   python3 tools/generate_preview.py --check
   python3 tools/generate_preview.py --batch-auto
   python3 tools/generate_preview.py --fix-html
+  python3 tools/generate_preview.py --take DIR
   python3 tools/generate_preview.py --self-test
+  python3 tools/generate_preview.py --self-test-take
   python3 tools/generate_preview.py --self-test-browser"""
-FLAGS = ('--check', '--batch-auto', '--fix-html', '--self-test', '--self-test-browser')
+FLAGS = ('--check', '--batch-auto', '--fix-html', '--take', '--self-test', '--self-test-take',
+         '--self-test-browser')
 
 
 def main():
@@ -1598,12 +1792,29 @@ def main():
     if sys.argv[1] == '--self-test':
         return self_test()
 
+    if sys.argv[1] == '--self-test-take':
+        return self_test_take()
+
     if sys.argv[1] == '--self-test-browser':
         return self_test_browser()
 
     if sys.argv[1] == '--fix-html':
         print("🔧 Making card preview images follow preview-mapping.json")
         fix_html_image_paths()
+        return 0
+
+    if sys.argv[1] == '--take':
+        if len(sys.argv) != 3:
+            print("--take needs the folder the previews were handed over in", file=sys.stderr)
+            return 2
+        try:
+            unread = take_captures(sys.argv[2], extract_urls_from_resources_html())
+        except ValueError as exc:
+            print(f"::error::The previews were refused: {exc}. Nothing was taken.")
+            return 1
+        if unread:
+            # A count and no names: the names were chosen on the other machine.
+            print(f"::warning::The bundle held {unread} file(s) no card is waiting for. They were not taken.")
         return 0
 
     if sys.argv[1] == '--check':

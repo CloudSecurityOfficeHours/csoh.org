@@ -113,7 +113,7 @@ Updating N HTML files...
 
 ## The Workflow: `.github/workflows/site-update-deploy.yml`
 
-Housekeeping is one workflow with many steps. Stamping is its first step, not a workflow of its own.
+Housekeeping is one workflow with many steps. Stamping is the first step of the job that commits, not a workflow of its own.
 
 ### Triggers
 
@@ -124,18 +124,23 @@ It does not run on a pull request.
 
 ### What it does
 
+Two jobs that hold no secret run first. `check-links` checks URL safety
+(`check_all_site_urls.py`) and follows redirects. `capture-previews` makes preview
+images for new resource cards and their WebP siblings. Then the `commit-housekeeping`
+job:
+
 1. Mints a short-lived `csoh-ci` GitHub App installation token and checks out the repo with it
 2. Runs `python3 update_sri.py` to recalculate SRI hashes and `?v=` cache-busting params
 3. Commits and pushes updated HTML files if hashes changed
-4. Checks URL safety and **blocks the rest of the run** if unsafe URLs are detected (`check_all_site_urls.py`)
-5. Normalizes URLs: strips tracking parameters, upgrades HTTP to HTTPS, resolves redirects (`normalize_urls.py`)
+4. **Stops here** if `check-links` failed, for example because it found an unsafe URL
+5. Normalizes URLs from the destinations `check-links` recorded: strips tracking parameters, upgrades HTTP to HTTPS, resolves redirects (`normalize_urls.py --resolutions`)
 6. Refreshes the `VideoObject` JSON-LD on `presentations.html` (`update_presentations_schema.py`)
 7. Syncs each recap's recording link and `VideoObject` (`sync_recap_videos.py`)
 8. Stamps the next session date (`sync_next_session.py`)
 9. Rebuilds the meetings search index (`build_meetings_search_index.py`)
 10. Refreshes `<lastmod>` dates in `sitemap.xml` (`update_sitemap.py`)
 11. Verifies every news source has a banner image (`check_news_banners.py`)
-12. Generates preview images for any new resource cards, optimizes them, writes WebP siblings, and syncs the mapping (see [`GENERATE_PREVIEW_README.md`](GENERATE_PREVIEW_README.md))
+12. Takes the captured preview images that a card is waiting for, records them in the mapping, and syncs the cards to it (see [`GENERATE_PREVIEW_README.md`](GENERATE_PREVIEW_README.md))
 
 Each step that changes a file commits and pushes it back to `main` on its own,
 with a CI-skip marker so the commit doesn't re-trigger the workflow.

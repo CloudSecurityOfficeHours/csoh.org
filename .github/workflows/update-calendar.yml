@@ -7,6 +7,16 @@
 # changed, opens a PR and - only when the diff is confined to calendar.html -
 # auto-approves and auto-merges it.
 #
+# Two jobs, so the machine that reads the feed never holds a key. Anyone who
+# can write to the calendar, or invite it to an event, chooses text that is
+# parsed here:
+#
+#   1. render-calendar  fetches the feed and renders calendar.html. It names
+#                       no secret and its token only reads.
+#   2. open-pr          holds the csoh-ci App key. It takes that one page,
+#                       checks it with `sync_calendar.py --take`, and opens
+#                       the PR. It never contacts the calendar.
+#
 # This is the sibling of update-news.yml: same token dance, same safety valve,
 # a different feed. The page is static HTML on purpose. A Google Calendar embed
 # would be an iframe from a third party, which the site's CSP forbids and which
@@ -53,8 +63,8 @@ on:
 # §2 - Permissions (matches "Anatomy / §2" on github-actions.html)
 # Read-only on the built-in token; writes go through the App + PAT tokens.
 # -----------------------------------------------------------------------------
-# `permissions:` sets what the automatic GITHUB_TOKEN may do. Read-only here:
-# every step that needs write access (push the branch, open the PR, enable
+# `permissions:` sets what the automatic GITHUB_TOKEN may do. Read-only here,
+# for both jobs: every step that needs write access (push the branch, open the PR, enable
 # auto-merge) uses an installation token from the csoh-ci GitHub App, and the
 # approval uses CSOH_PAT, for the reasons spelled out in update-news.yml.
 permissions:
@@ -76,46 +86,31 @@ concurrency:
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
 # -----------------------------------------------------------------------------
 jobs:
-  update-calendar:
+  # ---------------------------------------------------------------------------
+  # JOB 1 - render-calendar
+  # Reads the feed. Names no secret, saves no credential, and cannot push.
+  # A runner holds every secret its job names for the whole job, whatever step
+  # uses it, so keep the App key and CSOH_PAT out of this one.
+  # ---------------------------------------------------------------------------
+  render-calendar:
     runs-on: ubuntu-latest
     # The fetch is one HTTPS request and the render is milliseconds. A job
     # that hangs on the network should fail fast, not hold the lock for the
     # 360-minute default.
     timeout-minutes: 10
+    # What the second job may read from this one: true or false, nothing else.
+    outputs:
+      has_changes: ${{ steps.changes.outputs.has_changes }}
 
     steps:
-      # Mint a short-lived installation token from the csoh-ci GitHub App.
-      # The App authors the PR so that CSOH_PAT, a different identity, can
-      # approve it: GitHub refuses an approval from the PR's own author, and
-      # auto-merge does not honor the App's ruleset bypass for the approval
-      # requirement. Both points are explained at length in update-news.yml;
-      # this file keeps the same shape so the two cannot drift apart.
-      - name: Mint installation token
-        id: app-token
+      - name: Checkout repository
         # Pinned to a full commit SHA, not a moving tag. The trailing comment
         # is the human-readable release that SHA corresponds to.
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
-        with:
-          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
-          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
-          # Ask for less than the App holds. Naming any `permission-*` input
-          # limits the token to the ones named: this job pushes one branch,
-          # opens a pull request from it and arms its auto-merge.
-          # Without the Workflows permission the token cannot carry a change
-          # to a file under .github/workflows/, so GitHub refuses a push that
-          # would.
-          permission-contents: write
-          permission-pull-requests: write
-
-      # Clone the repo onto the runner. The App token is passed so the
-      # checkout can later be pushed to a branch by the create-pull-request
-      # action; `fetch-depth: 0` brings the full history so that action can
-      # rebase its branch onto a main that has moved since the last run.
-      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          token: ${{ steps.app-token.outputs.token }}
-          fetch-depth: 0
+          # Do not leave the job's token in .git/config, where anything
+          # running on this machine could read it.
+          persist-credentials: false
 
       # The renderer is standard-library Python (urllib, zoneinfo, re), so
       # there is no `pip install` step and nothing third-party to pin.
@@ -137,43 +132,126 @@ jobs:
       - name: Render calendar.html from the Google Calendar feed
         run: python3 tools/sync_calendar.py
 
-      # Decide whether anything changed, and whether ONLY the expected file
-      # changed. Both answers become step outputs the later steps condition on.
-      - name: Detect changed files
+      # A quiet run ends here: with nothing new the second job never starts,
+      # so no token is minted.
+      - name: Detect changes
+        id: changes
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- calendar.html; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The page is named, not found with a pattern, so it is the only file
+      # that can cross.
+      - name: Hand over the rendered page
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: rendered-calendar
+          path: calendar.html
+          if-no-files-found: error
+          # Only the next job of this run reads it.
+          retention-days: 1
+          # Lets "Re-run all jobs" replace the page from the first attempt.
+          overwrite: true
+
+  # ---------------------------------------------------------------------------
+  # JOB 2 - open-pr
+  # Holds the App key and CSOH_PAT. It treats the page from the first job as
+  # untrusted, and checks it before any token exists.
+  # ---------------------------------------------------------------------------
+  open-pr:
+    needs: render-calendar
+    if: needs.render-calendar.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # A second clone, on this machine, of the commit the run started from.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # create-pull-request is handed the App token explicitly below.
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+
+      # Into the runner's temp folder, OUTSIDE the checkout. Nothing from the
+      # first job reaches the working tree until the next step puts it there.
+      - name: Fetch the rendered page
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: rendered-calendar
+          path: ${{ runner.temp }}/proposed
+
+      # THIS STEP IS THE BOUNDARY BETWEEN THE TWO JOBS.
+      #
+      # The PR below merges with no person reading it, so --take is strict. It
+      # reads one file by a name written here, and refuses it unless the page
+      # is identical to this checkout's outside the calendar markers and holds
+      # nothing between them but the elements, attributes and kinds of link
+      # the renderer writes. A refusal fails the job before a token exists.
+      - name: Take the calendar cards and nothing else
+        env:
+          PROPOSED: ${{ runner.temp }}/proposed
+        run: |
+          set -euo pipefail
+          # GITHUB_SHA is the commit this run started from. On any other
+          # commit the page could undo changes made to it since.
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::This checkout is not the commit the run started from, so the rendered page may not fit it."
+            exit 1
+          fi
+          python3 tools/sync_calendar.py --take "$PROPOSED/calendar.html"
+
+      # Measured on this machine, after the take: whether calendar.html is the
+      # ONLY path the PR would carry. create-pull-request commits everything
+      # in the working tree, so untracked files count too. The approval and
+      # the auto-merge both depend on the answer.
+      - name: Confirm only the calendar changed
         id: changes
         run: |
           set -euo pipefail
           files="$(git diff --name-only; git ls-files --others --exclude-standard)"
-          if [ -z "$files" ]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "only_calendar_files=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          # The renderer touches calendar.html and nothing else. Any other
-          # path in the diff means something unexpected happened, and the PR
-          # then waits for a human instead of merging itself.
-          allowed="calendar.html"
-          only_allowed=true
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            case " $allowed " in
-              *" $f "*) ;;
-              *) only_allowed=false; break ;;
-            esac
-          done <<< "$files"
-          if [ "$only_allowed" = "true" ]; then
+          if [ "$files" = "calendar.html" ]; then
             echo "only_calendar_files=true" >> "$GITHUB_OUTPUT"
           else
             echo "only_calendar_files=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::The change is not confined to calendar.html, so the PR waits for a person."
           fi
+
+      # Mint a short-lived installation token from the csoh-ci GitHub App.
+      # The App authors the PR so that CSOH_PAT, a different identity, can
+      # approve it: GitHub refuses an approval from the PR's own author, and
+      # auto-merge does not honor the App's ruleset bypass for the approval
+      # requirement. Both points are explained at length in update-news.yml;
+      # this file keeps the same shape so the two cannot drift apart.
+      - name: Mint installation token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
+          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
+          # Ask for less than the App holds. Naming any `permission-*` input
+          # limits the token to the ones named: this job pushes one branch,
+          # opens a pull request from it and arms its auto-merge.
+          # Without the Workflows permission the token cannot carry a change
+          # to a file under .github/workflows/, so GitHub refuses a push that
+          # would.
+          permission-contents: write
+          permission-pull-requests: write
 
       # Branch, commit, push and open the PR in one action. The App token
       # must be the author here (never CSOH_PAT): the PAT approves below, and
       # GitHub rejects an approval from the author's own identity.
       - name: Create Pull Request
         id: cpr
-        if: steps.changes.outputs.has_changes == 'true'
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
           token: ${{ steps.app-token.outputs.token }}

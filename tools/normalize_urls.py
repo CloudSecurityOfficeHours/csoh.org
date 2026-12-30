@@ -10,8 +10,10 @@ rewritten (see is_own_domain).
 
 Who runs it:
   - site-update-deploy.yml, the housekeeping workflow that runs on each push
-    to main that changes site files, with --apply --cache. It commits the
-    rewritten pages and the cache file straight to main.
+    to main that changes site files. One job follows the links with --cache
+    and holds no secret. The job that can push takes that cache file, runs
+    this again with --resolutions on its own checkout, and commits the
+    rewritten pages and the cache straight to main.
   - normalize-urls.yml, once a month, with --apply and no cache, so every
     link is requested again. It opens a pull request for a person to read.
 
@@ -28,6 +30,12 @@ Usage:
     # redirect can depend on where the request comes from.
     python3 tools/normalize_urls.py --apply --cache tools/url_resolution_cache.json
 
+    # Apply the answers another run wrote to its --cache file, and request
+    # nothing. site-update-deploy.yml follows the links on a machine that
+    # holds no credential, then runs this on the one that pushes to main.
+    python3 tools/normalize_urls.py --apply --resolutions answers.json \
+        --cache tools/url_resolution_cache.json
+
     python3 tools/normalize_urls.py --self-test   # planted cases, no network, writes nothing
 
     --timeout N    seconds one connect or read may take (default 10); a URL
@@ -37,7 +45,8 @@ Usage:
 Exit codes: 2, in either mode, when a redirect ends somewhere that fails the
 URL safety check or holds a character that could break out of an attribute
 (that destination is not written into any page, and the workflow step that
-ran the tool fails). Otherwise 1 from a dry run that found changes to make,
+ran the tool fails). 3 when the --resolutions file is refused, with nothing
+changed. Otherwise 1 from a dry run that found changes to make,
 and 0 in every other case.
 
 What happens to each URL, in order
@@ -64,7 +73,10 @@ reading it:
     out of an attribute, and passes the URL safety check;
   - if the answer came from the cache file and would move the link to a
     different host, it was asked again over the network in this run. The
-    cache is a file in the repository, so its contents are not proof;
+    cache is a file in the repository, so its contents are not proof. (With
+    --resolutions there is no network to ask: the answers are the ones the
+    other job has just confirmed, and every other condition here is applied
+    to them again);
   - the old URL is replaced only where it stands as a whole URL, never where
     it is the beginning or the tail of a longer one.
 """
@@ -475,6 +487,72 @@ def load_cache(path):
     return {'version': CACHE_VERSION, 'last_full_refresh': None, 'entries': {}}
 
 
+# The committed cache is about 1 MB. Far beyond that is not a cache.
+MAX_RESOLUTIONS_BYTES = 20_000_000
+
+
+def parse_resolutions(text):
+    """The cache in `text`, written by a job that is not trusted.
+
+    That job read the open web, so its file is judged as if a stranger wrote
+    it. Anything of the wrong shape refuses the whole file, and the result is
+    built from the fields this tool writes and no others. Raises ValueError.
+
+    What this cannot tell is whether an answer is true: a well-formed entry
+    can still name any destination. build_replacement_map() applies the same
+    guards to it as to a live answer.
+    """
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        raise ValueError("the resolutions file is not JSON this tool can read") from None
+    if not isinstance(data, dict) or not isinstance(data.get('entries'), dict):
+        raise ValueError("the resolutions file does not hold a cache")
+
+    # A date in the future would put off the next full refresh until then.
+    refreshed = data.get('last_full_refresh')
+    if refreshed is not None:
+        try:
+            in_future = dt.date.fromisoformat(refreshed) > dt.date.today()
+        except (TypeError, ValueError):
+            raise ValueError("last_full_refresh is not a date") from None
+        if in_future:
+            raise ValueError("last_full_refresh is in the future")
+
+    entries = {}
+    for url, entry in data['entries'].items():
+        if not isinstance(entry, dict):
+            raise ValueError("a cache entry is not an object")
+        resolved, error, chain = (entry.get(k) for k in ('resolved', 'error', 'chain'))
+        if not isinstance(resolved, str) or not (error is None or isinstance(error, str)):
+            raise ValueError("a cache entry holds a field of the wrong type")
+        # Both strings reach the log, where a line of its own that starts with
+        # "::" is a command to the Actions runner. No URL holds a control
+        # character; an error message might, so that one is folded.
+        if any(ord(c) < 32 or ord(c) == 127 for c in url + resolved):
+            raise ValueError("a cache entry's URL holds a control character")
+        if error is not None:
+            error = ' '.join(error.split())[:300]
+        # `type(c) is int`, because True is an int to isinstance().
+        if chain is not None and not (isinstance(chain, list) and all(type(c) is int for c in chain)):
+            raise ValueError("a cache entry's chain is not a list of status codes")
+        entries[url] = {'resolved': resolved, 'error': error, 'chain': chain}
+    return {'version': CACHE_VERSION, 'last_full_refresh': refreshed, 'entries': entries}
+
+
+def load_resolutions(path):
+    """parse_resolutions() on a file that has to be a plain one of sane size."""
+    path = Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("the resolutions file is missing, or is not a regular file")
+    if path.stat().st_size > MAX_RESOLUTIONS_BYTES:
+        raise ValueError("the resolutions file is too large to be a cache")
+    try:
+        return parse_resolutions(path.read_text(encoding='utf-8'))
+    except UnicodeDecodeError:
+        raise ValueError("the resolutions file is not UTF-8") from None
+
+
 def save_cache(path, cache):
     """Write the cache with sorted keys so diffs stay minimal."""
     with open(path, 'w', encoding='utf-8') as f:
@@ -524,7 +602,8 @@ def needs_confirming(url, entry):
 
 
 def resolve_urls_cached(urls_to_resolve, cache, *, refresh, ttl_days,
-                        workers, timeout, resolver=resolve_urls_concurrent):
+                        workers, timeout, resolver=resolve_urls_concurrent,
+                        offline=False):
     """Like resolve_urls_concurrent, but back the network calls with `cache`.
 
     Mutates `cache` in place (adds newly resolved entries, prunes URLs no
@@ -532,11 +611,17 @@ def resolve_urls_cached(urls_to_resolve, cache, *, refresh, ttl_days,
     the {url: (resolved, error, chain)} map for every URL in urls_to_resolve.
     `chain` is the status code of each redirect hop, or None when the cached
     entry does not record one, which is never read as permanent.
+
+    With `offline` nothing is requested, however old the cache is. A URL it
+    has no entry for is reported as unchanged and gains none, so the next
+    ordinary run asks about it.
     """
     entries = cache.setdefault('entries', {})
-    full = refresh or _cache_is_stale(cache, ttl_days)
+    full = not offline and (refresh or _cache_is_stale(cache, ttl_days))
 
-    if full:
+    if offline:
+        to_fetch = []
+    elif full:
         to_fetch = list(urls_to_resolve)
     else:
         to_fetch = [u for u in urls_to_resolve
@@ -574,7 +659,7 @@ def resolve_urls_cached(urls_to_resolve, cache, *, refresh, ttl_days,
 
     print(f"  Cache: {len(to_fetch)} resolved over network, "
           f"{len(urls_to_resolve) - len(to_fetch)} from cache "
-          f"({'full refresh' if full else 'incremental'})")
+          f"({'offline' if offline else 'full refresh' if full else 'incremental'})")
     return resolution_map
 
 
@@ -590,12 +675,14 @@ def is_permanent(chain):
 def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
                           workers=10, cache=None, refresh_cache=False,
                           ttl_days=DEFAULT_CACHE_TTL_DAYS,
-                          resolver=resolve_urls_concurrent):
+                          resolver=resolve_urls_concurrent, offline=False):
     """Build {original_url: final_url} for all URLs that need changing.
 
     `resolver` is resolve_urls_concurrent; the self-test passes a stand-in so
-    it runs without the network.
+    it runs without the network. `offline` takes every answer from `cache`.
     """
+    if offline and cache is None:
+        raise ValueError("offline needs a cache to take its answers from")
     replacements = {}  # original -> final
     categories = {
         'tracking_stripped': [],
@@ -638,6 +725,7 @@ def build_replacement_map(all_unique, skip_resolve=False, timeout=10,
                 urls_to_resolve, cache,
                 refresh=refresh_cache, ttl_days=ttl_days,
                 workers=workers, timeout=timeout, resolver=resolver,
+                offline=offline,
             )
         else:
             resolution_map = resolver(
@@ -1050,6 +1138,63 @@ def self_test():
                 "https://example.com/events?expires=never", "https://example.com/x?sig=1"):
         check(not is_signed_download(url), f"control, not signed: {url}")
 
+    print("answers handed over by another job")
+    today = dt.date.today()
+
+    def handed(entries, **fields):
+        return json.dumps({'version': CACHE_VERSION, 'last_full_refresh': today.isoformat(),
+                           'entries': entries, **fields})
+
+    def refused(text):
+        try:
+            parse_resolutions(text)
+        except ValueError:
+            return True
+        return False
+
+    moved_answer = {'resolved': "https://new.example/guide", 'error': None, 'chain': [301]}
+    given = parse_resolutions(handed({old: moved_answer}))
+    asked = []
+    repl, _ = build_replacement_map([old, "https://unseen.example/x"], cache=given, offline=True,
+                                    resolver=stand_in({}, asked))
+    check(asked == [] and repl == {old: "https://new.example/guide"},
+          "offline: a handed-over move to another host is applied and nothing is requested")
+    check("https://unseen.example/x" not in given['entries'],
+          "offline: a link with no answer is left alone and gains no cache entry")
+    stale = parse_resolutions(handed({old: moved_answer}, last_full_refresh="2020-01-01"))
+    asked = []
+    build_replacement_map([old], cache=stale, offline=True, resolver=stand_in({}, asked))
+    check(asked == [] and stale['last_full_refresh'] == "2020-01-01",
+          "offline: a cache past its refresh date still requests nothing and keeps its date")
+    for what, answer in (
+            ("a script in the destination", {**moved_answer, 'resolved': 'https://new.example/"><script>'}),
+            ("a javascript: destination", {**moved_answer, 'resolved': "javascript:alert(1)//x/y"})):
+        repl, cats = build_replacement_map([old], offline=True, cache=parse_resolutions(handed({old: answer})))
+        check(old not in repl and len(cats['skipped_unsafe_destination']) == 1,
+              f"offline: {what} is refused by the same guard as a live answer")
+    repl, _ = build_replacement_map([old], offline=True, cache=parse_resolutions(
+        handed({old: {**moved_answer, 'chain': [302]}})))
+    check(old not in repl, "offline: a temporary redirect still moves nothing")
+    check(parse_resolutions(handed({old: {**moved_answer, 'extra': "x" * 50}}))['entries'][old] == moved_answer,
+          "a field this tool does not write is dropped")
+    for what, text in (
+            ("not JSON", "<html>"), ("a list", "[]"), ("no entries", '{"version": 1}'),
+            ("entries that are a list", '{"version": 1, "last_full_refresh": null, "entries": []}'),
+            ("an entry that is a string", handed({old: "https://new.example/"})),
+            ("a destination that is a number", handed({old: {**moved_answer, 'resolved': 7}})),
+            ("an error that is a list", handed({old: {**moved_answer, 'error': []}})),
+            ("a hop that is a string", handed({old: {**moved_answer, 'chain': ["301"]}})),
+            ("a hop that is true", handed({old: {**moved_answer, 'chain': [True]}})),
+            ("a destination with a line break", handed({old: {**moved_answer, 'resolved': "https://a.example/\n::error::x"}})),
+            ("a refresh date in the future", handed({}, last_full_refresh=(today + dt.timedelta(days=1)).isoformat())),
+            ("a refresh date that is not a date", handed({}, last_full_refresh="soon")),
+            ("nesting deep enough to exhaust the parser", "[" * 200_000)):
+        check(refused(text), f"refused whole: {what}")
+    check(not refused(handed({old: moved_answer})), "control: a well-formed file is accepted")
+    check(parse_resolutions(handed({old: {**moved_answer, 'error': "timed\n::error::out" + "x" * 900}}))
+          ['entries'][old]['error'].startswith("timed ::error::outxxx"),
+          "an error message is folded onto one line, so it cannot start a workflow command in the log")
+
     print("guards that were already here")
     asked = []
     bad = 'https://ok.example/a"><a href="https://attacker.example'
@@ -1095,7 +1240,14 @@ def main():
                              f'than this (default: {DEFAULT_CACHE_TTL_DAYS})')
     parser.add_argument('--refresh-cache', action='store_true',
                         help='Re-resolve every URL and rebuild the cache now')
+    parser.add_argument('--resolutions', metavar='PATH', default=None,
+                        help='Take every redirect answer from PATH, a cache '
+                             'file another run wrote, and make no request. '
+                             'With --cache, the result is written there.')
     args = parser.parse_args()
+    if args.resolutions and (args.refresh_cache or args.skip_resolve):
+        parser.error('--resolutions makes no request, so it cannot be combined '
+                     'with --refresh-cache or --skip-resolve')
 
     dry_run = not args.apply
 
@@ -1105,9 +1257,18 @@ def main():
     print(f"Found {total_refs} URL references ({len(all_unique)} unique) "
           f"across {len(file_urls)} files\n")
 
-    cache = load_cache(args.cache) if args.cache else None
+    if args.resolutions:
+        try:
+            cache = load_resolutions(args.resolutions)
+        except ValueError as exc:
+            print(f"::error::{exc}. Nothing was changed.")
+            return 3
+    else:
+        cache = load_cache(args.cache) if args.cache else None
 
-    if not args.skip_resolve:
+    if args.resolutions:
+        print("Applying the answers handed over; no URL is requested...")
+    elif not args.skip_resolve:
         print("Resolving URLs (this may take a minute)...")
     replacements, categories = build_replacement_map(
         all_unique,
@@ -1117,6 +1278,7 @@ def main():
         cache=cache,
         refresh_cache=args.refresh_cache,
         ttl_days=args.cache_ttl_days,
+        offline=bool(args.resolutions),
     )
 
     # Persist the cache even in dry-run - resolutions are read-only facts and

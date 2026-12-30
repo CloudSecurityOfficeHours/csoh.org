@@ -10,15 +10,19 @@ Previews are made after merge. [`site-update-deploy.yml`](../.github/workflows/s
 
 ## What housekeeping runs
 
-The preview steps run in this order, in one job:
+The preview steps run in this order, in two jobs. The first, `capture-previews`, loads pages that strangers control, so it holds no secret and cannot push:
 
 1. `python3 tools/generate_preview.py --check` lists the card URLs that have no preview.
 2. `python3 tools/generate_preview.py --batch-auto` captures them, if the list is not empty. `--self-test` runs first in the same step, and if a planted case fails the step stops before any page is loaded.
 3. `jpegoptim` recompresses the JPEGs this run created or changed.
 4. `python3 tools/generate_webp.py img/previews` gives each preview a `.webp` sibling.
-5. `python3 tools/generate_preview.py --fix-html` points each card's image at the file the mapping names, and adds the image to a card that has a preview and no `<img>`.
-6. `python3 tools/wrap_img_webp.py` wraps each card image that has a `.webp` sibling in `<picture>`.
-7. The images, the mapping and any rewritten card pages are committed to `main`.
+
+The second, `commit-housekeeping`, holds the key that pushes to `main`. It decodes no image and needs neither Pillow nor Playwright:
+
+5. `python3 tools/generate_preview.py --take DIR` copies in what the first job captured. It works out from its own copy of the pages which cards have no preview and what each file is called, reads those names and no others, refuses a file that is not a small JPEG or WebP, and writes `preview-mapping.json` itself. `--self-test-take` runs first in the same step.
+6. `python3 tools/generate_preview.py --fix-html` points each card's image at the file the mapping names, and adds the image to a card that has a preview and no `<img>`.
+7. `python3 tools/wrap_img_webp.py` wraps each card image that has a `.webp` sibling in `<picture>`.
+8. The images, the mapping and any rewritten card pages are committed to `main`.
 
 That commit carries a CI-skip marker, so it does not start a deploy. When it has been pushed, the workflow's `redeploy-for-previews` job dispatches `deploy.yml`, and that deploy publishes the new images.
 
@@ -90,11 +94,14 @@ Because the route check runs on Playwright's event loop, code that waits
 inside a capture must use `page.wait_for_timeout()`. A `time.sleep()` holds
 every request the page makes until the sleep ends.
 
-Two self-tests cover this:
+Two self-tests cover this, and a third covers what `--take` accepts:
 
 ```bash
 # Planted addresses, redirects, image tags and image formats. No network, no browser.
 python3 tools/generate_preview.py --self-test
+
+# Only the cases for --take, which are part of --self-test. Needs no Pillow; Lint runs it.
+python3 tools/generate_preview.py --self-test-take
 
 # Starts Chromium and a server on 127.0.0.1 and runs real captures against it:
 # a page's requests to local addresses must not arrive, a capture that a
@@ -103,7 +110,7 @@ python3 tools/generate_preview.py --self-test
 python3 tools/generate_preview.py --self-test-browser
 ```
 
-Both exit 1 when a case fails or when what they need (Pillow, Playwright) is
+All exit 1 when a case fails or when what they need (Pillow, Playwright) is
 missing, so a run that tested nothing is not read as a pass.
 
 ## How the filename is derived
@@ -145,7 +152,9 @@ The lookup is an exact string match. If a card's URL changes, even by a trailing
 | `python3 tools/generate_preview.py --check` | Lists the card URLs that have no good preview. Writes nothing. | 0 in both cases. The workflow reads the report text. |
 | `python3 tools/generate_preview.py --batch-auto` | Captures every URL that `--check` lists, with a one-second pause between URLs. | 0 |
 | `python3 tools/generate_preview.py --fix-html` | Makes the card images on the card pages follow the mapping: corrects a path and adds a missing `<img>` (see below). | 0 |
-| `python3 tools/generate_preview.py --self-test` | Runs the planted cases for the address check, redirects, image tags, image formats and `--fix-html`. No network, no browser. | 0, or 1 when a case fails |
+| `python3 tools/generate_preview.py --take DIR` | Copies in the previews another job captured, after checking them, and records each in the mapping. No network, no Pillow. | 0, 1 when a file is refused (nothing is taken), 2 without a folder |
+| `python3 tools/generate_preview.py --self-test-take` | Runs the planted cases for `--take`. No Pillow. | 0, or 1 when a case fails |
+| `python3 tools/generate_preview.py --self-test` | Runs the planted cases for the address check, redirects, image tags, image formats, `--fix-html` and `--take`. No network, no browser. | 0, or 1 when a case fails |
 | `python3 tools/generate_preview.py --self-test-browser` | Runs real captures against a server on 127.0.0.1 (see above). Needs Playwright. | 0, or 1 when a case fails or Playwright is missing |
 | `python3 tools/generate_preview.py --help` | Prints the usage text. | 0 |
 | `python3 tools/generate_preview.py` | Prints the usage text. | 1 |
@@ -175,7 +184,7 @@ You need:
 - Pillow, for every capture method
 - Playwright and its Chromium build, for the screenshot method
 
-The workflow pins the Playwright and Pillow versions in its "Install dependencies" step. Use the same versions if you want output that matches CI.
+The workflow pins the Pillow version in its "Install Pillow" step and the Playwright version in "Generate missing previews". Use the same versions if you want output that matches CI.
 
 ```bash
 pip install playwright Pillow

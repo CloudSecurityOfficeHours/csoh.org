@@ -30,12 +30,23 @@ Usage:
     # scorecard unless --dry-run is given too.
     python3 tools/check_pagespeed.py --quiet
 
-Exit code: 0 on success, 1 when the API returns an HTTP error, 2 when no API
-key was given.
+    # Leave the scorecard alone and write the row to a file instead
+    python3 tools/check_pagespeed.py --dry-run --row-file row.txt
+
+    # Append a row another job wrote with --row-file, after checking it.
+    # Needs no key and makes no request.
+    python3 tools/check_pagespeed.py --take row.txt
+
+    # Planted rows for --take; no network
+    python3 tools/check_pagespeed.py --self-test
+
+Exit code: 0 on success, 1 when the API returns an HTTP error or --take
+refuses a row, 2 when no API key was given.
 
 Who runs it: check-pagespeed.yml, every Monday, by hand, and on a push to
-main that changes this script or that workflow. The workflow opens a pull
-request with the new row, and opens an issue when a score regressed against
+main that changes this script or that workflow. One job runs PSI with
+`--dry-run --row-file` and hands over the row; a second one runs --take, opens a
+pull request with the new row, and opens an issue when a score regressed against
 the previous row (the thresholds are in the workflow). tools/run_seo_audit.py
 reads the latest day's rows for its Performance and Mobile/A11y scores.
 """
@@ -46,7 +57,9 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -217,9 +230,9 @@ def fmt_crux(c: dict) -> str:
     return " · ".join(parts)
 
 
-def append_row(date: str, mobile: dict, desktop: dict, notes: str) -> None:
+def append_row(new_row: str, scorecard: Path = SCORECARD) -> None:
     """Insert a row into the PageSpeed table in SCORECARD.md."""
-    text = SCORECARD.read_text(encoding="utf-8")
+    text = scorecard.read_text(encoding="utf-8")
     lines = text.splitlines()
 
     # Find the PageSpeed table - its header row contains "Mobile | Desktop"
@@ -237,9 +250,98 @@ def append_row(date: str, mobile: dict, desktop: dict, notes: str) -> None:
     while insert_at < len(lines) and lines[insert_at].startswith("|"):
         insert_at += 1
 
-    new_row = f"| {date} | {fmt_cell(mobile)} | {fmt_cell(desktop)} | {notes} |"
     lines.insert(insert_at, new_row)
-    SCORECARD.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    scorecard.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+_SCORE = r"(?:100|[1-9]?\d)"
+_CELL = rf"{_SCORE} / {_SCORE} / {_SCORE} / {_SCORE}"
+# The notes hold timings, CrUX verdicts and audit IDs. "/", "@", "#", "|",
+# brackets, backticks and angle brackets are left out, so the note cannot be a
+# link, a mention, markup or a second cell where the row is quoted in an issue.
+ROW_RE = re.compile(rf"\| (\d{{4}}-\d{{2}}-\d{{2}}) \| {_CELL} \| {_CELL} \| [A-Za-z0-9 .:,()·_-]{{1,2000}} \|")
+
+
+def take_row(path: Path, today: dt.date, scorecard: Path = SCORECARD) -> None:
+    """Append the row another job wrote with --row-file.
+
+    That job read the PSI response, so its output is judged as if a stranger
+    wrote it: one line, in the form this script writes, dated today or
+    yesterday. Raises ValueError for anything else, without repeating it."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("there is no regular file to read it from")
+    if path.stat().st_size > 10_000:
+        raise ValueError("the file is too large to be one row")
+    try:
+        row = path.read_text(encoding="utf-8").removesuffix("\n")
+    except UnicodeDecodeError:
+        raise ValueError("it is not UTF-8 text") from None
+    m = ROW_RE.fullmatch(row)
+    if not m:
+        raise ValueError("it is not one row in the form this script writes")
+    try:
+        age = (today - dt.date.fromisoformat(m.group(1))).days
+    except ValueError:
+        raise ValueError("its date is not a real date") from None
+    if age not in (0, 1):
+        raise ValueError("it is not dated today or yesterday")
+    append_row(row, scorecard)
+
+
+def self_test() -> int:
+    """Planted rows for --take. Opens no connection."""
+    failed = 0
+    today = dt.date(2026, 12, 28)
+    table = ("# Scorecard\n\n| Date | Mobile | Desktop | Notes |\n|---|---|---|---|\n"
+             "| 2026-12-21 | 100 / 100 / 100 / 100 | 99 / 100 / 100 / 100 | Mobile: LCP 0.79s |\n\nAfter.\n")
+    good = ("| 2026-12-28 | 98 / 100 / 96 / 100 | 100 / 100 / 100 / 100 | Mobile: LCP 0.78s · CLS 0.001 · TBT 0ms "
+            "· CrUX-M (origin): LCP 1.20s (FAST) · INP 80ms (FAST) · M-bp: errors-in-console,image-aspect-ratio |")
+
+    def check(ok: bool, what: str) -> None:
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+
+    with tempfile.TemporaryDirectory(prefix="check_pagespeed-") as tmp:
+        handed, scorecard = Path(tmp) / "row.txt", Path(tmp) / "SCORECARD.md"
+
+        def taken(data: str | bytes) -> str | None:
+            scorecard.write_text(table, encoding="utf-8")
+            handed.unlink(missing_ok=True)
+            handed.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+            try:
+                take_row(handed, today, scorecard)
+            except ValueError:
+                check(scorecard.read_text(encoding="utf-8") == table, "  and the refusal wrote nothing")
+                return None
+            return scorecard.read_text(encoding="utf-8")
+
+        check(taken(good + "\n") == table.replace("0.79s |\n", "0.79s |\n" + good + "\n"),
+              "a row is added at the end of the table and nothing else moves")
+        check(taken(good.replace("12-28", "12-27")) is not None, "control: a run that crossed midnight is taken")
+        for what, bad in (
+                ("a second line", good + "\n" + good), ("no row", ""), ("a score over 100", good.replace("98 /", "980 /")),
+                ("an old date", good.replace("2026-12-28", "2025-12-28")),
+                ("a date still to come", good.replace("2026-12-28", "2026-12-30")),
+                ("a link", good.replace("Mobile:", "[x](https://evil.example)")),
+                ("HTML", good.replace("Mobile:", "<img src=x>")), ("a mention", good.replace("Mobile:", "@someone")),
+                ("a bare address", good.replace("Mobile:", "https://evil.example")),
+                ("a code span", good.replace("Mobile:", "`x`")), ("an extra cell", good.replace("Mobile:", "a | b")),
+                ("an issue reference", good.replace("Mobile:", "#12")),
+                ("a very long note", good.replace("Mobile:", "a" * 5000)), ("bytes that are not UTF-8", b"\xff\xfe")):
+            check(taken(bad) is None, f"{what} is refused")
+        handed.unlink()
+        handed.symlink_to(scorecard)
+        for what in ("a symbolic link", "a missing file"):
+            try:
+                take_row(handed, today, scorecard)
+                check(False, f"{what} is refused")
+            except ValueError:
+                check(True, f"{what} is refused")
+            handed.unlink(missing_ok=True)
+
+    print("self-test:", "FAILED" if failed else "all cases handled")
+    return 1 if failed else 0
 
 
 def main() -> int:
@@ -252,7 +354,23 @@ def main() -> int:
                         help="Print results, don't modify SCORECARD.md")
     parser.add_argument("--quiet", action="store_true",
                         help="Emit just the markdown row, no commentary")
+    parser.add_argument("--row-file", metavar="FILE", type=Path,
+                        help="Also write the markdown row to FILE")
+    parser.add_argument("--take", metavar="FILE", type=Path,
+                        help="Append the row another job wrote with --row-file, after checking it")
+    parser.add_argument("--self-test", action="store_true",
+                        help="Run the planted cases for --take; no network")
     args = parser.parse_args()
+
+    if args.self_test:
+        return self_test()
+    if args.take:
+        try:
+            take_row(args.take, dt.datetime.now(dt.timezone.utc).date())
+        except ValueError as exc:
+            print(f"::error::The PageSpeed row was refused: {exc}. Nothing was written.")
+            return 1
+        return 0
 
     if not args.api_key:
         print("ERROR: PSI API key required. Set $PSI_API_KEY or pass --api-key.",
@@ -308,6 +426,8 @@ def main() -> int:
 
     row = f"| {today} | {fmt_cell(mobile)} | {fmt_cell(desktop)} | {notes} |"
 
+    if args.row_file:
+        args.row_file.write_text(row + "\n", encoding="utf-8")
     if args.quiet:
         print(row)
     else:
@@ -369,7 +489,7 @@ def main() -> int:
         print(f"\nScorecard row:\n  {row}")
 
     if not args.dry_run:
-        append_row(today, mobile, desktop, notes)
+        append_row(row)
         if not args.quiet:
             print(f"\n✓ Appended to {SCORECARD.relative_to(REPO_ROOT)}")
     elif not args.quiet:

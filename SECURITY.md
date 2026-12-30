@@ -292,8 +292,8 @@ rewrites the link to its final destination. That destination comes verbatim
 from an external site's `Location` header (via `resolve_url_chain` in
 `check_url_safety.py`), and `apply_to_file()` writes it into page HTML
 unescaped, straight inside `href="..."`. `site-update-deploy.yml` runs
-`normalize_urls.py --apply` on every push to `main` that touches HTML, holding
-a repo-write App token. Without a guard, a host answering with
+`normalize_urls.py --apply` on every push to `main` that touches HTML, and
+commits the result to `main` with no review. Without a guard, a host answering with
 
 ```
 Location: https://ok.example/a"><script src=...></script>
@@ -308,7 +308,9 @@ Before the safety check runs, any resolved URL containing `"`, `'`, `<`,
 `>`, a backtick, a backslash, or whitespace, or not starting with `http://` or
 `https://`, is rejected into the `skipped_unsafe_destination`
 category, and the pre-resolution URL is kept instead. A real URL never contains
-those characters unescaped, so the check costs nothing.
+those characters unescaped, so the check costs nothing. Housekeeping makes the
+check twice: in the job that follows the redirects, and again in the job that
+commits, which takes the destinations from the first job as untrusted data.
 
 ### Feed text inside JSON-LD
 
@@ -371,14 +373,17 @@ CI workflows authenticate to GitHub via a **GitHub App** rather than a personal 
 
 | Workflow | Auth (GitHub side) | Auth (deploy target) | Reaches `main`? |
 |----------|---------|----------------------|------|
-| `site-update-deploy.yml`, `update-counts.yml` | `csoh-ci` App. In `site-update-deploy.yml` the separate `redeploy-for-previews` job holds only the auto-injected `GITHUB_TOKEN` with `actions: write`, which it uses to start `deploy.yml` | n/a (housekeeping; the deploy is `deploy.yml`) | direct push (the App is on the ruleset bypass list) |
+| `site-update-deploy.yml` | `check-links` and `capture-previews`: their own read-only token, and no secret, while outside links are followed and other sites' pages are loaded. `commit-housekeeping`: `csoh-ci` App. `redeploy-for-previews`: only the auto-injected `GITHUB_TOKEN` with `actions: write`, which it uses to start `deploy.yml` | n/a (housekeeping; the deploy is `deploy.yml`) | direct push (the App is on the ruleset bypass list) |
+| `update-counts.yml` | `csoh-ci` App | n/a | direct push (the App is on the ruleset bypass list) |
 | `promote-qa.yml` | `csoh-ci` App | n/a | direct push: fast-forwards `main` to `qa` |
 | `update-news.yml` | first job: its own read-only token, and no secret, while the feeds are fetched and parsed. Second job: `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR holding only `news.html`, `feed.xml` and `sitemap.xml`, approved by the stored token and auto-merged unless the first job also changed some other file |
-| `update-calendar.yml`, `check-pagespeed.yml`, `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
+| `update-calendar.yml` | first job: its own read-only token, and no secret, while the calendar feed is fetched and rendered. Second job: `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR holding only the event cards on `calendar.html`, approved by the stored token and auto-merged |
+| `check-pagespeed.yml` | first job: its own read-only token and `PSI_API_KEY`, while Google's PageSpeed API is called. Second job: `csoh-ci` App + `CSOH_PAT` (auto-approve), plus its own token with `issues: write` for the regression issue | n/a | PR holding one new row in `seo-audits/SCORECARD.md`, approved by the stored token and auto-merged |
+| `run-seo-audit.yml` | `csoh-ci` App + `CSOH_PAT` (auto-approve) | n/a | PR, approved by the stored token and auto-merged when the diff stays inside the files that workflow owns |
 | `update-resources.yml` | the job's read-only token in the model's job; `csoh-ci` App + `CSOH_PAT` in a second job; `CLAUDE_CODE_OAUTH_TOKEN` for the model | n/a | PR holding only the `resources-*.html` category pages, approved by the stored token and auto-merged unless the model also changed other files in its own job |
 | `resource-suggestion-pr.yml` | first job: its own read-only token, and no secret, while the issue form is read and its link fetched. Second job: `csoh-ci` App, plus its own token with `issues: write` for the comment | n/a | PR holding one new card on one `resources-*.html` category page, built from an issue anyone can file; nothing approves it, and a human reviews and merges |
 | `normalize-urls.yml` | first job: its own read-only token, and no secret, while the site's outside links are requested. Second job: `csoh-ci` App | n/a | PR holding only pages at the repository root, which a human reviews and merges |
-| `publish-recaps.yml` | `csoh-ci` App | n/a | PR that a human reviews and merges |
+| `publish-recaps.yml` | first job: its own read-only token and the Zoom credentials, while the summaries are fetched and rendered. Second job: `csoh-ci` App | n/a | PR that a human reviews and merges |
 | `rebuild-recaps.yml` | `csoh-ci` App | n/a | no: one commit to the `publish-meeting-recaps` pull request branch, which a human reviews and merges |
 | `weekly-docs-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the two model jobs; `csoh-ci` App in the separate `open-pr` job, and in `mechanical` on a push | n/a | PR that a human reviews and merges |
 | `security-impact-review.yml` | the job's read-only token and `CLAUDE_CODE_OAUTH_TOKEN` in the review job; `pull-requests: write` in the separate comment job | n/a | no |
@@ -506,17 +511,39 @@ way `update-resources.yml` does:
    the three news files, and it is opened without the approval or auto-merge,
    so a person reads it.
 
-Merging the two jobs of either workflow, naming a secret in the first, or
-copying a file across by a name the first job supplied undoes this.
+Merging the two jobs of any workflow in this section, naming a write
+credential in the first, or copying a file across by a name the first job
+supplied undoes this.
 
-Four workflows that read outside content are not built this way. Each mints
-the `csoh-ci` token in its first step, in the one job that does the reading:
-`site-update-deploy.yml` (housekeeping, which loads other sites' pages in a
-browser for preview images, follows outside links, and pushes to `main`),
-`update-calendar.yml` (the public Google Calendar feed), `publish-recaps.yml`
-(meeting summaries from Zoom's API) and `check-pagespeed.yml` (Google's
-PageSpeed API). They are listed under
-[Known gaps and accepted risks](#known-gaps-and-accepted-risks).
+Four more workflows are split the same way. In each, the first job names no
+secret that can write to this repository, and the second one checks what it is
+handed with a script of ours that has planted hostile cases in its
+`--self-test`:
+
+| Workflow | What the first job reads | What crosses | What the job holding the key accepts |
+|---|---|---|---|
+| `update-calendar.yml` | the public Google Calendar feed | `calendar.html` | `sync_calendar.py --take`: a page identical to its own outside the calendar markers, with only the elements, attributes and kinds of link the renderer writes between them |
+| `check-pagespeed.yml` | Google's PageSpeed API | one line of text | `check_pagespeed.py --take`: one scorecard row dated today or yesterday, with no link, mention or markup |
+| `publish-recaps.yml` | meeting summaries from Zoom's API | the changed pages, data files, recap sources and social cards | `rebuild_recaps.py --take`: paths it works out itself, for files that are what their names say. What the pages say is for the person who reviews the pull request |
+| `site-update-deploy.yml` | every outside link, and the pages behind new resource cards | a JSON map of where each link leads, and preview images | `normalize_urls.py --resolutions` and `generate_preview.py --take`: see below |
+
+`site-update-deploy.yml` (housekeeping) needs the most care, because it pushes
+to `main` and no person reads the commit. So no page crosses into the job that
+holds the key. That job rewrites its own copy of each page from the link map,
+and checks every destination again. It works out which cards lack a preview and
+what each file must be called, takes those names only, checks that each is a
+small JPEG or WebP by its first bytes, and writes `preview-mapping.json`
+itself. It installs no package, opens no browser and decodes no image. What a
+compromised first job could still do is name a different well-formed
+destination for a link on a root page, or supply a different picture for a new
+card.
+
+`rebuild-recaps.yml` is a different case. It renders recap sources with the
+`csoh-ci` token on the same machine, but it fetches no outside content (it
+downloads Playwright to draw the social card, and nothing else): the sources
+are files on a pull request branch that only people with write access,
+and the App, can push to. They start as Zoom's text, so the entry under
+[Known gaps and accepted risks](#known-gaps-and-accepted-risks) covers it.
 
 ### Untrusted input with no model: `resource-suggestion-pr.yml`
 
@@ -613,7 +640,7 @@ In numbers: a leaked installation token is good for about an hour, on what the A
 
 ### Token retrieval pattern
 
-Every workflow that needs write access mints the token with the same step. It is placed first, with these exceptions. In `update-resources.yml` it is minted in a second job that starts after the model's job has finished. In `resource-suggestion-pr.yml` it is minted in a second job, after that job has checked what the job that read the issue form handed it. In `weekly-docs-review.yml` both jobs that mint it (`mechanical` and `open-pr`) do so after the fixes are applied and checked, and only when there is something to publish:
+Every workflow that needs write access mints the token with the same step. In a workflow that reads outside content, the step is in a later job than the one that does the reading, and in every one of those but `site-update-deploy.yml` it comes after that job has checked what it was handed. (`site-update-deploy.yml` commits its SRI stamps before it takes anything from the other jobs, so its committing job mints first.) In `weekly-docs-review.yml` both jobs that mint it (`mechanical` and `open-pr`) do so after the fixes are applied and checked, and only when there is something to publish:
 
 ```yaml
 - name: Mint installation token
@@ -975,7 +1002,7 @@ been done, not something the rest of this document quietly covers.
 | Rate limiting | There is no rate-limit rule. None is declared in `infra/terraform/cloudflare/`, so a request the edge cache cannot answer always reaches an origin. |
 | Two-factor authentication on the GitHub organization | Not required by the organization (`gh api orgs/CloudSecurityOfficeHours --jq .two_factor_requirement_enabled` prints `false`). |
 | The CI App's Workflows permission | `csoh-ci` holds `workflows: write` and bypasses the `Main` ruleset. Only `promote-qa.yml` asks for that permission, so only its token can change the deploy workflow on `main`, but the App's private key can mint a token that carries it. |
-| Write token on a runner that reads outside content | `site-update-deploy.yml`, `update-calendar.yml`, `publish-recaps.yml` and `check-pagespeed.yml` mint the `csoh-ci` token in the same job that loads other sites' pages or parses an outside feed or API reply. `update-news.yml`, `normalize-urls.yml`, `update-resources.yml`, `resource-suggestion-pr.yml` and `weekly-docs-review.yml` keep the token in a second job. Housekeeping's token pushes to `main`; the other three open pull requests. |
+| Write token on a runner that renders Zoom's text | `rebuild-recaps.yml` mints the `csoh-ci` token in the job that renders the recap sources, which start as text from Zoom's API. It runs only when someone with write access pushes an edited source to the recap pull request's branch, or by hand. It fetches no outside content, but it does install Playwright on that machine. Every workflow that fetches outside content keeps the token in a later job. |
 | Auto-approved pull requests | Several scheduled workflows, one of them model-written from web pages, open pull requests that `CSOH_PAT` approves and GitHub auto-merges. No person reads those diffs before they deploy. |
 | A blocked security review is reported at the next daily run, not at once | `security-impact-review.yml` runs on `pull_request_target`, which GitHub allows on a public repository only while an Actions policy permits it. If that policy is missing or changed, each run ends as `startup_failure` with no job and no pull request comment. The `watch-startup` job in `pr-preview.yml` reads the run list once a day and keeps a tracking issue labeled `workflow-startup`, so a pull request opened before that run has no review and no alert yet. Nothing reports if `pr-preview.yml` is itself rejected or its schedule stops. The check is in CLAUDE.md, "The security review needs an Actions policy". |
 | Private vulnerability reporting | GitHub's private reporting is off for this repository. Email is the private channel. |

@@ -16,6 +16,11 @@
 # counts only when it is 10 points or more and lands below 75), it opens a
 # tracking issue so a regression doesn't go unnoticed.
 #
+# Two jobs, so the machine that reads the PSI response never holds the key
+# that can push. `run-psi` calls PSI and names only the PSI API key. `open-pr`
+# holds the csoh-ci App key, never contacts PSI, and takes one thing from the
+# first job: a single scorecard row, which it checks before using.
+#
 # To run the checker on your own machine, with a PSI API key in PSI_API_KEY:
 # `python3 tools/check_pagespeed.py --dry-run` prints the scores and writes
 # nothing.
@@ -61,8 +66,8 @@ on:
 
 # -----------------------------------------------------------------------------
 # §2 - Permissions (matches "Anatomy / §2" on github-actions.html)
-# The auto-token reads the repo and writes issues, nothing else. Every write
-# to the repo is done by the App/PAT identities below.
+# The auto-token reads the repo. In the second job it also writes issues. Every
+# write to the repo is done by the App/PAT identities below.
 # -----------------------------------------------------------------------------
 # `permissions:` controls what the automatic, built-in credential (the
 # `GITHUB_TOKEN` that GitHub injects into every run) is allowed to do.
@@ -80,10 +85,9 @@ on:
 permissions:
   # `contents: read` = may clone/read repo files, but may NOT push commits or
   # open PRs. Those happen via the App/PAT tokens instead.
+  # This is the grant for every job that does not name its own; `open-pr`
+  # below names one, to add `issues: write`.
   contents: read
-  # `issues: write` = may open and comment on issues. Used by one step, the
-  # regression issue, because the App token has no issues permission.
-  issues: write
 
 # -----------------------------------------------------------------------------
 # §3 - Concurrency (matches "Anatomy / §3" on github-actions.html)
@@ -106,16 +110,20 @@ concurrency:
 
 # -----------------------------------------------------------------------------
 # §4 - Jobs and steps (matches "Anatomy / §4" on github-actions.html)
-# One job: mint tokens, run PSI, detect regressions, then open/merge the PR
-# and (only on a real drop) file a tracking issue.
+# Two jobs: run PSI, then check the row it produced, detect regressions,
+# open/merge the PR and (only on a real drop) file a tracking issue.
 # -----------------------------------------------------------------------------
 # `jobs:` holds one or more jobs. A "job" is a unit of work that runs on its
 # own fresh virtual machine; its steps run top-to-bottom and share that VM's
-# disk. This workflow has exactly one job (named `check-pagespeed`).
+# disk. Two jobs share nothing except what one uploads and the other downloads.
 jobs:
-  # The job's name. (Defining it here also lets other jobs depend on it via
-  # `needs:`, though there are no other jobs in this file.)
-  check-pagespeed:
+  # ---------------------------------------------------------------------------
+  # JOB 1 - run-psi
+  # Calls PSI. The only secret it names is PSI_API_KEY. A runner holds every
+  # secret its job names for the whole job, so keep the App key and CSOH_PAT
+  # out of this one.
+  # ---------------------------------------------------------------------------
+  run-psi:
     # `runs-on:` picks the type of VM ("runner") GitHub spins up for the job.
     # `ubuntu-latest` is GitHub's standard, free Linux runner.
     runs-on: ubuntu-latest
@@ -123,57 +131,26 @@ jobs:
     # hangs on a network call burns six hours and, where it holds a
     # concurrency lock, blocks everything queued behind it for the same
     # six. Sized to the work, not to the worst case imaginable.
-    timeout-minutes: 30
+    timeout-minutes: 20
 
     # `steps:` is the ordered list of actions this job performs. Each step is
     # EITHER `uses:` (run a prebuilt, shareable action) OR `run:` (run shell
     # commands we write ourselves). Steps execute in order on the same VM.
     steps:
-      # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
-      # App. Same pattern as update-news.yml - App token can trigger
-      # downstream CI on the PR it opens; the default GITHUB_TOKEN can't.
-      # `name:` is the human-readable label for this step in the run log.
-      - name: Mint installation token
-        # `id:` gives the step a handle so later steps can read its results,
-        # e.g. `steps.app-token.outputs.token` further down.
-        id: app-token
-        # `uses:` runs a prebuilt action published on GitHub. The text after
-        # `@` pins the EXACT commit (a 40-char SHA) of that action - far safer
-        # than a movable tag like `v3`, because a SHA can't be changed under us
-        # to inject malicious code. The trailing `# vX.Y.Z` is just a
-        # human-friendly note of which release that SHA corresponds to.
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
-        # `with:` passes inputs (named parameters) into the action.
-        with:
-          # `${{ ... }}` is a GitHub Actions expression - it's evaluated and
-          # substituted before the step runs. `secrets.NAME` pulls an encrypted
-          # value stored in repo/org settings; secrets are never printed in
-          # logs. These two identify and prove ownership of the csoh-ci App.
-          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
-          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
-          # Ask for less than the App holds. Naming any `permission-*` input
-          # limits the token to the ones named: this job pushes one branch,
-          # opens a pull request from it and arms its auto-merge.
-          # Without the Workflows permission the token cannot carry a change
-          # to a file under .github/workflows/, so GitHub refuses a push that
-          # would.
-          permission-contents: write
-          permission-pull-requests: write
-
       # The runner starts empty, so this standard action clones our repo onto
-      # the VM so later steps can read and edit the files.
-      # Full clone - we need the file write access for SCORECARD updates
-      # and the history depth for the diff/issue body.
+      # the VM so later steps can read the files.
+      # `uses:` runs a prebuilt action published on GitHub. The text after
+      # `@` pins the EXACT commit (a 40-char SHA) of that action - far safer
+      # than a movable tag like `v7`, because a SHA can't be changed under us
+      # to inject malicious code. The trailing `# vX.Y.Z` is just a
+      # human-friendly note of which release that SHA corresponds to.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        # `with:` passes inputs (named parameters) into the action.
         with:
-          # Clone using the App token from the previous step (referenced by its
-          # `id`), so any commits/pushes are attributed to the App, not the
-          # default GITHUB_TOKEN - that's what lets the PR trigger downstream CI.
-          token: ${{ steps.app-token.outputs.token }}
-          # `fetch-depth: 0` clones the FULL git history (the default is a
-          # shallow 1-commit clone). We need history for the diff/issue body.
-          fetch-depth: 0
+          # Do not leave the job's token in .git/config, where anything
+          # running on this machine could read it.
+          persist-credentials: false
 
       # Install a Python interpreter on the runner so the checker script can
       # run. (Ubuntu ships one, but this selects the release named by
@@ -185,13 +162,83 @@ jobs:
           # need a specific minor version.
           python-version: '3.x'
 
-      # Capture the most recent PageSpeed row BEFORE running and print it, so
-      # the run log shows what the new row is compared against. It is also
-      # stored as a step output (`steps.prev.outputs.row`), which no later
-      # step reads: the regression step further down reads the last two rows
-      # from SCORECARD.md itself.
-      - name: Snapshot previous scores
-        id: prev
+      # Run the actual PSI check. It hits mobile + desktop in parallel, prints
+      # the scores with the audits that lost points, and writes the scorecard
+      # row to a file. `--dry-run` leaves SCORECARD.md alone: the second job
+      # adds the row to its own copy.
+      - name: Run PageSpeed Insights
+        # `env:` defines environment variables visible to this step's command.
+        # Here we hand the Google PageSpeed API key (kept as a secret) to the
+        # Python script, which reads it from the environment rather than having
+        # the key hardcoded in the repo. `${{ ... }}` is a GitHub Actions
+        # expression, substituted before the step runs; `secrets.NAME` pulls
+        # an encrypted value from the repo's settings, masked in logs.
+        env:
+          PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
+        run: python3 tools/check_pagespeed.py --dry-run --row-file pagespeed-row.txt
+
+      # One named file with one line in it is all that crosses.
+      - name: Hand over the row
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pagespeed-row
+          path: pagespeed-row.txt
+          if-no-files-found: error
+          # Only the next job of this run reads it.
+          retention-days: 1
+          # Lets "Re-run all jobs" replace the row from the first attempt.
+          overwrite: true
+
+  # ---------------------------------------------------------------------------
+  # JOB 2 - open-pr
+  # Holds the App key and CSOH_PAT. It treats the row from the first job as
+  # untrusted, and checks it before any App token exists.
+  # ---------------------------------------------------------------------------
+  open-pr:
+    # `needs:` makes this job wait for `run-psi` and skip when it failed.
+    needs: run-psi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Naming permissions on a job replaces the workflow's, so `contents: read`
+    # is repeated. `issues: write` = may open and comment on issues. Used by
+    # one step, the regression issue, because the App token has no issues
+    # permission.
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      # A second clone, on this machine, of the commit the run started from.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # create-pull-request is handed the App token explicitly below.
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+
+      # Into the runner's temp folder, OUTSIDE the checkout.
+      - name: Fetch the row
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: pagespeed-row
+          path: ${{ runner.temp }}/proposed
+
+      # THIS STEP IS THE BOUNDARY BETWEEN THE TWO JOBS.
+      #
+      # --take reads one file by a name written here and refuses it unless it
+      # is one row in the form the checker writes, dated today or yesterday:
+      # eight scores and a note that cannot hold a link, a mention or markup.
+      # That matters twice over, because the PR merges with no person reading
+      # it and the row is quoted in the regression issue. A refusal fails the
+      # job before the App token exists.
+      - name: Take one scorecard row and nothing else
+        # `env:` keeps the `${{ }}` expression out of the script text.
+        env:
+          PROPOSED: ${{ runner.temp }}/proposed
         # `run:` executes shell commands on the runner. The `|` means
         # "everything indented below is one multi-line script" (a YAML block).
         run: |
@@ -199,37 +246,7 @@ jobs:
           # variables, -o pipefail fail if any command in a pipe fails. This
           # makes the script stop loudly instead of silently doing the wrong thing.
           set -euo pipefail
-          # Find the last existing data row in the PageSpeed Insights table.
-          # The table starts after "## PageSpeed Insights" and ends at the
-          # next "##" or EOF.
-          prev_row=$(awk '
-            /^## PageSpeed Insights/ {in_t=1; next}
-            in_t && /^## / {in_t=0}
-            in_t && /^\| [0-9]{4}-/ {last=$0}
-            END {print last}
-          ' seo-audits/SCORECARD.md)
-          echo "previous row: $prev_row"
-          # To hand a value to later steps, a `run:` step appends `key=value`
-          # lines to the file named in `$GITHUB_OUTPUT` (a path GitHub provides).
-          # That becomes `steps.prev.outputs.row`. For values that may span
-          # multiple lines you must use this `key<<EOF ... EOF` heredoc form
-          # instead of plain `key=value`.
-          {
-            echo "row<<EOF"
-            echo "$prev_row"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      # Run the actual PSI check. It hits mobile + desktop in parallel and
-      # appends a row to seo-audits/SCORECARD.md.
-      - name: Run PageSpeed Insights
-        # `env:` defines environment variables visible to this step's command.
-        # Here we hand the Google PageSpeed API key (kept as a secret) to the
-        # Python script, which reads it from the environment rather than having
-        # the key hardcoded in the repo.
-        env:
-          PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
-        run: python3 tools/check_pagespeed.py
+          python3 tools/check_pagespeed.py --take "$PROPOSED/pagespeed-row.txt"
 
       # Compare the new row with the one before it, both read from
       # SCORECARD.md. If any of the 8 category scores regressed (THRESHOLDS
@@ -353,6 +370,27 @@ jobs:
           echo "Changed files (in_scope=$in_scope):"
           echo "$files"
 
+      # Mint a short-lived (~1h) installation token from the csoh-ci GitHub
+      # App. Same pattern as update-news.yml - App token can trigger
+      # downstream CI on the PR it opens; the default GITHUB_TOKEN can't.
+      - name: Mint installation token
+        # `id:` gives the step a handle so later steps can read its results,
+        # e.g. `steps.app-token.outputs.token` further down.
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          # These two identify and prove ownership of the csoh-ci App.
+          client-id: ${{ secrets.CSOH_CI_CLIENT_ID }}
+          private-key: ${{ secrets.CSOH_CI_PRIVATE_KEY }}
+          # Ask for less than the App holds. Naming any `permission-*` input
+          # limits the token to the ones named: this job pushes one branch,
+          # opens a pull request from it and arms its auto-merge.
+          # Without the Workflows permission the token cannot carry a change
+          # to a file under .github/workflows/, so GitHub refuses a push that
+          # would.
+          permission-contents: write
+          permission-pull-requests: write
+
       # Open a PR with the SCORECARD update. Deploy + site-housekeeping
       # workflows have path filters that exclude seo-audits/, so a
       # SCORECARD-only change won't trigger them - no need for a CI-skip
@@ -434,8 +472,8 @@ jobs:
         # Only runs when the Detect-regression step flagged a real drop.
         if: steps.regression.outputs.regressed == 'true'
         env:
-          # The job's own token, with `issues: write` from the permissions
-          # block. The csoh-ci App token used elsewhere in this job cannot
+          # The job's own token, with `issues: write` from this job's
+          # permissions block. The csoh-ci App token used elsewhere in this job cannot
           # open issues: the App holds no issues permission.
           GH_TOKEN: ${{ github.token }}
           # Pull the multi-line issue text the regression step produced into an
