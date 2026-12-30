@@ -906,6 +906,25 @@ Test a detector by **every place** hostile input can enter, with benign
 controls ("docs: explain how we approve pull requests", "Update the
 instructions in CONTRIBUTING.md") that must stay CLEAR.
 
+### A job that reads outside content never names the App key
+
+The `csoh-ci` App bypasses the ruleset on `main`, and a runner holds every
+secret its job names for the whole job. So a workflow that fetches a feed, an
+API reply or another site's page does it in a job with no write credential, and
+a later job, on a fresh machine, mints the token. When you write or change one:
+
+- The later job works out each file name itself and never takes one from the
+  bundle. It refuses symbolic links and counts leftovers without naming them.
+- What it accepts is checked by a tool's `--take` or `--resolutions` mode with
+  planted hostile cases, not by shell in the workflow. Add a case with any
+  change to what crosses.
+- It runs no `pip install`, opens no browser and decodes no image.
+- `site-update-deploy.yml` pushes to `main` unreviewed, so no page may cross
+  into its `commit-housekeeping` job: only the link map and the preview images.
+
+The list of workflows and what crosses in each is in `SECURITY.md`, "Outside
+content with no model".
+
 ### The security review needs an Actions policy
 
 GitHub blocks the `pull_request_target` event on public repositories unless an

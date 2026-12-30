@@ -17,7 +17,9 @@ runs it every **Saturday at 15:00 UTC** (07:00 or 08:00 Pacific, depending on da
 Friday session, and opens a PR with the new recaps plus everything downstream
 of them: the meetings search index, topic-page links, the "From the Friday
 sessions" blocks, counts, glossary usage lists, and per-recap OG cards (the
-pictures shown when a recap is shared).
+pictures shown when a recap is shared). The job that runs this script holds the
+Zoom credentials and nothing that can push. A second job takes the files it wrote
+(`rebuild_recaps.py --take`) and opens the PR.
 
 The PR is **not** auto-merged, unlike the news one. Everything in the "Review
 checklist" section below is why: the mechanical cleanup is automated, the
@@ -88,7 +90,7 @@ python3 tools/backfill_zoom_summaries.py --self-test
 - `--months-back N` - how far back to scan (default 60).
 - `--target-hour H` / `--hour-slack MINS` - Pacific time target for the Friday filter (defaults: 7:00 PT, 90-minute slack).
 - `--env-file PATH` - use a non-default `.env`.
-- `--review-notes PATH` - write one Markdown bullet per published recap that the chatter guard flagged (see below). The file is rewritten on every run, empty when nothing was flagged. `publish-recaps.yml` puts its contents at the top of the PR body.
+- `--review-notes PATH` - write one Markdown bullet per published recap that the chatter guard flagged (see below). The file is rewritten on every run, empty when nothing was flagged. `publish-recaps.yml` puts its contents at the top of the PR body, after `rebuild_recaps.py --review-notes` has checked that every line has this exact form. If you change the form (`review_note()`), change that check with it.
 - `--self-test`: run the planted cases and exit. They cover tag inference, the chatter guard, and the run plan (which dates are fetched and which are taken from a source file). Needs no credentials and contacts nothing.
 
 ## How it selects the summary per date

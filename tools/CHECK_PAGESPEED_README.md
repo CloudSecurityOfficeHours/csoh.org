@@ -36,6 +36,12 @@ python3 tools/check_pagespeed.py --dry-run
 
 # Just the markdown row (useful for piping into a PR comment / CI summary)
 python3 tools/check_pagespeed.py --quiet
+
+# Write the row to a file and leave the scorecard alone
+python3 tools/check_pagespeed.py --dry-run --row-file row.txt
+
+# Append a row written that way, after checking it (no key, no request)
+python3 tools/check_pagespeed.py --take row.txt
 ```
 
 Output is the four 0-100 category scores per strategy plus a one-line Core Web Vitals summary for the Notes column. The Notes column also carries Google's real-user figures for the site (CrUX, the Chrome User Experience Report) when Google has enough traffic data to publish them, and the ID of each Lighthouse audit that kept Accessibility, Best Practices or SEO below 100.
@@ -46,10 +52,13 @@ Output is the four 0-100 category scores per strategy plus a one-line Core Web V
 - `--api-key KEY`: the PSI API key. The default is the `PSI_API_KEY` environment variable. With neither set, the script exits 2 before it makes a request.
 - `--dry-run`: print the results and leave `seo-audits/SCORECARD.md` unchanged.
 - `--quiet`: print only the Markdown row. It still appends the row to the scorecard, so add `--dry-run` when you only want the row.
+- `--row-file FILE`: also write the row to `FILE`.
+- `--take FILE`: append the row in `FILE` to the scorecard. It must be one line in the form this script writes, dated today or yesterday (UTC), with a note that holds no link, mention or markup. Anything else is refused with exit code 1 and nothing is written.
+- `--self-test`: run the planted rows for `--take`. Lint runs it.
 
 ## When to run
 
-[`check-pagespeed.yml`](../.github/workflows/check-pagespeed.yml) runs it every Monday at 14:00 UTC, from the Run workflow button, and when a push to `main` changes the script or the workflow. It reads the key from the `PSI_API_KEY` repository secret, opens a pull request with the new row, and opens an issue when a score regressed against the previous row (the thresholds are in the workflow). [`run_seo_audit.py`](RUN_SEO_AUDIT_README.md) runs 15 minutes later and reads the newest PageSpeed rows: its Performance and Mobile & Accessibility scores are the lower of its own figure and PageSpeed's.
+[`check-pagespeed.yml`](../.github/workflows/check-pagespeed.yml) runs it every Monday at 14:00 UTC, from the Run workflow button, and when a push to `main` changes the script or the workflow. Its first job reads the key from the `PSI_API_KEY` repository secret, runs PSI and hands over one row. Its second job holds the key that can push. It checks the row with `--take`, opens a pull request with it, and opens an issue when a score regressed against the previous row (the thresholds are in the workflow). [`run_seo_audit.py`](RUN_SEO_AUDIT_README.md) runs 15 minutes later and reads the newest PageSpeed rows: its Performance and Mobile & Accessibility scores are the lower of its own figure and PageSpeed's.
 
 By hand:
 

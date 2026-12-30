@@ -1380,8 +1380,9 @@ superfluous pattern costs one redundant deploy of identical bytes, a missing one
 costs a change that never goes live.
 
 **What it does (housekeeping only; the actual deploy is `deploy.yml`):**
+- Runs as separate jobs, so the machine that follows links and loads other sites' pages never holds the key that can push. `check-links` and `capture-previews` name no secret; `commit-housekeeping` checks what they hand over and makes every commit. Why is in [SECURITY.md](SECURITY.md#outside-content-with-no-model-update-newsyml-and-normalize-urlsyml)
 - Updates SRI hashes and cache-busting tags if CSS/JS changed (using `update_sri.py`)
-- Checks URL safety, and stops before normalization if unsafe URLs are detected (using `check_all_site_urls.py`)
+- Checks URL safety, and stops everything after the SRI commit if unsafe URLs are detected (using `check_all_site_urls.py`)
 - Normalizes URLs: strips tracking parameters, upgrades HTTP to HTTPS, resolves redirects (using `normalize_urls.py`)
 - Regenerates the `VideoObject` JSON-LD on `presentations.html` (using `update_presentations_schema.py`)
 - Syncs each recorded session's link and video schema onto its recap (using `sync_recap_videos.py`)
@@ -1505,7 +1506,7 @@ registry race between the two deploy workflows:
 
 ### Setup Note
 
-Workflows authenticate to GitHub via a **GitHub App** (`csoh-ci`) that mints short-lived (~1h) installation tokens at job start, plus a small fine-grained PAT (`CSOH_PAT`) used only to approve App-opened PRs (GitHub blocks self-approval). The full model (App config, ruleset bypass, why one PAT remains) is documented in [SECURITY.md, CI/CD Authentication](SECURITY.md#cicd-authentication). Setup / rotation steps for the PAT are in [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md#setup-requirements).
+Workflows authenticate to GitHub via a **GitHub App** (`csoh-ci`) that mints short-lived (~1h) installation tokens inside the job that writes, plus a small fine-grained PAT (`CSOH_PAT`) used only to approve App-opened PRs (GitHub blocks self-approval). The full model (App config, ruleset bypass, why one PAT remains) is documented in [SECURITY.md, CI/CD Authentication](SECURITY.md#cicd-authentication). Setup / rotation steps for the PAT are in [tools/UPDATE_NEWS_README.md](tools/UPDATE_NEWS_README.md#setup-requirements).
 
 `deploy.yml` does *not* use the GitHub App. It authenticates to each cloud via keyless OIDC (GCP Workload Identity Federation, an AWS IAM role, an Azure Entra federated credential) and only needs the auto-injected `GITHUB_TOKEN` (with `id-token: write` for the OIDC exchanges). There is no cloud-side credential to set up or rotate for any of the three.
 
@@ -1515,7 +1516,7 @@ Two complementary workflows run every Monday around 14:00 UTC to keep `seo-audit
 
 **`check-pagespeed.yml`, Mondays 14:00 UTC**
 
-Runs `tools/check_pagespeed.py` against `https://csoh.org/`, mobile + desktop in parallel, using Google's PageSpeed Insights v5 API. Captures the four Lighthouse category scores (Performance / Accessibility / Best Practices / SEO), lab Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index), and for any category < 100 the specific failing audit IDs plus the failing DOM nodes' CSS selectors. Appends a row to the PageSpeed Insights table in SCORECARD.md. Requires `PSI_API_KEY` repo secret (free key from [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials), restricted to "PageSpeed Insights API").
+Runs `tools/check_pagespeed.py` against `https://csoh.org/`, mobile + desktop in parallel, using Google's PageSpeed Insights v5 API. Captures the four Lighthouse category scores (Performance / Accessibility / Best Practices / SEO), lab Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index), and for any category < 100 the specific failing audit IDs plus the failing DOM nodes' CSS selectors. A first job makes the calls and holds only the API key. A second job checks the row it produced, appends it to the PageSpeed Insights table in SCORECARD.md and opens the pull request. Requires `PSI_API_KEY` repo secret (free key from [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials), restricted to "PageSpeed Insights API").
 
 **`run-seo-audit.yml`, Mondays 14:15 UTC**
 
@@ -1563,7 +1564,7 @@ Its pull request trigger has no `paths:` filter so that it can be a required che
 
 **Workflow files:** `.github/workflows/publish-recaps.yml` and `.github/workflows/rebuild-recaps.yml`
 
-- **`publish-recaps.yml`** (Saturdays 15:00 UTC, or by hand) pulls the Zoom AI Companion summary for every Friday session that is not yet on the site, so a missed week is picked up by the next run. `tools/backfill_zoom_summaries.py` turns each summary into a recap page and refreshes everything generated from the recap archive, and the workflow opens one pull request on the branch `publish-meeting-recaps`. Nothing approves or merges that pull request automatically: Zoom mis-hears names and states contested claims as fact, so a person reads each recap first. It needs the `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` repo secrets and fails without them.
+- **`publish-recaps.yml`** (Saturdays 15:00 UTC, or by hand) pulls the Zoom AI Companion summary for every Friday session that is not yet on the site, so a missed week is picked up by the next run. `tools/backfill_zoom_summaries.py` turns each summary into a recap page and refreshes everything generated from the recap archive. That job holds the Zoom credentials and nothing that can push. A second job takes the changed files (`tools/rebuild_recaps.py --take`) and opens one pull request on the branch `publish-meeting-recaps`. Nothing approves or merges that pull request automatically: Zoom mis-hears names and states contested claims as fact, so a person reads each recap first. It needs the `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` repo secrets and fails without them.
 - **`rebuild-recaps.yml`** runs when a push to that branch changes a source file, `meetings/src/YYYY-MM-DD.md`, or by hand. It runs `tools/rebuild_recaps.py` and then `tools/generate_meeting_og_images.py`, which between them render the recap page, its card on `meetings.html`, `recaps.xml`, the meetings search index, the session blocks on topic pages and the social card from the source. It pushes the result back as one commit. The reviewer edits the source file and never the generated HTML.
 
 The recipe for a reviewer is under [Adding a New Meeting Recap](#adding-a-new-meeting-recap).
