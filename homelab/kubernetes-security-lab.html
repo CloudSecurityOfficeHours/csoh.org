@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-07-05">
-    <meta property="article:modified_time" content="2026-12-23">
+    <meta property="article:modified_time" content="2026-12-30">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Home Lab">
     <meta property="article:tag" content="kubernetes security lab">
@@ -63,7 +63,7 @@
       "totalTime": "PT3H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-07-05",
-      "dateModified": "2026-12-23",
+      "dateModified": "2026-12-30",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -346,7 +346,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-30">Last updated <strong>2026-12-30</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~3 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Intermediate &nbsp;&middot;&nbsp; <strong>Stack:</strong> Docker &middot; kind &middot; kubectl &middot; Kubernetes Goat &middot; kube-bench &middot; kubescape</p>
         </div>
@@ -413,7 +413,7 @@ nodes:                              # each list entry becomes one Docker contain
   - role: worker                    # a second worker, so you can watch pods get scheduled across nodes</pre></div>
 <div class="code-block" data-lang="bash"><pre>kubectl config current-context             # if this prints a name, note it: step 10 switches kubectl back to it
 kind create cluster --name goat --config kind-config.yaml   # build the 3-node cluster from the file above (~30s)
-kubectl get nodes                          # list nodes; expect one control-plane and two workers, all "Ready"
+kubectl get nodes                          # list nodes: one control-plane and two workers. Re-run until all three say "Ready" (up to a minute)
 kubectl cluster-info --context kind-goat   # --context picks this cluster; prints the API-server URL to confirm you are wired up</pre></div>
             <p>Each "node" is a Docker container running a full kubelet. A multi-node cluster lets you observe pod scheduling and NetworkPolicy behavior that a single node hides.</p>
 
@@ -421,7 +421,7 @@ kubectl cluster-info --context kind-goat   # --context picks this cluster; print
 <div class="code-block" data-lang="bash"><pre>git clone https://github.com/madhuakula/kubernetes-goat.git   # download the deliberately-vulnerable scenarios
 cd kubernetes-goat
 bash setup-kubernetes-goat.sh         # deploy every vulnerable workload into your cluster
-kubectl get pods                      # list pods; re-run until all show STATUS = Running, except batch-check-job, which ends as Completed
+kubectl get pods                      # list pods; re-run until every pod shows STATUS = Running (a batch-check-job pod that says Completed is fine too)
 
 # the access script listens on every network interface; change it to localhost only before you run it
 sed -i.bak 's/--address 0.0.0.0/--address 127.0.0.1/' access-kubernetes-goat.sh
@@ -471,7 +471,7 @@ kubectl logs job/kube-bench                                          # the bench
 # kubescape: posture scan mapped to the NSA/CISA and MITRE ATT&amp;CK frameworks
 brew install kubescape
 kubescape scan --format html --output kubescape-report.html   # scan the live cluster and write a shareable HTML report</pre></div>
-            <p>kube-bench grades the node its Job lands on against the CIS benchmark control by control. Here that is a worker, so to grade the control plane repeat the three commands with <code>job-master.yaml</code> and <code>job/kube-bench-master</code>; kubescape maps findings to attack frameworks and produces a shareable report. Trivy can also scan the whole cluster in one shot: <code>trivy k8s --report summary</code>. The actual skill is reading these reports, which means deciding what is a real risk versus benchmark noise on a kind cluster.</p>
+            <p>kube-bench grades the node its Job lands on against the CIS benchmark control by control. Here that is a worker, so to grade the control plane repeat the three commands with <code>job-master.yaml</code> and <code>job/kube-bench-master</code>; kubescape maps findings to attack frameworks and produces a shareable report. Trivy can also scan the whole cluster in one shot: <code>trivy k8s --report summary --tolerations node-role.kubernetes.io/control-plane=:NoSchedule</code>. The <code>--tolerations</code> part lets the pod Trivy uses to inspect each node run on the control-plane node, which turns ordinary pods away. Without it the scan waits five minutes and then fails. The actual skill is reading these reports, which means deciding what is a real risk versus benchmark noise on a kind cluster.</p>
 
             <h3>8. Harden a namespace: Pod Security admission</h3>
 <div class="code-block" data-lang="bash"><pre>kubectl create namespace secure-app          # a fresh namespace to apply the policy to

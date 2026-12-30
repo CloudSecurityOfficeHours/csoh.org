@@ -26,7 +26,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="article">
     <meta property="article:published_time" content="2026-07-05">
-    <meta property="article:modified_time" content="2026-12-23">
+    <meta property="article:modified_time" content="2026-12-30">
     <meta property="article:author" content="Shawn Nunley">
     <meta property="article:section" content="Home Lab">
     <meta property="article:tag" content="localstack tutorial">
@@ -63,7 +63,7 @@
       "totalTime": "PT2H",
       "image": "https://csoh.org/banner.png",
       "datePublished": "2026-07-05",
-      "dateModified": "2026-12-23",
+      "dateModified": "2026-12-30",
       "author": {
         "@type": "Person",
         "@id": "https://csoh.org/about-shawn-nunley.html#shawn-nunley",
@@ -340,7 +340,7 @@
         </div>
     </section>
     <main class="container contribute-article" id="main-content">
-        <p class="page-meta"><time datetime="2026-12-23">Last updated <strong>2026-12-23</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
+        <p class="page-meta"><time datetime="2026-12-30">Last updated <strong>2026-12-30</strong></time> &middot; <a href="../about-shawn-nunley.html" rel="author">By Shawn Nunley</a></p>
         <div class="info-box--blue">
             <p><strong>Time:</strong> ~2 hours &nbsp;&middot;&nbsp; <strong>Difficulty:</strong> Beginner &nbsp;&middot;&nbsp; <strong>Stack:</strong> Docker &middot; LocalStack &middot; Terraform &middot; AWS CLI &middot; Checkov</p>
         </div>
@@ -457,7 +457,7 @@ provider "aws" {
   skip_requesting_account_id  = true   # don't call sts:GetCallerIdentity to learn the account id
 }</pre></div>
 <div class="code-block" data-lang="bash"><pre>tflocal init    # download the AWS provider plugin into .terraform/ (run once per project, or after changing versions)
-tflocal plan    # dry run: print exactly what Terraform *would* create, without touching anything yet</pre></div>
+tflocal plan    # dry run: print what Terraform *would* create, without touching anything. Expect "No changes" for now: the file has no resources yet</pre></div>
             <h3>5. Build a deliberately-vulnerable stack</h3>
             <p>Now add resources that mirror the classic real-world misconfigurations. Append to <code>main.tf</code>:</p>
 <div class="code-block" data-lang="hcl"><pre># 1) A bucket that is public to the world - the classic data-leak setup.
@@ -533,8 +533,11 @@ awslocal iam get-user-policy --user-name legacy-app-user --policy-name app-admin
             <h3>7. Catch the issues with IaC scanning</h3>
             <p>IaC scanning is where a local lab genuinely shines: static scanners find most of these problems from the Terraform files alone, with no deploy, no cloud and no cost. Key rotation is the exception, because a key's age exists only in a live account.</p>
 <div class="code-block" data-lang="bash"><pre># Checkov - a policy-as-code scanner that reads Terraform statically (no deploy, no cloud, no cost)
-python3 -m pip install checkov   # into the environment from step 1
-checkov -d .        # -d = scan every .tf file in this directory; prints a PASS/FAIL line per check
+# It gets its own environment, because Checkov and tflocal each install a Python package named hcl2
+# and with both in one environment tflocal stops working.
+python3 -m venv ~/checkov-venv
+~/checkov-venv/bin/python -m pip install checkov
+~/checkov-venv/bin/checkov -d .        # -d = scan every .tf file in this directory; prints a PASS/FAIL line per check
 
 # Trivy in config mode does a similar job with its own rules and also covers Dockerfiles, Kubernetes manifests, and more
 #   install it first: brew install trivy   (or see aquasecurity.github.io/trivy)
@@ -550,7 +553,7 @@ cd ~/localstack-lab &amp;&amp; tflocal destroy -auto-approve
 localstack stop
 # Drop the "test" keys, or this terminal keeps using them against real AWS.
 unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION</pre></div>
-            <p>Hobby-plan state lives in memory, so stopping the container wipes everything. That is a feature: every session starts from a clean slate. The <code>~/localstack-lab</code> folder, the <code>~/localstack-venv</code> environment, the LocalStack image and your saved auth token stay on your computer until you delete them.</p>
+            <p>Hobby-plan state lives in memory, so stopping the container wipes everything. That is a feature: every session starts from a clean slate. The <code>~/localstack-lab</code> folder, the <code>~/localstack-venv</code> and <code>~/checkov-venv</code> environments, the LocalStack image and your saved auth token stay on your computer until you delete them.</p>
         </section>
 
         <section id="limits">

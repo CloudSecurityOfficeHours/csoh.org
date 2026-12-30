@@ -130,6 +130,9 @@ OVERRIDES: dict[str, str] = {
     'b037d5b0252b': 'bash',    # AWS_PROFILE=auditor python3 whoami.py
     'a0e03d772142': 'bash',    # load build-bot.env, then whoami.py
     '6622ec499172': 'bash',    # unset the build-bot keys, export AWS_PROFILE
+    # A command on homelab/break-and-detect-aws.html that opens on
+    # `deactivate`, which the shell rules do not key on.
+    'f54bc3f00509': 'bash',    # leave the Pacu environment
     # The how-to guides tell readers that a labelled block is input and an
     # unlabelled one is output. These blocks would otherwise break that.
     'f491c28fb035': 'jmespath',    # howto/jq-and-jmespath.html, exercise 2 answer
