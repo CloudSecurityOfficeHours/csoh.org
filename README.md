@@ -301,7 +301,7 @@ Deep, command-line-level lab walkthroughs that go further than the home-lab over
 Two companion pages to the careers hub: interview questions with model answers (what a good answer sounds like, not just the question list), and a resume guide covering structure, phrasing, and what hiring managers actually scan for.
 
 ### 📖 Cloud Security Reading List ([`cloud-security-reading-list.html`](https://csoh.org/cloud-security-reading-list.html))
-A hand-curated, opinionated list of books, blogs, podcasts, newsletters, and people to follow. A monthly GitHub Actions workflow (`check-reading-list-staleness.yml`) discovers each source's feed and flags anything that has gone quiet. It never edits the page, only files a tracking issue for a human to review.
+A hand-curated, opinionated list of books, blogs, podcasts, newsletters, and people to follow. A monthly GitHub Actions workflow (`check-reading-list-staleness.yml`) discovers each source's feed and flags anything that has gone quiet. A feed that fails with a timeout, HTTP 429 or a 5xx is checked again, and a YouTube channel whose feed still fails is dated from the newest upload on its Videos page. It never edits the page, only files a tracking issue for a human to review.
 
 ### 🤝 Mentorship ([`mentorship.html`](https://csoh.org/mentorship.html))
 How CSOH connects mentors and mentees within the community, what to expect, and how to take part.
@@ -1530,7 +1530,7 @@ What the script can't judge (search intent, content depth, internal-linking stra
 
 **Workflow file:** `.github/workflows/check-reading-list-staleness.yml`
 
-Once a month, `tools/check_reading_list_staleness.py` walks every podcast / blog / newsletter / YouTube channel on `cloud-security-reading-list.html`, discovers its RSS/Atom feed, and flags anything whose newest post is older than the threshold. The reading list is hand-curated and opinionated, so this workflow **never edits the page**. It only opens (or updates) a single tracking issue with the report for a human to act on.
+Once a month, `tools/check_reading_list_staleness.py` walks every podcast / blog / newsletter / YouTube channel on `cloud-security-reading-list.html`, discovers its RSS/Atom feed, and flags anything whose newest post is older than the threshold. A source that fails with a timeout, HTTP 429 or a 5xx is checked again. A YouTube channel whose feed still fails is dated from the age of the newest upload on its Videos page. The reading list is hand-curated and opinionated, so this workflow **never edits the page**. It only opens (or updates) a single tracking issue with the report for a human to act on.
 
 **Full docs:** [tools/CHECK_READING_LIST_STALENESS_README.md](tools/CHECK_READING_LIST_STALENESS_README.md).
 
