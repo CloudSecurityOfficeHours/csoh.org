@@ -11,7 +11,8 @@ sections we:
 A page or feed that could not be read for a reason that can clear by itself
 (a server error, a throttled request, a failed connection) is checked again,
 up to three more times over about five minutes, before the report is written.
-See RECHECK_WAITS.
+See RECHECK_WAITS. A YouTube channel whose feed still fails after that has its
+newest upload date read from the channel's pages (youtube_latest_from_pages).
 
 The page is hand-curated and opinionated; we deliberately do NOT touch its
 content. The output is a markdown report meant to be pasted into a tracking
@@ -484,6 +485,102 @@ def recheck_transient(
             results[i] = again
 
 
+# --- A second source for a YouTube channel ------------------------------------
+# YouTube's feed server can fail one channel's feed for longer than the rounds
+# above last while that channel's pages load. A channel whose feed still could
+# not be read then has its newest upload date taken from the pages: the Videos
+# tab lists the newest uploads first, and each video's watch page states its
+# publication date and the channel that owns it.
+#
+# The feed lists live streams and Shorts as well; the Videos tab does not. So
+# a date read this way can be older than the feed's would be, never newer.
+# The report says which entries got their date this way.
+
+# A channel address as the reading list writes it.
+_YT_CHANNEL_URL = re.compile(r"https://www\.youtube\.com/@[\w.-]+/?")
+# The pinned feed of a channel, and the channel id in it.
+_YT_CHANNEL_FEED = re.compile(r"https://www\.youtube\.com/feeds/videos\.xml\?channel_id=(UC[\w-]{22})")
+_YT_VIDEO_ID = re.compile(r'"videoId":"([\w-]{11})"')
+# The channel a watch page says its video belongs to. The page also names the
+# channels of the videos it recommends, under other keys.
+_YT_OWNER = re.compile(r'"externalChannelId":"(UC[\w-]{22})"')
+_YT_PUBLISHED = re.compile(r'itemprop="datePublished" content="([^"]{1,40})"')
+
+# Watch pages read per channel, from the top of the Videos tab. More than one,
+# so a page that fails to load, or a first entry that is not the newest
+# upload, does not decide the answer.
+YT_VIDEOS_READ = 3
+
+
+def youtube_latest_from_pages(
+    page_url: str,
+    channel_id: str,
+    *,
+    get=fetch,
+    log=lambda line: print(line, file=sys.stderr),
+) -> Optional[dt.datetime]:
+    """Return the newest upload date a YouTube channel's pages state, or None.
+
+    Reads the channel's Videos tab, then the watch pages of the first
+    YT_VIDEOS_READ videos listed there. A watch page counts only when it names
+    `channel_id` as the video's owner and states a publication date. Every
+    address requested is built here from the channel address and an 11-character
+    video id; nothing a page says is followed as a link.
+    """
+    body, err = get(page_url.rstrip("/") + "/videos", accept="text/html")
+    if err or not body:
+        log(f"    Videos page: {err or 'empty response'}")
+        return None
+    ids = list(dict.fromkeys(_YT_VIDEO_ID.findall(body.decode("utf-8", errors="replace"))))
+    log(f"    Videos page: lists {len(ids)} video(s)")
+    dates: List[dt.datetime] = []
+    for video_id in ids[:YT_VIDEOS_READ]:
+        body, err = get(f"https://www.youtube.com/watch?v={video_id}", accept="text/html")
+        if err or not body:
+            log(f"    watch page {video_id}: {err or 'empty response'}")
+            continue
+        page = body.decode("utf-8", errors="replace")
+        owner = _YT_OWNER.search(page)
+        published = _YT_PUBLISHED.search(page)
+        when = _parse_date(published.group(1)) if published else None
+        if not owner or owner.group(1) != channel_id:
+            log(f"    watch page {video_id}: not this channel's video")
+        elif when is None:
+            log(f"    watch page {video_id}: states no publication date")
+        else:
+            log(f"    watch page {video_id}: published {when.strftime('%Y-%m-%d')}")
+            dates.append(when)
+    return max(dates) if dates else None
+
+
+def fall_back_to_youtube_pages(
+    results: List[Dict[str, object]],
+    *,
+    latest_from_pages=youtube_latest_from_pages,
+    log=lambda line: print(line, file=sys.stderr),
+) -> None:
+    """Give each YouTube channel whose feed still could not be read a date from its pages, in place.
+
+    Applies to a result that is_transient() still holds for, whose URL is a
+    channel address and whose feed is pinned by channel id. When the pages
+    state a date the result is classified by it like any other: `latest` is
+    set, `from_pages` marks where it came from, and the feed's error moves to
+    `feed_error`. When they state none the result is left as it was.
+    """
+    for r in results:
+        feed = _YT_CHANNEL_FEED.fullmatch(str(r.get("feed_url", "")))
+        if not (is_transient(r) and feed and _YT_CHANNEL_URL.fullmatch(str(r["url"]))):
+            continue
+        log(f"  [{r['section']}] {r['url']}: the feed still fails ({r.get('detail')}); reading the channel's pages")
+        latest = latest_from_pages(str(r["url"]), feed.group(1), log=log)
+        if latest is None:
+            continue
+        r["feed_error"] = r.pop("detail", "")
+        r.pop("status", None)
+        r["latest"] = latest
+        r["from_pages"] = True
+
+
 # Everything a URL needs and nothing Markdown acts on inside a link
 # destination or an autolink: no whitespace, no angle or square brackets, no
 # parentheses, quotes, backslash, backtick or pipe.
@@ -570,7 +667,11 @@ def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
             if "detail" in r:
                 extras.append(md_code(r["detail"]))
             attempts = r.get("attempts", 1)
-            if isinstance(attempts, int) and attempts > 1:
+            if r.get("from_pages"):
+                tries = f"{attempts} attempt" + ("" if attempts == 1 else "s")
+                extras.append(f"the feed answered {md_code(r.get('feed_error', ''))} ({tries}); "
+                              "date read from the channel's Videos page")
+            elif isinstance(attempts, int) and attempts > 1:
                 extras.append(f"read on attempt {attempts}" if "latest" in r else f"{attempts} attempts")
             suffix = f" - {' · '.join(extras)}" if extras else ""
             lines.append(f"- **{section}** · <{md_url(url)}>{suffix}")
@@ -827,6 +928,107 @@ def self_test() -> int:
     check(asked == list(slow)[:3] and [r.get("attempts") for r in results] == [2, 2, 2, None] and slept == [30],
           "a round under way stops at the deadline, and the source it did not reach keeps its first answer")
 
+    # A YouTube channel's newest upload, read from its pages when its feed does not answer.
+    ours, theirs = "UC" + "a" * 22, "UC" + "b" * 22
+    channel = "https://www.youtube.com/@example"
+
+    def videos_page(*ids: str) -> bytes:
+        return ("<html><script>var ytInitialData = {" + ",".join(f'"videoId":"{i}","x":{{"videoId":"{i}"}}' for i in ids)
+                + "};</script></html>").encode()
+
+    def watch_page(owner: str, published: str) -> bytes:
+        return (f'<html><meta itemprop="datePublished" content="{published}">'
+                f'<script>{{"externalChannelId":"{owner}","channelId":"{ours}"}}</script></html>').encode()
+
+    def pages(site: Dict[str, object]):
+        requested: List[str] = []
+
+        def get(url: str, *, accept: str = "*/*") -> Tuple[Optional[bytes], Optional[str]]:
+            requested.append(url)
+            answer = site.get(url, "HTTP 404")
+            return (answer, None) if isinstance(answer, bytes) else (None, str(answer))
+
+        return requested, get
+
+    watch = "https://www.youtube.com/watch?v="
+    ids = ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC", "DDDDDDDDDDD"]
+    site = {
+        channel + "/videos": videos_page(*ids),
+        watch + ids[0]: watch_page(ours, "2026-12-01T05:00:00-08:00"),
+        watch + ids[1]: watch_page(ours, "2026-12-20T05:30:31-08:00"),
+        watch + ids[2]: watch_page(ours, "2026-11-11T00:00:00+00:00"),
+        watch + ids[3]: watch_page(ours, "2027-06-01T00:00:00+00:00"),
+    }
+    requested, get = pages(site)
+    found = youtube_latest_from_pages(channel, ours, get=get, log=said.append)
+    check(found == dt.datetime(2026, 12, 20, 13, 30, 31, tzinfo=dt.timezone.utc),
+          "the newest date among a channel's first listed videos is read from their watch pages")
+    check(requested == [channel + "/videos"] + [watch + i for i in ids[:YT_VIDEOS_READ]],
+          f"it reads the Videos page and the first {YT_VIDEOS_READ} watch pages, each once, and nothing else")
+    requested, get = pages(dict(site, **{watch + ids[1]: watch_page(theirs, "2026-12-30T00:00:00+00:00")}))
+    check(youtube_latest_from_pages(channel, ours, get=get, log=said.append)
+          == dt.datetime(2026, 12, 1, 13, 0, tzinfo=dt.timezone.utc),
+          "a listed video that another channel owns is passed over, however recent")
+    requested, get = pages(dict(site, **{watch + ids[1]: "HTTP 429", watch + ids[0]: b"<html>no date here</html>"}))
+    check(youtube_latest_from_pages(channel, ours, get=get, log=said.append)
+          == dt.datetime(2026, 11, 11, tzinfo=dt.timezone.utc),
+          "a watch page that fails or states no date is passed over and the next one is used")
+    for label, answer in (("that answers HTTP 503", "HTTP 503"), ("with no video on it", b"<html>Before you continue</html>"),
+                          ("whose video ids are not ids", videos_page("../../feeds", "AAAA", "x" * 12))):
+        requested, get = pages(dict(site, **{channel + "/videos": answer}))
+        check(youtube_latest_from_pages(channel, ours, get=get, log=said.append) is None
+              and requested == [channel + "/videos"], f"a Videos page {label} gives no date and no further request")
+    requested, get = pages({channel + "/videos": videos_page(*ids)})
+    check(youtube_latest_from_pages(channel, ours, get=get, log=said.append) is None,
+          "control: when no watch page can be read there is no date")
+    requested, get = pages(site)
+    youtube_latest_from_pages(channel + "/", ours, get=get, log=said.append)
+    check(requested[:1] == [channel + "/videos"], "control: a channel address with a trailing slash asks for the same Videos page")
+
+    # Which results the pages are read for.
+    feed_of = "https://www.youtube.com/feeds/videos.xml?channel_id="
+    fallen = dt.datetime(2026, 12, 20, tzinfo=dt.timezone.utc)
+
+    def stuck(url: str, feed_url: object, detail: str = "HTTP 503", status: str = "feed_unreachable") -> Dict[str, object]:
+        r: Dict[str, object] = {"section": "youtube", "url": url, "status": status, "detail": detail, "attempts": 4}
+        if feed_url:
+            r["feed_url"] = feed_url
+        return r
+
+    asked_for: List[Tuple[str, str]] = []
+
+    def from_pages(page_url: str, channel_id: str, **kwargs) -> Optional[dt.datetime]:
+        asked_for.append((page_url, channel_id))
+        return None if "nodate" in page_url else fallen
+
+    results = [
+        stuck(channel, feed_of + ours),
+        stuck("https://www.youtube.com/@nodate", feed_of + ours),
+        stuck(channel, feed_of + ours, detail="HTTP 404"),
+        stuck(channel, feed_of + ours, detail="", status="feed_unparseable"),
+        stuck("https://blog.example.com/", "https://blog.example.com/feed.xml"),
+        stuck("https://www.youtube.com.example.org/@example", feed_of + ours),
+        stuck("https://www.youtube.com/watch?v=AAAAAAAAAAA", feed_of + ours),
+        stuck(channel, "https://www.youtube.com/feeds/videos.xml?playlist_id=UU" + "a" * 22),
+        stuck(channel, "https://feeds.example.org/videos.xml?channel_id=" + ours),
+        stuck(channel, None, status="page_unreachable"),
+        {"section": "youtube", "url": channel, "feed_url": feed_of + ours, "latest": now},
+    ]
+    before = [dict(r) for r in results]
+    fall_back_to_youtube_pages(results, latest_from_pages=from_pages, log=said.append)
+    check(results[0].get("latest") == fallen and "status" not in results[0] and results[0].get("feed_error") == "HTTP 503"
+          and results[0].get("from_pages") is True and results[0].get("attempts") == 4,
+          "a channel whose feed still answers HTTP 503 gets its date from its pages, and keeps the feed's error")
+    check(results[1] == before[1], "a channel whose pages give no date stays listed as it was")
+    check(asked_for == [(channel, ours), ("https://www.youtube.com/@nodate", ours)],
+          "the pages are read once for each such channel, with the channel id its feed is pinned to")
+    for i, label in ((2, "a feed that answered HTTP 404"), (3, "a feed that loaded and could not be parsed"),
+                     (4, "a source that is not on YouTube"), (5, "a host that only starts with youtube.com"),
+                     (6, "a YouTube address that is not a channel"), (7, "a channel whose feed is not pinned by channel id"),
+                     (8, "a channel whose feed is on another host"), (9, "a channel with no feed address"),
+                     (10, "a channel whose feed was read")):
+        check(results[i] == before[i], f"control: the pages are not read for {label}")
+
     # What the report says about attempts.
     report = format_report([
         {"section": "youtube", "url": "https://c.example/", "feed_url": "https://c.example/feed",
@@ -843,6 +1045,21 @@ def self_test() -> int:
     check("- **blogs** · <https://e.example/> - last post " in report and "[feed](https://e.example/feed)\n" in report + "\n",
           "control: an entry read the first time says nothing about attempts")
     check(TRANSIENT_NOTE in report, "a temporary failure in the report comes with the note that says so")
+    paged = {"section": "youtube", "url": channel, "feed_url": feed_of + ours, "feed_error": "HTTP 503",
+             "attempts": 4, "from_pages": True}
+    report = format_report([dict(paged, latest=now - dt.timedelta(days=9)),
+                            dict(paged, url=channel + "2", latest=now - dt.timedelta(days=400), attempts=1,
+                                 feed_error="network: boom\n\n@everyone [x](https://example.org) `y`")], 180)
+    line = next(row for row in report.splitlines() if f"<{channel}>" in row)
+    check(line.endswith(f"(9d ago) · [feed]({feed_of + ours}) · the feed answered `HTTP 503` (4 attempts); "
+                        "date read from the channel's Videos page")
+          and "## Healthy (for completeness)" in report and "## Unreachable or unparseable" not in report,
+          "a date read from the pages is listed by its age, and the line says where it came from")
+    line = next(row for row in report.splitlines() if f"<{channel}2>" in row)
+    outside_code = re.sub(r"`[^`\n]*`", "", line.split("the feed answered")[1])
+    check("## Stale feeds" in report and "(400d ago)" in line and "(1 attempt);" in line
+          and line.count("`") == 2 and "@everyone" not in outside_code and "](" not in outside_code,
+          "an old date read from the pages is listed as stale, and the feed's error stays inside one code span")
     quiet = format_report([{"section": "blogs", "url": "https://d.example/", "status": "page_unreachable",
                             "detail": "HTTP 404"}], 180)
     check(TRANSIENT_NOTE not in quiet and "- **blogs** · <https://d.example/> - `HTTP 404`" in quiet,
@@ -885,6 +1102,7 @@ def main() -> int:
         print(f"  [{section}] {url}", file=sys.stderr)
         results.append(check_url(section, url))
     recheck_transient(results, started=started)
+    fall_back_to_youtube_pages(results)
 
     report = format_report(results, args.max_age_days)
     if args.output:
