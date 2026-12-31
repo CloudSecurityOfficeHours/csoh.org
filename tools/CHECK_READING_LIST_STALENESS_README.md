@@ -17,10 +17,11 @@ Per URL inside `<section id="newsletters|blogs|podcasts|youtube">`:
    - First, look in `<head>` for `<link rel="alternate" type="application/rss+xml|atom+xml">`. This catches the common case including YouTube channel pages (where the head advertises `/feeds/videos.xml?channel_id=…`).
    - If absent, probe common feed paths (`/feed/`, `/rss.xml`, `/atom.xml`, `/index.xml`, etc.) walking from the URL's own directory up to the site root. Each candidate must respond with content that starts with `<rss`, `<feed`, or `<rdf` to count.
 3. **Parse the feed** with `xml.etree.ElementTree`, then take the newest `<pubDate>` / `<updated>` / `<published>` across all entries. Dates are parsed via `email.utils.parsedate_to_datetime` (RFC 822, what RSS uses) and `datetime.fromisoformat` (ISO 8601, what Atom uses) and normalized to UTC.
-4. **Classify** the URL into one of:
+4. **Check again** when the page or feed could not be read for a reason that can clear by itself: an HTTP 5xx, 429, 408 or 425 answer, or a failed connection (DNS, a timeout, a connection closed early). Every source in that state is checked again after 30, then 90, then 180 seconds (`RECHECK_WAITS`), and the report records the last answer. An entry that took more than one attempt says how many. No round starts later than 9 minutes into the run (`RECHECK_DEADLINE`): the workflow stops the job at 15 minutes, and a stopped job posts no report. HTTP 403, 404 and 410 are the server's settled answer and are not checked again. A run takes under a minute when every source answers, and up to about ten when some have to be checked again.
+5. **Classify** the URL into one of:
    - **Stale**: feed parsed; newest entry older than `--max-age-days`
    - **No feed**: page loaded but no feed could be discovered
-   - **Unreachable or unparseable**: page or feed returned an error (HTTP 4xx/5xx, DNS, decode failure), or the feed loaded and held no date that could be read
+   - **Unreachable or unparseable**: page or feed returned an error on its last attempt (HTTP 4xx/5xx, DNS, decode failure), or the feed loaded and held no date that could be read. When an entry here failed in the way step 4 checks again, the heading carries a note saying that such a failure describes the moment of the request and not the source.
    - **Healthy**: feed parsed and newest entry within the threshold
 
 The books, people, and papers sections are intentionally excluded - they're one-shot links with no feed to check.
@@ -49,7 +50,7 @@ python3 tools/check_reading_list_staleness.py --output staleness.md
 # Gate CI on staleness (exit 1 if anything is stale)
 python3 tools/check_reading_list_staleness.py --exit-on-stale
 
-# Check the feed-address and report rules against planted cases (contacts nothing)
+# Check the feed-address, check-again and report rules against planted cases (contacts nothing)
 python3 tools/check_reading_list_staleness.py --self-test
 ```
 
@@ -75,6 +76,7 @@ Exit codes:
 - **Sites with non-standard feed URLs** that don't advertise the feed in `<head>` (`wiz.io/blog` → `/feed/rss.xml`, for example) come back as "no feed discovered." The fix for a recurring offender is `FEED_OVERRIDES` - a small per-URL `{page: feed}` map at the top of the script - not more discovery heuristics. Keys must match the href exactly as it appears in the reading list; verify the feed returns parseable, dated entries before adding it. The map at the top of the script is the list of overrides, and each entry's comment says why it is there.
 - **A page that advertises the wrong feed** passes this check for as long as that other feed publishes. A podcast page on a news site can name the site's news feed in its `<head>` (therecord.media/podcast does), so the show could stop and the card would still read as healthy. When a card is one show or one blog on a larger site, check that the feed in the report is that show's own, and pin it in `FEED_OVERRIDES` if it is not.
 - **YouTube** feeds are limited to the most recent 15 videos - fine for staleness, but you can't infer overall posting volume from them.
+- **YouTube's feed endpoint** (`/feeds/videos.xml`) can answer a share of its requests with HTTP 503 for minutes or hours while the channel pages load normally. The same feed then reads on one request and fails on the next. Checking again (step 4 above) covers a short spell. In a long one the channels are listed as unreachable with `HTTP 503` and their attempt count, which is not a sign that they stopped publishing: run the workflow again later.
 - The default 180-day threshold is generous on purpose. Annual conference channels (fwd:cloudsec, DEF CON) will trip it once a year between events; that's a feature, not a bug.
 
 ## Requirements
