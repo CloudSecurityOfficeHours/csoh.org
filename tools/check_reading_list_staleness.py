@@ -8,6 +8,11 @@ sections we:
   2. Fetch the feed and read the newest entry's publish date.
   3. Compare against --max-age-days (default 180). Anything older is flagged.
 
+A page or feed that could not be read for a reason that can clear by itself
+(a server error, a throttled request, a failed connection) is checked again,
+up to three more times over about five minutes, before the report is written.
+See RECHECK_WAITS.
+
 The page is hand-curated and opinionated; we deliberately do NOT touch its
 content. The output is a markdown report meant to be pasted into a tracking
 issue so a human can decide whether to drop, replace, or keep each entry.
@@ -43,9 +48,11 @@ Exit code: 0 normally; 1 when --exit-on-stale is set and any feed is stale;
 
 import argparse
 import datetime as dt
+import http.client
 import io
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -142,6 +149,29 @@ FEED_OVERRIDES = {
 
 REQUEST_TIMEOUT = 20
 
+# Seconds to wait before each further round of asking. A source whose page or
+# feed could not be read for a reason that can clear by itself (is_transient)
+# is checked again after each wait, so one bad answer is not what the report
+# records. A feed host can answer some share of its requests with HTTP 503
+# for minutes at a time while the site itself loads (YouTube's feed endpoint
+# does), and the same feed then reads on one request and fails on the next.
+# The waits are spread over minutes for that reason.
+RECHECK_WAITS = (30, 90, 180)
+
+# No round of asking again starts later than this many seconds into the run.
+# The workflow stops the job at 15 minutes, and a stopped job posts no report.
+RECHECK_DEADLINE = 540
+
+# Written under the report's "Unreachable or unparseable" heading when an
+# entry there failed in a way that can clear by itself.
+TRANSIENT_NOTE = (
+    "An HTTP 5xx or 429 answer, or a failed connection, describes the moment of the request and "
+    "says nothing about whether the source still publishes. Entries that failed that way were "
+    f"checked again up to {len(RECHECK_WAITS)} more times, over about "
+    f"{round(sum(RECHECK_WAITS) / 60)} minutes, before being listed. Run the workflow again "
+    "later before acting on one."
+)
+
 # The whole body is held in memory and parsed. A podcast feed with years of
 # episodes runs to tens of megabytes, so the bound is well above that.
 MAX_BODY_BYTES = 50_000_000
@@ -187,6 +217,10 @@ def fetch(url: str, *, accept: str = "*/*") -> Tuple[Optional[bytes], Optional[s
         return None, f"HTTP {e.code}"
     except urllib.error.URLError as e:
         return None, f"network: {e.reason}"
+    except (OSError, http.client.IncompleteRead) as e:
+        # The connection opened and then timed out, was reset or closed early.
+        # urllib wraps only the failures that happen while connecting.
+        return None, f"network: {type(e).__name__}: {e}"
     except Exception as e:                              # noqa: BLE001 - diagnostic only
         return None, f"{type(e).__name__}: {e}"
 
@@ -395,6 +429,61 @@ def check_url(section: str, url: str) -> Dict[str, object]:
     return result
 
 
+# The server erred (5xx), throttled the request (429) or gave up waiting for
+# it (408, 425).
+_TRANSIENT_HTTP = re.compile(r"HTTP (?:408|425|429|5\d\d)")
+
+
+def is_transient(result: Dict[str, object]) -> bool:
+    """True when a page or feed could not be read for a reason that can clear by itself.
+
+    That is an HTTP answer in _TRANSIENT_HTTP or a failed connection, which
+    fetch() words as "network: ...". HTTP 403, 404 and 410 are the server's
+    settled answer about the URL, and a feed that loads but cannot be parsed
+    will not parse on a second request either.
+    """
+    if result.get("status") not in ("page_unreachable", "feed_unreachable"):
+        return False
+    detail = str(result.get("detail", ""))
+    return detail.startswith("network:") or bool(_TRANSIENT_HTTP.fullmatch(detail))
+
+
+def recheck_transient(
+    results: List[Dict[str, object]],
+    *,
+    started: float,
+    waits: Tuple[int, ...] = RECHECK_WAITS,
+    deadline: float = RECHECK_DEADLINE,
+    check=check_url,
+    sleep=time.sleep,
+    clock=time.monotonic,
+    log=lambda line: print(line, file=sys.stderr),
+) -> None:
+    """Check again, in place, each source whose check failed in a way that can clear by itself.
+
+    One round per entry in `waits`: wait that many seconds, then run the whole
+    check again for every source still failing that way. A result that came
+    from a later round replaces the earlier one and carries `attempts`, the
+    number of times the source has been checked. `started` is the clock
+    reading when the run began; no round starts if its wait would end more
+    than `deadline` seconds after that, and a round under way stops there.
+    """
+    for attempt, wait in enumerate(waits, start=2):
+        pending = [i for i, r in enumerate(results) if is_transient(r)]
+        if not pending or clock() - started + wait > deadline:
+            return
+        log(f"{len(pending)} source(s) could not be read; checking again in {wait}s (attempt {attempt})...")
+        sleep(wait)
+        for i in pending:
+            if clock() - started > deadline:
+                return
+            section, url = str(results[i]["section"]), str(results[i]["url"])
+            log(f"  [{section}] {url}")
+            again = check(section, url)
+            again["attempts"] = attempt
+            results[i] = again
+
+
 # Everything a URL needs and nothing Markdown acts on inside a link
 # destination or an autolink: no whitespace, no angle or square brackets, no
 # parentheses, quotes, backslash, backtick or pipe.
@@ -459,11 +548,15 @@ def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
     lines.append(f"| Healthy | {len(healthy)} |")
     lines.append("")
 
-    def render_group(title: str, items: List[Dict[str, object]], *, show_age: bool = False) -> None:
+    def render_group(title: str, items: List[Dict[str, object]], *, show_age: bool = False,
+                     note: str = "") -> None:
         if not items:
             return
         lines.append(f"## {title}")
         lines.append("")
+        if note:
+            lines.append(note)
+            lines.append("")
         for r in sorted(items, key=lambda x: (x["section"], x["url"])):
             url = r["url"]
             section = r["section"]
@@ -476,13 +569,17 @@ def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
                 extras.append(f"[feed]({md_url(r['feed_url'])})")
             if "detail" in r:
                 extras.append(md_code(r["detail"]))
+            attempts = r.get("attempts", 1)
+            if isinstance(attempts, int) and attempts > 1:
+                extras.append(f"read on attempt {attempts}" if "latest" in r else f"{attempts} attempts")
             suffix = f" - {' · '.join(extras)}" if extras else ""
             lines.append(f"- **{section}** · <{md_url(url)}>{suffix}")
         lines.append("")
 
     render_group(f"Stale feeds (newest entry > {max_age_days}d old)", stale, show_age=True)
     render_group("No feed discovered", no_feed)
-    render_group("Unreachable or unparseable", unreachable)
+    render_group("Unreachable or unparseable", unreachable,
+                 note=TRANSIENT_NOTE if any(is_transient(r) for r in unreachable) else "")
     render_group("Healthy (for completeness)", healthy, show_age=True)
 
     return "\n".join(lines)
@@ -609,6 +706,148 @@ def self_test() -> int:
     check("- **youtube** · <https://nofeed.example.com/>" in report.splitlines(),
           "control: an entry with nothing to add is the bare URL")
 
+    # Which failures are asked about again.
+    def failure(detail: str, status: str = "feed_unreachable") -> Dict[str, object]:
+        return {"section": "youtube", "url": "https://example.com/", "status": status, "detail": detail}
+
+    for detail in ("HTTP 503", "HTTP 500", "HTTP 502", "HTTP 504", "HTTP 429", "HTTP 408",
+                   "network: [Errno -2] Name or service not known", "network: timed out",
+                   "network: TimeoutError: The read operation timed out"):
+        check(is_transient(failure(detail)), f"asked again: {detail}")
+    check(is_transient(failure("HTTP 503", "page_unreachable")), "asked again: a page that answered HTTP 503")
+    for detail in ("HTTP 403", "HTTP 404", "HTTP 410", "HTTP 401", "HTTP 5031", "HTTP 50", "see HTTP 503",
+                   "empty response", "not an http(s) URL", f"larger than {MAX_BODY_BYTES} bytes",
+                   "InvalidURL: nonnumeric port"):
+        check(not is_transient(failure(detail)), f"control, not asked again: {detail}")
+    for result in ({"section": "blogs", "url": "https://example.com/", "status": "feed_unparseable"},
+                   {"section": "blogs", "url": "https://example.com/", "status": "no_feed"},
+                   {"section": "blogs", "url": "https://example.com/", "latest": dt.datetime.now(dt.timezone.utc)}):
+        check(not is_transient(result), f"control, not asked again: {result.get('status', 'a feed that was read')}")
+
+    # How fetch() words a connection that failed after it opened.
+    def fetch_raising(exc: BaseException) -> Optional[str]:
+        def raiser(self, fullurl, *args, **kwargs):
+            raise exc
+        urllib.request.OpenerDirector.open = raiser
+        try:
+            return fetch("https://example.com/feed.xml")[1]
+        finally:
+            urllib.request.OpenerDirector.open = real_open
+
+    for exc in (TimeoutError("The read operation timed out"), ConnectionResetError(104, "Connection reset by peer"),
+                http.client.IncompleteRead(b"<rss")):
+        err = fetch_raising(exc)
+        check(bool(err) and err.startswith("network:") and is_transient(failure(err)),
+              f"a connection that fails with {type(exc).__name__} is asked again")
+    err = fetch_raising(http.client.InvalidURL("nonnumeric port: 'x'"))
+    check(bool(err) and not err.startswith("network:") and not is_transient(failure(err)),
+          "control: a URL that cannot be requested is not a network failure")
+
+    # Asking again. Each URL has a script of answers; the clock moves only when the stand-in sleeps.
+    now = dt.datetime.now(dt.timezone.utc)
+
+    def world(scripts: Dict[str, List[str]], seconds_per_check: float = 0.0):
+        asked: List[str] = []
+        slept: List[float] = []
+        clock = [1000.0]
+
+        def answer(section: str, url: str) -> Dict[str, object]:
+            asked.append(url)
+            clock[0] += seconds_per_check
+            script = scripts[url]
+            what = script.pop(0) if len(script) > 1 else script[0]
+            if what == "ok":
+                return {"section": section, "url": url, "feed_url": url + "feed", "latest": now}
+            return {"section": section, "url": url, "feed_url": url + "feed", "status": "feed_unreachable", "detail": what}
+
+        def nap(seconds: float) -> None:
+            slept.append(seconds)
+            clock[0] += seconds
+
+        first = [answer("youtube", url) for url in scripts]
+        asked.clear()
+        return first, asked, slept, answer, nap, (lambda: clock[0])
+
+    said: List[str] = []
+
+    scripts = {
+        "https://a.example/": ["HTTP 503", "ok"],
+        "https://b.example/": ["HTTP 503", "HTTP 503", "HTTP 503", "ok"],
+        "https://c.example/": ["HTTP 503"],
+        "https://d.example/": ["HTTP 404"],
+        "https://e.example/": ["ok"],
+        "https://f.example/": ["network: timed out", "ok"],
+        "https://g.example/": ["HTTP 503", "HTTP 404"],
+    }
+    results, asked, slept, answer, nap, clock = world(scripts)
+    recheck_transient(results, started=clock(), waits=(30, 90, 180), deadline=540, check=answer, sleep=nap, clock=clock,
+                      log=said.append)
+    by_url = {r["url"]: r for r in results}
+
+    def state(url: str) -> Tuple[object, object, object]:
+        r = by_url[url]
+        return (r.get("status", "read"), r.get("detail"), r.get("attempts"))
+
+    check(state("https://a.example/") == ("read", None, 2), "a feed that answers HTTP 503 once is read on the second attempt")
+    check(state("https://f.example/") == ("read", None, 2), "a feed whose connection fails once is read on the second attempt")
+    check(state("https://b.example/") == ("read", None, 4), "a feed that fails three times is read on the fourth attempt")
+    check(state("https://c.example/") == ("feed_unreachable", "HTTP 503", 4),
+          "a feed that answers HTTP 503 every time is listed with its four attempts")
+    check(state("https://g.example/") == ("feed_unreachable", "HTTP 404", 2) and asked.count("https://g.example/") == 1,
+          "a feed that turns out to be gone is not asked a third time")
+    check(state("https://d.example/") == ("feed_unreachable", "HTTP 404", None) and "https://d.example/" not in asked,
+          "control: HTTP 404 on the first attempt is recorded as it is and never asked again")
+    check(state("https://e.example/") == ("read", None, None) and "https://e.example/" not in asked,
+          "control: a feed that was read the first time is never asked again")
+    check(slept == [30, 90, 180], "the waits between rounds are the ones given, and nothing else sleeps")
+    check([r["url"] for r in results] == list(scripts), "every source keeps its place in the list")
+    check(sum("checking again in" in line for line in said) == 3 and sum(line.startswith("  [") for line in said) == 9,
+          "the run log names each round and each source checked again")
+
+    results, asked, slept, answer, nap, clock = world({"https://a.example/": ["ok"], "https://d.example/": ["HTTP 404"]})
+    recheck_transient(results, started=clock(), waits=(30, 90, 180), deadline=540, check=answer, sleep=nap, clock=clock,
+                      log=said.append)
+    check(not asked and not slept, "control: with nothing to ask again the run does not wait")
+
+    results, asked, slept, answer, nap, clock = world({"https://c.example/": ["HTTP 503"]})
+    recheck_transient(results, started=clock() - 520, waits=(30, 90, 180), deadline=540, check=answer, sleep=nap, clock=clock,
+                      log=said.append)
+    check(not asked and not slept and results[0].get("attempts") is None,
+          "no round starts when its wait would end after the deadline")
+    results, asked, slept, answer, nap, clock = world({"https://c.example/": ["HTTP 503"]})
+    recheck_transient(results, started=clock() - 400, waits=(30, 90, 180), deadline=540, check=answer, sleep=nap, clock=clock,
+                      log=said.append)
+    check(slept == [30, 90] and results[0].get("attempts") == 3,
+          "rounds stop at the deadline: two fit, the third does not start")
+
+    slow = {f"https://slow{n}.example/": ["HTTP 503"] for n in range(4)}
+    results, asked, slept, answer, nap, clock = world(slow, seconds_per_check=200)
+    recheck_transient(results, started=clock(), waits=(30, 90, 180), deadline=540, check=answer, sleep=nap, clock=clock,
+                      log=said.append)
+    check(asked == list(slow)[:3] and [r.get("attempts") for r in results] == [2, 2, 2, None] and slept == [30],
+          "a round under way stops at the deadline, and the source it did not reach keeps its first answer")
+
+    # What the report says about attempts.
+    report = format_report([
+        {"section": "youtube", "url": "https://c.example/", "feed_url": "https://c.example/feed",
+         "status": "feed_unreachable", "detail": "HTTP 503", "attempts": 4},
+        {"section": "youtube", "url": "https://a.example/", "feed_url": "https://a.example/feed",
+         "latest": now - dt.timedelta(days=2), "attempts": 2},
+        {"section": "blogs", "url": "https://e.example/", "feed_url": "https://e.example/feed",
+         "latest": now - dt.timedelta(days=2)},
+    ], 180)
+    check("- **youtube** · <https://c.example/> - [feed](https://c.example/feed) · `HTTP 503` · 4 attempts" in report,
+          "an entry that failed every time says how many attempts were made")
+    check("(2d ago) · [feed](https://a.example/feed) · read on attempt 2" in report,
+          "an entry that was read after a failure says which attempt read it")
+    check("- **blogs** · <https://e.example/> - last post " in report and "[feed](https://e.example/feed)\n" in report + "\n",
+          "control: an entry read the first time says nothing about attempts")
+    check(TRANSIENT_NOTE in report, "a temporary failure in the report comes with the note that says so")
+    quiet = format_report([{"section": "blogs", "url": "https://d.example/", "status": "page_unreachable",
+                            "detail": "HTTP 404"}], 180)
+    check(TRANSIENT_NOTE not in quiet and "- **blogs** · <https://d.example/> - `HTTP 404`" in quiet,
+          "control: a report whose only failure is HTTP 404 carries no such note")
+
     print("self-test:", "FAILED" if failed else "all cases handled")
     return 1 if failed else 0
 
@@ -630,6 +869,7 @@ def main() -> int:
     if args.self_test:
         return self_test()
 
+    started = time.monotonic()
     try:
         with open(args.input, encoding="utf-8") as f:
             html_text = f.read()
@@ -644,6 +884,7 @@ def main() -> int:
     for section, url in pairs:
         print(f"  [{section}] {url}", file=sys.stderr)
         results.append(check_url(section, url))
+    recheck_transient(results, started=started)
 
     report = format_report(results, args.max_age_days)
     if args.output:
