@@ -405,7 +405,7 @@ steps actually do rather than inheriting the block.
 
 Three workflows run a model over input nobody here controls:
 
-| Workflow | Untrusted input | Tools the model may use without asking | Credentials in the model's job | How a result can reach the repo |
+| Workflow | Untrusted input | Built-in tools the session has (`--tools`) | Credentials in the model's job | How a result can reach the repo |
 |---|---|---|---|---|
 | `update-resources.yml` (`research` job) | pages fetched from the open web | `Read,Edit,Glob,Grep,WebSearch,WebFetch` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | the eight category pages are handed to a second job as an artifact; that job mints the `csoh-ci` token and opens a PR, auto-merged unless the model also changed other files |
 | `weekly-docs-review.yml` (`judgment` job) | pages fetched from the open web | `Read,Glob,Grep,WebSearch,WebFetch,Write` | `CLAUDE_CODE_OAUTH_TOKEN`, the job's read-only token | its report goes to the `fix` job as an artifact. Two more sessions there, with `Read,Glob,Grep` only and no web access, return JSON: the first proposes text replacements and the second gives a verdict on each. A third job applies the ones `tools/docs_review.py` allows, mints the `csoh-ci` token and opens a PR that nothing here approves or merges |
@@ -414,18 +414,29 @@ Three workflows run a model over input nobody here controls:
 These properties keep that from becoming an arbitrary-code-execution or
 credential path, and **none may be relaxed**:
 
-1. **No shell at all in `--allowedTools`.** Every entry on all three lists is an
-   in-process tool, and there is no `Bash(...)` pattern of any kind.
+1. **No shell in the session.** Each model step passes `--tools`, which sets
+   the whole list of built-in tools the session has. The table above gives
+   each list: every entry is an in-process tool, and Bash is on none of them.
+   Two more flags go with it. `--disallowedTools "mcp__*"` removes tools that
+   come from an MCP server, which `--tools` does not cover. `--allowedTools`
+   approves calls in advance and removes no tool, so it names only what an
+   unattended run would otherwise have nobody to approve: the web tools, and
+   the files a step is there to change, by path. Each step's `settings` input
+   turns on `permissions.blockReadsOutsideWorkingDirectories` and
+   `permissions.blockWritesOutsideWorkingDirectories`, so Claude Code's file
+   tools refuse paths outside the checkout, and `--permission-mode default`
+   refuses any other call that needs approval. Never add Bash to `--tools`,
+   or a `Bash(...)` pattern to `--allowedTools`.
    `Bash(python3:*)` matches `python3 -c '<anything>'`, i.e. a full interpreter
    reachable by prompt injection in a fetched page, which makes the rest of the
-   list decorative. Subtler: `grep` takes a path like nearly every Unix command,
+   limits decorative. Subtler: `grep` takes a path like nearly every Unix command,
    so `Bash(grep:*)` or `Bash(wc:*)` would be a read primitive over the whole
    runner filesystem, `/proc/self/environ` included. The built-in `Grep` tool
-   is not a shell and searches the checked-out workspace by default. Each step
-   also sets `--permission-mode default`, which refuses any other call that
-   needs approval. If a future prompt
+   is not a shell and is held to the checkout. If a future prompt
    needs Python, add a checked-in script and allowlist that exact path, never
-   the interpreter itself.
+   the interpreter itself. Claude Code applies every limit in this property to
+   itself, while it reads the untrusted input, so the three below are built
+   to hold if one of them fails.
 2. **The model's session is handed the job's own token, by name, and the job
    cannot mint another.** Each model step passes
    `github_token: ${{ github.token }}`. Without that input, `claude-code-action`
@@ -444,10 +455,10 @@ credential path, and **none may be relaxed**:
    name, and only then mints the token. So the credential never exists on a
    machine where the model read the open web, and no file the model wrote,
    other than those eight pages, reaches the machine that holds it. A later
-   step on the same machine would not be out of the model's reach: its `Edit`
-   rule has no path, and a rule with no path covers creating files outside the
-   checkout, including the downloaded code of the actions that later steps
-   run. Merging the two jobs, or copying anything else across, silently undoes
+   step on the same machine would rest on the limits in property 1 alone. A
+   session that got past them could write wherever the runner's user can,
+   including the downloaded code of the actions that later steps run.
+   Merging the two jobs, or copying anything else across, silently undoes
    this. What is reachable during the research pass is
    `CLAUDE_CODE_OAUTH_TOKEN`, which buys model usage and grants nothing in this
    repo or in any cloud account, and the job's read-only token.
@@ -905,12 +916,15 @@ runs locally, so the local container behaves like production:
 Each of these is explained in more detail in a comment at the code it touches,
 so start there before changing any of them.
 
-1. **No shell entry at all in an allowlist for a job that reads untrusted input.**
+1. **No shell in a session that reads untrusted input.**
    `update-resources.yml`, `weekly-docs-review.yml` and
    `security-impact-review.yml` each run a model over input nobody here
-   controls. Their allowlists hold in-process tools only and must stay free of
+   controls. Each model step sets `--tools`, the whole list of built-in tools
+   the session has, and those lists hold in-process tools only. Keep `--tools`
+   on every such step and keep Bash off it; `--allowedTools` approves calls
+   and removes no tool, and it must stay free of
    `Bash(...)` entries. `Bash(python3:*)` matches `python3 -c '<anything>'`,
-   which makes every other entry on the list decorative; the same reasoning
+   which makes every other limit on the session decorative; the same reasoning
    applies to any future `Bash(sh:*)`, `Bash(node:*)`, `Bash(perl:*)`, or
    similar. More broadly, **an entry naming a command that accepts a path is a
    filesystem-read capability**, however read-only the command looks. If a

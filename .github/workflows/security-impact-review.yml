@@ -280,12 +280,15 @@ jobs:
       # Take the triage script OUT of the workspace before the model step runs.
       #
       # The model step below holds `Write`, and it runs with the workspace as
-      # its working directory - the same workspace that holds
-      # tools/pr_security_triage.py. The "Assemble report" step then re-runs
-      # that script. Protecting the DATA path (regenerate triage.md rather than
-      # reading back a file the model could have edited) does nothing about the
-      # CODE path: an injection that persuaded the model to rewrite the script
-      # would be executing its own Python in the assemble step.
+      # its working directory, the same workspace that holds
+      # tools/pr_security_triage.py. Its allow rule approves writes to one
+      # file, narrative.md, but Claude Code applies that rule to itself while
+      # it reads the diff, so this step does not rely on it. The "Assemble
+      # report" step then re-runs that script. Protecting the DATA path
+      # (regenerate triage.md rather than reading back a file the model could
+      # have edited) does nothing about the CODE path: an injection that
+      # persuaded the model to rewrite the script would be executing its own
+      # Python in the assemble step.
       #
       # Nothing catastrophic follows from that here. This job holds no write
       # token (`persist-credentials: false`, read-only `permissions:`), it
@@ -328,24 +331,58 @@ jobs:
           # holds nothing that can change the repo, and the job needs no
           # `id-token: write` at all.
           github_token: ${{ github.token }}
-          # No Bash of any kind on the list, and no WebFetch
-          # or WebSearch, because judging a diff needs no network and adding one
-          # would give an injection somewhere to send what it reads. See rule 3.
+          # Three flags and the `settings` input below decide what the session
+          # can do. Each flag does a different job, so keep all three.
           #
-          # `Write` is present because the step has to produce narrative.md.
-          # That is not a way to launder a verdict: the assemble step below
-          # regenerates the deterministic section by re-running the triage
-          # script rather than reading back a file this step could have
-          # overwritten, and the gate itself reads an output captured before
-          # this step ran.
+          #   `--tools` is the whole set of built-in tools the session has. A
+          #   tool that is not named does not exist for the model. There is
+          #   no Bash of any kind (rule 3 in the header), and no WebFetch or
+          #   WebSearch, because judging a diff needs no network and adding
+          #   one would give an injection somewhere to send what it reads.
+          #   On Linux the default set leaves out Glob and Grep, so they are
+          #   named here.
           #
-          # `--permission-mode default` goes with that list. Without a mode
-          # here the action starts the session in auto mode, where a tool call
-          # the list does not cover (Bash included) goes to a safety review
-          # and runs if the review passes it. In default mode an unattended
-          # run has nobody to approve such a call, so it is denied. The same
-          # holds for writes under .git/, which no allow rule pre-approves.
-          claude_args: '--model claude-opus-4-8 --permission-mode default --allowedTools "Read,Glob,Grep,Write"'
+          #   `--disallowedTools "mcp__*"` removes every tool that comes from
+          #   an MCP server (a plug-in that adds tools), which `--tools` does
+          #   not cover. This repo configures none, and this keeps one added
+          #   later from widening the set.
+          #
+          #   `--allowedTools` approves calls in advance, because nobody is
+          #   there to answer a prompt. It names the one file the step has to
+          #   produce: `Edit(/narrative.md)` is a path rule, and it is the
+          #   form that covers the Write tool. The leading slash anchors it
+          #   at the workspace. Reading and searching inside the workspace
+          #   needs no approval, so `Read`, `Glob` and `Grep` are not on this
+          #   list; a bare `Read` here would also approve paths outside the
+          #   workspace. This flag removes no tool from the session; `--tools`
+          #   is the one that does.
+          #
+          # The gate does not rest on any of that: it reads an output captured
+          # before this step ran, and the assemble step below runs the copy of
+          # the triage script taken before it. The assemble step does read
+          # pr.diff and pr.json from the workspace again, so the write rule is
+          # what holds those two files as they were fetched.
+          #
+          # `--permission-mode default` goes with those lists. Without a mode
+          # here the action starts the session in auto mode, where a call that
+          # nothing has approved goes to a safety review and runs if the
+          # review passes it. In default mode an unattended run has nobody to
+          # approve such a call, so it is denied: a write to any other file,
+          # for one, or a write under .git/, which no allow rule pre-approves.
+          claude_args: |
+            --model claude-opus-4-8
+            --permission-mode default
+            --tools "Read,Glob,Grep,Write"
+            --allowedTools "Edit(/narrative.md)"
+            --disallowedTools "mcp__*"
+          # Settings for the session, as JSON. These two make Claude Code's
+          # file tools refuse every path outside the working directory, which
+          # here is the workspace: reads and searches (Read, Glob, Grep) and
+          # writes, apart from a few of Claude Code's own files. They hold in
+          # every permission mode, and no allow rule gets past them. They
+          # cover the file tools only and would not hold a shell command,
+          # which is one more reason there is no Bash on the `--tools` list.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}'
           prompt: |
             You are performing a security impact review of an UNTRUSTED pull
             request against this repository.
