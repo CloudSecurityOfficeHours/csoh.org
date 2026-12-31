@@ -277,27 +277,34 @@ jobs:
           verdict="$(python3 -c 'import json,pathlib;p=pathlib.Path("triage.json");print(json.loads(p.read_text()).get("verdict","missing") if p.exists() else "missing")')"
           echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
 
-      # Take the triage script OUT of the workspace before the model step runs.
+      # Take the triage script and its two inputs OUT of the workspace before
+      # the model step runs.
       #
       # The model step below holds `Write`, and it runs with the workspace as
       # its working directory, the same workspace that holds
-      # tools/pr_security_triage.py. Its allow rule approves writes to one
-      # file, narrative.md, but Claude Code applies that rule to itself while
-      # it reads the diff, so this step does not rely on it. The "Assemble
-      # report" step then re-runs that script. Protecting the DATA path
-      # (regenerate triage.md rather than reading back a file the model could
-      # have edited) does nothing about the CODE path: an injection that
-      # persuaded the model to rewrite the script would be executing its own
-      # Python in the assemble step.
+      # tools/pr_security_triage.py, pr.diff and pr.json. Its allow rule
+      # approves writes to one file, narrative.md, but Claude Code applies
+      # that rule to itself while it reads the diff, so this step does not
+      # rest on that rule alone. The "Assemble report" step re-runs the script
+      # over the diff and the metadata to rebuild the deterministic half of
+      # the comment. Regenerating triage.md, rather than reading back a file
+      # the model could have edited, covers that one file. It does nothing
+      # about the CODE the assemble step runs or the INPUTS that code reads:
+      # an injection that persuaded the model to rewrite the script would be
+      # executing its own Python there, and one that rewrote the diff or the
+      # metadata would be choosing what the findings in the posted comment
+      # say. So the assemble step uses the copies taken here. They sit outside
+      # the session's working directory, where the `settings` input on the
+      # model step refuses every write, whatever the allow rules say.
       #
-      # Nothing catastrophic follows from that here. This job holds no write
-      # token (`persist-credentials: false`, read-only `permissions:`), it
-      # cannot mint an OIDC token (no `id-token: write`) and declares no
-      # `environment:`, so no cloud's trust condition can be met, and the
-      # verdict the gate reads was captured before the model ran. But "the
-      # blast radius is small" is a worse control than "the attack does not
-      # work", and this costs two lines.
-      - name: Snapshot the triage script outside the workspace
+      # Nothing catastrophic follows from a change to the workspace files.
+      # This job holds no write token (`persist-credentials: false`, read-only
+      # `permissions:`), it cannot mint an OIDC token (no `id-token: write`)
+      # and declares no `environment:`, so no cloud's trust condition can be
+      # met, and the verdict the gate reads was captured before the model
+      # ran. But "the blast radius is small" is a worse control than "the
+      # attack does not work", and the copies cost a few lines.
+      - name: Snapshot the triage script and its inputs outside the workspace
         run: |
           set -euo pipefail
           cp tools/pr_security_triage.py "${RUNNER_TEMP}/pr_security_triage.py"
@@ -308,6 +315,10 @@ jobs:
           # cwd. A bare hash compares the same anywhere.
           sha256sum < tools/pr_security_triage.py | cut -d' ' -f1 \
             > "${RUNNER_TEMP}/triage.sha256"
+          # The diff and the metadata, as the fetch step left them. These go
+          # last: the assemble step uses them only when both are present.
+          cp pr.diff "${RUNNER_TEMP}/pr.diff"
+          cp pr.json "${RUNNER_TEMP}/pr.json"
 
       # Layer 2. Narrative review. Advisory only: it never sets the verdict.
       #
@@ -358,10 +369,10 @@ jobs:
           #   is the one that does.
           #
           # The gate does not rest on any of that: it reads an output captured
-          # before this step ran, and the assemble step below runs the copy of
-          # the triage script taken before it. The assemble step does read
-          # pr.diff and pr.json from the workspace again, so the write rule is
-          # what holds those two files as they were fetched.
+          # before this step ran. Nor does the deterministic half of the
+          # comment: the assemble step below runs the copy of the triage
+          # script taken before this step, over the copies of pr.diff and
+          # pr.json taken with it.
           #
           # `--permission-mode default` goes with those lists. Without a mode
           # here the action starts the session in auto mode, where a call that
@@ -474,18 +485,22 @@ jobs:
           # be immune to it. The script is deterministic and takes no network,
           # so re-running costs nothing.
           #
-          # Run the copy taken BEFORE the model step, not the one in the
-          # workspace - see the snapshot step for why. The checksum comparison
-          # is not what makes this safe (the pristine copy is); it is here so
-          # that a workspace edit is reported rather than passed over silently.
+          # Run the copy of the script taken BEFORE the model step, over the
+          # copies of the diff and the metadata taken with it, not the files
+          # in the workspace. The snapshot step says why. The comparisons are
+          # not what makes this safe (the pristine copies are); they are here
+          # so that a workspace edit is reported rather than passed over
+          # silently.
           #
           # This step is `if: always()`, so it can be reached on a run that
-          # produced a verdict and then died before the snapshot was taken.
-          # Fall back to the workspace copy in that case: on such a run the
-          # model step never executed either, so there is nothing to have
-          # tampered with, and a missing snapshot must not turn a recoverable
-          # run into no report.
+          # produced a verdict and then died before the snapshot was taken,
+          # or partway through it. Fall back to the workspace file for
+          # whatever is missing: on such a run the model step never executed
+          # either, so there is nothing to have tampered with, and a missing
+          # snapshot must not turn a recoverable run into no report.
           TRIAGE=tools/pr_security_triage.py
+          DIFF=pr.diff
+          META=pr.json
           if [ -f "${RUNNER_TEMP}/pr_security_triage.py" ]; then
             TRIAGE="${RUNNER_TEMP}/pr_security_triage.py"
             now=$(sha256sum < tools/pr_security_triage.py | cut -d' ' -f1)
@@ -495,8 +510,18 @@ jobs:
                    "model step. Running the pre-model snapshot instead."
             fi
           fi
+          if [ -f "${RUNNER_TEMP}/pr.diff" ] && [ -f "${RUNNER_TEMP}/pr.json" ]; then
+            DIFF="${RUNNER_TEMP}/pr.diff"
+            META="${RUNNER_TEMP}/pr.json"
+            for f in pr.diff pr.json; do
+              if ! cmp -s "${f}" "${RUNNER_TEMP}/${f}"; then
+                echo "::warning::${f} changed during the model step." \
+                     "Reading the pre-model snapshot instead."
+              fi
+            done
+          fi
           python3 "${TRIAGE}" \
-            --diff pr.diff --meta pr.json --markdown triage.md --fail-on HIGH \
+            --diff "${DIFF}" --meta "${META}" --markdown triage.md --fail-on HIGH \
             > /dev/null || true
           {
             if [ -s triage.md ]; then
