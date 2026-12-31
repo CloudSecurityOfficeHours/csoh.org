@@ -894,6 +894,16 @@ that exact path. Also set `persist-credentials: false` on `actions/checkout` in
 such jobs, so the token isn't left in `.git/config`, and pass tokens explicitly
 to the steps that need them.
 
+`--allowedTools` approves calls in advance and removes no tool from the
+session. `--tools` is the flag that sets which built-in tools a session has, so
+each model step names its whole list there, with no Bash on it, and adds
+`--disallowedTools "mcp__*"` for tools an MCP server would bring. The step's
+`settings` input turns on `blockReadsOutsideWorkingDirectories` and
+`blockWritesOutsideWorkingDirectories`, which hold the file tools to the
+checkout. Keep all of these when you add or change a model step. On Linux the
+default tool set leaves out Glob and Grep, so name them when a prompt
+searches.
+
 ### PR triage scans the title, body and diff
 
 `tools/pr_security_triage.py` is the deterministic half of

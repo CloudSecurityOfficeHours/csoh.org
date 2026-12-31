@@ -518,18 +518,64 @@ jobs:
           # holds nothing that can change the repo, and the job needs no
           # `id-token: write` at all.
           github_token: ${{ github.token }}
-          # Read-only by construction. There is no Edit and no Bash: the model
-          # cannot modify a tracked file, and cannot reach any credential even if
-          # a page it fetches tells it to. Write is present ONLY so it can emit
-          # the report, and the next step asserts nothing else was written.
+          # Three flags and the `settings` input below decide what the session
+          # can do. Each flag does a different job, so keep all three.
           #
-          # `--permission-mode default` goes with that list. Without a mode
-          # here the action starts the session in auto mode, where a tool call
-          # the list does not cover (Bash included) goes to a safety review
-          # and runs if the review passes it. In default mode an unattended
-          # run has nobody to approve such a call, so it is denied. The same
-          # holds for writes under .git/, which no allow rule pre-approves.
-          claude_args: '--model claude-opus-5 --permission-mode default --allowedTools "Read,Glob,Grep,WebSearch,WebFetch,Write"'
+          #   `--tools` is the whole set of built-in tools the session has. A
+          #   tool that is not named does not exist for the model, so there
+          #   is no Bash and no Edit. On Linux the default set leaves out
+          #   Glob and Grep, so they are named here.
+          #
+          #   `--disallowedTools "mcp__*"` removes every tool that comes from
+          #   an MCP server (a plug-in that adds tools), which `--tools` does
+          #   not cover. This repo configures none, and this keeps one added
+          #   later from widening the set.
+          #
+          #   `--allowedTools` approves calls in advance, because nobody is
+          #   there to answer a prompt. It names only what would otherwise
+          #   wait for an answer: the two web tools, and the one file the
+          #   session writes. `Edit(/judgment.md)` is a path rule, and it is
+          #   the form that covers the Write tool. The leading slash anchors
+          #   it at the checkout. Reading and searching inside the checkout
+          #   needs no approval, so `Read`, `Glob` and `Grep` are not on this
+          #   list; a bare `Read` here would also approve paths outside the
+          #   checkout. This flag removes no tool from the session; `--tools`
+          #   is the one that does.
+          #
+          # So Write is present ONLY to emit the report, and the next step
+          # asserts that nothing else in the checkout changed.
+          #
+          # What this does not promise: CLAUDE_CODE_OAUTH_TOKEN and the job's
+          # read-only GitHub token are in this step's environment. No tool on
+          # the list reads the environment, and the file tools stop at the
+          # edge of the checkout, but Claude Code applies those limits to
+          # itself while it reads pages nobody here controls, and `WebFetch`
+          # can send what the session reads to any address. Treat both
+          # tokens as ones a prompt injection (text on a fetched page,
+          # written to steer the model) could still reach. Neither can
+          # change this repo or any cloud account, and this job names no
+          # other secret.
+          #
+          # `--permission-mode default` goes with those lists. Without a mode
+          # here the action starts the session in auto mode, where a call that
+          # nothing has approved goes to a safety review and runs if the
+          # review passes it. In default mode an unattended run has nobody to
+          # approve such a call, so it is denied: a write to any other file,
+          # for one, or a write under .git/, which no allow rule pre-approves.
+          claude_args: |
+            --model claude-opus-5
+            --permission-mode default
+            --tools "Read,Glob,Grep,WebSearch,WebFetch,Write"
+            --allowedTools "WebSearch,WebFetch,Edit(/judgment.md)"
+            --disallowedTools "mcp__*"
+          # Settings for the session, as JSON. These two make Claude Code's
+          # file tools refuse every path outside the working directory, which
+          # here is the checkout: reads and searches (Read, Glob, Grep) and
+          # writes, apart from a few of Claude Code's own files. They hold in
+          # every permission mode, and no allow rule gets past them. They
+          # cover the file tools only and would not hold a shell command,
+          # which is one more reason there is no Bash on the `--tools` list.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}'
           prompt: |
             You are performing the weekly documentation review for csoh.org, a
             vendor-neutral cloud-security community site.
@@ -709,7 +755,10 @@ jobs:
   # ---------------------------------------------------------------------------
   # 4. Fix. Two model sessions, no web, nothing that can write.
   #
-  # Both sessions have Read, Glob and Grep and return JSON. An edit is
+  # Both sessions have Read, Glob and Grep and return JSON. `--tools` on each
+  # step makes those three the whole set of built-in tools, and Claude Code
+  # adds one more to carry the answer that `--json-schema` asks for. The
+  # `settings` input holds the three to the checkout. An edit is
   # {file, old, new}, and nothing here applies one. That keeps this machine as
   # it was checked out, and it means a fix can be refused, undone, or applied
   # again next week to a newer copy of the page.
@@ -764,8 +813,13 @@ jobs:
           claude_args: |
             --model claude-opus-5
             --permission-mode default
-            --allowedTools "Read,Glob,Grep"
+            --tools "Read,Glob,Grep"
+            --disallowedTools "mcp__*"
             --json-schema '{"type":"object","additionalProperties":false,"required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","action","note","edits"],"properties":{"id":{"type":"string"},"action":{"type":"string","enum":["edit","leave"]},"note":{"type":"string"},"edits":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["file","old","new"],"properties":{"file":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"}}}}}}}}}'
+          # The same two settings as the judgment step: the file tools refuse
+          # every path outside the checkout. No `--allowedTools` is needed,
+          # because reading and searching inside the checkout asks nobody.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}'
           prompt: |
             You are fixing findings from the weekly documentation review of
             csoh.org, a cloud-security community site written in static HTML.
@@ -861,8 +915,11 @@ jobs:
           claude_args: |
             --model claude-opus-5
             --permission-mode default
-            --allowedTools "Read,Glob,Grep"
+            --tools "Read,Glob,Grep"
+            --disallowedTools "mcp__*"
             --json-schema '{"type":"object","additionalProperties":false,"required":["verdicts"],"properties":{"verdicts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","verdict","reason"],"properties":{"id":{"type":"string"},"verdict":{"type":"string","enum":["pass","fail"]},"reason":{"type":"string"}}}}}}'
+          # As on the step above: the file tools stop at the checkout.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}'
           prompt: |
             Somebody else has proposed edits to csoh.org, a cloud-security
             community site. You decide which may go to the site's owner for

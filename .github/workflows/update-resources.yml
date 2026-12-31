@@ -109,19 +109,20 @@ jobs:
   # The Claude Code step in this job reads web pages nobody here controls, so
   # it must be treated as processing untrusted input, and everything on this
   # machine after it runs must be treated as something it could have changed.
-  # Two things follow.
+  #
+  # The step limits the session: six tools and no shell, file tools that stop
+  # at the edge of the checkout, and one pattern of files it may edit (see
+  # `claude_args` and `settings` on the step). Claude Code applies those
+  # limits to itself, and it is the program reading the fetched pages, so
+  # this job is built to hold if one of them fails. Two things follow.
   #
   # Every credential present while the model runs is one a prompt injection
-  # (text on a fetched page, written to steer the model) can try to reach:
-  # `Read` accepts absolute paths, so /proc/self/environ and any file the
-  # runner wrote are in scope, and `WebFetch` can carry whatever it finds to
-  # an arbitrary URL.
+  # (text on a fetched page, written to steer the model) can try to reach,
+  # and `WebFetch` can carry whatever it finds to an arbitrary URL.
   #
   # And every file the runner's user can write has to be treated as one the
-  # model can write. Its `Edit` rule has no path, and a rule with no path
-  # covers creating files as well as changing them, outside the checkout as
-  # well as inside it. That includes the downloaded code of the actions this
-  # job runs in later steps, which sits in a folder that user can write.
+  # model may have written. That includes the downloaded code of the actions
+  # this job runs in later steps, which sits in a folder that user can write.
   #
   # So this job holds nothing that can change the repo, and nothing it
   # produces is trusted except the bytes of the eight category pages, which
@@ -191,52 +192,90 @@ jobs:
           # holds nothing that can change the repo, and the job needs no
           # `id-token: write` at all.
           github_token: ${{ github.token }}
-          # Command-line flags forwarded to the Claude Code CLI. `--model`
-          # picks which model to use. `--allowedTools` lists the tools
-          # Claude may use without asking. Every entry on it is an in-process
-          # tool; there is no `Bash(...)` pattern of any kind.
+          # Command-line flags forwarded to the Claude Code CLI, one per line.
+          # `--model` picks which model to use. Three flags decide what the
+          # session can do, and each does a different job:
           #
-          # Never add `Bash(python3:*)` (or any bare interpreter). It matches
+          #   `--tools` is the whole set of built-in tools the session has. A
+          #   tool that is not named does not exist for the model: there is
+          #   no Bash, and none that starts another agent. Every entry is an
+          #   in-process tool. On Linux the default set leaves out Glob and
+          #   Grep, so they are named here.
+          #
+          #   `--disallowedTools "mcp__*"` removes every tool that comes from
+          #   an MCP server (a plug-in that adds tools), which `--tools` does
+          #   not cover. This repo configures none, and this keeps one added
+          #   later from widening the set.
+          #
+          #   `--allowedTools` approves calls in advance, because nobody is
+          #   there to answer a prompt. It names only what would otherwise
+          #   wait for an answer: the two web tools, and edits to the
+          #   category pages. `Edit(/resources-*.html)` is a path rule. The
+          #   leading slash anchors it at the top of the checkout, and the
+          #   pattern matches the category pages and not resources.html.
+          #   Reading and searching inside the checkout needs no approval, so
+          #   `Read`, `Glob` and `Grep` are not on this list; a bare `Read`
+          #   here would also approve paths outside the checkout.
+          #
+          # Keep all three. `--allowedTools` approves calls and removes no
+          # tool from the session; `--tools` is the flag that does.
+          #
+          # Never add Bash to `--tools`, or `Bash(python3:*)` (or any bare
+          # interpreter) to `--allowedTools`. That rule matches
           # `python3 -c '<anything>'`, i.e. a full interpreter, which makes the
-          # rest of the allowlist meaningless: this step reads
+          # rest of the limits meaningless: this step reads
           # attacker-controllable web pages via WebFetch/WebSearch, and a prompt
           # injection that reached an interpreter could read secrets out of the
           # process environment. If a future prompt genuinely needs Python, add a
-          # checked-in script and allowlist that exact path - never the bare
+          # checked-in script and allowlist that exact path, never the bare
           # interpreter.
           #
           # Nor `Bash(grep:*)` or `Bash(wc:*)`. They look harmless, but `grep`
           # takes a path like any other, so `Bash(grep:*)` would be a read
-          # primitive over the whole runner filesystem - including
+          # primitive over the whole runner filesystem, including
           # /proc/self/environ, which holds this step's own secrets. The
-          # built-in `Grep` tool is not a shell, searches the workspace by
-          # default, and serves the prompt's "grep for the URLs you added"
-          # step just as well.
+          # built-in `Grep` tool is not a shell, is held to the checkout by
+          # the `settings` input below, and serves the prompt's "grep for the
+          # URLs you added" step just as well.
           #
-          # RESIDUAL RISK, stated plainly rather than papered over: `Read`
-          # still accepts absolute paths and `WebFetch` is unqualified,
-          # because the whole job of this step is to research resources on
-          # the open web and a domain allowlist would defeat it. So a prompt
-          # injection can still reach CLAUDE_CODE_OAUTH_TOKEN in this step's
-          # environment and exfiltrate it. That token is rotatable and buys
-          # model usage, nothing in this repo or in any cloud account. The
-          # credential that actually matters, the csoh-ci App token, is never
-          # minted on this machine for exactly that reason.
+          # RESIDUAL RISK, stated plainly rather than papered over: `WebFetch`
+          # is unqualified, because the whole job of this step is to research
+          # resources on the open web and a domain allowlist would defeat it.
+          # So whatever the session reads, it can send to any address.
+          # CLAUDE_CODE_OAUTH_TOKEN is in this step's environment. No tool on
+          # the list reads the environment, and the file tools stop at the
+          # edge of the checkout, but Claude Code applies those limits to
+          # itself while it reads pages nobody here controls, so treat the
+          # token as one a prompt injection could still reach. It is
+          # rotatable and buys model usage, nothing in this repo or in any
+          # cloud account. The credential that actually matters, the csoh-ci
+          # App token, is never minted on this machine for exactly that
+          # reason.
           #
-          # `Edit` is written without a path, so it is not limited to the
-          # category pages or even to the checkout: a rule with no path also
-          # covers the file-creating tool and paths outside the working
-          # directory. The prompt asks for edits to the eight pages only, and
-          # nothing enforces that here. The enforcement is the `open-pr` job,
-          # which takes those eight files by name and nothing else.
+          # The path rule on `Edit` is a first check and not the enforcement.
+          # The enforcement is the `open-pr` job, which takes the eight pages
+          # by name and nothing else.
           #
-          # `--permission-mode default` goes with that list. Without a mode
-          # here the action starts the session in auto mode, where a tool call
-          # the list does not cover (Bash included) goes to a safety review
-          # and runs if the review passes it. In default mode an unattended
-          # run has nobody to approve such a call, so it is denied. The same
-          # holds for writes under .git/, which no allow rule pre-approves.
-          claude_args: '--model claude-opus-4-8 --permission-mode default --allowedTools "Read,Edit,Glob,Grep,WebSearch,WebFetch"'
+          # `--permission-mode default` goes with those lists. Without a mode
+          # here the action starts the session in auto mode, where a call that
+          # nothing has approved goes to a safety review and runs if the
+          # review passes it. In default mode an unattended run has nobody to
+          # approve such a call, so it is denied: an edit to any other file,
+          # for one, or a write under .git/, which no allow rule pre-approves.
+          claude_args: |
+            --model claude-opus-4-8
+            --permission-mode default
+            --tools "Read,Edit,Glob,Grep,WebSearch,WebFetch"
+            --allowedTools "WebSearch,WebFetch,Edit(/resources-*.html)"
+            --disallowedTools "mcp__*"
+          # Settings for the session, as JSON. These two make Claude Code's
+          # file tools refuse every path outside the working directory, which
+          # here is the checkout: reads and searches (Read, Glob, Grep) and
+          # edits, apart from a few of Claude Code's own files. They hold in
+          # every permission mode, and no allow rule gets past them. They
+          # cover the file tools only and would not hold a shell command,
+          # which is one more reason there is no Bash on the `--tools` list.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}'
           # `prompt:` is the instructions handed to Claude. The `|` is YAML's
           # "literal block scalar": every indented line below is kept verbatim
           # (newlines preserved) and passed through as one multi-line string.
