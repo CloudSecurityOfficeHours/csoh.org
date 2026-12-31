@@ -11,8 +11,8 @@ sections we:
 A page or feed that could not be read for a reason that can clear by itself
 (a server error, a throttled request, a failed connection) is checked again,
 up to three more times over about five minutes, before the report is written.
-See RECHECK_WAITS. A YouTube channel whose feed still fails after that has its
-newest upload date read from the channel's pages (youtube_latest_from_pages).
+See RECHECK_WAITS. A YouTube channel whose feed still fails after that is dated
+by the age its Videos page gives for its newest upload (youtube_newest_upload).
 
 The page is hand-curated and opinionated; we deliberately do NOT touch its
 content. The output is a markdown report meant to be pasted into a tracking
@@ -487,97 +487,116 @@ def recheck_transient(
 
 # --- A second source for a YouTube channel ------------------------------------
 # YouTube's feed server can fail one channel's feed for longer than the rounds
-# above last while that channel's pages load. A channel whose feed still could
-# not be read then has its newest upload date taken from the pages: the Videos
-# tab lists the newest uploads first, and each video's watch page states its
-# publication date and the channel that owns it.
+# above last while that channel's Videos page loads. A channel whose feed still
+# could not be read then has the age of its newest upload taken from that page,
+# which lists the channel's uploads and words the age of each: "8 days ago",
+# "3 months ago".
 #
-# The feed lists live streams and Shorts as well; the Videos tab does not. So
-# a date read this way can be older than the feed's would be, never newer.
-# The report says which entries got their date this way.
+# The page states no dates. A video's watch page does, but YouTube does not
+# serve watch pages to every network: a hosted runner is answered HTTP 429, or
+# a page with the video's details left out. So the Videos page is the only
+# page read.
+#
+# The page rounds an age down, so "3 months ago" covers every age from three
+# months up to four. The date recorded is the oldest one the wording allows:
+# it can be older than the feed's would be and is never newer. The feed also
+# lists live streams and Shorts, which the Videos page does not, and that
+# errs the same way. The report gives the wording itself and says which
+# entries were read this way.
 
 # A channel address as the reading list writes it.
 _YT_CHANNEL_URL = re.compile(r"https://www\.youtube\.com/@[\w.-]+/?")
 # The pinned feed of a channel, and the channel id in it.
 _YT_CHANNEL_FEED = re.compile(r"https://www\.youtube\.com/feeds/videos\.xml\?channel_id=(UC[\w-]{22})")
-_YT_VIDEO_ID = re.compile(r'"videoId":"([\w-]{11})"')
-# The channel a watch page says its video belongs to. The page also names the
-# channels of the videos it recommends, under other keys.
-_YT_OWNER = re.compile(r'"externalChannelId":"(UC[\w-]{22})"')
-_YT_PUBLISHED = re.compile(r'itemprop="datePublished" content="([^"]{1,40})"')
+# Where a channel page names its own channel: the canonical link in its head,
+# and the channel id in its data.
+_YT_PAGE_CHANNEL = re.compile(r'<link rel="canonical" href="https://www\.youtube\.com/channel/(UC[\w-]{22})"'
+                              r'|"externalId":"(UC[\w-]{22})"')
+# An upload's age as the page words it, the whole of one string in the page's
+# data. A stream or a premiere has a word in front. A title that mentions an
+# age is a longer string and does not match.
+_YT_AGE = re.compile(r':"(?:Streamed |Premiered )?(\d{1,3}) (second|minute|hour|day|week|month|year)s? ago"')
+# The longest each unit can be, in seconds: a month of 31 days, a year of 366.
+_YT_UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 7 * 86400,
+                    "month": 31 * 86400, "year": 366 * 86400}
 
-# Watch pages read per channel, from the top of the Videos tab. More than one,
-# so a page that fails to load, or a first entry that is not the newest
-# upload, does not decide the answer.
-YT_VIDEOS_READ = 3
+
+def yt_age_at_most(count: int, unit: str) -> int:
+    """The most whole days old an upload can be when the page words its age as `count` `unit`s ago.
+
+    An age is rounded down to a whole number of its unit, so the upload is
+    less than `count` + 1 units old, each unit taken at its longest.
+    """
+    return -(-(count + 1) * _YT_UNIT_SECONDS[unit] // 86400)
 
 
-def youtube_latest_from_pages(
+def youtube_newest_upload(
     page_url: str,
     channel_id: str,
     *,
     get=fetch,
     log=lambda line: print(line, file=sys.stderr),
-) -> Optional[dt.datetime]:
-    """Return the newest upload date a YouTube channel's pages state, or None.
+) -> Optional[Tuple[int, str]]:
+    """Return (days, wording) for the newest upload a YouTube channel's Videos page lists, or None.
 
-    Reads the channel's Videos tab, then the watch pages of the first
-    YT_VIDEOS_READ videos listed there. A watch page counts only when it names
-    `channel_id` as the video's owner and states a publication date. Every
-    address requested is built here from the channel address and an 11-character
-    video id; nothing a page says is followed as a link.
+    `wording` is that upload's age as the page gives it ("8 days ago"),
+    written out again here from its count and unit, and `days` is the most
+    days old the wording allows (yt_age_at_most). The page counts only when it
+    names `channel_id` as its own channel. One address is requested, built
+    here from the channel address, and it asks for the page in English, the
+    language the wording is read in. Nothing the page says is followed as a
+    link.
     """
-    body, err = get(page_url.rstrip("/") + "/videos", accept="text/html")
+    body, err = get(page_url.rstrip("/") + "/videos?hl=en", accept="text/html")
     if err or not body:
         log(f"    Videos page: {err or 'empty response'}")
         return None
-    ids = list(dict.fromkeys(_YT_VIDEO_ID.findall(body.decode("utf-8", errors="replace"))))
-    log(f"    Videos page: lists {len(ids)} video(s)")
-    dates: List[dt.datetime] = []
-    for video_id in ids[:YT_VIDEOS_READ]:
-        body, err = get(f"https://www.youtube.com/watch?v={video_id}", accept="text/html")
-        if err or not body:
-            log(f"    watch page {video_id}: {err or 'empty response'}")
-            continue
-        page = body.decode("utf-8", errors="replace")
-        owner = _YT_OWNER.search(page)
-        published = _YT_PUBLISHED.search(page)
-        when = _parse_date(published.group(1)) if published else None
-        if not owner or owner.group(1) != channel_id:
-            log(f"    watch page {video_id}: not this channel's video")
-        elif when is None:
-            log(f"    watch page {video_id}: states no publication date")
-        else:
-            log(f"    watch page {video_id}: published {when.strftime('%Y-%m-%d')}")
-            dates.append(when)
-    return max(dates) if dates else None
+    page = body.decode("utf-8", errors="replace")
+    named = {link or data for link, data in _YT_PAGE_CHANNEL.findall(page)}
+    if named != {channel_id}:
+        whose = "names another channel" if named else "names no channel"
+        log(f"    Videos page: {whose} ({len(body)} bytes)")
+        return None
+    ages = [(int(count), unit) for count, unit in _YT_AGE.findall(page)]
+    if not ages:
+        log(f"    Videos page: states no upload's age ({len(body)} bytes)")
+        return None
+    count, unit = min(ages, key=lambda age: (age[0] + 1) * _YT_UNIT_SECONDS[age[1]])
+    days, wording = yt_age_at_most(count, unit), f"{count} {unit}{'' if count == 1 else 's'} ago"
+    log(f'    Videos page: states the age of {len(ages)} upload(s); the newest is "{wording}", {days}d at most')
+    return days, wording
 
 
 def fall_back_to_youtube_pages(
     results: List[Dict[str, object]],
     *,
-    latest_from_pages=youtube_latest_from_pages,
+    newest_upload=youtube_newest_upload,
+    now: Optional[dt.datetime] = None,
     log=lambda line: print(line, file=sys.stderr),
 ) -> None:
-    """Give each YouTube channel whose feed still could not be read a date from its pages, in place.
+    """Date each YouTube channel whose feed still could not be read from its Videos page, in place.
 
     Applies to a result that is_transient() still holds for, whose URL is a
-    channel address and whose feed is pinned by channel id. When the pages
-    state a date the result is classified by it like any other: `latest` is
-    set, `from_pages` marks where it came from, and the feed's error moves to
-    `feed_error`. When they state none the result is left as it was.
+    channel address and whose feed is pinned by channel id. When the page
+    states the age of an upload the result is classified like any other:
+    `latest` is set to the oldest date that wording allows, counted back from
+    `now`, `listed_as` keeps the wording, `from_pages` marks where it came
+    from, and the feed's error moves to `feed_error`. When the page states
+    none the result is left as it was.
     """
     for r in results:
         feed = _YT_CHANNEL_FEED.fullmatch(str(r.get("feed_url", "")))
         if not (is_transient(r) and feed and _YT_CHANNEL_URL.fullmatch(str(r["url"]))):
             continue
-        log(f"  [{r['section']}] {r['url']}: the feed still fails ({r.get('detail')}); reading the channel's pages")
-        latest = latest_from_pages(str(r["url"]), feed.group(1), log=log)
-        if latest is None:
+        log(f"  [{r['section']}] {r['url']}: the feed still fails ({r.get('detail')}); reading the channel's Videos page")
+        found = newest_upload(str(r["url"]), feed.group(1), log=log)
+        if found is None:
             continue
+        days, wording = found
         r["feed_error"] = r.pop("detail", "")
         r.pop("status", None)
-        r["latest"] = latest
+        r["latest"] = (now or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(days=days)
+        r["listed_as"] = wording
         r["from_pages"] = True
 
 
@@ -660,8 +679,13 @@ def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
             extras = []
             if show_age and "age_days" in r:
                 age = r["age_days"]
-                latest = r["latest"].strftime("%Y-%m-%d")  # type: ignore[union-attr]
-                extras.append(f"last post {latest} ({age}d ago)")
+                if r.get("from_pages"):
+                    # The page gave an age in words and no date, so none is printed.
+                    extras.append(f"newest upload \"{r.get('listed_as', '')}\" on the channel's Videos page "
+                                  f"(at most {age}d ago)")
+                else:
+                    latest = r["latest"].strftime("%Y-%m-%d")  # type: ignore[union-attr]
+                    extras.append(f"last post {latest} ({age}d ago)")
             if "feed_url" in r:
                 extras.append(f"[feed]({md_url(r['feed_url'])})")
             if "detail" in r:
@@ -669,8 +693,7 @@ def format_report(results: List[Dict[str, object]], max_age_days: int) -> str:
             attempts = r.get("attempts", 1)
             if r.get("from_pages"):
                 tries = f"{attempts} attempt" + ("" if attempts == 1 else "s")
-                extras.append(f"the feed answered {md_code(r.get('feed_error', ''))} ({tries}); "
-                              "date read from the channel's Videos page")
+                extras.append(f"the feed answered {md_code(r.get('feed_error', ''))} ({tries})")
             elif isinstance(attempts, int) and attempts > 1:
                 extras.append(f"read on attempt {attempts}" if "latest" in r else f"{attempts} attempts")
             suffix = f" - {' · '.join(extras)}" if extras else ""
@@ -928,17 +951,16 @@ def self_test() -> int:
     check(asked == list(slow)[:3] and [r.get("attempts") for r in results] == [2, 2, 2, None] and slept == [30],
           "a round under way stops at the deadline, and the source it did not reach keeps its first answer")
 
-    # A YouTube channel's newest upload, read from its pages when its feed does not answer.
+    # A YouTube channel's newest upload, read from its Videos page when its feed does not answer.
     ours, theirs = "UC" + "a" * 22, "UC" + "b" * 22
     channel = "https://www.youtube.com/@example"
+    videos = channel + "/videos?hl=en"
 
-    def videos_page(*ids: str) -> bytes:
-        return ("<html><script>var ytInitialData = {" + ",".join(f'"videoId":"{i}","x":{{"videoId":"{i}"}}' for i in ids)
-                + "};</script></html>").encode()
-
-    def watch_page(owner: str, published: str) -> bytes:
-        return (f'<html><meta itemprop="datePublished" content="{published}">'
-                f'<script>{{"externalChannelId":"{owner}","channelId":"{ours}"}}</script></html>').encode()
+    def videos_page(*labels: str, canonical: str = ours, external: str = ours) -> bytes:
+        items = ",".join(f'{{"contentId":"AAAAAAAAAAA","title":{{"content":"A talk"}},"accessibilityLabel":"{label}"}}'
+                         for label in labels)
+        return (f'<html><head><link rel="canonical" href="https://www.youtube.com/channel/{canonical}"></head>'
+                f'<script>var ytInitialData = {{"externalId":"{external}","items":[{items}]}};</script></html>').encode()
 
     def pages(site: Dict[str, object]):
         requested: List[str] = []
@@ -950,44 +972,67 @@ def self_test() -> int:
 
         return requested, get
 
-    watch = "https://www.youtube.com/watch?v="
-    ids = ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC", "DDDDDDDDDDD"]
-    site = {
-        channel + "/videos": videos_page(*ids),
-        watch + ids[0]: watch_page(ours, "2026-12-01T05:00:00-08:00"),
-        watch + ids[1]: watch_page(ours, "2026-12-20T05:30:31-08:00"),
-        watch + ids[2]: watch_page(ours, "2026-11-11T00:00:00+00:00"),
-        watch + ids[3]: watch_page(ours, "2027-06-01T00:00:00+00:00"),
-    }
-    requested, get = pages(site)
-    found = youtube_latest_from_pages(channel, ours, get=get, log=said.append)
-    check(found == dt.datetime(2026, 12, 20, 13, 30, 31, tzinfo=dt.timezone.utc),
-          "the newest date among a channel's first listed videos is read from their watch pages")
-    check(requested == [channel + "/videos"] + [watch + i for i in ids[:YT_VIDEOS_READ]],
-          f"it reads the Videos page and the first {YT_VIDEOS_READ} watch pages, each once, and nothing else")
-    requested, get = pages(dict(site, **{watch + ids[1]: watch_page(theirs, "2026-12-30T00:00:00+00:00")}))
-    check(youtube_latest_from_pages(channel, ours, get=get, log=said.append)
-          == dt.datetime(2026, 12, 1, 13, 0, tzinfo=dt.timezone.utc),
-          "a listed video that another channel owns is passed over, however recent")
-    requested, get = pages(dict(site, **{watch + ids[1]: "HTTP 429", watch + ids[0]: b"<html>no date here</html>"}))
-    check(youtube_latest_from_pages(channel, ours, get=get, log=said.append)
-          == dt.datetime(2026, 11, 11, tzinfo=dt.timezone.utc),
-          "a watch page that fails or states no date is passed over and the next one is used")
-    for label, answer in (("that answers HTTP 503", "HTTP 503"), ("with no video on it", b"<html>Before you continue</html>"),
-                          ("whose video ids are not ids", videos_page("../../feeds", "AAAA", "x" * 12))):
-        requested, get = pages(dict(site, **{channel + "/videos": answer}))
-        check(youtube_latest_from_pages(channel, ours, get=get, log=said.append) is None
-              and requested == [channel + "/videos"], f"a Videos page {label} gives no date and no further request")
-    requested, get = pages({channel + "/videos": videos_page(*ids)})
-    check(youtube_latest_from_pages(channel, ours, get=get, log=said.append) is None,
-          "control: when no watch page can be read there is no date")
-    requested, get = pages(site)
-    youtube_latest_from_pages(channel + "/", ours, get=get, log=said.append)
-    check(requested[:1] == [channel + "/videos"], "control: a channel address with a trailing slash asks for the same Videos page")
+    def newest(page: object, address: str = channel) -> Tuple[Optional[Tuple[int, str]], List[str]]:
+        requested, get = pages({videos: page})
+        return youtube_newest_upload(address, ours, get=get, log=said.append), requested
 
-    # Which results the pages are read for.
+    found, requested = newest(videos_page("3 months ago", "8 days ago", "2 weeks ago"))
+    check(found == (9, "8 days ago"),
+          "the newest upload on a channel's Videos page is found wherever it is listed, and counted at the most its wording allows")
+    check(requested == [videos], "it asks for the Videos page, in English, once, and for nothing else")
+    for label, at_most in (("45 seconds ago", 1), ("1 minute ago", 1), ("23 hours ago", 1), ("1 day ago", 2),
+                           ("13 days ago", 14), ("2 weeks ago", 21), ("1 month ago", 62), ("5 months ago", 186),
+                           ("11 months ago", 372), ("1 year ago", 732), ("2 years ago", 1098)):
+        check(newest(videos_page(label))[0] == (at_most, label), f'"{label}" is counted as {at_most} day(s) at most')
+    for label in ("Streamed 8 days ago", "Premiered 8 days ago"):
+        check(newest(videos_page("3 months ago", label))[0] == (9, "8 days ago"),
+              f'"{label}" is read as an upload of that age, and the report gets the count and the unit only')
+
+    def worded(days: int, month: int, year: int) -> str:
+        """An age rounded down to a whole number of the largest unit that fits, as the page words one."""
+        if days >= year:
+            count, unit = days // year, "year"
+        elif days >= month:
+            count, unit = days // month, "month"
+        elif days >= 14:
+            count, unit = days // 7, "week"
+        else:
+            count, unit = days, "day"
+        return f"{count} {unit}{'' if count == 1 else 's'} ago"
+
+    def at_most_days(label: str) -> int:
+        count, unit = _YT_AGE.search(f':"{label}"').groups()
+        return yt_age_at_most(int(count), unit)
+
+    short = [(days, month, year) for days in range(1, 1500) for month in (28, 30, 31) for year in (365, 366)
+             if at_most_days(worded(days, month, year)) < days]
+    check(not short, "an upload is never counted as newer than it is: every age from 1 to 1,499 days, worded by "
+                     f"28-, 30- and 31-day months and 365- and 366-day years ({len(short)} counted too new)")
+    for label in ("3mo ago", "8d ago", "904 views", "Premieres 1/3/27, 10:00 AM", "vor 8 Tagen", "8 days", "ago",
+                  "1,204 watching", "Updated 8 days ago", "8 days ago (edited)", "-8 days ago", "8.5 days ago",
+                  "1000 days ago", "8 fortnights ago"):
+        check(newest(videos_page(label, "3 months ago"))[0] == (124, "3 months ago"),
+              f"wording that is not an upload's age is passed over: {label!r}")
+    check(newest(videos_page("3 months ago").replace(b"A talk", b"What changed 2 days ago in IAM"))[0] == (124, "3 months ago"),
+          "a title that mentions an age is not read as one")
+    only_link = videos_page("8 days ago").replace(f'"externalId":"{ours}",'.encode(), b"")
+    only_data = videos_page("8 days ago").replace(b'<link rel="canonical"', b'<link rel="alternate"')
+    check(b"externalId" not in only_link and b'rel="canonical"' not in only_data
+          and newest(only_link)[0] == (9, "8 days ago") and newest(only_data)[0] == (9, "8 days ago"),
+          "control: a page that names its channel in one of the two places is that channel's")
+    for label, answer in (("that is another channel's, by its canonical link", videos_page("8 days ago", canonical=theirs)),
+                          ("that is another channel's, by its data", videos_page("8 days ago", external=theirs)),
+                          ("that names no channel", b'<html><script>{"accessibilityLabel":"8 days ago"}</script></html>'),
+                          ("that states no upload's age", videos_page("904 views", "3mo ago")),
+                          ("that is not a channel page", b"<html>Before you continue</html>"),
+                          ("that answers HTTP 429", "HTTP 429"), ("that answers HTTP 503", "HTTP 503")):
+        found, requested = newest(answer)
+        check(found is None and requested == [videos], f"a Videos page {label} gives no age and no further request")
+    check(newest(videos_page("8 days ago"), channel + "/")[1] == [videos],
+          "control: a channel address with a trailing slash asks for the same Videos page")
+
+    # Which results the Videos page is read for.
     feed_of = "https://www.youtube.com/feeds/videos.xml?channel_id="
-    fallen = dt.datetime(2026, 12, 20, tzinfo=dt.timezone.utc)
 
     def stuck(url: str, feed_url: object, detail: str = "HTTP 503", status: str = "feed_unreachable") -> Dict[str, object]:
         r: Dict[str, object] = {"section": "youtube", "url": url, "status": status, "detail": detail, "attempts": 4}
@@ -997,13 +1042,13 @@ def self_test() -> int:
 
     asked_for: List[Tuple[str, str]] = []
 
-    def from_pages(page_url: str, channel_id: str, **kwargs) -> Optional[dt.datetime]:
+    def from_page(page_url: str, channel_id: str, **kwargs) -> Optional[Tuple[int, str]]:
         asked_for.append((page_url, channel_id))
-        return None if "nodate" in page_url else fallen
+        return None if "noage" in page_url else (9, "8 days ago")
 
     results = [
         stuck(channel, feed_of + ours),
-        stuck("https://www.youtube.com/@nodate", feed_of + ours),
+        stuck("https://www.youtube.com/@noage", feed_of + ours),
         stuck(channel, feed_of + ours, detail="HTTP 404"),
         stuck(channel, feed_of + ours, detail="", status="feed_unparseable"),
         stuck("https://blog.example.com/", "https://blog.example.com/feed.xml"),
@@ -1015,19 +1060,21 @@ def self_test() -> int:
         {"section": "youtube", "url": channel, "feed_url": feed_of + ours, "latest": now},
     ]
     before = [dict(r) for r in results]
-    fall_back_to_youtube_pages(results, latest_from_pages=from_pages, log=said.append)
-    check(results[0].get("latest") == fallen and "status" not in results[0] and results[0].get("feed_error") == "HTTP 503"
+    fall_back_to_youtube_pages(results, newest_upload=from_page, now=now, log=said.append)
+    check(results[0].get("latest") == now - dt.timedelta(days=9) and results[0].get("listed_as") == "8 days ago"
+          and "status" not in results[0] and results[0].get("feed_error") == "HTTP 503"
           and results[0].get("from_pages") is True and results[0].get("attempts") == 4,
-          "a channel whose feed still answers HTTP 503 gets its date from its pages, and keeps the feed's error")
-    check(results[1] == before[1], "a channel whose pages give no date stays listed as it was")
-    check(asked_for == [(channel, ours), ("https://www.youtube.com/@nodate", ours)],
-          "the pages are read once for each such channel, with the channel id its feed is pinned to")
+          "a channel whose feed still answers HTTP 503 is dated from its Videos page, at the oldest its wording allows, "
+          "and keeps the feed's error")
+    check(results[1] == before[1], "a channel whose Videos page gives no age stays listed as it was")
+    check(asked_for == [(channel, ours), ("https://www.youtube.com/@noage", ours)],
+          "the Videos page is read once for each such channel, with the channel id its feed is pinned to")
     for i, label in ((2, "a feed that answered HTTP 404"), (3, "a feed that loaded and could not be parsed"),
                      (4, "a source that is not on YouTube"), (5, "a host that only starts with youtube.com"),
                      (6, "a YouTube address that is not a channel"), (7, "a channel whose feed is not pinned by channel id"),
                      (8, "a channel whose feed is on another host"), (9, "a channel with no feed address"),
                      (10, "a channel whose feed was read")):
-        check(results[i] == before[i], f"control: the pages are not read for {label}")
+        check(results[i] == before[i], f"control: the Videos page is not read for {label}")
 
     # What the report says about attempts.
     report = format_report([
@@ -1047,19 +1094,20 @@ def self_test() -> int:
     check(TRANSIENT_NOTE in report, "a temporary failure in the report comes with the note that says so")
     paged = {"section": "youtube", "url": channel, "feed_url": feed_of + ours, "feed_error": "HTTP 503",
              "attempts": 4, "from_pages": True}
-    report = format_report([dict(paged, latest=now - dt.timedelta(days=9)),
-                            dict(paged, url=channel + "2", latest=now - dt.timedelta(days=400), attempts=1,
-                                 feed_error="network: boom\n\n@everyone [x](https://example.org) `y`")], 180)
+    report = format_report([dict(paged, latest=now - dt.timedelta(days=9), listed_as="8 days ago"),
+                            dict(paged, url=channel + "2", latest=now - dt.timedelta(days=186), listed_as="5 months ago",
+                                 attempts=1, feed_error="network: boom\n\n@everyone [x](https://example.org) `y`")], 180)
     line = next(row for row in report.splitlines() if f"<{channel}>" in row)
-    check(line.endswith(f"(9d ago) · [feed]({feed_of + ours}) · the feed answered `HTTP 503` (4 attempts); "
-                        "date read from the channel's Videos page")
-          and "## Healthy (for completeness)" in report and "## Unreachable or unparseable" not in report,
-          "a date read from the pages is listed by its age, and the line says where it came from")
+    check(line == f"- **youtube** · <{channel}> - newest upload \"8 days ago\" on the channel's Videos page (at most 9d ago)"
+                  f" · [feed]({feed_of + ours}) · the feed answered `HTTP 503` (4 attempts)"
+          and "## Healthy (for completeness)" in report and "## Unreachable or unparseable" not in report
+          and "last post" not in line,
+          "an age read from the Videos page is listed in its own words with the most days they allow, and no date is printed")
     line = next(row for row in report.splitlines() if f"<{channel}2>" in row)
     outside_code = re.sub(r"`[^`\n]*`", "", line.split("the feed answered")[1])
-    check("## Stale feeds" in report and "(400d ago)" in line and "(1 attempt);" in line
-          and line.count("`") == 2 and "@everyone" not in outside_code and "](" not in outside_code,
-          "an old date read from the pages is listed as stale, and the feed's error stays inside one code span")
+    check("## Stale feeds" in report and 'newest upload "5 months ago"' in line and "(at most 186d ago)" in line
+          and "(1 attempt)" in line and line.count("`") == 2 and "@everyone" not in outside_code and "](" not in outside_code,
+          "wording that allows an age over the threshold is listed as stale, and the feed's error stays inside one code span")
     quiet = format_report([{"section": "blogs", "url": "https://d.example/", "status": "page_unreachable",
                             "detail": "HTTP 404"}], 180)
     check(TRANSIENT_NOTE not in quiet and "- **blogs** · <https://d.example/> - `HTTP 404`" in quiet,
