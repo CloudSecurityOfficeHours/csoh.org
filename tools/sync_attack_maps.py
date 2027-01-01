@@ -29,7 +29,7 @@ What changes on the way across:
 - Step numbers. A legend line or lede may name a step ("(Step 3)"). The
   beginner steps are the technical steps one to one unless the technical
   chain is long enough that the beginner page groups it, which it marks with
-  data-tech-steps. When the steps do not line up and the map names a step
+  data-tech-steps (a step that names only its own number is not grouped). When the steps do not line up and the map names a step
   number, the lede gains a sentence saying whose step numbers they are.
 
 The map draws its colours from the --pl-* tokens in breach-timeline.css,
@@ -110,7 +110,10 @@ def map_section(beginner: str, slug: str, technical: str) -> str:
 
     n_beg = len(STEP_RE.findall(beginner))
     n_tech = len(STEP_RE.findall(technical))
-    lined_up = n_beg == n_tech and "data-tech-steps" not in beginner
+    covers = re.findall(r'<div class="kc-step\b[^>]*>', beginner)
+    lined_up = n_beg == n_tech and all(
+        named is None or named.group(1).strip().lstrip("0") == str(number)
+        for number, named in enumerate((re.search(r'data-tech-steps="([^"]*)"', tag) for tag in covers), 1))
     if not lined_up and STEP_NUMBER_RE.search(visible_text(section)):
         note = (f' Step numbers here are those of the <a href="beginner/{slug}.html">beginner version</a>,'
                 f" which retells the {n_tech} steps below as {n_beg}.")
@@ -265,6 +268,11 @@ def self_test() -> int:
     assert marked != BEG, "plant did nothing"
     expect("Step numbers here" in render(TECH, marked, "zz"),
            "a step note when the beginner page groups steps with data-tech-steps")
+    named = BEG.replace('<div class="kc-step"><p>One</p></div>',
+                        '<div class="kc-step" data-tech-steps="01"><p>One</p></div>', 1)
+    assert named != BEG, "plant did nothing"
+    expect("Step numbers here" not in render(TECH, named, "zz"),
+           "no step note when data-tech-steps names each step's own number")
 
     edited = out.replace("The attacker gets in", "Someone gets in", 1)
     assert edited != out, "plant did nothing"
