@@ -280,7 +280,7 @@ PREVIEW_IGNORE_URLS = {
     'https://www.sentinelone.com/labs/',
     'https://www.ibm.com/reports/threat-intelligence',
     'https://www.sophos.com/en-us/content/state-of-ransomware',
-    'https://blog.lastpass.com/posts/2023/03/security-incident-update-recommended-actions',
+    'https://blog.lastpass.com/posts/security-incident-update-recommended-actions',
     'https://otx.alienvault.com/',
     'https://www.cyber.gov.au/alerts-and-advisories',
     # Conferences pages with bot detection / JS-rendered hero / login walls
