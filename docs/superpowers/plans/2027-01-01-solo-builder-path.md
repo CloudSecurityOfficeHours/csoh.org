@@ -17,7 +17,7 @@
 - No em dashes, en dashes, or spaced hyphens used as dashes, in the page or in any doc this plan writes.
 - No ranking of third parties, no prices, no named commercial products. A tool is named only as an example.
 - The page carries no commands.
-- Provider names and provider facts appear only in the per-stage provider tables, never in a step's How sentences.
+- Provider names and provider facts appear only in the per-stage provider tables, never in a step's How.
 - At most five steps in each of stages 1 to 4.
 - Kill chain links open `breaches/beginner/<slug>.html`.
 - Time is one of: Minutes, About an hour, An afternoon. Cost is one of: Free, Free allowance, Paid.
@@ -147,6 +147,7 @@ It exits 1, naming each failure, unless all of these hold for the page:
 - stages 1 to 4 each hold at most five steps;
 - every `href="#..."` on the page resolves, and every `id` is unique;
 - every link into `breaches/` points into `breaches/beginner/`;
+- each How `<dd>` holds one `<ol>` of two to five items, and nothing else;
 - no How `<dd>` holds an external link or any of the words AWS, Azure, Google Cloud, GCP, GitHub;
 - every external link in a provider table is an address in the source sheet;
 - the text of `<main>` holds no U+2014, no U+2013, no spaced hyphen, and no `$` followed by a digit;

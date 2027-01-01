@@ -85,7 +85,7 @@ Every step has the same parts, in the same order, so the page can be scanned:
 
 - **Do this.** One action, stated so the reader knows when it is done.
 - **Why.** One or two sentences. Where a kill chain on the site supports the step, the sentence links to it and states which of two roles the chain plays: the gap was how the attacker got in (the chain's opening move), or the control is one the chain's "How to Defend Against This Chain" section names as stopping or limiting the attack. A step with no chain that passes has a Why with no chain. Links open the beginner version of the chain where one exists, as the site's hub pages do.
-- **How.** Two to four plain sentences that the reader can act on without opening another page, written to apply on any provider. Provider names and provider facts stay out of these sentences.
+- **How.** A numbered list of two to five short actions that the reader can follow in order, written to apply on any provider. Provider names and provider facts stay out of it; the stage's provider table carries them. Shawn chose the numbered list over a paragraph after seeing stage 1 both ways.
 - **Go deeper.** A link to the closest section of the site's page on the subject (the section, not the top of the page), and to a how-to where one exists. A how-to that covers one cloud says so in its link text. A step marked "new" below has no such page and goes without this part.
 - **Time and cost.** Time as a coarse band (minutes, an hour, an afternoon). Cost as free, free allowance, or paid. No prices, because prices drift.
 
