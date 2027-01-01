@@ -84,6 +84,8 @@ def test_mirror_gates_carry_their_fixers():
     for kind in ('howto', 'breach', 'topic', 'beginner'):
         assert fix[f'{kind}-decks'] == [f'tools/build_{kind}_decks.py', '--stamp'], kind
     assert fix['counts'] == ['tools/sync_counts.py']
+    # A changed step on a breach page leaves the downloadable data file behind.
+    assert fix['kill-chain-data'] == ['tools/build_kill_chain_json.py']
 
 
 def test_private_invite_check_is_a_gate():

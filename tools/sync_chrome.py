@@ -527,6 +527,9 @@ def active_href_for(path: Path) -> str | None:
         return 'cloud-security-certifications.html'
     if path.name == 'news-archive.html':
         return 'news.html'
+    # The kill chain data page is reached from the timeline, not the menu.
+    if path.name == 'breach-kill-chain-data.html':
+        return 'breach-timeline.html'
     return path.name
 
 

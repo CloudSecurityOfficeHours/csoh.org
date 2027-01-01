@@ -66,7 +66,8 @@ Each command is one step of the workflow, named here with its job.
 
 `apply` is the only command that changes the checkout. It edits pages, then
 runs `FIXERS` to rebuild the copies derived from page text (FAQ and glossary
-JSON-LD, visible dates, the glossary's usage lists and glossary-usage.json).
+JSON-LD, visible dates, the glossary's usage lists and glossary-usage.json,
+and kill-chains.json).
 Run by hand it edits the working tree, so use a scratch checkout. `self-test`
 also runs in validate-html.yml, and in the workflow's `mechanical` job and
 ahead of `apply` in `open-pr`.
@@ -134,6 +135,7 @@ FIXERS = [
     ['check_faq_jsonld_parity.py', '--fix'],
     ['check_docs_consistency.py', '--fix'],
     ['sync_glossary_usage.py'],
+    ['build_kill_chain_json.py'],
 ]
 # The gates from validate-html.yml that an edit to page text can break.
 GATES = [
@@ -153,6 +155,7 @@ GATES = [
     ['sync_breach_timeline_index.py', '--check'],
     ['sync_breach_deck_index.py', '--check'],
     ['register_kill_chain.py', '--check'],
+    ['build_kill_chain_json.py', '--check'],
     ['build_topic_decks.py', '--check'],
     ['build_breach_decks.py', '--check'],
     ['build_beginner_decks.py', '--check'],

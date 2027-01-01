@@ -93,6 +93,10 @@ GATES: list[Gate] = [
     Gate("kill-chains", "Breach page registration", ["tools/register_kill_chain.py", "--check"],
          ["tools/register_kill_chain.py", "--fix"],
          "A breach card's name changed, and the timeline's list or a page's previous and next links still use the old one."),
+    Gate("kill-chain-data", "Kill chain data file", ["tools/build_kill_chain_json.py", "--check"],
+         ["tools/build_kill_chain_json.py"],
+         "A breach page or its timeline card changed, and kill-chains.json, the copy of every kill chain "
+         "that people download, still has the old text."),
     Gate("counts", "Counts and resource lists", ["tools/sync_counts.py", "--check"], ["tools/sync_counts.py"],
          "A count, or a resource page's list of card names for search engines, differs from what "
          "tools/sync_counts.py derives from the pages."),

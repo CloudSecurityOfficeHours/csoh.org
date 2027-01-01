@@ -112,9 +112,9 @@ deploy.
 | JSON | `paths:` of `deploy.yml`, plus `tools/site-publish.filter` and `nginx.conf`. `ASSETS` takes only files a `<link>` or `<script>` tag loads |
 | Anything under `/.well-known/` | nothing extra, but verify against production (see below) |
 
-`site-publish.filter` and `nginx.conf` both block `*.json` except six named
+`site-publish.filter` and `nginx.conf` both block `*.json` except eight named
 files (`manifest`, `preview-mapping`, `meetings-search-index`, `search-index`,
-`resources-index`, `glossary-usage`).
+`resources-index`, `glossary-usage`, `kill-chains`, `kill-chains.schema`).
 Neither exists on localhost, so a missing entry passes every local check and
 every CI gate, and fails only in production. The tell is mixed status codes:
 404 from S3/Azure (never staged) and 403 from GCP (nginx refuses every other
@@ -521,6 +521,7 @@ never hand-edit the output.
 | "Find on this page" field, and its script tag: in the On this page box on the pages in its `PAGES` list, and above the chain on every breaches/ page | `tools/sync_page_finder.py`, then `update_sri.py` | `--check` in `validate-html.yml` |
 | Attack map on each technical breach page that has a beginner version (between `attack-map` markers), copied from the beginner page | `tools/sync_attack_maps.py`, after editing a beginner map | `--check` in `validate-html.yml` |
 | Lists on breach-kill-chain-index.html (between `chain-index-*` markers) and the "Kill chains on this topic" block on the topic pages | `tools/sync_kill_chain_index.py`, from the tables in `tools/kill_chain_facets.py`: add a line there with every new kill chain, topic page, lab or how-to | `--check` in `validate-html.yml` |
+| `kill-chains.json`, every kill chain as data for download, and the sample step on breach-kill-chain-data.html (between `kill-chain-sample` markers) | `tools/build_kill_chain_json.py`, after any edit to a breach page, a timeline card's date or industries, `tools/kill_chain_facets.py`, or a deck `--stamp`. `kill-chains.schema.json` is written by hand: a new field goes in the schema, the builder and the field tables on breach-kill-chain-data.html together. A breach page with text in a place `tools/kill_chain_page.py` does not read is refused: put the text in a part it reads, or teach it the new part | `--check` in `validate-html.yml`, which also compares the field tables with the schema |
 | List on whats-new.html, the short list on index.html, and `whats-new.xml` | `tools/sync_whats_new.py`, from each page's publication date; a change that is not a page goes in its `NOTES`. Run it after adding any page | `--check` in `validate-html.yml` |
 | Headlines on news-archive.html | `tools/sync_news_archive.py`, from news.html | none: `site-update-deploy.yml` runs it |
 | Breach timeline `ItemList`, the prev/next pager on every breaches/ page, sitemap entries for breach pages | `tools/register_kill_chain.py --fix`, from the card order on breach-timeline.html | `--check` in `validate-html.yml`, which also wants each chain's OG image, README row and breach-lessons list |
