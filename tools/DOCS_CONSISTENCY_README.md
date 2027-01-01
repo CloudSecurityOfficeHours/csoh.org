@@ -86,7 +86,8 @@ this basis is an editorial choice, not a correction.
 **`datePublished` is when the write-up was authored.** For a breach page that is
 the date the page was first committed (`git log --follow --diff-filter=A`), not
 the incident date, which belongs in the page text. A January 1 value is flagged
-as a template nobody filled in.
+as a template nobody filled in. The check reads the page-level JSON-LD
+`datePublished`, not a nested item such as a news article on `news.html`.
 
 **`N+` is a floor, and count claims are reported rather than fixed.** "300+
 glossary terms" with 317 live is true. A number in prose carries context a regex
