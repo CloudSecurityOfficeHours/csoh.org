@@ -20,8 +20,9 @@ The design lists 27 candidates for stages 1 to 4. Twenty are steps. The other se
 
 - The domain and its registrar: the registrar is named in the laptop and passwords step as one of the accounts to protect first. Mail authentication is a "What can wait" item in stage 1, until the first email sent to customers from the domain.
 - A deploy identity that can do only the deploy: merged into the keyless deploys step, because the narrow role is set up in the same sitting as the federation.
-- Let the provider run what it can: moved to the `platforms` section, where the reader choosing a hosting platform meets it.
-- Updates that arrive without you remembering: merged into the pinning step (a pin with nothing proposing updates goes stale) and into stage 5's monthly review.
+- Let the provider run what it can: merged into the step on what the internet can reach, as the alternative to looking after a server.
+- Closing what the internet can reach (firewall rules, databases, servers, internal tools) was not among the candidates. The final review found it missing, and the public storage step was widened to hold it.
+- Updates that arrive without you remembering: packages are in the pinning step (a pin with nothing proposing updates goes stale) and in stage 5's monthly review. A server's operating system is in the step on what the internet can reach.
 - Customer secrets you hold: moved to stage 5 as what a new integration triggers, with `saas-security.html#oauth` and the `coupler-io` chain.
 - A security contact and a way to report a flaw: merged into the incident plan step.
 - A public page saying how the product is secured: merged with the questionnaire step, because both are the same written account.
@@ -91,14 +92,17 @@ Before the first customer's data.
 |---|---|---|---|---|---|---|---|
 | customer-sign-in | Use an identity service for customer sign-in and do not store passwords yourself | none | none |  |  | An afternoon | Free allowance |
 | tenant-isolation | Write a test that signs in as one customer and asks for another customer's record, and make it part of every build | `api-security.html#bola` | `lightdash-cloud` | limits | Heading: Give each tenant its own storage and an identity that reaches only that storage. | An afternoon | Free |
-| private-storage | Turn on the account-wide setting that refuses public storage, and hand out files through short-lived signed links | `howto/close-public-storage.html` | none |  |  | About an hour | Free |
+| internet-exposure | Leave only the website and the customer API open to the internet, and close the database, file storage, servers and internal tools behind them | `howto/close-public-storage.html`; `network-security.html#sg-vs-nacl` | `workos-escaped-research-agent` | way-in | Opening on the technical page: an internal API open to the internet. Heading: Block internet access to every internal tool at the network edge. | An afternoon | Free |
 | backups | Back up the data to a place the application's own credentials cannot delete, and restore from it once before a customer depends on it | `backup-dr.html#drills` | `codefinger-s3` | limits | Heading: Enable S3 Versioning and Object Lock, and keep isolated backups. | An afternoon | Paid |
 | incident-plan | Write one page: the secrets you hold and how to rotate each, who to tell, and a public address where a stranger can report a flaw | `incident-response.html#runbooks`; `how-csoh-org-is-secured.html#disclosure` | `circleci-session-theft` | limits | Heading: Build the secret inventory before someone tells you to rotate. | About an hour | Free |
 
 | id | AWS | AWS doc | Azure | Azure doc | Google Cloud | Google Cloud doc | checked |
 |---|---|---|---|---|---|---|---|
 | customer-sign-in | Amazon Cognito user pools | https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools.html | Microsoft Entra External ID | https://learn.microsoft.com/en-us/entra/external-id/customers/overview-customers-ciam | Identity Platform | https://docs.cloud.google.com/identity-platform/docs | 2027-01-01 |
-| private-storage | S3 Block Public Access | https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html | Anonymous access setting on the storage account | https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent | Public access prevention | https://docs.cloud.google.com/storage/docs/public-access-prevention | 2027-01-01 |
+| internet-exposure | Security groups | https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html | Network security groups | https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview | VPC firewall rules | https://docs.cloud.google.com/firewall/docs/firewalls | 2027-01-01 |
+| internet-exposure | Public access setting on an Amazon RDS database | https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html | Public network access setting on Azure SQL Database | https://learn.microsoft.com/en-us/azure/azure-sql/database/connectivity-settings?view=azuresql | Authorized networks in Cloud SQL | https://docs.cloud.google.com/sql/docs/postgres/authorize-networks | 2027-01-01 |
+| internet-exposure | Session Manager | https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html | Azure Bastion | https://learn.microsoft.com/en-us/azure/bastion/bastion-overview | TCP forwarding in Identity-Aware Proxy | https://docs.cloud.google.com/iap/docs/using-tcp-forwarding | 2027-01-01 |
+| internet-exposure | S3 Block Public Access | https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html | Anonymous access setting on the storage account | https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent | Public access prevention | https://docs.cloud.google.com/storage/docs/public-access-prevention | 2027-01-01 |
 | backups | AWS Backup | https://docs.aws.amazon.com/aws-backup/latest/devguide/whatisbackup.html | Azure Backup | https://learn.microsoft.com/en-us/azure/backup/backup-overview | Backup and DR | https://docs.cloud.google.com/backup-disaster-recovery/docs/concepts/backup-dr | 2027-01-01 |
 | backups | Encryption for backups in AWS Backup | https://docs.aws.amazon.com/aws-backup/latest/devguide/encryption.html | n/a | n/a | n/a | n/a | 2027-01-01 |
 | backups | n/a | n/a | Automated backups in Azure SQL Database | https://learn.microsoft.com/en-us/azure/azure-sql/database/automated-backups-overview?view=azuresql | n/a | n/a | 2027-01-01 |
@@ -180,3 +184,13 @@ Added after the two fact checks:
 - GitHub: support cannot restore an account when its second factor and its recovery methods are lost. A workflow lockfile now comes before pinning by commit in its guidance.
 - Supabase: retiring an old style admin key cancels the old public key as well. Firebase: publishing rules from the command line replaces all the rules that were there.
 - Microsoft Entra: new app secrets are in its audit log, and the Log Analytics guide asks for a P1 or P2 license.
+
+Added after the final review:
+
+- Google Cloud: the default network has rules, `default-allow-ssh` and `default-allow-rdp`, that accept connections from 0.0.0.0/0. Both can be deleted.
+- AWS: the Public access option decides whether an RDS database also gets a public address. Session Manager needs no open inbound port.
+- Azure: with public network access disabled on a SQL server, only private endpoints can connect. The change takes effect at once and can cut off a client.
+- Google Cloud: connecting straight to the public address of a Cloud SQL instance needs an authorized network.
+- Supabase: with no network restrictions set, every address can reach the database.
+- AWS: version 1 of the instance metadata service hands the server's credentials to one plain web request (`howto/enforce-imdsv2.html`).
+- WorkOS: on October 31, 2026 it blocked internet access to all internally developed tools (`breaches/workos-escaped-research-agent.html`).
