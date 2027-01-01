@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import json
 import re
 import sys
 from dataclasses import dataclass, field
@@ -187,6 +188,10 @@ def strip_code(text: str) -> str:
 # JSON-LD dates
 DATE_MODIFIED = re.compile(r'"dateModified"\s*:\s*"(\d{4}-\d{2}-\d{2})')
 DATE_PUBLISHED = re.compile(r'"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})')
+LD_JSON = re.compile(
+    r'<script type="application/ld\+json">(.*?)</script>',
+    re.DOTALL,
+)
 
 # The page-meta byline is the ONLY visible date that makes a claim about the
 # page itself. Body <time> elements are session and conference dates; matching
@@ -277,19 +282,56 @@ def check_dates(path: Path, text: str) -> tuple[list[Finding], str]:
     return findings, text
 
 
+def _jsonld_nodes(text: str) -> list[dict]:
+    """Top-level JSON-LD objects on a page, including @graph members.
+
+    Nested items (news.html's hasPart NewsArticle dates, ItemList entries)
+    are not the page's own datePublished.
+    """
+    nodes: list[dict] = []
+    for m in LD_JSON.finditer(text):
+        try:
+            data = json.loads(m.group(1))
+        except json.JSONDecodeError:
+            continue
+        stack = data if isinstance(data, list) else [data]
+        for item in stack:
+            if not isinstance(item, dict):
+                continue
+            graph = item.get("@graph")
+            if isinstance(graph, list):
+                nodes.extend(n for n in graph if isinstance(n, dict))
+            else:
+                nodes.append(item)
+    return nodes
+
+
+def page_date_published(text: str) -> str | None:
+    """The page's own datePublished (YYYY-MM-DD), or None."""
+    for node in _jsonld_nodes(text):
+        dp = node.get("datePublished")
+        if isinstance(dp, str) and len(dp) >= 10:
+            return dp[:10]
+    return None
+
+
 def check_placeholder_dates(path: Path, text: str) -> list[Finding]:
     """January 1 datePublished: the template nobody filled in.
 
     REPORT only. The right value is the page's first-commit date (see the note
     above). Its last-commit date is no use: site-wide SRI and chrome sweeps
     touch every file, so every page shares it.
+
+    Reads the page-level JSON-LD date, not the first datePublished in the
+    file. news.html has no page datePublished; its first match is a news
+    article, which on January 1 is a real publication date.
     """
-    dp = DATE_PUBLISHED.search(text)
-    if not dp or not dp.group(1).endswith("-01-01"):
+    dp = page_date_published(text)
+    if not dp or not dp.endswith("-01-01"):
         return []
     return [Finding(
         "date-placeholder", rel(path),
-        f"datePublished {dp.group(1)} is a January 1 placeholder",
+        f"datePublished {dp} is a January 1 placeholder",
         fixable=False,
         detail="Use the date the page was first committed.",
     )]
