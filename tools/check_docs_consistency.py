@@ -335,7 +335,7 @@ def check_placeholder_dates(path: Path, text: str) -> list[Finding]:
     dp = page_date_published(text)
     if not dp or not dp.endswith("-01-01"):
         return []
-    if (rel(path), dp.group(1)) in PLACEHOLDER_DATE_EXCEPTIONS:
+    if (rel(path), dp) in PLACEHOLDER_DATE_EXCEPTIONS:
         return []
     return [Finding(
         "date-placeholder", rel(path),
