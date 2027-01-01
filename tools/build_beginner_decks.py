@@ -1483,7 +1483,7 @@ def _case_parse_real_pages(tmp: Path) -> None:
         assert all(s.label in ex and s.title in ex for s in p.steps.values()), rel
     assert not outside, outside
     uber = "breaches/beginner/uber.html"
-    assert len(parse_beginner_page((bbd.ROOT / uber).read_text(encoding="utf-8"), uber).steps) == 6
+    assert len(parse_beginner_page((bbd.ROOT / uber).read_text(encoding="utf-8"), uber).steps) == 8
 
 
 def _case_parse_no_kill_chain(tmp: Path) -> None:
