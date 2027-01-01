@@ -101,7 +101,7 @@ Before the first customer's data.
 | private-storage | S3 Block Public Access | https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html | Anonymous access setting on the storage account | https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent | Public access prevention | https://docs.cloud.google.com/storage/docs/public-access-prevention | 2027-01-01 |
 | backups | AWS Backup | https://docs.aws.amazon.com/aws-backup/latest/devguide/whatisbackup.html | Azure Backup | https://learn.microsoft.com/en-us/azure/backup/backup-overview | Backup and DR | https://docs.cloud.google.com/backup-disaster-recovery/docs/concepts/backup-dr | 2027-01-01 |
 | backups | Encryption for backups in AWS Backup | https://docs.aws.amazon.com/aws-backup/latest/devguide/encryption.html | n/a | n/a | n/a | n/a | 2027-01-01 |
-| backups | n/a | n/a | Automated backups in Azure SQL Database | https://learn.microsoft.com/en-us/azure/azure-sql/database/automated-backups-overview | n/a | n/a | 2027-01-01 |
+| backups | n/a | n/a | Automated backups in Azure SQL Database | https://learn.microsoft.com/en-us/azure/azure-sql/database/automated-backups-overview?view=azuresql | n/a | n/a | 2027-01-01 |
 | incident-plan | Security contact, under alternate contacts | https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-update-contact-alternate.html | Email notifications in Microsoft Defender for Cloud | https://learn.microsoft.com/en-us/azure/defender-for-cloud/configure-email-notifications | Essential Contacts | https://docs.cloud.google.com/resource-manager/docs/managing-notification-contacts | 2027-01-01 |
 
 What can wait, and what ends the wait:
