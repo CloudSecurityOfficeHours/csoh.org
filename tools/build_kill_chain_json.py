@@ -22,12 +22,13 @@ The output has no generation time and chains are written one per block in
 timeline order, so the file changes only where a chain changed and two pull
 requests that touch different chains merge cleanly.
 
-It also writes one step from the file into breach-kill-chain-data.html,
-between that page's kill-chain-sample markers, so the page that explains the
-file shows a real step and never an old one.
+It also writes two things into breach-kill-chain-data.html, so the page that
+explains the file never shows old data: one step from the file, between the
+kill-chain-sample markers, and each example query with what it prints,
+between the kill-chain-example:<name> markers.
 
     python3 tools/build_kill_chain_json.py              # write
-    python3 tools/build_kill_chain_json.py --check      # exit 1 if the file or the sample is out of date
+    python3 tools/build_kill_chain_json.py --check      # exit 1 if the file or the page is out of date
     python3 tools/build_kill_chain_json.py --self-test  # planted controls
 
 Run it after any edit to a page in breaches/, to a card on
@@ -41,10 +42,15 @@ from __future__ import annotations
 
 import argparse
 import html
+import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -72,6 +78,43 @@ HINT = "run python3 tools/build_kill_chain_json.py"
 SAMPLE_PAGE = "breach-kill-chain-data.html"
 SAMPLE = ("capital-one", 4)
 SAMPLE_RE = re.compile(r"(<!-- kill-chain-sample:start -->).*?(<!-- kill-chain-sample:end -->)", re.S)
+# The example queries on that page, as name: (language, what a reader runs).
+# This tool writes each command and everything it prints between the page's
+# kill-chain-example:<name> markers, so edit a command here and not on the
+# page. example_output() works out the output without jq, and the self-test
+# runs the commands themselves and compares the two.
+EXAMPLES = {
+    "technique": ("bash", r'''jq -r '.chains[]
+  | select(any(.steps[].techniques[]; .id == "T1552.005"))
+  | "\(.reported)  \(.slug)"' kill-chains.json'''),
+    "platform": ("bash", r'''jq -r '.chains[]
+  | select(any(.platforms[]; .id == "gcp"))
+  | "\(.slug): \(.steps[0].title)"' kill-chains.json'''),
+    "top-techniques": ("bash", r'''jq -r '[.chains[] | [.steps[].techniques[]] | unique_by(.id)[]]
+  | group_by(.id)
+  | map({n: length, id: .[0].id, name: .[0].name})
+  | sort_by(-.n)[:10][]
+  | "\(.n)  \(.id)  \(.name)"' kill-chains.json'''),
+    "actors": ("python", r'''import json
+from collections import Counter
+
+with open("kill-chains.json", encoding="utf-8") as f:
+    doc = json.load(f)
+
+per_group = Counter(chain["actor"]["group_name"] for chain in doc["chains"])
+for name, count in per_group.most_common():
+    print(count, name)'''),
+    "validate": ("python", r'''import json
+import jsonschema
+
+with open("kill-chains.json", encoding="utf-8") as f:
+    doc = json.load(f)
+with open("kill-chains.schema.json", encoding="utf-8") as f:
+    schema = json.load(f)
+
+jsonschema.Draft202012Validator(schema).validate(doc)
+print("valid:", doc["count"], "chains")'''),
+}
 # The same page has a table of fields under each of these headings: the
 # file's own fields, then the fields of the definition named.
 FIELD_TABLES = (("The file", None), ("Each chain", "chain"), ("Each step", "step"))
@@ -231,13 +274,66 @@ def stamp_sample(page_html: str, block: str) -> str:
     return SAMPLE_RE.sub(lambda m: f"{m.group(1)}\n{block}\n{m.group(2)}", page_html)
 
 
+def example_output(doc: dict, name: str) -> str:
+    """What the command EXAMPLES[name] prints for `doc`. Change the two
+    together: the self-test fails when they disagree."""
+    chains = doc["chains"]
+    if name == "technique":
+        lines = [f"{c['reported']}  {c['slug']}" for c in chains
+                 if any(t["id"] == "T1552.005" for s in c["steps"] for t in s["techniques"])]
+    elif name == "platform":
+        lines = [f"{c['slug']}: {c['steps'][0]['title']}" for c in chains
+                 if any(p["id"] == "gcp" for p in c["platforms"])]
+    elif name == "top-techniques":
+        counts: Counter[str] = Counter()
+        names: dict[str, str] = {}
+        for chain in chains:
+            used = {t["id"]: t["name"] for s in chain["steps"] for t in s["techniques"]}
+            counts.update(used.keys())
+            names.update(used)
+        top = sorted(counts, key=lambda i: (-counts[i], i))[:10]
+        lines = [f"{counts[i]}  {i}  {names[i]}" for i in top]
+    elif name == "actors":
+        lines = [f"{n} {group}" for group, n in Counter(c["actor"]["group_name"] for c in chains).most_common()]
+    elif name == "validate":
+        # build() output is held to the schema before this page is written.
+        lines = [f"valid: {doc['count']} chains"]
+    else:
+        raise KeyError(name)
+    return "\n".join(lines)
+
+
+def example_block(doc: dict, name: str) -> str:
+    """One example as the data page shows it: the command, then its output."""
+    lang, command = EXAMPLES[name]
+    return (f'<div class="code-block" data-lang="{lang}"><pre>{html.escape(command, quote=False)}</pre></div>\n'
+            "<p>Output:</p>\n"
+            f'<div class="code-block code-block--wrap" data-lang="text"><pre>{html.escape(example_output(doc, name), quote=False)}</pre></div>')
+
+
+def stamp_examples(page_html: str, doc: dict) -> str:
+    """The data page with every example between its own markers."""
+    found = re.findall(r"<!-- kill-chain-example:([^:]+):start -->", page_html)
+    if sorted(found) != sorted(EXAMPLES):
+        raise Problem(f"{SAMPLE_PAGE}: want one kill-chain-example block for each of {', '.join(EXAMPLES)}, "
+                      f"found {', '.join(found) or 'none'}")
+    for name in EXAMPLES:
+        start, end = (f"<!-- kill-chain-example:{name}:{side} -->" for side in ("start", "end"))
+        before, _, rest = page_html.partition(start)
+        old, closed, after = rest.partition(end)
+        if not closed or "<!-- kill-chain-example:" in old:
+            raise Problem(f"{SAMPLE_PAGE}: the kill-chain-example:{name} block has no end marker of its own")
+        page_html = f"{before}{start}\n{example_block(doc, name)}\n{end}{after}"
+    return page_html
+
+
 def _page(root: Path, doc: dict, sample: tuple[str, int]) -> tuple[str, str]:
     """The data page as it is on disk and as it should be."""
     path = root / SAMPLE_PAGE
     if not path.is_file():
         raise Problem(f"{SAMPLE_PAGE} is missing. It explains {OUTPUT} and shows one step from it.")
     on_disk = path.read_text("utf-8")
-    return on_disk, stamp_sample(on_disk, sample_block(doc, sample))
+    return on_disk, stamp_examples(stamp_sample(on_disk, sample_block(doc, sample)), doc)
 
 
 def _parts(schema: dict, field: dict) -> list[str]:
@@ -309,8 +405,8 @@ def check(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS,
           sample: tuple[str, int] = SAMPLE) -> list[str]:
     """Why the committed output cannot stand: the pages do not build, the
     result breaks the schema, the file is not what the pages produce, the
-    sample step on the data page is not the one in the file, or that page's
-    field tables do not list what the schema defines. Empty when everything
+    sample step or an example on the data page is not what the file gives, or
+    that page's field tables do not list what the schema defines. Empty when everything
     is current."""
     try:
         doc = build(root, chains)
@@ -330,8 +426,8 @@ def check(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS,
     try:
         before, after = _page(root, doc, sample)
         if before != after:
-            problems.append(f"{SAMPLE_PAGE}: the sample step between its kill-chain-sample markers is not "
-                            f"the one in {OUTPUT}. {HINT}")
+            problems.append(f"{SAMPLE_PAGE}: the sample step or an example's output, between its kill-chain-sample "
+                            f"and kill-chain-example markers, is not what {OUTPUT} gives. {HINT}")
         problems += table_findings(before, schema)
     except Problem as exc:
         problems.append(str(exc))
@@ -448,7 +544,24 @@ def _fixture_page() -> str:
                        + " ".join(f"<code>{part}</code>" for part in _parts(schema, prop)) + "</td></tr>\n"
                        for key, prop in fields.items())
         tables += f'<h3>{heading}</h3>\n<table class="compact-table">\n<tbody>\n{rows}</tbody>\n</table>\n'
-    return PAGE_FIXTURE.replace("<p>After.</p>\n", "<p>After.</p>\n" + tables)
+    markers = "".join(f"<!-- kill-chain-example:{name}:start -->\n<!-- kill-chain-example:{name}:end -->\n" for name in EXAMPLES)
+    return PAGE_FIXTURE.replace("<p>After.</p>\n", "<p>After.</p>\n" + markers + tables)
+
+
+def run_example(name: str, folder: Path) -> str | None:
+    """What EXAMPLES[name] really prints, run in `folder`, or None when this
+    machine lacks the program it needs."""
+    lang, command = EXAMPLES[name]
+    if lang == "bash":
+        if not shutil.which("jq"):
+            return None
+        argv = ["bash", "-c", command]
+    else:
+        if "import jsonschema" in command and not importlib.util.find_spec("jsonschema"):
+            return None
+        argv = [sys.executable, "-c", command]
+    done = subprocess.run(argv, cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    return done.stdout.rstrip("\n") if done.returncode == 0 else f"exit {done.returncode}: {done.stderr.strip()}"
 
 
 def _site(tmp: Path) -> Path:
@@ -621,7 +734,21 @@ def self_test() -> int:
             stale_page = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
             if not (len(stale_page) == 1 and SAMPLE_PAGE in stale_page[0]):
                 failures.append(f"check with a current file and an old sample on the page: want one finding naming the page, got {stale_page}")
-            stamped_site = stamp_sample(_fixture_page(), block) if block else ""
+            stamped_site = stamp_examples(stamp_sample(_fixture_page(), block), doc) if block else ""
+            expect("stamping the examples twice changes nothing", stamp_examples(stamped_site, doc), stamped_site)
+            (root / SAMPLE_PAGE).write_text(stamped_site.replace("valid: 2 chains", "valid: 1 chains"), "utf-8")
+            old_output = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
+            if not (len(old_output) == 1 and "kill-chain-example" in old_output[0]):
+                failures.append(f"check with an old example output: want one finding naming the markers, got {old_output}")
+            for what, mark in (("no start marker", "<!-- kill-chain-example:actors:start -->"),
+                               ("no end marker", "<!-- kill-chain-example:actors:end -->")):
+                try:
+                    stamp_examples(stamped_site.replace(mark, ""), doc)
+                except Problem as exc:
+                    if "actors" not in str(exc):
+                        failures.append(f"stamp_examples, {what}: the message does not name the block: {exc}")
+                else:
+                    failures.append(f"stamp_examples, {what}: accepted")
             (root / SAMPLE_PAGE).write_text(stamped_site, "utf-8")
             expect("check on a current file and page", check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE), [])
             (root / SAMPLE_PAGE).write_text(stamped_site.replace("<code>lead</code>", "<code>value</code>"), "utf-8")
@@ -660,12 +787,30 @@ def self_test() -> int:
             lambda root: ((root / NAMES).write_text("{}", "utf-8"), (root / "breaches" / "third.html").write_text(page.FIXTURE, "utf-8")),
             "T1595", "third")
 
+    # The commands a reader copies, run on the committed file. That file is
+    # large enough to show a wrong tie order or count; the fixture is not.
+    real = json.loads((REPO / OUTPUT).read_text("utf-8"))
+    not_run = []
+    for name in EXAMPLES:
+        printed = run_example(name, REPO)
+        if printed is None:
+            not_run.append(name)
+        else:
+            expect(f"the output of the '{name}' example", example_output(real, name), printed)
+        if not example_output(real, name):
+            failures.append(f"the '{name}' example prints nothing for {OUTPUT}, so it shows a reader nothing")
+    if os.environ.get("CI") and not shutil.which("jq"):
+        failures.append("jq is not installed on this runner, so the jq examples were not run")
+
     if failures:
         print("build_kill_chain_json.py self-test FAILED:")
         for failure in failures:
             print(f"  - {failure}")
         return 1
-    print(f"build_kill_chain_json.py self-test OK (a two-chain site, its data page, 11 refusals, {len(TABLE_PLANTS)} table plants)")
+    print(f"build_kill_chain_json.py self-test OK (a two-chain site, its data page, 11 refusals, {len(TABLE_PLANTS)} table plants, "
+          f"{len(EXAMPLES) - len(not_run)} of {len(EXAMPLES)} example queries run)")
+    if not_run:
+        print(f"  not run, because jq or jsonschema is not installed here: {', '.join(not_run)}")
     return 0
 
 
@@ -709,7 +854,7 @@ def main() -> int:
         (REPO / SAMPLE_PAGE).write_text(after, "utf-8")
     steps = sum(len(chain["steps"]) for chain in doc["chains"])
     print(f"{OUTPUT}: {doc['count']} chains, {steps} steps, {'written' if changed else 'unchanged'}")
-    print(f"{SAMPLE_PAGE}: sample step {'written' if before != after else 'unchanged'}")
+    print(f"{SAMPLE_PAGE}: sample step and examples {'written' if before != after else 'unchanged'}")
     return 0
 
 

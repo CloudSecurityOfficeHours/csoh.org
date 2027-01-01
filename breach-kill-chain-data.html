@@ -362,6 +362,7 @@
             <p>From a terminal:</p>
             <div class="code-block" data-lang="bash"><pre>curl -O https://csoh.org/kill-chains.json
 curl -O https://csoh.org/kill-chains.schema.json</pre></div>
+            <p>Each <code>curl</code> shows a progress meter and no other output. Both files are then in the folder you ran it in.</p>
             <p>Both addresses are permanent, so a script can fetch them on a schedule. The data changes when a kill chain is added or a page is corrected.</p>
 
             <h3>License</h3>
@@ -505,31 +506,68 @@ curl -O https://csoh.org/kill-chains.schema.json</pre></div>
 
         <section id="examples">
             <h2>Example queries</h2>
-            <p>The first three use <a href="https://jqlang.org/" target="_blank" rel="noopener noreferrer">jq</a> on the file you downloaded. The last two are Python.</p>
+            <p>The first three use <a href="https://jqlang.org/" target="_blank" rel="noopener noreferrer">jq</a> on the file you downloaded. The last two are Python. Under each one is everything it prints for the file as it is now, so yours will match until a kill chain is added or a page is corrected.</p>
 
             <h3>Chains that use one technique</h3>
             <p>This prints a line for every chain with a step tagged T1552.005, which is <span class="no-glossary">Unsecured Credentials: Cloud Instance Metadata API</span>. Each line is the day the attack was made public, then the chain's slug.</p>
-            <div class="code-block" data-lang="bash"><pre>jq -r '.chains[]
+            <!-- kill-chain-example:technique:start -->
+<div class="code-block" data-lang="bash"><pre>jq -r '.chains[]
   | select(any(.steps[].techniques[]; .id == "T1552.005"))
   | "\(.reported)  \(.slug)"' kill-chains.json</pre></div>
+<p>Output:</p>
+<div class="code-block code-block--wrap" data-lang="text"><pre>2026-12-28  ansible-galaxy
+2026-12-09  nemesiis-iis
+2026-11-17  microsoft-agent-framework-pypi
+2026-11-10  barracuda-44-hour-intrusion
+2026-10-30  vapor-panda-artex
+2026-07-16  huggingface-agent-intrusion-timeline
+2026-06-05  miasma-microsoft-github-repos
+2026-05-21  megalodon-github-actions
+2026-05-11  mini-shai-hulud-tanstack
+2019-07-29  capital-one</pre></div>
+<!-- kill-chain-example:technique:end -->
 
             <h3>Chains on one platform, and how each began</h3>
             <p>This prints every chain that touched Google Cloud, with the title of its first step.</p>
-            <div class="code-block" data-lang="bash"><pre>jq -r '.chains[]
+            <!-- kill-chain-example:platform:start -->
+<div class="code-block" data-lang="bash"><pre>jq -r '.chains[]
   | select(any(.platforms[]; .id == "gcp"))
   | "\(.slug): \(.steps[0].title)"' kill-chains.json</pre></div>
+<p>Output:</p>
+<div class="code-block code-block--wrap" data-lang="text"><pre>nemesiis-iis: Internet-wide scanning for IIS servers that present ASP.NET began within hours of the fix, first from commercial scanners and public templates, then from purpose-built tools and operators' own target lists
+lightdash-cloud: Automated probes used Lightdash's open registration endpoints on October 26 and November 23, and at 02:32 UTC on December 6 a rented server registered seven test accounts on the shared US instance and spent half an hour guessing API endpoints
+hexpm-registry-rce: The hex.pm server decoded request bodies in Erlang's native term format before authentication, and the check that limited what such a body could contain was removed on February 23, 2016
+black-october-ai-platforms: At Zeabur, a non-expiring admin token sat in plaintext in a private repository, and an August rotation missed it
+vimeo-anodot-shinyhunters: Anodot, a third-party analytics provider, was compromised and the authentication tokens it held for customer cloud environments were stolen
+uber: Contractor's corporate password likely purchased on the dark web
+codecov-bash-uploader: An error in Codecov's Docker image creation process let an attacker extract the Google Cloud Storage key that controlled the hosted Bash Uploader</pre></div>
+<!-- kill-chain-example:platform:end -->
 
             <h3>The techniques found in the most chains</h3>
             <p>This counts each technique once for each chain it appears in, then prints the ten with the highest counts.</p>
-            <div class="code-block" data-lang="bash"><pre>jq -r '[.chains[] | [.steps[].techniques[]] | unique_by(.id)[]]
+            <!-- kill-chain-example:top-techniques:start -->
+<div class="code-block" data-lang="bash"><pre>jq -r '[.chains[] | [.steps[].techniques[]] | unique_by(.id)[]]
   | group_by(.id)
   | map({n: length, id: .[0].id, name: .[0].name})
   | sort_by(-.n)[:10][]
   | "\(.n)  \(.id)  \(.name)"' kill-chains.json</pre></div>
+<p>Output:</p>
+<div class="code-block code-block--wrap" data-lang="text"><pre>36  T1078.004  Valid Accounts: Cloud Accounts
+32  T1552.001  Unsecured Credentials: Credentials In Files
+28  T1078  Valid Accounts
+23  T1195.002  Supply Chain Compromise: Compromise Software Supply Chain
+21  T1190  Exploit Public-Facing Application
+20  T1657  Financial Theft
+18  T1528  Steal Application Access Token
+17  T1550.001  Use Alternate Authentication Material: Application Access Token
+17  T1552  Unsecured Credentials
+15  T1199  Trusted Relationship</pre></div>
+<!-- kill-chain-example:top-techniques:end -->
 
             <h3>Chains by who was behind them</h3>
             <p>Python needs nothing installed for this one.</p>
-            <div class="code-block" data-lang="python"><pre>import json
+            <!-- kill-chain-example:actors:start -->
+<div class="code-block" data-lang="python"><pre>import json
 from collections import Counter
 
 with open("kill-chains.json", encoding="utf-8") as f:
@@ -538,10 +576,23 @@ with open("kill-chains.json", encoding="utf-8") as f:
 per_group = Counter(chain["actor"]["group_name"] for chain in doc["chains"])
 for name, count in per_group.most_common():
     print(count, name)</pre></div>
+<p>Output:</p>
+<div class="code-block code-block--wrap" data-lang="text"><pre>38 No actor named
+15 Extortion, ransomware and other criminal groups
+6 Tracked under a name, not tied to a country or a known group
+6 Linked to China
+5 Individuals, companies and online personas
+4 AI agents running for someone who was not attacking
+4 Linked to North Korea
+4 Found by researchers, with no attacker reported
+3 Many unrelated attackers
+3 Linked to Russia</pre></div>
+<!-- kill-chain-example:actors:end -->
 
             <h3>Check the file against the schema</h3>
             <p>This uses the <code>jsonschema</code> package (<code>pip install jsonschema</code>). It raises an error that names the field if the data ever departs from the schema.</p>
-            <div class="code-block" data-lang="python"><pre>import json
+            <!-- kill-chain-example:validate:start -->
+<div class="code-block" data-lang="python"><pre>import json
 import jsonschema
 
 with open("kill-chains.json", encoding="utf-8") as f:
@@ -551,6 +602,9 @@ with open("kill-chains.schema.json", encoding="utf-8") as f:
 
 jsonschema.Draft202012Validator(schema).validate(doc)
 print("valid:", doc["count"], "chains")</pre></div>
+<p>Output:</p>
+<div class="code-block code-block--wrap" data-lang="text"><pre>valid: 88 chains</pre></div>
+<!-- kill-chain-example:validate:end -->
         </section>
 
         <section id="versions">
