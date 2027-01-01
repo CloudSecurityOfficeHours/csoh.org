@@ -414,7 +414,7 @@ def main() -> int:
         problems = check()
         for problem in problems:
             print(problem)
-        print(f"{OUTPUT}: {'current' if not problems else f'{len(problems)} problems'}")
+        print(f"{OUTPUT}: {'current' if not problems else 'not current'}")
         return 1 if problems else 0
     try:
         doc = build()

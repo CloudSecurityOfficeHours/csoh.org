@@ -184,6 +184,12 @@ on:
       - 'tools/sync_kill_chain_index.py'
       - 'tools/kill_chain_facets.py'
       - 'tools/attack_technique_names.json'
+      # The kill chain data file gate: the file, its schema, and its tools.
+      - 'kill-chains.json'
+      - 'kill-chains.schema.json'
+      - 'tools/build_kill_chain_json.py'
+      - 'tools/kill_chain_page.py'
+      - 'tools/json_schema_lite.py'
       # The what's new gate, whose tool also writes the feed.
       - 'tools/sync_whats_new.py'
       - 'whats-new.xml'
@@ -834,6 +840,26 @@ jobs:
           python3 tools/kill_chain_facets.py --self-test 2>&1 | tee check-kill-chain-index.log || status=1
           python3 tools/sync_kill_chain_index.py --self-test 2>&1 | tee -a check-kill-chain-index.log || status=1
           python3 tools/sync_kill_chain_index.py --check 2>&1 | tee -a check-kill-chain-index.log || status=1
+          exit "$status"
+
+      # kill-chains.json is every kill chain as data, for download. It is
+      # built from the breach pages, the cards on breach-timeline.html and
+      # tools/kill_chain_facets.py, so an edit to any of them leaves the
+      # committed file behind. --check rebuilds it in memory, holds the result
+      # to kill-chains.schema.json and compares it with the file, naming the
+      # chain and field that differ. A page the parser cannot read, a chain
+      # with no card, and a technique with no name each fail here by name.
+      # The self-tests are the controls: the parser's, the schema
+      # validator's and the builder's.
+      - name: Assert the kill chain data file matches the pages
+        id: kill-chain-data
+        run: |
+          set -o pipefail
+          status=0
+          python3 tools/kill_chain_page.py --self-test 2>&1 | tee check-kill-chain-data.log || status=1
+          python3 tools/json_schema_lite.py --self-test 2>&1 | tee -a check-kill-chain-data.log || status=1
+          python3 tools/build_kill_chain_json.py --self-test 2>&1 | tee -a check-kill-chain-data.log || status=1
+          python3 tools/build_kill_chain_json.py --check 2>&1 | tee -a check-kill-chain-data.log || status=1
           exit "$status"
 
       # whats-new.html, the short list on the home page and whats-new.xml are
