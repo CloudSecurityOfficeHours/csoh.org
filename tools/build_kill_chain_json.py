@@ -22,8 +22,12 @@ The output has no generation time and chains are written one per block in
 timeline order, so the file changes only where a chain changed and two pull
 requests that touch different chains merge cleanly.
 
+It also writes one step from the file into breach-kill-chain-data.html,
+between that page's kill-chain-sample markers, so the page that explains the
+file shows a real step and never an old one.
+
     python3 tools/build_kill_chain_json.py              # write
-    python3 tools/build_kill_chain_json.py --check      # exit 1 if the file is out of date or invalid
+    python3 tools/build_kill_chain_json.py --check      # exit 1 if the file or the sample is out of date
     python3 tools/build_kill_chain_json.py --self-test  # planted controls
 
 Run it after any edit to a page in breaches/, to a card on
@@ -36,6 +40,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -60,6 +65,13 @@ SCHEMA_VERSION = "1.0.0"
 ATTACK_VERSION = "20"
 LICENSE = {"name": "CC BY-NC 4.0", "url": "https://creativecommons.org/licenses/by-nc/4.0/"}
 HINT = "run python3 tools/build_kill_chain_json.py"
+# The page that explains the file shows one step from it, between these
+# markers, so a reader sees the real shape. This tool writes that block and
+# --check covers it. SAMPLE is the chain and the step number; the sentence
+# above the block on the page names the chain.
+SAMPLE_PAGE = "breach-kill-chain-data.html"
+SAMPLE = ("capital-one", 4)
+SAMPLE_RE = re.compile(r"(<!-- kill-chain-sample:start -->).*?(<!-- kill-chain-sample:end -->)", re.S)
 
 CARD_LINK_RE = re.compile(r"^breaches/(?:beginner/)?([a-z0-9-]+)\.html$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -190,6 +202,40 @@ def render(doc: dict) -> str:
     return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 
 
+def sample_block(doc: dict, sample: tuple[str, int] = SAMPLE) -> str:
+    """One step of one chain as the file holds it, as the code block the
+    data page shows."""
+    slug, number = sample
+    chain = next((c for c in doc["chains"] if c["slug"] == slug), None)
+    if chain is None:
+        raise Problem(f"{SAMPLE_PAGE}: its sample step comes from '{slug}', which is not a kill chain now. "
+                      "Change SAMPLE in tools/build_kill_chain_json.py.")
+    step = next((s for s in chain["steps"] if s["number"] == number), None)
+    if step is None:
+        raise Problem(f"{SAMPLE_PAGE}: its sample is step {number} of '{slug}', which has {len(chain['steps'])} steps. "
+                      "Change SAMPLE in tools/build_kill_chain_json.py.")
+    text = html.escape(json.dumps(step, indent=2, ensure_ascii=False), quote=False)
+    return f'<div class="code-block" data-lang="json"><pre>{text}</pre></div>'
+
+
+def stamp_sample(page_html: str, block: str) -> str:
+    """The data page with `block` between its sample markers."""
+    if len(SAMPLE_RE.findall(page_html)) != 1:
+        raise Problem(f"{SAMPLE_PAGE}: want one pair of kill-chain-sample markers "
+                      "(<!-- kill-chain-sample:start --> and <!-- kill-chain-sample:end -->), "
+                      f"found {len(SAMPLE_RE.findall(page_html))}")
+    return SAMPLE_RE.sub(lambda m: f"{m.group(1)}\n{block}\n{m.group(2)}", page_html)
+
+
+def _page(root: Path, doc: dict, sample: tuple[str, int]) -> tuple[str, str]:
+    """The data page as it is on disk and as it should be."""
+    path = root / SAMPLE_PAGE
+    if not path.is_file():
+        raise Problem(f"{SAMPLE_PAGE} is missing. It explains {OUTPUT} and shows one step from it.")
+    on_disk = path.read_text("utf-8")
+    return on_disk, stamp_sample(on_disk, sample_block(doc, sample))
+
+
 def _difference(on_disk: str, doc: dict) -> str:
     """Where the file on disk first departs from the document, in words."""
     try:
@@ -216,10 +262,12 @@ def _difference(on_disk: str, doc: dict) -> str:
     return f"{OUTPUT} holds the right data written differently (spacing, key order or an extra key). {HINT}"
 
 
-def check(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS) -> list[str]:
-    """Why the file on disk cannot stand: the pages do not build, the result
-    breaks the schema, or the file is not what the pages produce. Empty when
-    it is current."""
+def check(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS,
+          sample: tuple[str, int] = SAMPLE) -> list[str]:
+    """Why the committed output cannot stand: the pages do not build, the
+    result breaks the schema, the file is not what the pages produce, or the
+    sample step on the data page is not the one in the file. Empty when
+    everything is current."""
     try:
         doc = build(root, chains)
     except Problem as exc:
@@ -228,11 +276,20 @@ def check(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS) ->
     if errors:
         return [f"what the pages produce breaks {SCHEMA}: {error}" for error in errors[:20]] + (
             [f"and {len(errors) - 20} more"] if len(errors) > 20 else [])
+    problems: list[str] = []
     path = root / OUTPUT
     if not path.is_file():
-        return [f"{OUTPUT} is missing. {HINT}"]
-    on_disk = path.read_text("utf-8")
-    return [] if on_disk == render(doc) else [_difference(on_disk, doc)]
+        problems.append(f"{OUTPUT} is missing. {HINT}")
+    elif (on_disk := path.read_text("utf-8")) != render(doc):
+        problems.append(_difference(on_disk, doc))
+    try:
+        before, after = _page(root, doc, sample)
+        if before != after:
+            problems.append(f"{SAMPLE_PAGE}: the sample step between its kill-chain-sample markers is not "
+                            f"the one in {OUTPUT}. {HINT}")
+    except Problem as exc:
+        problems.append(str(exc))
+    return problems
 
 
 # --- self-test --------------------------------------------------------------
@@ -262,6 +319,16 @@ BEGINNER_FIXTURE = """<!DOCTYPE html><html><body><main id="main-content">
 </main></body></html>
 """
 
+PAGE_FIXTURE = """<!DOCTYPE html><html><body><main id="main-content">
+<p>One step as the file holds it:</p>
+<!-- kill-chain-sample:start -->
+<p>old</p>
+<!-- kill-chain-sample:end -->
+<p>After.</p>
+</main></body></html>
+"""
+FIXTURE_SAMPLE = ("example", 1)
+
 FIXTURE_CHAINS = {
     "example": facets.Chain(("aws",), "people", "A former employee", "named in the indictment"),
     "other-chain": facets.Chain(("packages", "cicd"), "none"),
@@ -280,6 +347,7 @@ def _site(tmp: Path) -> Path:
     (tmp / "breaches" / "other-chain.html").write_text(page.FIXTURE.replace(" data-breach-deck", ""), "utf-8")
     (tmp / "breaches" / "beginner" / "example.html").write_text(BEGINNER_FIXTURE, "utf-8")
     (tmp / NAMES).write_text(json.dumps(FIXTURE_NAMES), "utf-8")
+    (tmp / SAMPLE_PAGE).write_text(PAGE_FIXTURE, "utf-8")
     return tmp
 
 
@@ -364,15 +432,69 @@ def self_test() -> int:
                 failures.append("render: want a final newline and characters written as themselves, not escaped")
             expect("render parses back to the document", json.loads(text) if text else None, doc)
 
+            # The sample step on the data page.
+            try:
+                block = sample_block(doc, FIXTURE_SAMPLE)
+                stamped = stamp_sample(PAGE_FIXTURE, block)
+            except Exception as exc:  # noqa: BLE001
+                block = stamped = ""
+                failures.append(f"the sample block did not build: {type(exc).__name__}: {exc}")
+            if block:
+                opening, closing = '<div class="code-block" data-lang="json"><pre>', "</pre></div>"
+                if not (block.startswith(opening) and block.endswith(closing)):
+                    failures.append(f"sample block: want one json code block, got {block[:60]!r} ... {block[-20:]!r}")
+                if "Rules &amp; defaults" not in block or "Rules & defaults" in block:
+                    failures.append("sample block: an ampersand in the step must be written as an entity")
+                inner = block[len(opening):-len(closing)]
+                expect("the sample block holds the step as the file holds it",
+                       json.loads(html.unescape(inner)), second["steps"][0])
+                expect("the sample block is indented like the file", inner.splitlines()[1][:3], '  "')
+                if block not in stamped or "<p>old</p>" in stamped or "<p>After.</p>" not in stamped:
+                    failures.append("stamp_sample: want the block between the markers and the rest of the page kept")
+                expect("stamp_sample keeps both markers", [stamped.count("kill-chain-sample:start"),
+                                                           stamped.count("kill-chain-sample:end")], [1, 1])
+                expect("stamping twice changes nothing", stamp_sample(stamped, block), stamped)
+            for what, bad_page in (("no markers", PAGE_FIXTURE.replace("<!-- kill-chain-sample:start -->", "")),
+                                   ("two blocks", PAGE_FIXTURE.replace("<p>After.</p>", PAGE_FIXTURE[PAGE_FIXTURE.index("<!-- kill"):PAGE_FIXTURE.index("<p>After")]))):
+                try:
+                    stamp_sample(bad_page, "x")
+                except Problem as exc:
+                    if SAMPLE_PAGE not in str(exc):
+                        failures.append(f"stamp_sample, {what}: the message does not name the page: {exc}")
+                except Exception as exc:  # noqa: BLE001
+                    failures.append(f"stamp_sample, {what}: raised {type(exc).__name__}, not Problem")
+                else:
+                    failures.append(f"stamp_sample, {what}: accepted")
+            for what, bad_sample, must_say in (("a chain that is not in the file", ("nope", 1), "nope"),
+                                               ("a step the chain does not have", ("example", 9), "9")):
+                try:
+                    sample_block(doc, bad_sample)
+                except Problem as exc:
+                    if must_say not in str(exc):
+                        failures.append(f"sample_block, {what}: the message lacks {must_say!r}: {exc}")
+                except Exception as exc:  # noqa: BLE001
+                    failures.append(f"sample_block, {what}: raised {type(exc).__name__}, not Problem")
+                else:
+                    failures.append(f"sample_block, {what}: accepted")
+
             (root / OUTPUT).write_text(text, "utf-8")
-            expect("check on a current file", check(root, FIXTURE_CHAINS), [])
+            stale_page = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
+            if not (len(stale_page) == 1 and SAMPLE_PAGE in stale_page[0]):
+                failures.append(f"check with a current file and an old sample on the page: want one finding naming the page, got {stale_page}")
+            (root / SAMPLE_PAGE).write_text(stamped, "utf-8")
+            expect("check on a current file and page", check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE), [])
+            (root / SAMPLE_PAGE).unlink()
+            gone = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
+            if not (len(gone) == 1 and SAMPLE_PAGE in gone[0]):
+                failures.append(f"check with no data page: want one finding naming it, got {gone}")
+            (root / SAMPLE_PAGE).write_text(stamped, "utf-8")
             example = root / "breaches" / "example.html"
             example.write_text(example.read_text("utf-8").replace("She built a tool.", "She built a scanner."), "utf-8")
-            stale = check(root, FIXTURE_CHAINS)
+            stale = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
             if not (stale and "example" in stale[0] and "steps" in stale[0]):
                 failures.append(f"check after a page edit: want the chain and the field named, got {stale}")
             (root / OUTPUT).unlink()
-            if not check(root, FIXTURE_CHAINS):
+            if not check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE):
                 failures.append("check with no file on disk: reported nothing")
 
     refused("a technique with no name", lambda root: (root / NAMES).write_text(json.dumps({"T1595": "Active Scanning"}), "utf-8"),
@@ -398,7 +520,7 @@ def self_test() -> int:
         for failure in failures:
             print(f"  - {failure}")
         return 1
-    print("build_kill_chain_json.py self-test OK (a two-chain site, 7 refusals)")
+    print("build_kill_chain_json.py self-test OK (a two-chain site, its data page, 11 refusals)")
     return 0
 
 
@@ -428,12 +550,21 @@ def main() -> int:
             print(f"breaks {SCHEMA}: {error}")
         print(f"{OUTPUT}: not written, {len(errors)} schema errors")
         return 1
+    try:
+        before, after = _page(REPO, doc, SAMPLE)
+    except Problem as exc:
+        print(exc)
+        print(f"{OUTPUT}: not written")
+        return 1
     text, path = render(doc), REPO / OUTPUT
     changed = not path.is_file() or path.read_text("utf-8") != text
     if changed:
         path.write_text(text, "utf-8")
+    if before != after:
+        (REPO / SAMPLE_PAGE).write_text(after, "utf-8")
     steps = sum(len(chain["steps"]) for chain in doc["chains"])
     print(f"{OUTPUT}: {doc['count']} chains, {steps} steps, {'written' if changed else 'unchanged'}")
+    print(f"{SAMPLE_PAGE}: sample step {'written' if before != after else 'unchanged'}")
     return 0
 
 

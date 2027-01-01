@@ -216,6 +216,7 @@ TARGET_PAGES = [
     "present.html",
     "breach-kill-chain-decks.html",
     "breach-kill-chain-index.html",
+    "breach-kill-chain-data.html",
     "software-supply-chain.html",
     "cloud-security-metrics.html",
     "cloud-security-soc-analyst.html",

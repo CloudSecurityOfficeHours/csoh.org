@@ -119,6 +119,12 @@ COUNT_EXCEPTIONS = {
     ("news.html", "42"): "Unit 42 recaps its Insights blogs, not a CSOH meeting-recap count",
 }
 
+# Pages whose datePublished really is a January 1, keyed with the date so a
+# different January 1 on the same page is still reported.
+PLACEHOLDER_DATE_EXCEPTIONS = {
+    ("breach-kill-chain-data.html", "2027-01-01"): "first committed on 1 January 2027",
+}
+
 # Where the deliberately unlinkable glossary headwords are recorded (the
 # UNREACHABLE map in that file). No check here reads this path: check 8
 # (check_glossary_orphans) leaves those headwords out another way, by skipping
@@ -328,6 +334,8 @@ def check_placeholder_dates(path: Path, text: str) -> list[Finding]:
     """
     dp = page_date_published(text)
     if not dp or not dp.endswith("-01-01"):
+        return []
+    if (rel(path), dp.group(1)) in PLACEHOLDER_DATE_EXCEPTIONS:
         return []
     return [Finding(
         "date-placeholder", rel(path),

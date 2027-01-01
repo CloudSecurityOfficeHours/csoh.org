@@ -381,6 +381,8 @@ SELF_TEST = [
     ('bash', "docker exec lab splunk search 'index=x | stats count by y'"),
     ('bash', 'cat events.log | sort | uniq -c'),
     ('sql', 'SELECT eventName, count(*)\nFROM ct\nGROUP BY eventName'),
+    # Python's `with` and `from` are SQL's words too.
+    ('python', 'import json\nfrom collections import Counter\n\nwith open("f.json") as f:\n    doc = json.load(f)'),
     ('logs insights', 'filter eventName = "StopLogging"\n| fields eventTime, sourceIPAddress'),
     ('logs insights', 'stats count(*) as events, count(eventName) as parsed'),
     ('logs insights', 'filter a = 1 and b = 2\n  and c = 3\n| stats count(*) as n by d\n| filter n >= 5'),
@@ -503,7 +505,10 @@ def classify(raw: str) -> str:
     # SQL needs FROM as well as the leading verb. Without it, `with:` in a
     # GitHub Actions workflow matches the case-insensitive WITH, and every
     # workflow YAML block is labelled SQL.
-    if re.search(r'^\s*(SELECT|WITH)\b', body_text, re.M | re.I) and \
+    # A block that opens with a Python import is Python: its `with` and
+    # `from` are the same words.
+    python_first = bool(re.match(r'(import\s+[\w.]+|from\s+[\w.]+\s+import\s)', first))
+    if not python_first and re.search(r'^\s*(SELECT|WITH)\b', body_text, re.M | re.I) and \
        re.search(r'\bFROM\b', body_text, re.I):
         return 'sql'
     if re.search(r'^\s*(CREATE\s+(TABLE|DATABASE|EXTERNAL)|INSERT\s+INTO|MSCK'
