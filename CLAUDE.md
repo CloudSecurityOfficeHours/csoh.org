@@ -112,9 +112,9 @@ deploy.
 | JSON | `paths:` of `deploy.yml`, plus `tools/site-publish.filter` and `nginx.conf`. `ASSETS` takes only files a `<link>` or `<script>` tag loads |
 | Anything under `/.well-known/` | nothing extra, but verify against production (see below) |
 
-`site-publish.filter` and `nginx.conf` both block `*.json` except six named
+`site-publish.filter` and `nginx.conf` both block `*.json` except eight named
 files (`manifest`, `preview-mapping`, `meetings-search-index`, `search-index`,
-`resources-index`, `glossary-usage`).
+`resources-index`, `glossary-usage`, `kill-chains`, `kill-chains.schema`).
 Neither exists on localhost, so a missing entry passes every local check and
 every CI gate, and fails only in production. The tell is mixed status codes:
 404 from S3/Azure (never staged) and 403 from GCP (nginx refuses every other
