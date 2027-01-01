@@ -620,13 +620,13 @@ All <!--count:breaches-->88<!--/count--> reconstructions, one row each. Key Tech
 | [event-stream / npm](https://csoh.org/breaches/event-stream-npm.html) | 2018 | npm | T1684, T1195.002, T1195.001, T1027 |
 | [Capital One](https://csoh.org/breaches/capital-one.html) | 2019 | AWS | T1190, T1552.005, T1580, T1530 |
 | [SolarWinds](https://csoh.org/breaches/solarwinds.html) | 2020 | Azure AD | T1195.002, T1071.004, T1606.002, T1114.002 |
-| [ChaosDB / Cosmos DB](https://csoh.org/breaches/chaosdb-cosmos.html) | 2021 | Azure Cosmos DB | T1059, T1686, T1552 |
-| [Codecov Bash Uploader](https://csoh.org/breaches/codecov-bash-uploader.html) | 2021 | CI / Docker | T1552.001, T1078.004, T1195.002, T1552 |
+| [ChaosDB / Cosmos DB](https://csoh.org/breaches/chaosdb-cosmos.html) | 2021 | Azure Cosmos DB | T1686, T1649, T1613, T1552 |
+| [Codecov Bash Uploader](https://csoh.org/breaches/codecov-bash-uploader.html) | 2021 | CI / Docker | T1552.001, T1078.004, T1195.002, T1552, T1550.001, T1213.003 |
 | [Kaseya VSA / REvil](https://csoh.org/breaches/kaseya-vsa-revil.html) | 2021 | MSP / RMM | T1190, T1072, T1685, T1486 |
 | [Log4Shell](https://csoh.org/breaches/log4shell.html) | 2021 | Cross-cloud (OSS) | T1190, T1059, T1595.002 |
 | [Colonial Pipeline / DarkSide](https://csoh.org/breaches/colonial-pipeline.html) | 2021 | VPN / on-prem | T1133, T1078, T1039, T1486, T1657 |
 | [Uber](https://csoh.org/breaches/uber.html) | 2022 | AWS / GCP | T1078, T1621, T1552.001, T1078.004 |
-| [LastPass](https://csoh.org/breaches/lastpass.html) | 2022-2023 | LastPass / AWS S3 | T1203, T1555, T1530 |
+| [LastPass](https://csoh.org/breaches/lastpass.html) | 2022-2023 | LastPass / AWS S3 | T1203, T1555.005, T1530 |
 | [0ktapus / Twilio](https://csoh.org/breaches/0ktapus-twilio.html) | 2022 | Okta / SaaS | T1566.003, T1684.001, T1111, T1199 |
 | [Okta / LAPSUS$](https://csoh.org/breaches/okta-lapsus-sitel.html) | 2022 | Okta | T1199, T1078, T1213 |
 | [Heroku / npm OAuth Tokens](https://csoh.org/breaches/heroku-npm-oauth.html) | 2022 | Heroku / GitHub / AWS | T1199, T1552.001, T1078.004, T1213.006, T1528, T1550.001, T1213.003, T1530 |

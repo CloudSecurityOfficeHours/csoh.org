@@ -711,7 +711,7 @@ PAGES = [
      "Breach Kill Chain"),
     ("breaches/log4shell.html",
      "Log4Shell 2021 Kill Chain",
-     "Not a breach - the moment nobody could answer whether they were affected, and SBOM stopped being optional.",
+     "Not a breach: the month many teams could not say whether a library they never chose had exposed them.",
      "Breach Kill Chain"),
     ("breaches/codecov-bash-uploader.html",
      "Codecov Bash Uploader 2021 Kill Chain",

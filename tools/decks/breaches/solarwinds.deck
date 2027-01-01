@@ -1,6 +1,6 @@
 title: SolarWinds 2020
 page: breaches/solarwinds.html
-as-of: 2026-12-22
+as-of: 2027-01-01
 promise: Russian SVR, per the US and UK governments, put SUNBURST into signed Orion updates that up to 18,000 customers downloaded, by SolarWinds' count, then forged Golden SAML tokens at some high-value targets to reach Azure AD and Microsoft 365.
 
 == At a glance
@@ -29,9 +29,7 @@ event: Date not given | At some targets: domain admin, then forged SAML into Azu
 event: December 13, 2020 | FireEye's Orion disclosure triggers CISA's Emergency Directive 21-01
 About 14 months from the first tampered build to public disclosure. Spacing is not to scale.
 notes:
-The timeline shows only the dates the page gives, with their sources.
-
-When the attackers first got in is not known. SolarWinds says they had persistent access to its software development environment and internal systems for at least nine months before the test run.
+When the attackers first got in is not known. SolarWinds says they had persistent access to its software development environment and internal systems for at least nine months before the test run. On May 19, 2021 its chief executive said the attackers "may have been in our environment as early as January 2019".
 
 In October 2019, per SolarWinds, the attackers tested injecting code into Orion builds. Unit 42 found modified Orion code as early as October 2019, but says the first weaponized updates, SUNBURST, were not released until approximately March 2020. From March 2020, customers installed the trojanized updates, and SUNBURST beaconed over DNS.
 
@@ -39,7 +37,7 @@ At some high-value targets, including government agencies, the attackers gained 
 
 FireEye announced the theft of its own red team tools on December 8, 2020. On December 13, 2020, its public disclosure of the Orion compromise triggered a global incident response and CISA Emergency Directive 21-01. CISA is the US Cybersecurity and Infrastructure Security Agency. In April 2021, the US and UK governments attributed the campaign to the SVR.
 
-The markers are evenly spaced, so do not read the gaps as durations.
+The gaps are not to scale.
 
 == Downloaded is not the same as hacked
 layout: compare
@@ -66,7 +64,7 @@ step: 06 | Discovery | FireEye traces Orion | -
 notes:
 Here is the whole chain on one slide: the page's six stages, each with its phase and its first-listed ATT&CK technique.
 
-Stage 01 is the build system compromise, where SUNSPOT put SUNBURST into Orion. Stage 02 is the backdoor's activation and its beaconing over DNS. C2 means command and control, the channel an attacker uses to direct malware. Stage 03 is the on-premises step: TEARDROP deployed Cobalt Strike BEACON, and SVR obtained domain admin. Stage 04 is the pivot to the cloud: the ADFS token-signing key stolen and Golden SAML tokens forged. Stage 05 is long-term email access in Microsoft 365 and backdoors in Azure AD. Stage 06 is discovery, which the page maps to no technique, so its box shows none.
+Stage 01 is the build system compromise, where SUNSPOT put SUNBURST into Orion. Stage 02 is the backdoor's activation and its beaconing over DNS. C2 means command and control, the channel an attacker uses to direct malware. Stage 03 is the on-premises step: custom loaders such as TEARDROP started Cobalt Strike BEACON, and SVR obtained domain admin. Stage 04 is the pivot to the cloud: the ADFS token-signing key stolen and Golden SAML tokens forged. Microsoft also saw stolen privileged passwords used. Stage 05 is long-term email access in Microsoft 365 and backdoors in Azure AD. Stage 06 is discovery, which the page maps to no technique, so its box shows none.
 
 Read the arrows as the order of stages. The page says SVR selectively activated only high-value targets for further exploitation. The next slides take each stage in turn.
 
@@ -75,18 +73,18 @@ layout: stage
 stage: 01
 phase: Supply Chain: Build System Compromise
 technique: T1195.002 | Supply Chain Compromise: Compromise Software Supply Chain
-fact: Implant | SUNSPOT, watching MSBuild.exe, per CrowdStrike and FireEye
+fact: Implant | SUNSPOT swapped one source file before compilation, per CrowdStrike
 fact: Test run | October 2019, per SolarWinds; access began earlier, date unknown
-fact: Dormancy | about two weeks; a pause that helped cover their tracks, per CyberArk
+fact: Way in | not established; SolarWinds names three likely candidates
 Signed with the legitimate certificate, the trojanized DLL appeared authentic.
 notes:
-Stage 01 is where the attack entered the software itself. The page maps it to T1195.002, Compromise Software Supply Chain.
+Stage 01 is where the attack entered the software itself. The page also maps it to T1553.002, Code Signing, T1565.001, Stored Data Manipulation, and T1053.005, Scheduled Task, because SUNSPOT ran from a scheduled task at boot.
 
-SVR gained access to SolarWinds' internal build system and installed SUNSPOT, a build-time implant. Per CrowdStrike and FireEye, it monitored the MSBuild.exe process, which is Microsoft's build engine, and injected SUNBURST's malicious code into SolarWinds.Orion.Core.BusinessLayer.dll during compilation. The resulting DLL was then signed with SolarWinds' legitimate code-signing certificate, which made it appear authentic.
+SUNSPOT watched for MsBuild.exe, Microsoft's build engine. CrowdStrike says the copy it analyzed swapped InventoryManager.cs before compilation and put the original back when the build ended. So SolarWinds' own build compiled SUNBURST into SolarWinds.Orion.Core.BusinessLayer.dll. The resulting DLL was then signed with SolarWinds' legitimate code-signing certificate, which made it appear authentic.
 
 Keep the dates straight. When the attackers first got in is not known. SolarWinds says they had persistent access for at least nine months before a test run in October 2019, when they tested injecting code into Orion builds. Unit 42 says the first weaponized updates, SUNBURST, were not released until approximately March 2020.
 
-Once installed, SUNBURST stayed dormant for about two weeks, which CyberArk calls an intentional pause that helped the attacker cover their tracks.
+How they got in is not established. SolarWinds' three likely candidates, without ruling out others, are a zero-day in a third-party product, a brute-force attack such as password spraying, and social engineering.
 
 The next slide explains, in general terms, what a code signature proves.
 
@@ -115,19 +113,20 @@ layout: stage
 stage: 02
 phase: Backdoor Activation and C2 Beaconing
 technique: T1071.004 | Application Layer Protocol: DNS
-fact: Delivery | trojanized Orion updates, installed by customers
-fact: C2 domain | avsvmcloud[.]com, attacker-controlled
-fact: Encoding | victim environment information in DNS subdomain queries
+technique: T1071.001 | Application Layer Protocol: Web Protocols
+fact: Waited | until its file was at least 12 to 14 days old, per FireEye
+fact: Lookup | avsvmcloud[.]com subdomains that encoded details of the victim's environment
+fact: Second C2 | a CNAME answer named another domain, contacted over HTTP
 fact: Evasion | posing as the Orion Improvement Program protocol, per FireEye
 SVR selectively activated only high-value targets for further exploitation.
 notes:
-From March 2020, customers installed the trojanized Orion updates. The page maps this stage to T1071.004, Application Layer Protocol: DNS.
+From March 2020, customers installed the trojanized Orion updates. The page also maps this stage to T1568, Dynamic Resolution, T1497.003, Time Based Checks, and T1685, Disable or Modify Tools.
 
-SUNBURST beaconed to the attacker-controlled domain avsvmcloud[.]com using DNS subdomain queries that encoded information about the victim's environment. DNS is the Domain Name System, which turns names into network addresses. A beacon is a periodic check-in from malware to its controller.
+Per FireEye, SUNBURST ran only once its file was at least 12 to 14 days old. It checked that the machine was joined to a domain, looked for security tools and tried to disable some security services. Then it looked up a generated subdomain of avsvmcloud[.]com. DNS is the Domain Name System, which turns names into network addresses. A CNAME record, which points one name at another, sent it to a second C2 domain.
 
-The traffic mimicked legitimate SolarWinds telemetry, masquerading as the Orion Improvement Program protocol, per FireEye. CyberArk says the dormancy of about two weeks, from stage 01, helped the attacker cover their tracks.
+The traffic mimicked legitimate SolarWinds telemetry, masquerading as the Orion Improvement Program protocol, per FireEye.
 
-SVR then selectively activated only high-value targets for further exploitation. In May 2021, SolarWinds estimated that fewer than 100 customers were hacked through SUNBURST, against its early figure of up to 18,000 downloads.
+SVR then selectively activated only high-value targets for further exploitation. In May 2021, SolarWinds estimated that fewer than 100 customers were hacked through SUNBURST, against its early figure of up to 18,000 downloads. By December 15, 2020 the lookup domain pointed to a server under Microsoft's control, which shut SUNBURST down. CISA warned that victims where the attackers had moved to other C2 would likely stay infected.
 
 The page ties no defense to this stage. That gap comes back in the discussion at the end.
 
@@ -146,36 +145,40 @@ ATT&CK says adversaries may communicate using the Domain Name System application
 
 DNS serves an administrative function in networking, so it may be very common in an environment, and it may be allowed even before network authentication is completed. DNS packets contain many fields and headers in which data can be concealed. ATT&CK says abusing DNS to communicate with systems an adversary controls, while mimicking normal traffic, is often known as DNS tunneling.
 
-It also describes DNS beaconing, where commands are sent through DNS queries and may be embedded in different record types, such as TXT or A records. ATT&CK says DNS beacons may be difficult to detect because they communicate infrequently, which hides the malicious traffic among normal DNS traffic. The page does not say how SUNBURST received commands.
+It also describes DNS beaconing, where commands are sent through DNS queries and may be embedded in different record types, such as TXT or A records. ATT&CK says DNS beacons may be difficult to detect because they communicate infrequently, which hides the malicious traffic among normal DNS traffic. On the page, a CNAME record in the DNS answer sent SUNBURST to a second C2 domain over HTTP.
 
-== At selected targets, TEARDROP deployed BEACON
+== At selected targets, custom loaders started BEACON
 layout: stage
 stage: 03
 phase: On-Prem Privilege Escalation
 technique: T1078.002 | Valid Accounts: Domain Accounts
-fact: Dropper | TEARDROP, which FireEye calls a memory-only dropper
+technique: T1003.006 | OS Credential Dumping: DCSync
+fact: Loaders | Microsoft found several; FireEye named one, TEARDROP
 fact: BEACON | Cobalt Strike, for interactive C2 and lateral movement
 fact: BEACON C2 | mobilnweb[.]com, a separate domain, in Unit 42's sample
 fact: Goal | reach ADFS and steal the SAML token-signing certificate
-The sources do not say exactly how SVR reached domain admin on-premises.
+The sources do not say which route gave the attackers domain admin.
 notes:
-At selected high-value targets, SUNBURST delivered TEARDROP, which FireEye calls a memory-only dropper. A dropper is malware whose job is to install other malware. TEARDROP deployed Cobalt Strike BEACON for interactive command and control and for lateral movement, which means moving from one system to others in the same network.
+At selected high-value targets, SUNBURST delivered a custom loader, malware whose job is to start other malware. It started Cobalt Strike BEACON for interactive command and control and for lateral movement, which means moving from one system to others in the same network. FireEye saw TEARDROP "in at least one instance". Microsoft says the Orion process set an Image File Execution Options value for dllhost.exe, so the next launch of that program ran a script that started the loader, with no process link back to Orion. That is T1546.012.
 
 The BEACON sample Unit 42 analyzed contains a beacon request to a separate domain, mobilnweb[.]com, with a Chrome browser User-Agent. The page says the SolarWinds-mimicking traffic was SUNBURST's, at stage 02.
 
-Domain admin privileges were obtained on the victim's on-premises Active Directory, and the page maps this stage to T1078.002, Valid Accounts: Domain Accounts. The sources do not say exactly how; the next slide gives what CyberArk and MITRE say. With that access, SVR was positioned to attack cloud identity via the ADFS server, whose SAML token-signing certificate was the goal. ADFS is Active Directory Federation Services, Microsoft's on-premises service that signs users in to other services.
+Domain admin privileges were obtained on-premises; the next slide gives what four sources say about it. With that access, SVR was positioned to attack cloud identity via the ADFS server, whose SAML token-signing certificate was the goal. ADFS is Active Directory Federation Services, Microsoft's on-premises service that signs users in to other services.
 
-The page ties no defense to the TEARDROP, BEACON or domain admin steps; the discussion at the end returns to that.
+The page ties no defense to these steps; the discussion at the end returns to that.
 
-== What CyberArk and MITRE say near this step
+== What four sources say near this step
 layout: compare
 col: CyberArk | Most likely harvested credentials stored in Orion's database | Including Active Directory credentials | Which would enable rapid escalation of privileges
+col: Symantec and Microsoft | Symantec: a credential dumper built for Orion databases, on one victim's computer | Microsoft: directory data copied (DCSync), and service tickets taken (Kerberoasting)
 col: MITRE C0024 | APT29 used domain administrators' accounts | To help facilitate lateral movement
-The page says its sources do not state exactly how SVR reached domain admin.
+The page says its sources do not state which route gave the attackers domain admin.
 notes:
 The page is careful about this step, and you should be too.
 
-The sources do not say exactly how SVR reached domain admin on the victim's on-premises Active Directory. CyberArk says the actor most likely harvested credentials stored in Orion's database, including Active Directory credentials, which would enable rapid escalation of privileges. Keep CyberArk's words most likely when you say this aloud.
+The sources do not say which route gave the attackers domain admin. CyberArk says the actor most likely harvested credentials stored in Orion's database, including Active Directory credentials, which would enable rapid escalation of privileges. Keep CyberArk's words most likely when you say this aloud.
+
+Symantec found a credential dumper built for Orion databases on one victim's computer. Microsoft saw privileged accounts used to copy directory data, which is called DCSync, and service tickets taken for offline cracking, which is called Kerberoasting. The page maps DCSync to T1003.006 and Kerberoasting to T1558.003.
 
 MITRE's entry for the campaign, C0024, says APT29 used domain administrators' accounts to help facilitate lateral movement.
 
@@ -202,13 +205,13 @@ stage: 04
 phase: On-Prem to Cloud Pivot: Golden SAML
 technique: T1606.002 | Forge Web Credentials: SAML Tokens
 technique: T1550 | Use Alternate Authentication Material
-fact: Taken | ADFS token-signing key and certificate, with domain admin
+fact: Two ways in | stolen passwords, or forged SAML tokens, per Microsoft
+fact: Taken | ADFS token-signing key and certificate
 fact: Can forge | SAML assertions impersonating any user
 fact: Accepted by | Azure AD and M365, as fully legitimate
-fact: Persistence | could last lengthy periods; certs almost never changed (CyberArk)
 Forged SAML bypasses MFA entirely: the assertion is the proof of authentication.
 notes:
-With domain admin privileges, SVR extracted the ADFS token-signing private key and certificate from the on-premises federation server. Using that key, it could forge SAML assertions impersonating any user. The page calls this Golden SAML, and maps it to T1606.002, Forge Web Credentials: SAML Tokens, and T1550, Use Alternate Authentication Material.
+Microsoft saw two ways to administrator access in the cloud: stolen privileged passwords, and SAML tokens forged with a stolen ADFS token-signing key and certificate. Where the certificate was taken, it says attackers used administrative access to reach the federation server's database, though in some cases how they got it "has not been determined". With the key, they could forge SAML assertions impersonating any user. The page calls this Golden SAML, and also maps the theft of the signing key to T1552.004, Private Keys.
 
 SAML, the Security Assertion Markup Language, is a standard for one system to vouch for a user's sign-in to another. A SAML assertion is that signed statement.
 
@@ -229,7 +232,7 @@ No second factor is requested when a valid SAML response is presented.
 notes:
 These are the page's own four steps for a Golden SAML attack.
 
-First, extract the ADFS private signing key and certificate. The page notes this requires admin rights on the ADFS server. SVR did it with the domain admin privileges from stage 03.
+First, extract the ADFS private signing key and certificate. The page notes this requires admin rights on the ADFS server. Microsoft says attackers used administrative access to reach the server's database, though in some cases how they got the certificate "has not been determined".
 
 Second, forge a SAML assertion claiming to be any privileged user, such as a Global Admin, the highest-privilege administrator role in Azure AD.
 
@@ -261,28 +264,31 @@ phase: Cloud Espionage and Persistence
 technique: T1114.002 | Email Collection: Remote Email Collection
 technique: T1098 | Account Manipulation
 fact: Email | M365 environments at multiple US government agencies
-fact: Federation | new trusted identity providers added to Azure AD
-fact: OAuth | app permissions granted for API-based access
-fact: Service principals | credentials added for ongoing access
+fact: Federation | trusts added, or changed to accept the attackers' certificates
+fact: Applications | keys or passwords added, and mail permissions granted
+fact: Not only Orion | CISA found entry by password guessing and password spraying too
 These backdoors persisted even after Orion was removed from victim networks.
 notes:
 SVR accessed Microsoft 365 environments at multiple US government agencies. The page maps the email access to T1114.002, Remote Email Collection. The next slide gives the victims the page names, each with its source.
 
-SVR also modified Azure AD. It added new trusted federated identity providers, granted OAuth application permissions for API-based access, and added service principal credentials for ongoing access. The page maps these changes to T1098, Account Manipulation. OAuth is a standard that lets an application act with granted permissions instead of a user's password. A service principal is an application's identity in a tenant.
+SVR also modified Azure AD. Per Microsoft, federation trusts were added, or changed to accept tokens signed with the attackers' own certificates, which the page maps to T1484.002, Trust Modification. Keys or passwords were added to existing applications and service principals, usually ones that could already read mail (T1098.001), and mail permissions were granted to applications that lacked them. OAuth is a standard that lets an application act with granted permissions instead of a user's password. A service principal is an application's identity in a tenant.
 
 The page calls the lesson a key one. These cloud-layer backdoors persisted even after SolarWinds Orion was removed from victim networks, so Azure AD had to be separately evicted.
+
+Orion was not the only way in: CISA found cases where the same actors got in by password guessing, password spraying or poorly secured administrator credentials. Mandiant says the move to Microsoft 365 happened in "some, but not all" of the intrusions it saw.
 
 == Stage 05's victims, and who said so
 layout: table
 row: Source | What it said
 row: Justice Department | The activity involved access to its Microsoft O365 email environment
+row: Justice Department, later details | Email accounts reached in 27 U.S. Attorneys' offices
 row: Senator Ron Wyden | Microsoft notified Treasury that dozens of email accounts were compromised
 row: White House, February 2021 | 9 federal agencies and about 100 private sector companies compromised, not named
 SVR accessed M365 environments at multiple US government agencies, the page says. These are separate statements; the page does not combine them.
 notes:
 The page names two agencies, each on a named source's word, and gives the White House's count separately.
 
-The Justice Department said the activity involved access to the Department's Microsoft O365 email environment. O365 is Office 365, the earlier name for Microsoft 365.
+The Justice Department said the activity involved access to the Department's Microsoft O365 email environment. O365 is Office 365, the earlier name for Microsoft 365. By its own later account, email accounts were reached in 27 U.S. Attorneys' offices, and at least 80 percent of employees' accounts in the four New York offices. It believes the access ran from about May 7 to December 27, 2020.
 
 Senator Ron Wyden said Microsoft had notified the Treasury Department that dozens of email accounts were compromised.
 
@@ -316,16 +322,16 @@ Also from New name for Azure Active Directory: https://learn.microsoft.com/en-us
 layout: stage
 stage: 06
 phase: Discovery
-fact: Found by | FireEye, investigating its own breach
+fact: First clue | an employee with two registered phones, FireEye says
 fact: Disclosed | theft on December 8, 2020; Orion named December 13, 2020
 fact: To disclosure | ~14 months from the first tampered Orion build, October 2019
 fact: CISA ED 21-01 | federal civilian agencies ordered to disconnect or power down affected Orion
 fact: After Orion removal | Azure AD federation and OAuth app backdoors persisted
 Removing Orion did not remove cloud persistence; Azure AD needed separate eviction.
 notes:
-FireEye discovered the theft of its proprietary red team offensive tools during an internal investigation, and traced the intrusion to a trojanized SolarWinds Orion update. A red team is a group that attacks its own organization, or a client's, to test its defenses. The page maps this stage to no ATT&CK technique.
+FireEye discovered the theft of its proprietary red team offensive tools during an internal investigation, and traced the intrusion to a trojanized SolarWinds Orion update. A red team attacks its own organization, or a client's, to test its defenses. Its chief executive told CBS News that security staff noticed an employee with two phones registered to their name, the second of which the employee had not added.
 
-FireEye announced the theft on December 8, 2020. Its public disclosure of the Orion compromise on December 13, 2020 triggered a global incident response and CISA Emergency Directive 21-01, ED 21-01 on the slide. It required federal civilian agencies running affected Orion versions to immediately disconnect or power them down. The page puts about 14 months between the first tampered Orion build, in October 2019, and disclosure, and SolarWinds says the attackers had access at least nine months before that build.
+FireEye announced the theft on December 8, 2020. Its public disclosure of the Orion compromise on December 13, 2020 triggered a global incident response and CISA Emergency Directive 21-01, ED 21-01 on the slide. It ordered federal civilian agencies to immediately disconnect or power down Orion 2019.4 through 2020.2.1 HF1. CISA's January 6, 2021 guidance lists five versions in that range as carrying the backdoor: 2019.4 HF5, 2020.2 RC1, 2020.2 RC2, 2020.2 and 2020.2 HF1.
 
 Then the complication the page stresses. Removing Orion did not remove cloud persistence. The cloud-layer backdoors in Azure AD federation and OAuth apps persisted after Orion was removed, and required a separate, comprehensive eviction process.
 
@@ -333,29 +339,29 @@ The next slides draw that pattern out.
 
 == From a build system to cloud identity, as the page describes it
 layout: layers
-layer: SolarWinds | SUNSPOT injects SUNBURST into Orion's build
-layer: Customers | SUNBURST; selected targets: TEARDROP, BEACON, domain admin
+layer: SolarWinds | SUNSPOT swaps in a tampered source file
+layer: Customers | SUNBURST; selected targets: loaders, BEACON, domain admin
 layer: ADFS server | Token-signing key and certificate stolen
 layer: Cloud identity | Azure AD and M365 accept forged SAML; backdoors added
 CISA says the actors moved laterally from the enterprise networks they had entered to Microsoft cloud systems, Azure AD and Microsoft 365.
 notes:
 This slide draws the path the page describes, from one vendor's build system into its customers' cloud identity. Each arrow is a step the page states.
 
-SUNSPOT put SUNBURST into Orion during SolarWinds' build, and customers installed the trojanized updates. At selected high-value targets, SUNBURST delivered TEARDROP, which deployed Cobalt Strike BEACON, and SVR obtained domain admin; the page says the sources do not say exactly how. With domain admin, SVR stole the ADFS token-signing key and certificate. Forged SAML tokens were then accepted by Azure AD and Microsoft 365, and SVR added backdoors in Azure AD.
+SUNSPOT put SUNBURST into Orion during SolarWinds' build, and customers installed the trojanized updates. At selected high-value targets, SUNBURST delivered a custom loader that started Cobalt Strike BEACON, and SVR obtained domain admin; the sources do not say by which route. With administrative access, SVR stole the ADFS token-signing key and certificate. Forged SAML tokens were then accepted by Azure AD and Microsoft 365, and SVR added backdoors in Azure AD. Microsoft also saw stolen privileged passwords used to reach the cloud.
 
 CISA says the actors moved laterally from the enterprise networks they had entered to Microsoft cloud systems, Azure AD and Microsoft 365. That move to the cloud is why the next slide matters.
 
 == Disconnecting Orion left the cloud backdoors in place
 layout: compare
 col: Disconnecting or powering down Orion | ED 21-01 ordered it for federal civilian agencies running affected versions | Removing Orion did not remove cloud access
-col: Cloud persistence added in Azure AD | New federated identity providers | OAuth app permissions for API-based access | Service principal credentials for ongoing access
+col: Cloud persistence added in Azure AD | Federation trusts added or changed | Keys or passwords added to apps and service principals | Mail permissions granted to applications
 Azure AD had to be separately evicted, the page says.
 notes:
 This is the lesson the page returns to at stages 05 and 06.
 
 When FireEye's disclosure triggered CISA Emergency Directive 21-01, federal civilian agencies running affected Orion versions were ordered to immediately disconnect or power them down. Removing Orion did not remove cloud persistence.
 
-At stage 05, SVR added new federated identity providers to Azure AD, granted OAuth app permissions for API-based access, and added service principal credentials for ongoing access. The page says these cloud-layer backdoors persisted even after Orion was removed from victim networks.
+At stage 05, SVR added or changed federation trusts in Azure AD, added keys or passwords to applications and service principals, and granted mail permissions to applications. The page says these cloud-layer backdoors persisted even after Orion was removed from victim networks.
 
 So Azure AD had to be separately evicted, in what the page calls a separate, comprehensive eviction process. Keep that sequence in mind for the defenses.
 
@@ -367,13 +373,13 @@ row: Correlate ADFS and Azure AD sign-in logs | 04
 row: Audit federated IdPs, OAuth apps, service principals | 05
 row: Supply chain integrity for build systems | 01
 row: Cloud eviction as a separate step | 05 | 06
-No defense on the page names stage 02's DNS beaconing, or TEARDROP, BEACON or domain admin at stage 03.
+No defense on the page names stage 02's DNS beaconing, or the loaders, BEACON or domain admin at stage 03.
 notes:
 This matrix sets the page's five defenses against its six stages. A cell is marked only where the defense's own words name something from that stage.
 
 Treating ADFS as a Tier 0 asset protects the signing keys taken at stage 04. Correlating ADFS and Azure AD sign-in logs detects Golden SAML, also stage 04. Auditing federated identity providers, OAuth app permissions and service principals names the three backdoors added at stage 05. Supply chain integrity for build systems names the build environment of stage 01. Planning cloud eviction as a separate step names stage 05's backdoors and the separate eviction stage 06 describes.
 
-Now the empty columns. No defense names stage 02's DNS beaconing, or TEARDROP, BEACON or the domain admin escalation at stage 03. Stage 03 names the ADFS server as the goal of its on-premises access, and the Tier 0 defense protects that server. The theft it guards against, of the signing keys, happened at stage 04, so the matrix marks 04 and leaves 03 empty. Weigh that for yourself in the discussion at the end.
+Now the empty columns. No defense names stage 02's DNS beaconing, or the loaders, BEACON or the domain admin escalation at stage 03. Stage 03 names the ADFS server as the goal of its on-premises access, and the Tier 0 defense protects that server. The theft it guards against, of the signing keys, happened at stage 04, so the matrix marks 04 and leaves 03 empty. Weigh that for yourself in the discussion at the end.
 
 == Protect ADFS as Tier 0, and watch for Golden SAML
 layout: compare
@@ -390,25 +396,26 @@ Second, detect Golden SAML by correlating ADFS event logs with Azure AD sign-in 
 == Audit Azure AD, and plan cloud eviction as its own step
 layout: compare
 col: Audit regularly (stage 05) | Federated IdPs, OAuth app permissions, service principals | Entra audit logs or Defender for Cloud Apps | Detect new high-privilege applications
-col: Evict separately (stages 05 and 06) | Any on-prem compromise may have resulted in cloud backdoors | Review and evict Azure AD, OAuth permissions, federated IdPs | A step separate from on-prem remediation
+col: Evict separately (stages 05 and 06) | Any on-prem compromise may have resulted in cloud backdoors | Review and evict Azure AD, OAuth permissions, federated IdPs | Plan it over channels the attackers cannot read, as CISA advised
 SVR's cloud persistence survived Orion removal, the page says.
 notes:
 Two defenses deal with what SVR left in the cloud.
 
 First, audit Azure AD federated identity providers, OAuth app permissions and service principals regularly, because SVR's cloud persistence survived Orion removal. The page names two tools: Microsoft Entra audit logs, or Defender for Cloud Apps, to detect new high-privilege applications. An IdP is an identity provider, the system that signs users in.
 
-Second, plan for cloud-specific eviction as a separate step from on-prem remediation. The page says any on-prem compromise may have resulted in cloud-layer backdoors. Azure AD, OAuth app permissions and federated identity providers must be independently reviewed and evicted. Keep the word may when you say this aloud.
+Second, plan for cloud-specific eviction as a separate step from on-prem remediation. The page says any on-prem compromise may have resulted in cloud-layer backdoors. Azure AD, OAuth app permissions and federated identity providers must be independently reviewed and evicted. CISA advised planning the eviction over channels the attackers cannot read, since they went after the mail of IT and incident response staff. Keep the word may when you say this aloud.
 
 == Treat the build pipeline as production infrastructure
 layout: text
 The page calls for software supply chain integrity verification for build systems.
 - Monitor build environments with endpoint security.
-- Verify build artifact integrity, and implement reproducible builds.
-- Treat your CI/CD pipeline as production infrastructure.
+- Verify build artifacts; make builds reproducible.
+- SolarWinds says it builds in three separate environments and compares results.
+- Treat CI/CD as production infrastructure.
 notes:
-This defense answers stage 01, where SUNSPOT sat inside SolarWinds' build system and injected SUNBURST during compilation.
+This defense answers stage 01, where SUNSPOT sat inside SolarWinds' build system and swapped a source file before compilation.
 
-The page calls for software supply chain integrity verification for build systems. Monitor build environments with endpoint security. Verify build artifact integrity. Implement reproducible builds, meaning builds that produce the same output from the same source. And treat your CI/CD pipeline as production infrastructure. CI/CD is continuous integration and continuous delivery, the automated pipeline that builds, tests and ships code.
+The page calls for software supply chain integrity verification for build systems. Monitor build environments with endpoint security. Verify build artifact integrity. Implement reproducible builds, meaning builds that produce the same output from the same source. SolarWinds said in May 2021 that it builds in three separate environments and compares the results. And treat your CI/CD pipeline as production infrastructure. CI/CD is continuous integration and continuous delivery, the automated pipeline that builds, tests and ships code.
 
 Recall stage 01: SUNSPOT ran inside the build, and the trojanized DLL was then signed with SolarWinds' legitimate certificate, which made it appear authentic.
 
@@ -436,13 +443,13 @@ Finally, ask whether your incident plan treats cloud eviction as its own step, s
 
 == After on-premises cleanup, what could remain in your cloud?
 layout: question
-At stage 05, SVR added federated identity providers, OAuth app permissions and service principal credentials in Azure AD. Removing Orion did not remove cloud access, the page says.
+At stage 05, SVR changed federation trusts, app permissions, and app and service principal credentials in Azure AD. Removing Orion did not remove cloud access, the page says.
 
 Your on-premises incident is closed. What would you check in your cloud?
 notes:
 Give the room a minute with this one before moving on.
 
-At stage 05, SVR added new federated identity providers to Azure AD, granted OAuth app permissions and added service principal credentials. After CISA Emergency Directive 21-01 ordered federal civilian agencies to disconnect or power down affected Orion versions, the page says, the cloud-layer backdoors persisted after Orion was removed.
+At stage 05, SVR added or changed federation trusts in Azure AD, added keys or passwords to applications and service principals, and granted mail permissions. After CISA Emergency Directive 21-01 ordered federal civilian agencies to disconnect or power down affected Orion versions, the page says, the cloud-layer backdoors persisted after Orion was removed.
 
 Ask each person to imagine their own on-premises incident has just been closed. What in their cloud tenant would they look at, with which logs, and who would own the work? The answer slide gives what the page says.
 
@@ -462,25 +469,25 @@ Bring the group's answers back to this. If a plan ends when the on-premises malw
 
 == What would you add for stages 02 and 03?
 layout: question
-No defense on the page names stage 02's DNS beaconing, or TEARDROP, BEACON and the domain admin escalation at stage 03.
+No defense on the page names stage 02's DNS beaconing, or the loaders, BEACON and the domain admin escalation at stage 03.
 
 What would you add, and which reported detail would it catch?
 notes:
 This question comes from the empty columns in the defense matrix.
 
-At stage 02, SUNBURST beaconed over DNS, encoding victim environment information in subdomain queries, with traffic that mimicked legitimate SolarWinds telemetry. At stage 03, at selected high-value targets, TEARDROP deployed Cobalt Strike BEACON, and SVR obtained domain admin on the on-premises Active Directory, by a route the page says its sources do not state exactly.
+At stage 02, SUNBURST beaconed over DNS, encoding victim environment information in subdomain queries, with traffic that mimicked legitimate SolarWinds telemetry. At stage 03, at selected high-value targets, custom loaders such as TEARDROP started Cobalt Strike BEACON, and SVR obtained domain admin, by a route the page says its sources do not state.
 
 Let the group propose ideas before you show the answer slide. Ask each proposal to name the detail from the page that it would have caught.
 
 == The page ties no defense to stages 02 and 03
 layout: answer
-Any control you propose is your own. Test it against reported details: DNS subdomain encoding, SUNBURST posing as the Orion Improvement Program, TEARDROP in memory, and BEACON's separate C2 domain.
+Any control you propose is your own. Test it against reported details: DNS subdomain encoding, SUNBURST posing as the Orion Improvement Program, a loader started through dllhost.exe, and BEACON's separate C2 domain.
 notes:
 Be clear that the page stops here. It ties no defense to stage 02 or stage 03, and this deck adds none of its own.
 
 One page defense comes close. Treating ADFS as a Tier 0 asset protects the ADFS server, the goal of stage 03's on-premises access, though the theft it guards against happened at stage 04. The group may argue that it reaches stage 03; that argument is the group's own.
 
-Test each proposal against the facts the page reports. For stage 02: the DNS subdomain queries to avsvmcloud[.]com that encoded victim environment information, and traffic that mimicked legitimate SolarWinds telemetry, masquerading as the Orion Improvement Program protocol, per FireEye. For stage 03: TEARDROP, which FireEye calls a memory-only dropper; Cobalt Strike BEACON, whose sample Unit 42 analyzed contains a beacon request to a separate domain, mobilnweb[.]com; and domain admin, reached by a route the sources do not state exactly.
+Test each proposal against the facts the page reports. For stage 02: the DNS subdomain queries to avsvmcloud[.]com that encoded victim environment information, and traffic that mimicked legitimate SolarWinds telemetry, masquerading as the Orion Improvement Program protocol, per FireEye. For stage 03: the Image File Execution Options value set for dllhost.exe, which Microsoft says started the loader; Cobalt Strike BEACON, whose sample Unit 42 analyzed contains a beacon request to a separate domain, mobilnweb[.]com; and domain admin, reached by a route the sources do not state.
 
 == Sources
 layout: links
@@ -493,7 +500,7 @@ link: MITRE ATT&CK T1606.002 | https://attack.mitre.org/techniques/T1606/002/
 link: SolarWinds, investigative update, May 2021 | https://www.solarwinds.com/blog/an-investigative-update-of-the-cyberattack
 link: White House briefing, February 2021 | https://bidenwhitehouse.archives.gov/briefing-room/press-briefings/2021/02/17/press-briefing-by-press-secretary-jen-psaki-and-deputy-national-security-advisor-for-cyber-and-emerging-technology-anne-neuberger-february-17-2021/
 notes:
-These are eight of the fifteen primary sources the csoh.org kill chain cites; the next slide lists the rest. Every fact about the incident in this deck comes from that page, which draws on these.
+These are eight of the primary sources the csoh.org kill chain cites; the next two slides list more, and the page lists them all. Every fact about the incident in this deck comes from that page, which draws on these.
 
 MITRE ATT&CK documents the campaign, and CISA published remediation guidance. CyberArk's analysis, linked here as an archived copy, covers the attack chain including Golden SAML, and Sygnia covers detecting Golden SAML. Unit 42 at Palo Alto Networks published a timeline. The MITRE technique page defines T1606.002, the technique behind stage 04.
 
@@ -501,19 +508,35 @@ SolarWinds' investigative update is from May 2021. The White House press briefin
 
 == Sources, continued
 layout: links
-link: CISA Emergency Directive 21-01 | https://www.cisa.gov/news-events/directives/ed-21-01-mitigate-solarwinds-orion-code-compromise
+link: CISA Emergency Directive 21-01 (closed) | https://www.cisa.gov/news-events/directives/ed-21-01-mitigate-solarwinds-orion-code-compromise-closed
 link: CrowdStrike, SUNSPOT analysis | https://www.crowdstrike.com/en-us/blog/sunspot-malware-technical-analysis/
 link: FireEye, SUNBURST analysis | https://cloud.google.com/blog/topics/threat-intelligence/evasive-attacker-leverages-solarwinds-supply-chain-compromises-with-sunburst-backdoor
 link: FireEye, its stolen red team tools | https://cloud.google.com/blog/topics/threat-intelligence/unauthorized-access-of-fireeye-red-team-tools
 link: Senate Intelligence hearing, February 2021 | https://www.govinfo.gov/content/pkg/CHRG-117shrg45485/html/CHRG-117shrg45485.htm
 link: Justice Department statement, January 2021 | https://www.justice.gov/archives/opa/pr/department-justice-statement-solarwinds-update
 link: Senator Wyden on Treasury, December 2020 | https://www.finance.senate.gov/ranking-members-news/wyden-statement-following-treasury-and-irs-briefing-on-solarwinds-hack/
+link: Justice Department, O365 details | https://www.justice.gov/opcl/department-justice-statement-intrusion-department-s-microsoft-o365-email-environment
 notes:
-The rest of the page's primary sources.
+More of the page's primary sources.
 
-CISA's Emergency Directive 21-01 is the order covered at stage 06. CrowdStrike's analysis covers SUNSPOT and FireEye's covers SUNBURST; the page credits both for stage 01's build implant. FireEye also wrote about the theft of its red team tools. The Senate Intelligence Committee held its hearing in February 2021. The Justice Department's statement and Senator Wyden's statement are the sources for the stage 05 victims the page names.
+CISA's Emergency Directive 21-01 is the order covered at stage 06. CrowdStrike's analysis covers SUNSPOT and FireEye's covers SUNBURST; CrowdStrike is the source for how stage 01's build implant worked. FireEye also wrote about the theft of its red team tools. The Senate Intelligence Committee held its hearing in February 2021. The Justice Department's two statements and Senator Wyden's statement are the sources for the stage 05 victims the page names.
 
-The background slides name their own sources, from Microsoft Learn and MITRE ATT&CK.
+== Sources, later reports
+layout: links
+link: Microsoft, customer guidance, December 2020 | https://www.microsoft.com/en-us/msrc/blog/2020/12/customer-guidance-on-recent-nation-state-cyber-attacks
+link: Microsoft, second-stage analysis, January 2021 | https://www.microsoft.com/en-us/security/blog/2021/01/20/deep-dive-into-the-solorigate-second-stage-activation-from-sunburst-to-teardrop-and-raindrop/
+link: Symantec, Raindrop, January 2021 | https://www.security.com/threat-intelligence/solarwinds-raindrop-malware
+link: Mandiant, Microsoft 365 hardening, January 2021 | https://cloud.google.com/blog/topics/threat-intelligence/remediation-and-hardening-strategies-for-microsoft-365-to-defend-against-unc2452
+link: CISA, Alert AA20-352A, December 2020 | https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-352a
+link: CISA, eviction guidance, May 2021 | https://www.cisa.gov/news-events/analysis-reports/ar21-134a
+link: CBS News, 60 Minutes, February 2021 | https://www.cbsnews.com/news/solarwinds-hack-russia-cyberattack-60-minutes-2021-02-14/
+link: TechTarget on SolarWinds' chief executive, May 2021 | https://www.techtarget.com/news/SolarWinds-CEO-Supply-chain-attack-began-in-January-2019/839032/
+notes:
+These sources cover how the attackers worked inside victims' networks, and how they were found and removed.
+
+Microsoft's customer guidance covers the ways into the cloud and the changes made there, and its second-stage analysis covers the loaders. Symantec found the credential dumper built for Orion databases. Mandiant wrote about Microsoft 365. CISA's alert covers the other ways in, and its eviction guidance covers cleaning up. CBS News has the account of how FireEye noticed. TechTarget reported the January 2019 statement.
+
+The page lists the rest. The background slides name their own sources, from Microsoft Learn and MITRE ATT&CK.
 
 == Related defense topics
 layout: links
