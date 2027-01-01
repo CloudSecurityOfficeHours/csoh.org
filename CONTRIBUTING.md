@@ -46,7 +46,7 @@ Some things are not edited in the page that shows them:
 | The next session date | Nothing to edit. `tools/sync_next_session.py` stamps it from the calendar file |
 | A meeting recap | A recap records what was said in a session. Report a factual error in an issue |
 
-The homepage is [index.html](index.html): a short pitch, three doors (the learning path, the topic map, the Friday sessions) and the next-session strip. The join buttons go to `sessions.html`.
+The homepage is [index.html](index.html): a short pitch, four doors (the learning path, the topic map, the solo builder path, the Friday sessions) and the next-session strip. The join buttons go to `sessions.html`.
 
 The site has a dark mode. If your change involves colours, backgrounds or borders, check it in both modes with the toggle in the header.
 

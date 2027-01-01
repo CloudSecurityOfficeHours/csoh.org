@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://csoh.org/kill-chains.schema.json",
+  "title": "Cloud Security Office Hours breach kill chains",
+  "description": "The shape of https://csoh.org/kill-chains.json: every breach kill chain on csoh.org as data. The file is generated from the kill chain pages, which are the text of record. All text is plain: no HTML, entities decoded, paragraphs separated by a blank line. Field guide: https://csoh.org/breach-kill-chain-data.html",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "attack_version", "license", "documentation", "source", "count", "chains"],
+  "properties": {
+    "$schema": {
+      "description": "The address of this schema.",
+      "const": "https://csoh.org/kill-chains.schema.json"
+    },
+    "schema_version": {
+      "description": "The version of this schema the file follows, as MAJOR.MINOR.PATCH. A removed or renamed field, or a field whose meaning changes, raises MAJOR. A new field raises MINOR.",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "attack_version": {
+      "description": "The MITRE ATT&CK release the technique IDs and names follow.",
+      "type": "string",
+      "pattern": "^\\d+(\\.\\d+)?$"
+    },
+    "license": {
+      "description": "The license the file is offered under.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url"],
+      "properties": {
+        "name": {"description": "The short name of the license.", "type": "string", "minLength": 1},
+        "url": {"description": "The license text.", "$ref": "#/$defs/address"}
+      }
+    },
+    "documentation": {
+      "description": "The page that explains each field.",
+      "$ref": "#/$defs/address"
+    },
+    "source": {
+      "description": "The page that lists every kill chain, in the same order as this file.",
+      "$ref": "#/$defs/address"
+    },
+    "count": {
+      "description": "The number of chains in the file.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "chains": {
+      "description": "Every kill chain, newest first by the date the attack was first made public.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/chain"}
+    }
+  },
+  "$defs": {
+    "address": {
+      "description": "A web address.",
+      "type": "string",
+      "pattern": "^https?://"
+    },
+    "date": {
+      "description": "A calendar date as YYYY-MM-DD.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "link": {
+      "description": "A titled link.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "url"],
+      "properties": {
+        "title": {"description": "The link's text on the page.", "type": "string", "minLength": 1},
+        "url": {"description": "Where it leads.", "$ref": "#/$defs/address"}
+      }
+    },
+    "chain": {
+      "description": "One breach, told step by step.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "title", "url", "beginner_url", "period", "reported", "published", "severity", "providers",
+                   "industries", "platforms", "actor", "summary", "stats", "steps", "defenses", "notes", "sources",
+                   "topics", "decks"],
+      "properties": {
+        "slug": {
+          "description": "The chain's permanent identifier, and its page's file name without the extension.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "title": {
+          "description": "The page's title: who was hit, then the path of the attack.",
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "description": "The technical page. Everything in this chain is read from it except the fields that say otherwise: `reported` and `industries` come from the breach timeline, `platforms` and `actor` from the kill chain index, and each technique's `name` from MITRE ATT&CK.",
+          "$ref": "#/$defs/address"
+        },
+        "beginner_url": {
+          "description": "The same chain retold in plain language for newcomers, or null when there is none yet.",
+          "type": ["string", "null"],
+          "pattern": "^https?://"
+        },
+        "period": {
+          "description": "When the attack ran, in the page's own words, for example \"March-July 2019\". Not a machine date: use `reported` to sort.",
+          "type": "string",
+          "minLength": 1
+        },
+        "reported": {
+          "description": "The day the attack was first made public. Read from the chain's card on the breach timeline.",
+          "$ref": "#/$defs/date"
+        },
+        "published": {
+          "description": "The day csoh.org first published the page.",
+          "$ref": "#/$defs/date"
+        },
+        "severity": {
+          "description": "The severity label on the page.",
+          "type": "string",
+          "minLength": 1
+        },
+        "providers": {
+          "description": "The short platform labels shown beside the title, for example \"AWS\" or \"npm\". Free text chosen per page; `platforms` is the controlled list.",
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "industries": {
+          "description": "The industries of the organizations hit, from the chain's card on the breach timeline. Empty when the card names none.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "platforms": {
+          "description": "What the attack ran on, from a fixed list. Not read from the page: the site's editors file each chain under platforms for the kill chain index (https://csoh.org/breach-kill-chain-index.html). A platform is listed when a step of the attack ran on it, or when data or control was taken from it.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name"],
+            "properties": {
+              "id": {
+                "description": "The platform's identifier.",
+                "enum": ["aws", "azure", "gcp", "kubernetes", "cicd", "packages", "saas", "ai", "software", "web"]
+              },
+              "name": {"description": "The platform group's name on the kill chain index.", "type": "string", "minLength": 1}
+            }
+          }
+        },
+        "actor": {
+          "description": "Who was behind the attack. Not read from the page: the site's editors file each chain under an actor for the kill chain index (https://csoh.org/breach-kill-chain-index.html), from the page's sources. The wording can differ from the page's own.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["group", "group_name", "name", "note"],
+          "properties": {
+            "group": {
+              "description": "The kind of actor. \"none\" means nobody has been publicly named, or the sources disagree. \"research\" means researchers found the flaw and no attacker was reported.",
+              "enum": ["china", "north-korea", "russia", "crime", "cluster", "people", "agent", "many", "research", "none"]
+            },
+            "group_name": {"description": "The group's heading on the kill chain index.", "type": "string", "minLength": 1},
+            "name": {
+              "description": "The actor's name as the kill chain index gives it, or null when none is named.",
+              "type": ["string", "null"],
+              "minLength": 1
+            },
+            "note": {
+              "description": "Who made the attribution and how sure they were, or null. Read this before treating `name` as established.",
+              "type": ["string", "null"],
+              "minLength": 1
+            }
+          }
+        },
+        "summary": {
+          "description": "The page's opening summary of the whole incident.",
+          "type": "string",
+          "minLength": 1
+        },
+        "stats": {
+          "description": "The headline lines shown under the summary: figures, dates, who was behind it, what is not public.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "lead", "rest"],
+            "properties": {
+              "text": {"description": "The whole line as the page shows it, for example \"106M people affected\" or \"Threat actor: A former employee\".", "type": "string", "minLength": 1},
+              "lead": {"description": "The part of the line the page sets in bold, without a closing colon. Most often the figure, for example \"106M\". On a line written as a name and a colon it is the name, for example \"Threat actor\".", "type": "string", "minLength": 1},
+              "rest": {"description": "The line after the bold part, without an opening colon. It can be a few words, for example \"people affected\", or a full clause that opens with a comma. Empty when the whole line is bold.", "type": "string"}
+            }
+          }
+        },
+        "steps": {
+          "description": "The attack, in the order it happened.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/step"}
+        },
+        "defenses": {
+          "description": "The controls the page says would have broken this chain.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "text"],
+            "properties": {
+              "title": {"description": "The control in a few words, or null when the page gives no lead.", "type": ["string", "null"], "minLength": 1},
+              "text": {"description": "Why it works and how to apply it.", "type": "string"}
+            }
+          }
+        },
+        "notes": {
+          "description": "Any further note on the page: a boxed section such as a related incident, or a note under the summary. Usually empty.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "text"],
+            "properties": {
+              "title": {"description": "The note's heading, or null when the page gives it none.", "type": ["string", "null"], "minLength": 1},
+              "text": {"description": "The note's paragraphs.", "type": "string", "minLength": 1}
+            }
+          }
+        },
+        "sources": {
+          "description": "Every line of the page's Primary Sources box, in page order, then any link from its header to an address the box does not list. Two lines of the box can share an address, for example two parts of one report.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/link"}
+        },
+        "topics": {
+          "description": "The csoh.org defense topic pages the chain is filed under, most relevant first.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/link"}
+        },
+        "decks": {
+          "description": "The chain's slide decks. Empty until a deck is published.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["level", "slides_pdf", "slides_with_notes_pdf", "editable_copy"],
+            "properties": {
+              "level": {"description": "Which page the deck is built from.", "enum": ["technical", "beginner"]},
+              "slides_pdf": {"description": "The slides as a PDF.", "$ref": "#/$defs/address"},
+              "slides_with_notes_pdf": {"description": "The slides with the presenter's script under each one, as a PDF.", "$ref": "#/$defs/address"},
+              "editable_copy": {"description": "Makes a copy in Google Slides. Needs a Google account.", "$ref": "#/$defs/address"}
+            }
+          }
+        }
+      }
+    },
+    "step": {
+      "description": "One step of the attack.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "phase", "title", "description", "techniques", "campaigns", "details", "tags"],
+      "properties": {
+        "number": {
+          "description": "The step's place in the chain, from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "phase": {
+          "description": "The heading the step sits under on the page, in the page's own words, for example \"Initial Access\" or \"Collection: Hundreds of Unique SQL Queries\". Most open with an ATT&CK tactic name. Some are not attacker activity, such as background, detection or response. Not a fixed list: group steps by `techniques` when you need one.",
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {"description": "What the attacker did, in one line.", "type": "string", "minLength": 1},
+        "description": {"description": "The step in full.", "type": "string", "minLength": 1},
+        "techniques": {
+          "description": "The ATT&CK techniques the page tags the step with. Empty when the public record does not say how the step was done.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "url"],
+            "properties": {
+              "id": {"description": "The technique or sub-technique ID.", "type": "string", "pattern": "^T\\d{4}(\\.\\d{3})?$"},
+              "name": {"description": "Its ATT&CK name. A sub-technique is written \"Technique: Sub-technique\".", "type": "string", "minLength": 1},
+              "url": {"description": "Its page on attack.mitre.org.", "$ref": "#/$defs/address"}
+            }
+          }
+        },
+        "campaigns": {
+          "description": "Any ATT&CK campaign the page tags the step with. Usually empty.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "url"],
+            "properties": {
+              "id": {"description": "The campaign ID.", "type": "string", "pattern": "^C\\d{4}$"},
+              "name": {"description": "The campaign's name as the page's tag gives it.", "type": "string", "minLength": 1},
+              "url": {"description": "Its page on attack.mitre.org.", "$ref": "#/$defs/address"}
+            }
+          }
+        },
+        "details": {
+          "description": "The step's facts as labelled lines, in page order: targets, commands, log events, figures.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "value"],
+            "properties": {
+              "label": {
+                "description": "What the line states, for example \"Target\". Null on a line that continues the labelled line before it, such as one item of a list.",
+                "type": ["string", "null"],
+                "minLength": 1
+              },
+              "value": {"description": "The line's text.", "type": "string"}
+            }
+          }
+        },
+        "tags": {
+          "description": "Short keywords for the step: services, tools, flaw classes.",
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}

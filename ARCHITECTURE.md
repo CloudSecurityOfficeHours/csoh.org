@@ -95,12 +95,12 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 ### Pages at the repo root
 
 - **Entry points:** `index.html`, `search.html`, `403.html`, `404.html`
-- **Foundations:** `what-is-cloud-security.html`, `shared-responsibility-model.html`, `cloud-security-best-practices.html`, `vendor-landscape.html`, `glossary.html`, `topics.html`, `faq.html`
+- **Foundations:** `what-is-cloud-security.html`, `shared-responsibility-model.html`, `cloud-security-best-practices.html`, `cloud-security-for-solo-builders.html`, `vendor-landscape.html`, `glossary.html`, `topics.html`, `faq.html`
 - **Tool-category comparisons:** `cspm-vs-cnapp.html`, `cspm-vs-cwpp.html`, `cnapp-vs-xdr.html`, `cnapp-to-ai-app.html`
 - **Platform topics:** `containers.html`, `kubernetes.html`, `serverless.html`, `service-mesh-security.html`, `ci-cd.html`, `software-supply-chain.html`, `landing-zones.html`
 - **Security domains:** `iam.html`, `cloud-logging.html`, `working-a-finding.html`, `non-human-identity.html`, `human-risk.html`, `zero-trust.html`, `network-security.html`, `data-security.html`, `vulnerability-management.html`, `api-security.html`, `saas-security.html`, `backup-dr.html`, `threat-modeling.html`
 - **Detection, response and offense:** `cloud-soc.html`, `detection-engineering.html`, `incident-response.html`, `cloud-pentesting.html`, `threat-research.html`, `ctfs.html`
-- **Breach kill chains:** `breach-timeline.html` (the index), `breach-lessons.html`, `breach-kill-chain-index.html` (by platform, actor and technique), `breach-kill-chain-decks.html`, `cloud-breach-year-in-review.html`, `cloud-breach-year-in-review-2021-2022.html`, `cloud-breach-year-in-review-2023.html`, `cloud-breach-year-in-review-2024.html`, `cloud-breach-year-in-review-2025.html`, `cloud-breach-year-in-review-2026.html`, `kevin-mitnick.html`
+- **Breach kill chains:** `breach-timeline.html` (the index), `breach-lessons.html`, `breach-kill-chain-index.html` (by platform, actor and technique), `breach-kill-chain-data.html` (the kill chains as a JSON file), `breach-kill-chain-decks.html`, `cloud-breach-year-in-review.html`, `cloud-breach-year-in-review-2021-2022.html`, `cloud-breach-year-in-review-2023.html`, `cloud-breach-year-in-review-2024.html`, `cloud-breach-year-in-review-2025.html`, `cloud-breach-year-in-review-2026.html`, `kevin-mitnick.html`
 - **Governance and AI:** `grc.html`, `compliance-frameworks.html`, `cloud-security-metrics.html`, `ai-learning.html`, `ai-ml-security.html`, `mcp-security.html`
 - **Per-cloud hubs:** `aws-security.html`, `azure-security.html`, `gcp-security.html`, `cloud-security-comparison.html`
 - **Careers:** `cloud-security-careers.html`, `learning-path.html`, `breaking-into-cloud-security.html`, `what-breaking-into-cloud-security-really-takes.html`, `cloud-security-degree-programs.html`, `cloud-security-certifications.html`, `cloud-security-home-lab.html`, `cloud-security-how-to.html`, `cloud-security-interview-questions.html`, `cloud-security-resume-guide.html`, `cloud-security-reading-list.html`, `cloud-security-portfolio-projects.html`
@@ -146,6 +146,7 @@ Every shared script and stylesheet must be listed in `ASSETS` in `update_sri.py`
 | `sitemap.xml`, `robots.txt`, `llms.txt`, `humans.txt`, `manifest.json` | Files for crawlers, language models and browsers. |
 | `search-index.json`, `meetings-search-index.json`, `resources-index.json` | Generated search indexes. The deploy rebuilds them, so do not edit them. |
 | `glossary-usage.json` | The glossary's "Used on N pages" lists, written by `tools/sync_glossary_usage.py`. Commit it with `glossary.html`. |
+| `kill-chains.json`, `kill-chains.schema.json` | Every kill chain as data, for download, and the JSON Schema it follows. `tools/build_kill_chain_json.py` writes the first from the breach pages; commit it with the page that changed. The schema is written by hand. |
 | `search-synonyms.json`, `preview-mapping.json` | Inputs: acronym expansions for search, and which preview image belongs to which resource URL. |
 | `csoh.ics`, `security.txt`, `.well-known/` | The recurring session as a calendar file, and the security contact at its two standard addresses. |
 
