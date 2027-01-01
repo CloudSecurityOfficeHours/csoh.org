@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Attackers reached an Azure AD Connect server, signed in as its sync account, a Global Administrator, and deleted a hybrid organization's Azure resources.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="MERCURY DEV-1084 2023, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, MERCURY, Mango Sandstorm, MuddyWater, DEV-1084, Storm-1084, DarkBit, Azure AD Connect, Entra Connect, DirSync, AADInternals, Global Administrator, multi-factor authentication, RDP, Exchange Web Services, full_access_as_app, OAuth application, elevate access, Azure resource deletion, Group Policy, ransomware, hybrid identity">
+    <title>MERCURY and DEV-1084 2023 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/mercury-dev-1084-azure.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/mercury-dev-1084-azure.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/mercury-dev-1084-azure.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="MERCURY and DEV-1084 2023 Breach Kill Chain">
+    <meta property="og:description" content="Microsoft described this attack on April 7, 2023 without naming the victim. Attackers reached an Azure AD Connect server and, Microsoft assesses with high confidence, took the sync account's password with AADInternals. That account was a Global Administrator with no second factor. A second Global Administrator had MFA and was used through an open remote desktop session. The attackers opened the mailboxes, deleted Azure virtual machines, storage accounts and networks, and ran DarkBit ransomware on premises. Microsoft says DEV-1084 did the destroying and likely worked with MERCURY, which it links to Iran.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="MERCURY and DEV-1084 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="MERCURY">
+    <meta property="article:tag" content="Mango Sandstorm">
+    <meta property="article:tag" content="DEV-1084">
+    <meta property="article:tag" content="Storm-1084">
+    <meta property="article:tag" content="DarkBit">
+    <meta property="article:tag" content="Azure AD Connect">
+    <meta property="article:tag" content="Entra Connect">
+    <meta property="article:tag" content="Global Administrator">
+    <meta property="article:tag" content="multi-factor authentication">
+    <meta property="article:tag" content="Exchange Web Services">
+    <meta property="article:tag" content="data destruction">
+    <meta property="article:tag" content="hybrid identity">
+    <meta property="og:url" content="https://csoh.org/breaches/mercury-dev-1084-azure.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/mercury-dev-1084-azure.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="MERCURY and DEV-1084 2023 Breach Kill Chain">
+    <meta name="twitter:description" content="Microsoft described this attack on April 7, 2023 without naming the victim. Attackers reached an Azure AD Connect server and, Microsoft assesses with high confidence, took the sync account's password with AADInternals. That account was a Global Administrator with no second factor. A second Global Administrator had MFA and was used through an open remote desktop session. The attackers opened the mailboxes, deleted Azure virtual machines, storage accounts and networks, and ran DarkBit ransomware on premises. Microsoft says DEV-1084 did the destroying and likely worked with MERCURY, which it links to Iran.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/mercury-dev-1084-azure.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "MERCURY and DEV-1084 - Exposed Application → Azure AD Connect Server → Sync Account That Was a Global Administrator → MFA Sidestepped Through an Open Session → Mailboxes Opened → Azure Resources Deleted → DarkBit Ransomware On Premises",
+  "description": "Attackers reached an Azure AD Connect server, signed in as its sync account, a Global Administrator, and deleted a hybrid organization's Azure resources.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/mercury-dev-1084-azure.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Destructive attack on an unnamed organization's on-premises network and Azure environment, February 2023",
+    "description": "Microsoft described this attack on April 7, 2023 without naming the victim. Attackers reached an Azure AD Connect server and, Microsoft assesses with high confidence, took the sync account's password with AADInternals. That account was a Global Administrator with no second factor. A second Global Administrator had MFA and was used through an open remote desktop session. The attackers opened the mailboxes, deleted Azure virtual machines, storage accounts and networks, and ran DarkBit ransomware on premises. Microsoft says DEV-1084 did the destroying and likely worked with MERCURY, which it links to Iran. Check Point and Deep Instinct connect the actors to the February 2023 attack on the Technion; Microsoft does not."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Microsoft"
+    },
+    {
+      "@type": "Organization",
+      "name": "Israel National Cyber Directorate"
+    },
+    {
+      "@type": "Organization",
+      "name": "Technion - Israel Institute of Technology"
+    },
+    {
+      "@type": "Organization",
+      "name": "Check Point"
+    },
+    {
+      "@type": "Organization",
+      "name": "Deep Instinct"
+    },
+    {
+      "@type": "Thing",
+      "name": "MERCURY (Mango Sandstorm)"
+    },
+    {
+      "@type": "Thing",
+      "name": "DEV-1084 (Storm-1084)"
+    },
+    {
+      "@type": "Thing",
+      "name": "DarkBit ransomware"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "Microsoft Entra Connect"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "AADInternals"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "MERCURY and DEV-1084 2023",
+      "item": "https://csoh.org/breaches/mercury-dev-1084-azure.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">MERCURY and DEV-1084 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>MERCURY and DEV-1084 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="mercury-dev-1084-azure">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">February 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-azure">Azure</span>
+    </div>
+    <h2 class="inc-title">MERCURY and DEV-1084 - Exposed Application &rarr; Azure AD Connect Server &rarr; Sync Account That Was a Global Administrator &rarr; MFA Sidestepped Through an Open Session &rarr; Mailboxes Opened &rarr; Azure Resources Deleted &rarr; DarkBit Ransomware On Premises</h2>
+    <p class="inc-summary">On April 7, 2023 Microsoft described an attack that damaged both halves of a hybrid network: <a class="glossary-link" href="../glossary.html#term-ransomware">ransomware</a> on the machines on premises, and mass deletion of resources in Azure. Two weeks before the ransomware ran, the attackers reached the server that runs Azure AD Connect, which keeps on-premises <a class="glossary-link" href="../glossary.html#term-active-directory">Active Directory</a> and the cloud directory in step. Microsoft assesses with high confidence that they used a public toolkit, AADInternals, to extract the password of the cloud account the sync service signs in with. That account was a <a class="glossary-link" href="../glossary.html#term-global-administrator">Global Administrator</a>, a leftover from an older sync tool called DirSync, and it needed only a password. A second Global Administrator did have <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> (MFA). The attackers used that one through a <a class="glossary-link" href="../glossary.html#term-rdp">remote desktop</a> session that was already open.</p>
+    <p class="inc-summary">With those two accounts they opened up the organization's mailboxes, deleted virtual machines, storage accounts and networks, and sent email as a high-ranking employee. Microsoft's post uses the product names of the time. Azure AD is now <a class="glossary-link" href="../glossary.html#term-entra-id">Microsoft Entra ID</a>, and Azure AD Connect is now <a class="glossary-link" href="../glossary.html#term-entra-connect">Microsoft Entra Connect</a>.</p>
+    <p class="inc-summary"><strong>Almost everything known about this attack comes from that one Microsoft post, which does not name the victim.</strong> No account from the victim was found for this page. Microsoft does not say which product was exploited, when the attackers first got in, how many resources were deleted, or what was recovered. The month given above comes from a redacted audit record that Microsoft printed as a figure, created at 03:23:42 UTC on February 12, 2023. It dates the day of the destruction; the attackers were inside earlier.</p>
+    <p class="inc-summary"><strong>Microsoft links two groups to the attack and hedges how they fit together.</strong> It calls MERCURY, now tracked as Mango Sandstorm, a nation-state actor linked to the Iranian government, and notes that US Cyber Command has publicly tied it to Iran's Ministry of Intelligence and Security. It assesses that MERCURY gained the access and likely worked in partnership with DEV-1084, now Storm-1084, which did the destroying. The evidence it lists is a shared IP address, the same VPN provider, overlapping tools, and a control domain it attributes to MERCURY with high confidence. Whether DEV-1084 is independent or a team inside MERCURY is not clear, Microsoft says. In public DEV-1084 called itself DarkBit and posed as a criminal extortion group.</p>
+    <p class="inc-summary"><strong>Others connect this case to the February 2023 attack on the Technion, a university in Israel.</strong> Check Point researchers wrote in a 2023 conference paper that Microsoft was investigating the Technion incident and presented its April report as an account of it. Deep Instinct says the control domain in Microsoft's report was used against the Technion. This site's own comparison of two public reports points the same way: the SHA-256 hash Microsoft lists for the ransomware is the hash of a file the Israel National Cyber Directorate analyzed, and the directorate says there are indications that the file was built specifically to attack the Technion. That match is this page's inference, and neither the directorate's report nor the Check Point paper mentions Azure. No source read for this page says outright that cloud resources were destroyed at the Technion, and the steps below describe only what Microsoft reported about a victim it left unnamed.</p>
+    <p class="inc-summary"><strong>Compared with <a href="storm-0501-cloud-ransomware.html">Storm-0501</a>, this attack used the same kind of server and needed fewer moves.</strong> Both chains pass through the sync server and reach mass deletion in Azure through a Global Administrator. Storm-0501 used the sync account to look around, then had to find a different administrator, reset its password on premises and register an MFA method. Here the sync account was itself a Global Administrator, so its password was enough. This chain also shows MFA being present on an account and not helping, because the attackers came in through an open remote desktop session.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>2</strong> Global Administrator accounts used in the cloud, one of them the sync service's own</div>
+      <div class="inc-stat"><strong>Two weeks</strong> between reaching the Azure AD Connect server and the ransomware</div>
+      <div class="inc-stat"><strong>2 hours 43 minutes</strong> from the first Azure sign-in on Microsoft's timeline figure to the impersonation emails, by this page's subtraction</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actors</a>:</strong> DEV-1084 (DarkBit, now Storm-1084), likely working with MERCURY (now Mango Sandstorm), per Microsoft</div>
+    </div>
+    <a class="pm-link" href="https://www.microsoft.com/en-us/security/blog/2023/04/07/mercury-and-dev-1084-destructive-attack-on-hybrid-environment/" target="_blank" rel="noopener">📄 Microsoft Threat Intelligence: MERCURY and DEV-1084, destructive attack on hybrid environment ↗</a>
+    <a class="pm-link" href="https://www.gov.il/BlobFolder/news/_muddywater/en/government%20threat%20actor.pdf" target="_blank" rel="noopener">📄 Israel National Cyber Directorate: report on MuddyWater and the DarkBit ransomware ↗</a>
+  </div>
+
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: An Unpatched Application on the Internet</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers probably got in through a vulnerable internet-facing application, then spread through the on-premises network over weeks or months</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 - Server Software Component: Web Shell</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">T1053.005 - Scheduled Task/Job: Scheduled Task</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1047/" target="_blank" rel="noopener">T1047 - Windows Management Instrumentation</a>
+        </div>
+        <p class="step-desc">Microsoft assesses with moderate confidence that the attackers tried several times before they got in through an exposed, vulnerable application. It offers Log4j 2 flaws in unpatched systems in July 2022 as an example of what they were exploiting, and does not say that Log4j was the way into this victim. (<a href="log4shell.html">Log4Shell</a> covers that flaw and its wider effects.) The Check Point paper says Log4j was the way into the Technion and presents that as Microsoft's finding, but Microsoft's post neither names the Technion nor says that Log4j was the way in.</p>
+        <p class="step-desc">Once inside, they installed <a class="glossary-link" href="../glossary.html#term-web-shell">web shells</a>, created a local user and made it an administrator, and added a customized PowerShell <a class="glossary-link" href="../glossary.html#term-backdoor">backdoor</a>. They also installed legitimate remote access tools, including RPort and eHorus. For <a class="glossary-link" href="../glossary.html#term-lateral-movement">lateral movement</a> they used stolen credentials with remote scheduled tasks, Windows Management Instrumentation (WMI) and encoded PowerShell, and often set up the same footholds on each new machine. Microsoft writes much of this part as a description of how the actors work, so it is not certain that every item was seen at this one victim.</p>
+        <p class="step-desc">They were patient. After a main step they sometimes waited weeks, and sometimes months, before the next one. Microsoft does not say when MERCURY handed its access to DEV-1084, how the attackers got the highly privileged accounts they used next, or whether anyone noticed them during this period.</p>
+        <div class="step-code">
+          <span class="hl">Entry:</span> an exposed vulnerable application; moderate confidence. Product, CVE, host and date not published<br>
+          <span class="hl">Footholds:</span> web shells; a new local administrator (<a href="https://attack.mitre.org/techniques/T1136/001/" target="_blank" rel="noopener">T1136.001</a>); a PowerShell backdoor, db.ps1, listed under c:\programdata<br>
+          <span class="hl">Remote access and tunnels:</span> RPort, eHorus, Ligolo, OpenSSH<br>
+          <span class="hl">Movement:</span> remote scheduled tasks, WMI, encoded PowerShell, stolen credentials<br>
+          <span class="hl">Control domain:</span> vatacloud[.]com, which Microsoft attributes to MERCURY with high confidence<br>
+          <span class="hl">Stop:</span> patch internet-facing applications first, and keep an inventory of what is exposed<br>
+          <span class="hl">Detect:</span> web shell alerts on internet-facing servers; new local administrators; remote access tools your IT team did not install
+        </div>
+        <div class="step-tags"><span class="stag">Moderate Confidence</span><span class="stag">Web Shell</span><span class="stag">RPort</span><span class="stag">Ligolo</span><span class="stag">T1190</span><span class="stag">T1505.003</span><span class="stag">T1136.001</span><span class="stag">T1053.005</span><span class="stag">T1047</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: The Server Between the Two Directories</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Two weeks before the ransomware, the attackers reached the Azure AD Connect server and, Microsoft assesses, took the sync account's password in plain text</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/001/" target="_blank" rel="noopener">T1021.001 - Remote Services: Remote Desktop Protocol</a>
+          <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1572/" target="_blank" rel="noopener">T1572 - Protocol Tunneling</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+        </div>
+        <p class="step-desc">Azure AD Connect signs in to both sides of a hybrid network, so the server it runs on holds a credential for each. At the time, an express installation created one account in Active Directory, its name starting with MSOL_, and one in the cloud, its name starting with Sync_. Both got long, complex passwords. That protects them from guessing, and does nothing once someone has administrator rights on the server, because the sync service has to be able to read the passwords to use them.</p>
+        <p class="step-desc">The attackers used a compromised, highly privileged account to get onto that server. Microsoft's diagram labels the connection as RDP. They then set up an <a class="glossary-link" href="../glossary.html#term-ssh">SSH</a> tunnel from it to a device they controlled.</p>
+        <p class="step-desc">What happened next is an assessment, held with high confidence, and not something Microsoft says it watched. It believes the attackers used AADInternals to extract the plaintext credentials. It gives two reasons: signs that the toolkit had been copied to a separate device the attackers controlled, and a later sign-in to the cloud account that worked on the first try. Microsoft points to one function in the toolkit, <code>Get-AADIntSyncCredentials</code>, which lets a local administrator on the sync server recover both passwords. It does not say that it logged that command being run. A joint guide from Australia's ASD and partner agencies confirms that AADInternals can recover both accounts' passwords this way.</p>
+        <div class="step-code">
+          <span class="hl">When:</span> two weeks before the ransomware<br>
+          <span class="hl">Access:</span> a compromised, highly privileged account. Its type and how it was stolen are not published<br>
+          <span class="hl">Tunnel:</span> SSH, from the Azure AD Connect server to an attacker-controlled device<br>
+          <span class="hl">Tool:</span> AADInternals, high-confidence assessment<br>
+          <span class="hl">Taken:</span> the password of the cloud-side connector account. Microsoft reports no use of the Active Directory one<br>
+          <span class="hl">Mapping:</span> ATT&amp;CK lists AADInternals and Azure AD Connect under T1552.001; the mappings on this page are its own<br>
+          <span class="hl">Stop:</span> treat the sync server like a domain controller, and let very few people administer it<br>
+          <span class="hl">Detect:</span> PowerShell events 4103 and 4104 on the sync server; outbound SSH from it, which Microsoft's "Potential SSH Tunnel to AAD Connect Host" query hunts for
+        </div>
+        <div class="step-tags"><span class="stag">Azure AD Connect</span><span class="stag">AADInternals</span><span class="stag">SSH Tunnel</span><span class="stag">High-Confidence Assessment</span><span class="stag">T1021.001</span><span class="stag">T1572</span><span class="stag">T1552.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆️ <a class="glossary-link" href="../glossary.html#term-privilege-escalation">Privilege Escalation</a>: The Sync Account Was Already an Administrator</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers signed in to Azure AD as the sync service's connector account, which held Global Administrator and asked for only a password</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Shortly before the ransomware, Microsoft saw the connector account being used from an IP address it already knew as the attackers'. The first attempt succeeded, with no guessing and no password change. That is why Microsoft concludes they already had the password.</p>
+        <p class="step-desc">By 2023 an express installation gave this account a built-in role made for the job, Directory Synchronization Accounts. That role is still sensitive: the joint guide cited in step 02 says it can set passwords. This account was older. It had been set up for DirSync, the predecessor of Azure AD Connect, and had kept Global Administrator. An extra right that no one needed for syncing turned a stolen service password into control of the whole <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a>.</p>
+        <p class="step-desc">There was no second factor either. Sync software has to sign in with nobody present to approve a prompt, which is why other limits, such as the network it may sign in from, matter more for it. Microsoft does not say whether any <a class="glossary-link" href="../glossary.html#term-conditional-access">Conditional Access</a> policy covered this account.</p>
+        <div class="step-code">
+          <span class="hl">Account:</span> the Azure AD Connector account, used by the sync service<br>
+          <span class="hl">Role:</span> Global Administrator, left from DirSync<br>
+          <span class="hl">Sign-in:</span> single-factor, from a known attacker IP address, right on the first attempt<br>
+          <span class="hl">Why it worked:</span> a service account kept the highest role in the directory after the tool that needed it was gone<br>
+          <span class="hl">Stop:</span> remove Global Administrator from connector accounts; allow their sign-in only from the sync server's addresses<br>
+          <span class="hl">Detect:</span> any sign-in by the connector account from elsewhere; Microsoft 365 Defender "Unusual activities by Azure AD Connect sync account"
+        </div>
+        <div class="step-tags"><span class="stag">DirSync Leftover</span><span class="stag">Global Administrator</span><span class="stag">Single-Factor</span><span class="stag"><a class="glossary-link" href="../glossary.html#term-nhi">Non-Human Identity</a></span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🖥️ Privilege Escalation: An Administrator Reached Through an Open Session</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A second Global Administrator was protected by MFA, and the attackers reached it through a remote desktop session that was already open</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/001/" target="_blank" rel="noopener">T1021.001 - Remote Services: Remote Desktop Protocol</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Microsoft gives this step one sentence. The account had MFA, and the attackers used it over RDP, "which is an open session that evades MFA". Its diagram shows an RDP connection to a target device, and the administrator account beyond it.</p>
+        <p class="step-desc">Nothing in the post suggests that MFA was broken, phished or worn down with repeated prompts. MFA is checked when someone signs in. A person, or an attacker, who takes over a desktop where that has already happened is not asked again. An article on the Practical 365 site reads the sentence the same way and compares it to sitting down at an unlocked computer. That is the article's interpretation.</p>
+        <p class="step-desc">Microsoft does not say whose device it was, how the attackers got the rights to connect to it, or how long the session had been open. It also does not say that they took over a session that someone else was using, so this page does not map the step to ATT&amp;CK's RDP hijacking technique.</p>
+        <div class="step-code">
+          <span class="hl">Account:</span> an administrator with Global Administrator permissions and MFA<br>
+          <span class="hl">Route:</span> RDP to a device where the account's session was open<br>
+          <span class="hl">MFA:</span> in place, and not asked for again<br>
+          <span class="hl">Not public:</span> whose device, how it was reached, how long the session had been open<br>
+          <span class="hl">Stop:</span> cloud administration only from dedicated workstations that do not accept RDP from the general network; sign out when the work is done<br>
+          <span class="hl">Detect:</span> Defender for Endpoint "Suspicious RDP session"; RDP to an administrator's machine from a host that never connects to it
+        </div>
+        <div class="step-tags"><span class="stag">RDP</span><span class="stag">Open Session</span><span class="stag">MFA Sidestepped</span><span class="stag">T1021.001</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📬 Collection: Every Mailbox, Through an App That Was Already There</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">From 1:02 AM the attackers gave an existing OAuth application full access to all mailboxes and added their own credentials to it, then searched the mail</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">T1098.003 - Account Manipulation: Additional Cloud Roles</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">T1098.001 - Account Manipulation: Additional Cloud Credentials</a>
+          <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 - Use Alternate Authentication Material: Application Access Token</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1114/002/" target="_blank" rel="noopener">T1114.002 - Email Collection: Remote Email Collection</a>
+        </div>
+        <p class="step-desc">Microsoft's timeline figure puts the first Azure sign-in on the day of the attack at 12:38 AM and changes to an <a class="glossary-link" href="../glossary.html#term-oauth-app">OAuth application</a> at 1:02 AM. The figure shows no date or time zone. Microsoft's text tells this step and the next one the other way round, with the deletion first; this page follows the times in the figure.</p>
+        <p class="step-desc">The attackers did not register an app of their own, which a reviewer might have spotted as new. They took a legitimate one that the organization already used, gave it the <code>full_access_as_app</code> permission with administrator consent, and added certificates to it. That permission lets an application read every mailbox through Exchange Web Services (EWS), and a certificate lets whoever holds it sign in as the application. From then on they could reach the mail without using either administrator account. Microsoft <a href="https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-ews-exchange-online" target="_blank" rel="noopener">began disabling EWS in Exchange Online in October 2026</a> and says it will be fully disabled in April 2027. At the start of 2027 the permission still works only in organizations where EWS has not been switched off yet or an administrator has kept it on.</p>
+        <p class="step-desc">Microsoft saw the app fetch items from many mailboxes and run thousands of searches. It suspects that these were attempts to dump mailboxes, to look for sensitive data, or both. It does not say that mail was copied out of the organization, or how much was read. Its diagram of the on-premises attack does list data exfiltration, without saying what was taken. The same permission appears in the <a href="midnight-blizzard-microsoft.html">Midnight Blizzard</a> chain, where the actor used it to read corporate email and Microsoft says it was first looking for information about itself. Here it came on the same night as the destruction.</p>
+        <div class="step-code">
+          <span class="hl">Time:</span> 1:02 AM in Microsoft's figure, 24 minutes after the first Azure sign-in<br>
+          <span class="hl">Application:</span> existing and legitimate; not named<br>
+          <span class="hl">Permission:</span> full_access_as_app, with administrator consent<br>
+          <span class="hl">Credentials added:</span> certificates in the text, secret keys in the figure<br>
+          <span class="hl">Activity:</span> GetItem operations on many mailboxes, and thousands of searches<br>
+          <span class="hl">Mail theft:</span> suspected by Microsoft, not shown<br>
+          <span class="hl">Stop:</span> keep the list of applications with mailbox-wide permissions short, and give each one an owner<br>
+          <span class="hl">Detect:</span> Microsoft 365 Defender "Suspicious Addition of an Exchange related App Role"; <a class="glossary-link" href="../glossary.html#term-sentinel">Microsoft Sentinel</a> "full_access_as_app Granted To Application"; new credentials on an existing app
+        </div>
+        <div class="step-tags"><span class="stag">Exchange Web Services</span><span class="stag">full_access_as_app</span><span class="stag">Existing OAuth App</span><span class="stag">T1098.003</span><span class="stag">T1098.001</span><span class="stag">T1550.001</span><span class="stag">T1114.002</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Impact: Azure Resources Deleted in Bulk</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers claimed Global Administrator, elevated their access to the Azure subscriptions, and began mass deletion 13 minutes later</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">T1098.003 - Account Manipulation: Additional Cloud Roles</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1485/" target="_blank" rel="noopener">T1485 - Data Destruction</a>
+        </div>
+        <p class="step-desc">Global Administrator is a role in the directory. On its own it does not control <a class="glossary-link" href="../glossary.html#term-azure-subscription">Azure subscriptions</a>, where the servers and storage are. The attackers closed that gap in two moves. They claimed the role through <a class="glossary-link" href="../glossary.html#term-pim">Privileged Identity Management</a> (PIM), then used the elevate access feature, which makes a Global Administrator a User Access Administrator over every subscription and <a class="glossary-link" href="../glossary.html#term-management-group">management group</a> in the tenant. From there an account can grant itself anything else it needs.</p>
+        <p class="step-desc">The figure puts the move to Global Administrator at 2:22 AM, for both the administrator and the DirSync account, and the start of the deletion at 2:35 AM. That sits awkwardly with the text, which says the connector account already held the role. Microsoft does not explain the difference. It also does not say whether PIM asked for approval or a fresh MFA check.</p>
+        <p class="step-desc">Both accounts were then used to delete server farms, <a class="glossary-link" href="../glossary.html#term-vm">virtual machines</a>, <a class="glossary-link" href="../glossary.html#term-storage-account">storage accounts</a> and virtual networks within a few hours. Disks, databases and many other service instances appear only in the figure. "Server farm" is probably Azure's resource type for an App Service plan, which hosts web applications; that is this page's reading. Microsoft assesses that the goal was data loss and denial of service. It gives no count of what was deleted, and says nothing about backups, <a class="glossary-link" href="../glossary.html#term-resource-lock">resource locks</a> or recovery.</p>
+        <div class="step-code">
+          <span class="hl">2:22 AM:</span> escalation to Global Administrator, in Microsoft's figure<br>
+          <span class="hl">2:35 AM:</span> mass deletion begins, in the same figure<br>
+          <span class="hl">Elevate access:</span> grants User Access Administrator at root scope (/)<br>
+          <span class="hl">Deleted, per the text:</span> server farms, virtual machines, storage accounts, virtual networks<br>
+          <span class="hl">Deleted, per the figure only:</span> disks, databases, other service instances<br>
+          <span class="hl">Not public:</span> how many resources, and whether any were restored<br>
+          <span class="hl">Stop:</span> require approval before anyone can activate Global Administrator<br>
+          <span class="hl">Detect:</span> an elevate access event followed by deletions. Microsoft's hunting query looks for deletions by the same account within one hour; its alerts include "Access elevation by risky user" and "Suspicious Azure resource deletions"
+        </div>
+        <div class="step-tags"><span class="stag">PIM</span><span class="stag">Elevate Access</span><span class="stag">Mass Deletion</span><span class="stag">13 Minutes</span><span class="stag">T1098.003</span><span class="stag">T1485</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔒 Impact: DarkBit Ransomware by Group Policy</div>
+    <div class="kc-step step-r">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On premises, the attackers used Group Policy to weaken security tools and to launch DarkBit ransomware on the machines it targeted</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1484/001/" target="_blank" rel="noopener">T1484.001 - Domain or Tenant Policy Modification: Group Policy Modification</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/" target="_blank" rel="noopener">T1685 - Disable or Modify Tools</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">T1053.005 - Scheduled Task/Job: Scheduled Task</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">T1486 - Data Encrypted for Impact</a>
+        </div>
+        <p class="step-desc">Group Policy is how Windows administrators push settings to every machine in a domain, so whoever controls it can reach them all. The attackers had access to domain controllers and highly privileged credentials. They first used Group Policy to interfere with security tools. They then placed the ransomware in the NETLOGON shares of several domain controllers, a location that domain machines can read, and used Group Policy again to create a scheduled task that ran it. Files were renamed with a DARKBIT extension, and ransom notes were left behind.</p>
+        <p class="step-desc">This happened on the same day as the cloud deletion. Microsoft gives no exact time, though its figure places the emails in step 08 after the encryption and the cloud damage were done.</p>
+        <p class="step-desc">Microsoft says the ransomware campaign was a disguise, and that actions that could not be undone show destruction was the goal. The file itself was working ransomware. Israel's directorate analyzed the sample with the same hash and found that the attackers' private key could decrypt the files. It also found that the program deletes Windows shadow copies, which makes recovery harder. That sets it apart from <a href="notpetya.html">NotPetya</a>, which posed as ransomware and gave victims no working way back even if they paid.</p>
+        <div class="step-code">
+          <span class="hl">Security tools:</span> interfered with by Group Policy; which tools is not stated<br>
+          <span class="hl">Staging:</span> NETLOGON shares on several domain controllers<br>
+          <span class="hl">Launch:</span> a scheduled task registered by Group Policy<br>
+          <span class="hl">Result:</span> encrypted files with the DARKBIT extension, and ransom notes<br>
+          <span class="hl">Payload:</span> 8thCurse.exe, SHA-256 9107be160f7b639d68fe3670de58ed254d81de6aec9a41ad58d91aa814a247ff<br>
+          <span class="hl">Shadow copies:</span> deleted with vssadmin.exe (<a href="https://attack.mitre.org/techniques/T1490/" target="_blank" rel="noopener">T1490</a>), per the directorate's analysis of the file with this hash<br>
+          <span class="hl">Stop:</span> tamper protection on endpoints, so that a policy change cannot switch the defenses off<br>
+          <span class="hl">Detect:</span> new or changed Group Policy Objects that touch antivirus settings or scheduled tasks; new executables in NETLOGON
+        </div>
+        <div class="step-tags"><span class="stag">DarkBit</span><span class="stag">Group Policy</span><span class="stag">NETLOGON</span><span class="stag">T1484.001</span><span class="stag">T1685</span><span class="stag">T1053.005</span><span class="stag">T1486</span><span class="stag">T1490</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">✉️ Impact: Email Sent in an Executive's Name</div>
+    <div class="kc-step step-g">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers gave the sync account the right to send mail for a high-ranking employee, then emailed people inside and outside the organization</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/002/" target="_blank" rel="noopener">T1098.002 - Account Manipulation: Additional Email Delegate Permissions</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1684/001/" target="_blank" rel="noopener">T1684.001 - Social Engineering: Impersonation</a>
+        </div>
+        <p class="step-desc">The last entry in Microsoft's figure, at 3:21 AM, is email sent to a list of internal and external recipients. To do it, the attackers used the compromised administrator account to run the <code>Set-Mailbox</code> command, which gave the connector account permission to send on behalf of a high-ranking employee. They did not need that employee's password.</p>
+        <p class="step-desc">Microsoft printed the audit record of that change with the names blacked out. It is stamped 03:23:42 UTC on February 12, 2023, two minutes later than the time the figure gives for the emails. The figure has no time zone, so the two cannot be lined up exactly.</p>
+        <p class="step-desc">Microsoft does not publish what the emails said. It separately reports threatening emails sent to the victim after the attack from an IP address it had already linked to MERCURY, and does not say whether these were the same messages. That address is one of the links it draws between the two groups.</p>
+        <div class="step-code">
+          <span class="hl">Time:</span> 3:21 AM in Microsoft's figure<br>
+          <span class="hl">Command:</span> Set-Mailbox, with the GrantSendOnBehalfTo parameter<br>
+          <span class="hl">Granted to:</span> the Azure AD Connector account<br>
+          <span class="hl">Over:</span> the mailbox of a high-ranking employee, not named<br>
+          <span class="hl">Recipients:</span> internal and external; how many is not published<br>
+          <span class="hl">Stop:</span> agree in advance on a way to reach staff and partners that does not depend on your own email<br>
+          <span class="hl">Detect:</span> Set-Mailbox records that carry GrantSendOnBehalfTo for a senior person's mailbox; Microsoft suggests searching the unified audit log for <code>SendAs</code> operations. Search for <code>SendOnBehalf</code> too, which <a href="https://learn.microsoft.com/en-us/purview/audit-log-activities" target="_blank" rel="noopener">Microsoft logs as a separate operation</a>
+        </div>
+        <div class="step-tags"><span class="stag">Set-Mailbox</span><span class="stag">Send on Behalf</span><span class="stag">Impersonation</span><span class="stag">T1098.002</span><span class="stag">T1684.001</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Take Global Administrator away from every sync account.</strong> Look up your connector accounts and the roles they hold, especially if your setup began with DirSync. Logpoint's advice on this attack is to give connector accounts no high-privileged role at all, and Practical 365 recommends an immediate audit of who holds Global Administrator. Practical 365 also notes the limit: here the attackers had a second administrator, so this change would have made their work harder and would not have stopped it.</div>
+        <div class="def-item"><strong>Guard the sync server as closely as a domain controller.</strong> A local administrator on that machine can read the password of the cloud account. The guide from Australia's ASD and partner agencies asks for the same security as a domain controller: few administrators, access only through jump servers and secure admin workstations, no other software on the machine, and its logs collected centrally. It also says to use separate privileged accounts on premises and in the cloud, and not to synchronize the privileged ones.</div>
+        <div class="def-item"><strong>Replace the sync password with an application identity.</strong> This was not in the product in 2023 and is about to be required. Microsoft Entra Connect now signs in to the cloud as an application with a certificate on new installations, but an existing server has to be switched by hand. Microsoft says <a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/reference-connect-version-history" target="_blank" rel="noopener">synchronization will stop after April 7, 2027</a> on servers that have not moved to version 2.6.84.0 or later and to this method. Microsoft recommends a <span class="no-glossary">TPM</span> chip to hold the private key. Once that works, Microsoft recommends deleting the old Directory Synchronization Account. Until then, its password is still there to steal.</div>
+        <div class="def-item"><strong>Limit where privileged accounts can sign in from.</strong> Microsoft recommends Conditional Access policies that require a compliant device or a trusted IP address. Practical 365 suggests watching for connector account sign-ins from unfamiliar address ranges. The stolen password in step 03 was used from an attacker's address, which is the case such a policy covers. It would not clearly have helped in step 04, where the session ran on a device inside the organization.</div>
+        <div class="def-item"><strong>Treat an open administrator session as a credential.</strong> MFA protected the sign-in and not the desktop that followed it. Use a separate workstation for cloud administration, block RDP to it from ordinary machines, lock and sign out idle sessions, and make Global Administrator something a person activates for a short time with approval and a fresh MFA check. Microsoft also recommends continuous access evaluation, which can cut off a session when conditions change. Practical 365 calls it good practice and says it is not clear that it would have prevented any part of this attack.</div>
+        <div class="def-item"><strong>Alert when an application gains access to every mailbox.</strong> Three events matter: a grant of <code>full_access_as_app</code>, administrator consent, and a new certificate or secret on an app that already exists. An attacker who reuses a trusted app will not appear in a review that looks only for new ones. Microsoft lists ready-made Defender and Sentinel detections for all three in its post.</div>
+        <div class="def-item"><strong>Alert on elevate access, and answer it within minutes.</strong> In Microsoft's figure, 13 minutes separate the escalation from the start of the deletion. Elevate access is rare in normal work. Microsoft Learn says each use is now recorded in both the Entra audit logs (in preview there) and the Azure activity log, and says to remove the access once the task is done. Send that alert to someone who can disable an account at night.</div>
+        <div class="def-item"><strong>Do not count on resource locks against an administrator.</strong> A delete lock prevents accidents. Microsoft Learn says Owners and User Access Administrators can remove locks, and elevate access hands out the second of those roles. Keep copies that a subscription administrator cannot delete. The <a href="storm-0501-cloud-ransomware.html">Storm-0501</a> page covers the locked Azure Backup and storage settings that do that.</div>
+        <div class="def-item"><strong>Protect the tools that Group Policy can switch off.</strong> Microsoft recommends tamper protection in Defender for Endpoint. Microsoft and Practical 365 both point Intune customers to the DisableLocalAdminMerge setting, which keeps Group Policy from changing antivirus exclusions. Watch for changes to Group Policy Objects and to the NETLOGON share, because both reach every machine in the domain.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2023/04/07/mercury-and-dev-1084-destructive-attack-on-hybrid-environment/" target="_blank" rel="noopener">Microsoft Threat Intelligence: MERCURY and DEV-1084: Destructive attack on hybrid environment (April 7, 2023)</a>
+        <a class="src-link" href="https://www.gov.il/BlobFolder/news/_muddywater/en/government%20threat%20actor.pdf" target="_blank" rel="noopener">Israel National Cyber Directorate: Iranian Government-Sponsored Threat Actor MuddyWater Conducts Cyber Attack Against Israel (PDF, March 13, 2023; does not mention Azure)</a>
+        <a class="src-link" href="https://www.virusbulletin.com/uploads/pdf/conference/vb2023/papers/Darkbit-decoded-analysis-of-an-Iranian-sponsored-attack.pdf" target="_blank" rel="noopener">Check Point researchers, Virus Bulletin 2023: analysis of the DarkBit ransomware and the Technion attack (PDF; does not mention Azure)</a>
+        <a class="src-link" href="https://www.deepinstinct.com/blog/darkbeatc2-the-latest-muddywater-attack-framework" target="_blank" rel="noopener">Deep Instinct: DarkBeatC2, the latest MuddyWater attack framework (April 2024; links vatacloud.com to the Technion attack)</a>
+        <a class="src-link" href="https://www.cyber.gov.au/publication/detecting-and-mitigating-active-directory-compromises" target="_blank" rel="noopener">ASD's ACSC and partner agencies: Detecting and mitigating Active Directory compromises</a>
+        <a class="src-link" href="https://practical365.com/mercury-attack-april-2023/" target="_blank" rel="noopener">Practical 365: Microsoft Reports New Attack Using Azure AD Connect (April 10, 2023)</a>
+        <a class="src-link" href="https://guardsix.com/blog/compromises-in-azure-ad-through-aad-connect" target="_blank" rel="noopener">Logpoint: Detecting and Responding to Compromises in Azure AD through AAD Connect (May 8, 2023)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/reference-connect-accounts-permissions" target="_blank" rel="noopener">Microsoft Learn: Microsoft Entra Connect accounts and permissions</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/authenticate-application-id" target="_blank" rel="noopener">Microsoft Learn: Authenticate to Microsoft Entra ID by using application identity</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/role-based-access-control/elevate-access-global-admin" target="_blank" rel="noopener">Microsoft Learn: Elevate access to manage all Azure subscriptions and management groups</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/lock-resources" target="_blank" rel="noopener">Microsoft Learn: Lock your Azure resources to protect your infrastructure</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/reference-connect-version-history" target="_blank" rel="noopener">Microsoft Learn: Microsoft Entra Connect version history (with the April 7, 2027 deadline)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-ews-exchange-online" target="_blank" rel="noopener">Microsoft Learn: Deprecation of Exchange Web Services in Exchange Online (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/purview/audit-log-activities" target="_blank" rel="noopener">Microsoft Learn: Audit log activities (current)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">MITRE T1098.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1485/" target="_blank" rel="noopener">MITRE T1485</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../azure-security.html">Azure security</a>
+    <a class="src-link" href="../iam.html">IAM &amp; cloud identity</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../backup-dr.html">Backup &amp; disaster recovery</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="../breach-timeline.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="../breach-timeline.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

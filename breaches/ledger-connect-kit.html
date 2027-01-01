@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A former Ledger employee's npm account could still publish Connect Kit. An attacker phished it, and a CDN loader served a wallet drainer on many sites.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Ledger Connect Kit 2023, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, Ledger, Connect Kit, connect-kit-loader, npm, account takeover, offboarding, former employee, access token, CDN, jsDelivr, floating version, Subresource Integrity, lockfile, supply chain attack, wallet drainer, Angel Drainer, blind signing, WalletConnect, Revoke.cash, Sushi, Blockaid">
+    <title>Ledger Connect Kit 2023 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/ledger-connect-kit.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/ledger-connect-kit.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/ledger-connect-kit.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Ledger Connect Kit 2023 Breach Kill Chain">
+    <meta property="og:description" content="On December 14, 2023 an attacker phished a former Ledger employee whose npm account could still publish Connect Kit, a library that connects websites to crypto wallets. The attacker published three malicious versions. Most sites that used it loaded the newest version from a CDN in each visitor's browser, so they served a wallet drainer without updating anything. Ledger says roughly $600,000 was taken from visitors. Ledger's hardware devices and Ledger Live app were not compromised. A clean version was out within 40 minutes of Ledger hearing of it.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Ledger Connect Kit 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="Ledger">
+    <meta property="article:tag" content="npm">
+    <meta property="article:tag" content="account takeover">
+    <meta property="article:tag" content="offboarding">
+    <meta property="article:tag" content="CDN">
+    <meta property="article:tag" content="supply chain attack">
+    <meta property="article:tag" content="wallet drainer">
+    <meta property="article:tag" content="blind signing">
+    <meta property="og:url" content="https://csoh.org/breaches/ledger-connect-kit.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/ledger-connect-kit.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Ledger Connect Kit 2023 Breach Kill Chain">
+    <meta name="twitter:description" content="On December 14, 2023 an attacker phished a former Ledger employee whose npm account could still publish Connect Kit, a library that connects websites to crypto wallets. The attacker published three malicious versions. Most sites that used it loaded the newest version from a CDN in each visitor's browser, so they served a wallet drainer without updating anything. Ledger says roughly $600,000 was taken from visitors. Ledger's hardware devices and Ledger Live app were not compromised. A clean version was out within 40 minutes of Ledger hearing of it.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/ledger-connect-kit.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Ledger Connect Kit - Former Employee Phished → npm Access Never Removed → Three Malicious Versions Published → CDN Loader Hands Them to Sites That Updated Nothing → About $600,000 Taken From Visitors",
+  "description": "A former Ledger employee's npm account could still publish Connect Kit. An attacker phished it, and a CDN loader served a wallet drainer on many sites.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/ledger-connect-kit.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Hijack of Ledger's Connect Kit npm package, December 14, 2023",
+    "description": "On December 14, 2023 an attacker phished a former Ledger employee whose npm account could still publish Connect Kit, a library that connects websites to crypto wallets. The attacker published three malicious versions. Most sites that used it loaded the newest version from a CDN in each visitor's browser, so they served a wallet drainer without updating anything. Ledger says roughly $600,000 was taken from visitors. Ledger's hardware devices and Ledger Live app were not compromised. A clean version was out within 40 minutes of Ledger hearing of it."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Ledger"
+    },
+    {
+      "@type": "Organization",
+      "name": "Revoke.cash"
+    },
+    {
+      "@type": "Organization",
+      "name": "Sushi"
+    },
+    {
+      "@type": "Organization",
+      "name": "Blockaid"
+    },
+    {
+      "@type": "Organization",
+      "name": "WalletConnect"
+    },
+    {
+      "@type": "Organization",
+      "name": "Tether"
+    },
+    {
+      "@type": "Organization",
+      "name": "npm"
+    },
+    {
+      "@type": "Organization",
+      "name": "jsDelivr"
+    },
+    {
+      "@type": "Organization",
+      "name": "Sonatype"
+    },
+    {
+      "@type": "Organization",
+      "name": "Checkmarx"
+    },
+    {
+      "@type": "Thing",
+      "name": "Angel Drainer"
+    },
+    {
+      "@type": "Thing",
+      "name": "@ledgerhq/connect-kit"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Ledger Connect Kit 2023",
+      "item": "https://csoh.org/breaches/ledger-connect-kit.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Ledger Connect Kit 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Ledger Connect Kit 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="ledger-connect-kit">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green"><a class="glossary-link" href="../glossary.html#term-npm">npm</a> / <a class="glossary-link" href="../glossary.html#term-cdn">CDN</a></span>
+    </div>
+    <h2 class="inc-title">Ledger Connect Kit - Former Employee Phished &rarr; npm Access Never Removed &rarr; Three Malicious Versions Published &rarr; CDN Loader Hands Them to Sites That Updated Nothing &rarr; About $600,000 Taken From Visitors</h2>
+    <p class="inc-summary">Ledger makes hardware wallets, small devices that hold the keys to cryptocurrency. It also publishes Connect Kit, a JavaScript library that lets a website talk to those devices. On December 14, 2023 an attacker phished a former Ledger employee whose <a class="glossary-link" href="../glossary.html#term-npm">npm</a> account could still publish Connect Kit, and pushed three malicious versions of it. Most sites that used the kit did not ship a copy. They used a small loader that fetched the newest 1.x version from a <a class="glossary-link" href="../glossary.html#term-cdn">content delivery network</a> in each visitor's browser. So sites served a <a class="glossary-link" href="../glossary.html#term-crypto-drainer">wallet drainer</a> without updating or deploying anything.</p>
+    <p class="inc-summary"><strong>Ledger's devices and its Ledger Live app were not the part that was compromised.</strong> Ledger says the exploit "did not and does not affect the integrity of Ledger hardware or Ledger Live", and Revoke.cash, one of the sites that was hit, says the same. The tampered part was a library that other companies' websites loaded. Visitors were exposed whether or not they owned a Ledger.</p>
+    <p class="inc-summary"><strong>How the attacker got in is known only from Ledger.</strong> Its incident report of December 20, 2023 says what was stolen and why it still worked. It does not say what the phishing message looked like, how it arrived, or how long the person had been gone. Steps 01 and 02 mark those gaps. What happened after the packages were published can be checked against the package code and the accounts of Blockaid, Sonatype, Checkmarx and Revoke.cash.</p>
+    <p class="inc-summary"><strong>The $600,000 figure is Ledger's, and it is approximate.</strong> Ledger gave it in a post on X on December 20, 2023, as reported by Cointelegraph and Decrypt. The incident report published the same day has no dollar figure. Revoke.cash puts the total at roughly $610,000 across seven blockchains. Higher and lower numbers were printed on the first day.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Roughly $600,000</strong> in assets taken from visitors, by Ledger's count</div>
+      <div class="inc-stat"><strong>3 malicious versions</strong> published between 09:49 and 11:37 CET on December 14, 2023</div>
+      <div class="inc-stat"><strong>Less than two hours</strong> of active draining, by Ledger's estimate, while the file was reachable for about five</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not named. The code was Angel Drainer, a drainer rented out for a share of the proceeds</div>
+    </div>
+    <a class="pm-link" href="https://www.ledger.com/blog/security-incident-report" target="_blank" rel="noopener">📄 Ledger: Security Incident Report ↗</a>
+    <a class="pm-link" href="https://blockaid.io/blog/attack-report-ledger-connect-kit" target="_blank" rel="noopener">📄 Blockaid: Attack Report, Ledger Connect Kit ↗</a>
+    <a class="pm-link" href="https://revoke.cash/blog/2023/ledger-connect-kit-hack-retrospective" target="_blank" rel="noopener">📄 Revoke.cash: retrospective from an affected site ↗</a>
+  </div>
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">🎣 <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Former Employee Is Phished</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On the morning of December 14, 2023 an attacker phished someone who no longer worked at Ledger and got into that person's npm account</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1566/" target="_blank" rel="noopener">T1566 - Phishing</a>
+        </div>
+        <p class="step-desc">Ledger's timeline starts with this event and dates it only to the morning. The target was a former employee, and the prize was their account on npm, the public <a class="glossary-link" href="../glossary.html#term-package-registry">package registry</a> that Ledger publishes its JavaScript through. Ledger says the <a class="glossary-link" href="../glossary.html#term-phishing">phishing</a> "did not focus on credentials", which it calls the usual aim of attacks on crypto front ends. This one went after the session token.</p>
+        <p class="step-desc">The lure, the channel it came through, how the attacker picked this person, and when they had left the company are not public. This page therefore uses the general phishing technique and no sub-technique.</p>
+        <p class="step-desc">A person who has left is a hard target for a company to protect. By Ledger's account it had revoked this person's access to its own systems, so its mail filters, device management and security training probably no longer covered them. That last part is this page's reading, and no source describes the device or mailbox involved.</p>
+        <div class="step-code">
+          <span class="hl">Date:</span> December 14, 2023, "morning", in Central European Time (CET)<br>
+          <span class="hl">Target:</span> a former Ledger employee<br>
+          <span class="hl">Reached:</span> that person's account on npmjs.com<br>
+          <span class="hl">Not public:</span> the lure, the channel, and how long the person had been gone<br>
+          <span class="hl">Stop:</span> leave nothing for the phish to reach, by removing publish rights on the day someone leaves<br>
+          <span class="hl">Detect:</span> Ledger could not watch this person's devices. What it could watch was its own package, which is step 03
+        </div>
+        <div class="step-tags"><span class="stag">Former Employee</span><span class="stag">npm Account</span><span class="stag">Lure Not Public</span><span class="stag">T1566</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: A Token That Skipped the Second Factor</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used a token tied to the account, which npm accepted without a second factor, and the account still had the right to publish</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 - Steal Application Access Token</a>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 - Use Alternate Authentication Material: Application Access Token</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+        </div>
+        <p class="step-desc">Two separate failures meet here. The first is the right to publish. Ledger says the person's access to GitHub, single sign-on services and internal tools had been properly revoked, and that "the former employees' access to NPMJS was not properly revoked". Access to Ledger's own infrastructure ends automatically when someone leaves. Some outside services, npm among them, were handled by hand from an offboarding checklist, and in this case the npm line was missed.</p>
+        <p class="step-desc">The second is the token. Ledger says it had enforced <a class="glossary-link" href="../glossary.html#term-mfa">two-factor authentication</a> on the account. Its report uses two names for what got past it: a "session token" in the timeline and the findings, and an "<a class="glossary-link" href="../glossary.html#term-api-key">API key</a>" in the root cause section. Those are different things, and the report does not reconcile them. Revoke.cash explains it as an API key used for publishing, a kind of credential that npm accepts with no second-factor prompt. Either way the result was the same: the second factor guarded the sign-in page, and the token did not have to go through it.</p>
+        <p class="step-desc">Some early coverage, citing Revoke.cash, says Ledger had no two-factor authentication on the systems it published from. Revoke.cash corrected its account after Ledger's report came out.</p>
+        <p class="step-desc">Compare the <a href="npm-debug-chalk-phishing.html">npm debug / chalk</a> hijack of 2025. That maintainer was still active, and the attacker relayed a live one-time code. Here the account belonged to someone who had no reason to be publishing at all.</p>
+        <div class="step-code">
+          <span class="hl">Used:</span> a token tied to the former employee's npm account. Ledger calls it both a "session token" and an "API key"<br>
+          <span class="hl">Second factor:</span> enforced on the account, per Ledger, and bypassed by the token<br>
+          <span class="hl">Why it worked:</span> npm access sat outside single sign-on, so closing the company account did not close it<br>
+          <span class="hl">Not public:</span> the token's type and age, and whether anyone at Ledger saw it used<br>
+          <span class="hl">Stop:</span> remove the account from the package and its organization at offboarding, and allow no publishing by personal token<br>
+          <span class="hl">Detect:</span> compare the accounts that can publish each package with the current staff list, on a schedule
+        </div>
+        <div class="step-tags"><span class="stag">Offboarding Gap</span><span class="stag">Outside SSO</span><span class="stag">2FA Bypassed</span><span class="stag">T1528</span><span class="stag">T1550.001</span><span class="stag">T1078</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">📦 <a class="glossary-link" href="../glossary.html#term-supply-chain">Supply Chain</a>: Three Versions in Under Two Hours</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker published Connect Kit 1.1.5, 1.1.6 and 1.1.7 straight to npm, with nothing in Ledger's source repository to match them</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 - Supply Chain Compromise: Compromise Software Supply Chain</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/" target="_blank" rel="noopener">T1027 - Obfuscated Files or Information</a>
+        </div>
+        <p class="step-desc">Ledger gives the publish times as 09:49, 10:44 and 11:37 CET. The package had not had a release since August 17, 2023, according to the version record kept by Google's deps.dev. Ledger says the attacker never had access to its infrastructure or its code repository, and Checkmarx found "no changes and no tags or releases" in Ledger's git history for the three versions. A review of the source code would have shown nothing wrong.</p>
+        <p class="step-desc">The versions were not identical. Sonatype says 1.1.5 and 1.1.6 held no drainer themselves and downloaded a second npm package, <code>2e6d5f64604be31</code>, that did, and that 1.1.7 carried the drainer inside. BleepingComputer splits them differently: it reports <a class="glossary-link" href="../glossary.html#term-obfuscation">obfuscated</a> malicious code in 1.1.6 and 1.1.7, and relays a report by the security firm SlowMist that 1.1.5 may have been a test. Whether the first two versions took money from anyone is not public. npm later removed the second package.</p>
+        <p class="step-desc">One account was enough to do this. Ledger's chief executive wrote that no one person can deploy code at the company without review by others, and that this holds for "99% of our internal systems". npm was not one of those systems. Ledger says npm offered no way to require a second approver, or a signature check, for automatic publishing.</p>
+        <p class="step-desc">The drainer was a rented product. Ledger and Blockaid both identify it as Angel Drainer, and both describe the takings being split on the blockchain, 85% to the attacker and 15% to the drainer's operators. Blockaid ties the attack to what it calls the Angel Drainer group, from wallet addresses, code and command servers it had seen before. No source read for this page names the customer who carried out this attack.</p>
+        <div class="step-code">
+          <span class="hl">Package:</span> <code>@ledgerhq/connect-kit</code><br>
+          <span class="hl">Published:</span> 1.1.5 at 09:49, 1.1.6 at 10:44, 1.1.7 at 11:37 CET, per Ledger<br>
+          <span class="hl">Last clean version before them:</span> 1.1.4, August 17, 2023<br>
+          <span class="hl">Payload:</span> Angel Drainer, in 1.1.7 directly and through a second package in 1.1.5 and 1.1.6, per Sonatype<br>
+          <span class="hl">Ledger's repository:</span> not entered, per Ledger. No matching commits or tags, per Checkmarx<br>
+          <span class="hl">Stop:</span> let only the build pipeline publish, and give no person's account that right<br>
+          <span class="hl">Detect:</span> alert on any registry release with no matching git tag and pipeline run. Here that was three releases in a morning after almost four months of none
+        </div>
+        <div class="step-tags"><span class="stag">connect-kit</span><span class="stag">No Git Tag</span><span class="stag">Angel Drainer</span><span class="stag">T1195.002</span><span class="stag">T1105</span><span class="stag">T1027</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🌐 Execution: The Loader Fetches Whatever Is Newest</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A loader built into other companies' sites asked a CDN for the newest 1.x version each time it ran, so the malicious code ran in visitors' browsers with no update by the site</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/007/" target="_blank" rel="noopener">T1059.007 - JavaScript</a>
+        </div>
+        <p class="step-desc">This is the step that turned one npm account into many websites. Ledger says most sites used Connect Kit through a second package, <code>@ledgerhq/connect-kit-loader</code>. The loader's job is to add a <a class="glossary-link" href="../glossary.html#term-third-party-script">third-party script</a> to the page while it is open. In loader 1.1.2, the newest at the time, the address is fixed in the code: <code>https://cdn.jsdelivr.net/npm/@ledgerhq/connect-kit@1</code>. The <code>@1</code> asks for the newest version that starts with 1. The script tag carries no integrity hash, so the browser had nothing to compare the file with.</p>
+        <p class="step-desc">jsDelivr is a public CDN that serves files out of npm packages. It did what it was asked to do and passed on what npm held. On the day, Sushi's technology chief said Ledger's CDN account had been compromised. Ledger's report describes only the npm account. The report also calls the CDN "NPMJS", while the code names jsDelivr.</p>
+        <p class="step-desc">The design was deliberate. The loader's README says it exists so Ledger can improve the kit without users waiting for sites to update and rebuild. That convenience also meant a site owner had no say in which version ran. Revoke.cash had pinned its npm packages to fixed versions and was hit anyway. Its <a class="glossary-link" href="../glossary.html#term-lockfile">lockfile</a> could pin the loader. Nothing in it covered the file the loader would go and fetch. Revoke.cash had not chosen the loader directly either. It came in through Wagmi, a common library for connecting wallets.</p>
+        <p class="step-desc">Blockaid's alerts first fired at 11:43 CET, six minutes after version 1.1.7 was published, on a scan of the social app hey.xyz. CDNs keep copies of files for a time, so different visitors may have received the new code at different moments. No source says how fast it spread.</p>
+        <p class="step-desc">The estimate of reach is Blockaid's: "upwards of 100 frontends". Sonatype counted more than 20,454 GitHub repositories that depended on the loader, which measures who could have been exposed and not who was. One site has confirmed it outright: Revoke.cash says it "was one of the websites that was impacted". The exchange Sushi told anyone with its page open not to trust an unexpected "Connect Wallet" pop-up, in a post that Checkmarx reproduces, and it took its site offline, according to a story carried by Yahoo Finance. Blockaid names sushi.com as affected, along with hey.xyz and the portfolio tracker Zapper. Others, including Lido, switched their front ends off as a precaution and should not be counted as compromised.</p>
+        <p class="step-desc"><a href="polyfill-io.html">Polyfill.io</a> is the closest match for this step: sites loaded a remote script with no hash, and the code changed underneath them. There the domain itself was sold to a new owner. Here the domain and the CDN were honest, and the supplier's publishing account was hijacked.</p>
+        <div class="step-code">
+          <span class="hl">Loader 1.1.2 asks for:</span> <code>connect-kit@1</code> from cdn.jsdelivr.net, the newest 1.x, with no hash<br>
+          <span class="hl">Loader 1.1.8, released the next day, asks for:</span> <code>connect-kit@1.1.8</code>, an exact version, still with no hash<br>
+          <span class="hl">Runs in:</span> the visitor's browser, as part of the site's own page<br>
+          <span class="hl">Exposed:</span> visitors with any wallet, not only Ledger's, per Blockaid<br>
+          <span class="hl">Revoke.cash's window:</span> between 11:00 and 13:00 UTC, 12:00 to 14:00 CET, by its own account<br>
+          <span class="hl">Why it worked:</span> a floating version, and no hash for the browser to check<br>
+          <span class="hl">Stop:</span> bundle the library with the site, or load one exact version with a <a class="glossary-link" href="../glossary.html#term-cryptographic-hash">hash</a> the browser checks<br>
+          <span class="hl">Detect:</span> fetch every script your pages load on a schedule, and alert when a file changes without a release of yours
+        </div>
+        <div class="step-tags"><span class="stag">jsDelivr</span><span class="stag">Floating Version</span><span class="stag">No Integrity Hash</span><span class="stag">Lockfile Blind Spot</span><span class="stag">T1059.007</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">✍️ Deception: Asking Visitors to Sign</div>
+    <div class="kc-step step-r">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Visitors saw a fake prompt to connect their wallet, and were then asked to sign requests that handed over their assets</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1204/" target="_blank" rel="noopener">T1204 - User Execution</a>
+        </div>
+        <p class="step-desc">Code in a web page cannot simply empty a wallet. The owner has to approve each action, in a browser wallet or on a device. So the drainer asked. Sonatype describes a fake pop-up inviting the visitor to connect a wallet. Once connected, the visitor was sent requests to sign. Each appeared on a real site the visitor had chosen to use, at its real address.</p>
+        <p class="step-desc">Ledger says the request depended on the asset. For tokens and NFTs, the drainer asked for an approval or a permit, which lets another address move them. For a blockchain's own coin, it asked for a fake "claim" or a plain transfer. The requests went through a WalletConnect project the attacker had set up. WalletConnect is a service that links wallets to websites.</p>
+        <p class="step-desc">Ledger attributes the losses to <a class="glossary-link" href="../glossary.html#term-blind-signing">blind signing</a>, which means approving a request that the wallet cannot show in readable form. A Ledger device that was working correctly could still be used to approve one of these.</p>
+        <p class="step-desc">Not everyone who visited lost money. Revoke.cash says that, on its own site, people whose wallet was already connected from an earlier visit were not affected, and that the script failed for many others.</p>
+        <p class="step-desc">The same last step appears in <a href="bybit-safe-wallet.html">Bybit / Safe{Wallet}</a>, where signers in February 2025 blind-signed a transaction that the web page had disguised. That code acted on two wallets only. This drainer took from any visitor who signed.</p>
+        <div class="step-code">
+          <span class="hl">First prompt:</span> a fake "connect wallet" window, per Sonatype<br>
+          <span class="hl">Tokens and NFTs:</span> approval and permit messages, per Ledger<br>
+          <span class="hl">A chain's own coin:</span> a fake "claim" transaction, or a plain transfer, per Ledger<br>
+          <span class="hl">Why it worked:</span> a trusted site made the request, and the signer could not read what it would do<br>
+          <span class="hl">Stop:</span> reject a connection prompt you did not ask for, and any request the wallet cannot explain<br>
+          <span class="hl">Detect:</span> wallets that check what a transaction would do before it is signed. Blockaid says its own checks blocked these requests for the wallets that used them
+        </div>
+        <div class="step-tags"><span class="stag">Fake Connect Prompt</span><span class="stag">Token Approvals</span><span class="stag">Blind Signing</span><span class="stag">T1204</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💰 Impact: Roughly $600,000 Taken</div>
+    <div class="kc-step step-o">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Assets worth roughly $600,000 were taken from visitors, and a small part was frozen the same day</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 - Financial Theft</a>
+        </div>
+        <p class="step-desc">The people who lost money were visitors to other companies' sites. Cointelegraph reports Ledger's post of December 20 as saying the firm knew of roughly $600,000 in assets "impacted or stolen". Revoke.cash, which tracks the addresses involved, says roughly $610,000. Figures from the first two days run from $150,000 to more than $700,000 and were partial or unexplained, so this page does not use them.</p>
+        <p class="step-desc">Ledger says Tether, which issues the USDT stablecoin, froze the attacker's USDT at 14:55 CET. Revoke.cash puts the frozen amount at about $27,000.</p>
+        <p class="step-desc">Ledger's report gives no count of the people who lost money, and speaks only of "a low volume of users". No arrest, charge or named suspect was found in the sources read for this page. Ledger said in December 2023 that it was filing a complaint and working with law enforcement.</p>
+        <div class="step-code">
+          <span class="hl">Ledger's figure:</span> roughly $600,000, from a post on X reported by Cointelegraph and Decrypt<br>
+          <span class="hl">Revoke.cash's figure:</span> roughly $610,000 across seven blockchains<br>
+          <span class="hl">Split:</span> 85% to the attacker and 15% to Angel Drainer, per Ledger and Blockaid<br>
+          <span class="hl">Frozen:</span> about $27,000 in USDT, per Revoke.cash<br>
+          <span class="hl">Active draining:</span> less than two hours, by Ledger's estimate<br>
+          <span class="hl">Not public:</span> the number of victims, and who the attacker was
+        </div>
+        <div class="step-tags"><span class="stag">Roughly $600,000</span><span class="stag">85/15 Split</span><span class="stag">USDT Frozen</span><span class="stag">T1657</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🛠 Detection and Response: A Fix in Minutes, a Cache That Took Longer</div>
+    <div class="kc-step step-b">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Outsiders raised the alarm, Ledger published a clean version within 40 minutes of hearing, and old copies stayed on the CDN for a while after that</div>
+        </div>
+        <p class="step-desc">Ledger credits others with the discovery, and names Blockaid. The two companies' clocks do not agree. Ledger says it "was made aware" at 13:45 CET. Blockaid says it posted its first public warning at 13:28 CET, and only after it had told Ledger and heard back. No source read for this page explains the 17 minutes.</p>
+        <p class="step-desc">Clean version 1.1.8 went out at 14:18 CET. Both companies' times and the deps.dev record agree on that. The same loader that had spread the malicious code now spread the fix, again with no work by most sites. A site that had bundled a bad version had to replace it itself. WalletConnect shut down the attacker's project. But CDNs hold copies, and Ledger says the malicious file stayed reachable until those caches refreshed, about five hours from start to finish. It told people to wait 24 hours before using Connect Kit again.</p>
+        <p class="step-desc">Sites protected their own visitors by going dark. A CoinMarketCap story carried by Yahoo Finance says SushiSwap and Revoke.cash both took their front ends offline. Revoke.cash put its site behind a login screen, removed the library, and was back after about an hour. It then told anyone who had approved one of the attacker's addresses to revoke that approval, which is the service it runs. An approval that is left in place can still be used.</p>
+        <p class="step-desc">On December 15 Ledger released a loader that asks for one exact version. The report does not mention it. The change is visible by comparing the code of loader 1.1.2 with 1.1.8. Ledger also made the npm accounts of the Connect Kit developers read-only, changed its publishing secrets, and said it would connect npm publishing to its build pipeline, add every outside tool to its offboarding checks, and commission an outside audit in early 2024. No published result of that audit was found.</p>
+        <p class="step-desc">Ledger promised to repay victims by the end of February 2024, and later held claims open until May 31, 2024. Revoke.cash says eligible victims were reimbursed. No published total was found. It also said it would stop allowing blind signing on its devices by June 2024. In 2024 it started what it calls the Clear Signing Initiative, which aims to show each request in plain language. Its help pages, read on January 1, 2027, still explain how to stay safe when a request for a blind signature appears.</p>
+        <div class="step-code">
+          <span class="hl">11:43 CET:</span> Blockaid's alerts fire, per Blockaid<br>
+          <span class="hl">13:28 CET:</span> Blockaid's first public post, made after Ledger had confirmed, per Blockaid<br>
+          <span class="hl">13:45 CET:</span> Ledger "made aware", per Ledger<br>
+          <span class="hl">14:18 CET:</span> clean version 1.1.8 published<br>
+          <span class="hl">14:55 CET:</span> Tether freezes the attacker's USDT, per Ledger<br>
+          <span class="hl">December 15:</span> loader 1.1.8 asks for an exact version<br>
+          <span class="hl">Identifiers:</span> GHSA-g9hp-hq3h-h6hx and MAL-2023-8697. No CVE was assigned
+        </div>
+        <div class="step-tags"><span class="stag">Found by Outsiders</span><span class="stag">1.1.8</span><span class="stag">CDN Cache</span><span class="stag">Claims Program</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Put package registries on the offboarding list, and check the result.</strong> Closing someone's <a class="glossary-link" href="../glossary.html#term-sso">single sign-on</a> account does not touch an npm, PyPI or Docker Hub account they made themselves. Ledger had a checklist and one line was missed, so do not rely on the checklist alone. On npm, <code>npm access list collaborators &lt;package&gt;</code> prints who can read or write a package. Run it for each package on a schedule, compare it with the staff list, and remove anyone who has left. <a href="event-stream-npm.html">event-stream</a> shows the other way publish rights end up in the wrong hands: its maintainer gave them to a stranger who asked.</div>
+        <div class="def-item"><strong>Publish from the build pipeline, and let no personal token do it.</strong> Ledger said it would connect npm publishing to its pipeline. On npm as documented on January 1, 2027, two settings do most of this. <a class="glossary-link" href="../glossary.html#term-trusted-publishing">Trusted publishing</a> lets one named workflow publish with short-lived credentials. The package setting "Require two-factor authentication and disallow tokens", which npm marks as recommended, refuses tokens even where they are allowed to skip the second factor. This describes npm today and not what Ledger could have switched on in 2023.</div>
+        <div class="def-item"><strong>Load one exact version, with a hash, or ship the file yourself.</strong> A URL ending <code>@1</code> or <code>@latest</code> lets whoever can publish the package change your site. Revoke.cash's advice is to avoid libraries delivered this way and bundle them with your own code. If a script has to come from a CDN, give the exact version and the full path of a file the package itself contains, then add an <code>integrity</code> hash and <code>crossorigin="anonymous"</code>. The browser then refuses a file that does not match (Subresource Integrity). The version and the hash go together, because a hash cannot match a file that is meant to change. jsDelivr says not to use a hash on an address with a version range, or on one with no file path, because it minifies those files itself and the result can differ. Ledger's fixed loader names an exact version, but no file path and no hash, by this page's reading of its code.</div>
+        <div class="def-item"><strong>Look for code your dependencies fetch while running.</strong> A lockfile lists what was installed. It says nothing about a script that one of those packages adds to the page later. Open your site with the browser's network panel, list every script from another host, and trace each one to the package that asked for it. A <a class="glossary-link" href="../glossary.html#term-csp">Content Security Policy</a> that lists allowed hosts makes such a script visible, because it is blocked until you allow it. It would not have kept version 1.1.7 out. A site using the loader had to trust the address Ledger's package came from, and the malicious version came from that same address. Allow the one path you need and not all of <code>cdn.jsdelivr.net</code>, which serves packages from all over npm.</div>
+        <div class="def-item"><strong>Watch your own packages from the outside.</strong> Checkmarx's point is that each npm release should match a git tag, and these three did not. Compare the registry with your repository every few minutes, and page someone when a version appears that no pipeline run produced. By the published times, the first malicious version was live for almost four hours before Ledger says it knew.</div>
+        <div class="def-item"><strong>If a library you serve is hijacked, take the page down first, then clear the caches.</strong> Revoke.cash and Sushi both went offline while they worked out what had happened. Ship the exact clean version, then deal with the copies. Ledger's report shows the malicious file outliving the fix for that reason. jsDelivr's documentation, as read on January 1, 2027, says addresses with a floating version are cached for seven days. A publisher can purge them, but has to ask jsDelivr for that access by email, so ask before you need it. Purging does not touch addresses that name the bad version exactly, and jsDelivr keeps serving a version after npm has removed it. Report the malicious versions to jsDelivr as well. One more point for anyone cleaning up: the OSV advisory for this package carries standard wording that says to treat a computer that installed it as fully compromised. The published analyses read for this page describe code that ran in visitors' browsers.</div>
+        <div class="def-item"><strong>Treat a signing request as the last check, and read it.</strong> The site in front of you can be genuine and still be running someone else's code. Decline a prompt to connect that you did not start. Decline any request that your wallet shows only as raw data. Ledger's advice that day was to "always Clear Sign", and to use a separate wallet for anything that still had to be signed blind.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.ledger.com/blog/security-incident-report" target="_blank" rel="noopener">Ledger: Security Incident Report (December 20, 2023)</a>
+        <a class="src-link" href="https://www.ledger.com/blog/a-letter-from-ledger-chairman-ceo-pascal-gauthier-regarding-ledger-connect-kit-exploit" target="_blank" rel="noopener">Ledger: letter from the chairman and chief executive on the Connect Kit exploit (December 14, 2023)</a>
+        <a class="src-link" href="https://blockaid.io/blog/attack-report-ledger-connect-kit" target="_blank" rel="noopener">Blockaid: Attack Report: Ledger Connect Kit (December 14, 2023, updated November 2, 2026)</a>
+        <a class="src-link" href="https://revoke.cash/blog/2023/ledger-connect-kit-hack-retrospective" target="_blank" rel="noopener">Revoke.cash: Ledger Connect Kit Hack: Retrospective (December 15, 2023, later corrected)</a>
+        <a class="src-link" href="https://revoke.cash/exploits/ledger-connect-kit" target="_blank" rel="noopener">Revoke.cash: exploit page with the total and the addresses to check (undated)</a>
+        <a class="src-link" href="https://www.sonatype.com/blog/decrypting-the-ledger-connect-kit-compromise-a-deep-dive-into-the-crypto-drainer-attack" target="_blank" rel="noopener">Sonatype: Decrypting the Ledger connect-kit Compromise (December 14, 2023)</a>
+        <a class="src-link" href="https://checkmarx.com/blog/npm-account-takeover-results-in-crypto-supply-chain-attack/" target="_blank" rel="noopener">Checkmarx: NPM Account Takeover Results in Crypto Supply Chain Attack (December 15, 2023)</a>
+        <a class="src-link" href="https://cdn.jsdelivr.net/npm/@ledgerhq/connect-kit-loader@1.1.2/dist/esm/index.js" target="_blank" rel="noopener">Ledger: code of connect-kit-loader 1.1.2, which asks for version 1 (August 10, 2023)</a>
+        <a class="src-link" href="https://unpkg.com/@ledgerhq/connect-kit-loader@1.1.2/README.md" target="_blank" rel="noopener">Ledger: README of connect-kit-loader 1.1.2</a>
+        <a class="src-link" href="https://cdn.jsdelivr.net/npm/@ledgerhq/connect-kit-loader@1.1.8/dist/esm/index.js" target="_blank" rel="noopener">Ledger: code of connect-kit-loader 1.1.8, which asks for version 1.1.8</a>
+        <a class="src-link" href="https://cdn.jsdelivr.net/npm/@ledgerhq/connect-kit-loader@1.1.8/CHANGELOG.md" target="_blank" rel="noopener">Ledger: changelog of connect-kit-loader, with release dates</a>
+        <a class="src-link" href="https://api.deps.dev/v3/systems/npm/packages/%40ledgerhq%2Fconnect-kit" target="_blank" rel="noopener">Google deps.dev: publish times of connect-kit versions still on npm (JSON)</a>
+        <a class="src-link" href="https://osv.dev/vulnerability/MAL-2023-8697" target="_blank" rel="noopener">OSV: MAL-2023-8697, Malicious code in @ledgerhq/connect-kit (December 14, 2023)</a>
+        <a class="src-link" href="https://security.snyk.io/vuln/SNYK-JS-LEDGERHQCONNECTKIT-6127404" target="_blank" rel="noopener">Snyk: advisory for @ledgerhq/connect-kit, which records no CVE</a>
+        <a class="src-link" href="https://support.ledger.com/article/15580506579101-zd" target="_blank" rel="noopener">Ledger Support: Ledger Connect Kit exploit: How to register your claim (updated May 13, 2026)</a>
+        <a class="src-link" href="https://www.tradingview.com/news/cointelegraph:5610ed462094b:0-ledger-crypto-wallet-vows-to-reimburse-users-after-connect-kit-exploit/" target="_blank" rel="noopener">Press: Cointelegraph, carried by TradingView: Ledger vows to reimburse users, with the $600,000 figure (December 20, 2023)</a>
+        <a class="src-link" href="https://decrypt.co/210393/ledger-to-disable-blind-signing-on-dapps-by-june-2024" target="_blank" rel="noopener">Press: Decrypt: Ledger to Disable Blind Signing on Dapps by June 2024 (December 20, 2023)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/ledger-dapp-supply-chain-attack-steals-600k-from-crypto-wallets/" target="_blank" rel="noopener">Press: BleepingComputer: Ledger dApp supply chain attack steals $600K from crypto wallets (December 14, 2023)</a>
+        <a class="src-link" href="https://finance.yahoo.com/news/dapps-compromised-ledger-connector-hack-135531513.html" target="_blank" rel="noopener">Press: CoinMarketCap, carried by Yahoo Finance: Dapps Compromised After Ledger Connector Hack (December 14, 2023)</a>
+        <a class="src-link" href="https://cointelegraph.com/news/decentralized-applications-pause-ledger-connect-as-exploit-fix-deployed" target="_blank" rel="noopener">Press: Cointelegraph: decentralized applications pause Ledger Connect as a fix is deployed (December 14, 2023)</a>
+        <a class="src-link" href="https://www.theblock.co/news/regulation/2023-12-14-ledger-connectkit-library-security-flaw-dapps-compromised-267614" target="_blank" rel="noopener">Press: The Block: same-day report with the claim about a CDN account (December 14, 2023)</a>
+        <a class="src-link" href="https://thehackernews.com/2023/12/crypto-hardware-wallet-ledgers-supply.html" target="_blank" rel="noopener">Press: The Hacker News: coverage with npm's removal of the second package (December 15, 2023)</a>
+        <a class="src-link" href="https://www.ledger.com/academy/enable-blind-signing-why-when-and-how-to-stay-safe" target="_blank" rel="noopener">Ledger Academy: Enable Blind Signing: Why, When and How to Stay Safe (read January 1, 2027)</a>
+        <a class="src-link" href="https://www.ledger.com/blog-the-evolution-of-clear-signing" target="_blank" rel="noopener">Ledger: The Evolution of Clear Signing (2026)</a>
+        <a class="src-link" href="https://docs.npmjs.com/trusted-publishers" target="_blank" rel="noopener">npm documentation: Trusted publishing for npm packages (read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification" target="_blank" rel="noopener">npm documentation: Requiring 2FA for package publishing and settings modification (read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.npmjs.com/cli/v12/commands/npm-access" target="_blank" rel="noopener">npm documentation: the npm access command (read January 1, 2027)</a>
+        <a class="src-link" href="https://github.com/jsdelivr/jsdelivr" target="_blank" rel="noopener">jsDelivr: README, with version ranges, cache times and purging (read January 1, 2027)</a>
+        <a class="src-link" href="https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Subresource_Integrity" target="_blank" rel="noopener">MDN: Subresource Integrity (read January 1, 2027)</a>
+        <a class="src-link" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy" target="_blank" rel="noopener">MDN: Content-Security-Policy header (read January 1, 2027)</a>
+        <a class="src-link" href="https://www.jsdelivr.com/using-sri-with-dynamic-files" target="_blank" rel="noopener">jsDelivr: Using SRI with dynamic files (read January 1, 2027)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1566/" target="_blank" rel="noopener">MITRE T1566</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">MITRE T1528</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">MITRE T1550.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">MITRE T1195.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">MITRE T1657</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../software-supply-chain.html">Software supply chain</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../iam.html">IAM, MFA &amp; cloud identity</a>
+    <a class="src-link" href="../ci-cd.html">CI/CD security</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="../breach-timeline.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="../breach-timeline.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
