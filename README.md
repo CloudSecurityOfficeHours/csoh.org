@@ -263,9 +263,9 @@ Our recommended learning sequence:
 ## 📄 Website Pages
 
 ### 🏠 Homepage ([`index.html`](https://csoh.org/))
-Three front doors and the next session:
+Four front doors and the next session:
 - Compact hero with the community pitch (no category card grid)
-- Three doors: new to the field (`learning-path.html`), already doing the job (`topics.html`), here for Friday (`sessions.html`)
+- Four doors: new to the field (`learning-path.html`), already doing the job (`topics.html`), building your own product (`cloud-security-for-solo-builders.html`), here for Friday (`sessions.html`)
 - Next-session strip stamped by `tools/sync_next_session.py`
 - Organization / WebSite JSON-LD for SERP visibility
 
@@ -755,7 +755,7 @@ Edit `threat-research.html` directly. Each link is a standard `.resource-card` i
 csoh.org/
 │
 │  ── Entry points ──
-├── index.html                  # Homepage: three front doors + next session
+├── index.html                  # Homepage: four front doors + next session
 ├── search.html                 # Site-wide MiniSearch full-text search
 ├── 403.html                    # Custom 403 (Forbidden) error page
 ├── 404.html                    # Custom 404 (Not Found) error page
@@ -1306,9 +1306,9 @@ The scripts are idempotent and safe to re-run. [tools/CROSSLINK_GLOSSARY_README.
 
 ### Customizing the Homepage
 
-The homepage opens with three doors and the next-session strip. There is no resource-category grid. Edit `index.html`:
+The homepage opens with four doors and the next-session strip. There is no resource-category grid. Edit `index.html`:
 - Hero copy (`.hero--home`): the heading, the one-line lede, and one button that goes to the mailing list sign-up, where the Zoom link is sent
-- The three `#doors` cards (learning path / topics / sessions)
+- The four `#doors` cards (learning path / topics / solo builder path / sessions)
 - The next-session strip (`.next-session`) and its buttons. The stamped date is owned by `tools/sync_next_session.py`, so do not hand-edit it
 - The stat strip. Its resource and deck counts sit in count markers owned by `tools/sync_counts.py`; the attendance and community figures are typed by hand
 - The community, testimonials and about sections below it
