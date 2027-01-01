@@ -1720,4 +1720,4 @@ This project uses three licenses, set out in [LICENSE](LICENSE):
 
 Linked resources and news articles belong to their owners and are linked with attribution. For commercial licensing, republication or permission to create derivatives, contact the site owner through [about-shawn-nunley.html](https://csoh.org/about-shawn-nunley.html).
 
-Copyright © 2023-2026 Cloud Security Office Hours / Shawn Nunley
+Copyright © 2023-2027 Cloud Security Office Hours / Shawn Nunley
