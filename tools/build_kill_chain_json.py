@@ -72,6 +72,10 @@ HINT = "run python3 tools/build_kill_chain_json.py"
 SAMPLE_PAGE = "breach-kill-chain-data.html"
 SAMPLE = ("capital-one", 4)
 SAMPLE_RE = re.compile(r"(<!-- kill-chain-sample:start -->).*?(<!-- kill-chain-sample:end -->)", re.S)
+# The same page has a table of fields under each of these headings: the
+# file's own fields, then the fields of the definition named.
+FIELD_TABLES = (("The file", None), ("Each chain", "chain"), ("Each step", "step"))
+FIELD_ROW_RE = re.compile(r'<tr><td class="compact-table__key"><code>([^<]+)</code></td><td>[^<]*</td><td>(.*?)</td></tr>', re.S)
 
 CARD_LINK_RE = re.compile(r"^breaches/(?:beginner/)?([a-z0-9-]+)\.html$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -152,7 +156,7 @@ def _chain(root: Path, card: dict, facet: facets.Chain, names: dict[str, str]) -
         "stats": parsed["stats"],
         "steps": [{**step,
                    "techniques": [{"id": t, "name": names[t], "url": _technique_url(t)} for t in step["techniques"]],
-                   "campaigns": [{"id": c, "url": f"https://attack.mitre.org/campaigns/{c}/"} for c in step["campaigns"]]}
+                   "campaigns": [{**c, "url": f"https://attack.mitre.org/campaigns/{c['id']}/"} for c in step["campaigns"]]}
                   for step in parsed["steps"]],
         "defenses": parsed["defenses"],
         "notes": parsed["notes"],
@@ -236,6 +240,45 @@ def _page(root: Path, doc: dict, sample: tuple[str, int]) -> tuple[str, str]:
     return on_disk, stamp_sample(on_disk, sample_block(doc, sample))
 
 
+def _parts(schema: dict, field: dict) -> list[str]:
+    """The names of the fields inside an object field, or inside each object
+    of a list field. None for a field that has a table of its own."""
+    inner = field.get("items", field)
+    name = inner.get("$ref", "").rsplit("/", 1)[-1]
+    if name:
+        inner = {} if name in {define for _, define in FIELD_TABLES} else schema["$defs"][name]
+    return list(inner.get("properties", {}))
+
+
+def table_findings(page_html: str, schema: dict) -> list[str]:
+    """Where the field tables on the data page and the schema disagree: a
+    field with no row, a row for no field, rows in another order, or a row
+    that does not name every part of its field."""
+    findings: list[str] = []
+    for heading, define in FIELD_TABLES:
+        fields = (schema["$defs"][define] if define else schema)["properties"]
+        table = re.search(rf"<h3>{re.escape(heading)}</h3>.*?<table\b.*?</table>", page_html, re.S)
+        if table is None:
+            findings.append(f"{SAMPLE_PAGE}: no table of fields under the heading '{heading}'")
+            continue
+        rows = FIELD_ROW_RE.findall(table.group(0))
+        listed = [key for key, _ in rows]
+        for key in fields:
+            if key not in listed:
+                findings.append(f"{SAMPLE_PAGE}: the '{heading}' table has no row for `{key}`, which {SCHEMA} defines")
+        for key in listed:
+            if key not in fields:
+                findings.append(f"{SAMPLE_PAGE}: the '{heading}' table has a row for `{key}`, which {SCHEMA} does not define")
+        if sorted(listed) == sorted(fields) and listed != list(fields):
+            findings.append(f"{SAMPLE_PAGE}: the rows of the '{heading}' table are not in the order {SCHEMA} gives the fields")
+        for key, cell in rows:
+            unnamed = [part for part in _parts(schema, fields.get(key, {})) if f"<code>{part}</code>" not in cell]
+            if unnamed:
+                findings.append(f"{SAMPLE_PAGE}: the row for `{key}` in the '{heading}' table does not name "
+                                + ", ".join(f"`{part}`" for part in unnamed))
+    return findings
+
+
 def _difference(on_disk: str, doc: dict) -> str:
     """Where the file on disk first departs from the document, in words."""
     try:
@@ -265,14 +308,16 @@ def _difference(on_disk: str, doc: dict) -> str:
 def check(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS,
           sample: tuple[str, int] = SAMPLE) -> list[str]:
     """Why the committed output cannot stand: the pages do not build, the
-    result breaks the schema, the file is not what the pages produce, or the
-    sample step on the data page is not the one in the file. Empty when
-    everything is current."""
+    result breaks the schema, the file is not what the pages produce, the
+    sample step on the data page is not the one in the file, or that page's
+    field tables do not list what the schema defines. Empty when everything
+    is current."""
     try:
         doc = build(root, chains)
     except Problem as exc:
         return str(exc).splitlines()
-    errors = json_schema_lite.validate(doc, json.loads((REPO / SCHEMA).read_text("utf-8")))
+    schema = json.loads((REPO / SCHEMA).read_text("utf-8"))
+    errors = json_schema_lite.validate(doc, schema)
     if errors:
         return [f"what the pages produce breaks {SCHEMA}: {error}" for error in errors[:20]] + (
             [f"and {len(errors) - 20} more"] if len(errors) > 20 else [])
@@ -287,6 +332,7 @@ def check(root: Path = REPO, chains: dict[str, facets.Chain] = facets.CHAINS,
         if before != after:
             problems.append(f"{SAMPLE_PAGE}: the sample step between its kill-chain-sample markers is not "
                             f"the one in {OUTPUT}. {HINT}")
+        problems += table_findings(before, schema)
     except Problem as exc:
         problems.append(str(exc))
     return problems
@@ -329,11 +375,80 @@ PAGE_FIXTURE = """<!DOCTYPE html><html><body><main id="main-content">
 """
 FIXTURE_SAMPLE = ("example", 1)
 
+# A small schema and the three tables a page must hold for it, for the
+# planted cases of table_findings().
+TINY_SCHEMA = {
+    "properties": {"count": {"type": "integer"},
+                   "license": {"type": "object", "properties": {"name": {}, "url": {}}},
+                   "chains": {"type": "array", "items": {"$ref": "#/$defs/chain"}}},
+    "$defs": {"chain": {"properties": {"slug": {"type": "string"},
+                                       "sources": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+                                       "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}}}},
+              "step": {"properties": {"number": {"type": "integer"},
+                                      "details": {"type": "array", "items": {"properties": {"label": {}, "value": {}}}}}},
+              "link": {"properties": {"title": {}, "url": {}}}},
+}
+TINY_TABLES = """<h3>The file</h3>
+<div class="table-scroll">
+<table class="compact-table">
+<tbody>
+<tr><td class="compact-table__key"><code>count</code></td><td>integer</td><td>How many.</td></tr>
+<tr><td class="compact-table__key"><code>license</code></td><td>object</td><td>A <code>name</code> and a <code>url</code>.</td></tr>
+<tr><td class="compact-table__key"><code>chains</code></td><td>list</td><td>Every chain.</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Each chain</h3>
+<table class="compact-table">
+<tbody>
+<tr><td class="compact-table__key"><code>slug</code></td><td>string</td><td>Its name.</td></tr>
+<tr><td class="compact-table__key"><code>sources</code></td><td>list of objects</td><td>Each a <code>title</code> and a <code>url</code>.</td></tr>
+<tr><td class="compact-table__key"><code>steps</code></td><td>list of objects</td><td>The next table covers one step.</td></tr>
+</tbody>
+</table>
+<h3>Each step</h3>
+<table class="compact-table">
+<tbody>
+<tr><td class="compact-table__key"><code>number</code></td><td>integer</td><td>From 1.</td></tr>
+<tr><td class="compact-table__key"><code>details</code></td><td>list of objects</td><td>Each a <code>label</code> and a <code>value</code>.</td></tr>
+</tbody>
+</table>
+"""
+# (what is wrong, text to find in TINY_TABLES, its replacement, words the finding must hold)
+TABLE_PLANTS = [
+    ("a field with no row",
+     '<tr><td class="compact-table__key"><code>slug</code></td><td>string</td><td>Its name.</td></tr>\n', "", "slug"),
+    ("a row for a field the schema does not define",
+     "<code>number</code></td>", "<code>ordinal</code></td>", "ordinal"),
+    ("a part of a field the row does not name", "Each a <code>label</code> and a <code>value</code>.", "Each a <code>label</code>.", "value"),
+    ("a part named in a linked definition that the row does not name",
+     "Each a <code>title</code> and a <code>url</code>.", "Each a <code>title</code>.", "url"),
+    ("a table that is missing", "<h3>Each step</h3>", "<h3>One step</h3>", "Each step"),
+    ("rows out of the schema's order",
+     '<tr><td class="compact-table__key"><code>count</code></td><td>integer</td><td>How many.</td></tr>\n'
+     '<tr><td class="compact-table__key"><code>license</code></td><td>object</td><td>A <code>name</code> and a <code>url</code>.</td></tr>\n',
+     '<tr><td class="compact-table__key"><code>license</code></td><td>object</td><td>A <code>name</code> and a <code>url</code>.</td></tr>\n'
+     '<tr><td class="compact-table__key"><code>count</code></td><td>integer</td><td>How many.</td></tr>\n', "order"),
+]
+
 FIXTURE_CHAINS = {
     "example": facets.Chain(("aws",), "people", "A former employee", "named in the indictment"),
     "other-chain": facets.Chain(("packages", "cicd"), "none"),
 }
 FIXTURE_NAMES = {"T1595": "Active Scanning", "T1552.005": "Unsecured Credentials: Cloud Instance Metadata API"}
+
+
+def _fixture_page() -> str:
+    """PAGE_FIXTURE with a field table for each part of the real schema."""
+    schema = json.loads((REPO / SCHEMA).read_text("utf-8"))
+    tables = ""
+    for heading, define in FIELD_TABLES:
+        fields = (schema["$defs"][define] if define else schema)["properties"]
+        rows = "".join(f'<tr><td class="compact-table__key"><code>{key}</code></td><td>x</td><td>'
+                       + " ".join(f"<code>{part}</code>" for part in _parts(schema, prop)) + "</td></tr>\n"
+                       for key, prop in fields.items())
+        tables += f'<h3>{heading}</h3>\n<table class="compact-table">\n<tbody>\n{rows}</tbody>\n</table>\n'
+    return PAGE_FIXTURE.replace("<p>After.</p>\n", "<p>After.</p>\n" + tables)
 
 
 def _site(tmp: Path) -> Path:
@@ -344,10 +459,10 @@ def _site(tmp: Path) -> Path:
     (tmp / "tools").mkdir()
     (tmp / TIMELINE).write_text(TIMELINE_FIXTURE, "utf-8")
     (tmp / "breaches" / "example.html").write_text(page.FIXTURE, "utf-8")
-    (tmp / "breaches" / "other-chain.html").write_text(page.FIXTURE.replace(" data-breach-deck", ""), "utf-8")
+    (tmp / "breaches" / "other-chain.html").write_text(page.FIXTURE_NO_DECK, "utf-8")
     (tmp / "breaches" / "beginner" / "example.html").write_text(BEGINNER_FIXTURE, "utf-8")
     (tmp / NAMES).write_text(json.dumps(FIXTURE_NAMES), "utf-8")
-    (tmp / SAMPLE_PAGE).write_text(PAGE_FIXTURE, "utf-8")
+    (tmp / SAMPLE_PAGE).write_text(_fixture_page(), "utf-8")
     return tmp
 
 
@@ -379,6 +494,25 @@ def self_test() -> int:
            chain_schema["platforms"]["items"]["properties"]["id"]["enum"], list(facets.PLATFORMS))
     expect("the schema's actor groups are the facet table's",
            chain_schema["actor"]["properties"]["group"]["enum"], list(facets.ACTOR_GROUPS))
+    # `platforms` and `actor` come from tools/kill_chain_facets.py, which a
+    # person keeps for the kill chain index. The schema must say so, and must
+    # not say they are read from the chain's page.
+    for what, described in (("platforms", chain_schema["platforms"]["description"]),
+                            ("actor", chain_schema["actor"]["description"]),
+                            ("actor.name", chain_schema["actor"]["properties"]["name"]["description"])):
+        if "kill chain index" not in described or re.search(r"\bpage (says|gives)\b", described):
+            failures.append(f"the schema's description of `{what}` must say it comes from the kill chain index, "
+                            f"not from the page: {described!r}")
+    for what in ("platforms", "actor"):
+        if f"`{what}`" not in chain_schema["url"]["description"]:
+            failures.append(f"the schema's description of `url` must name `{what}` among the fields not read from the page")
+
+    expect("the small tables match the small schema", table_findings(TINY_TABLES, TINY_SCHEMA), [])
+    for what, find, replace, must_say in TABLE_PLANTS:
+        assert find in TINY_TABLES, f"self-test plant for '{what}' found nothing to change"
+        found = table_findings(TINY_TABLES.replace(find, replace), TINY_SCHEMA)
+        if not any(must_say in finding and SAMPLE_PAGE in finding for finding in found):
+            failures.append(f"table_findings, {what}: want a finding that names the page and '{must_say}', got {found}")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = _site(Path(tmp))
@@ -419,8 +553,14 @@ def self_test() -> int:
                 {"id": "T1595", "name": "Active Scanning", "url": "https://attack.mitre.org/techniques/T1595/"},
                 {"id": "T1552.005", "name": "Unsecured Credentials: Cloud Instance Metadata API",
                  "url": "https://attack.mitre.org/techniques/T1552/005/"}])
-            expect("a campaign carries its address", second["steps"][2]["campaigns"],
-                   [{"id": "C0057", "url": "https://attack.mitre.org/campaigns/C0057/"}])
+            expect("a campaign carries its name and address", second["steps"][2]["campaigns"],
+                   [{"id": "C0057", "name": "3CX Supply Chain Attack", "url": "https://attack.mitre.org/campaigns/C0057/"}])
+            expect("a headline figure carries its whole line and its two parts", second["stats"][2],
+                   {"text": "Threat actor: A former employee", "lead": "Threat actor", "rest": "A former employee"})
+            expect("a note with no heading of its own", second["notes"][0]["title"], None)
+            expect("two sources at one address are both kept",
+                   [s["title"] for s in second["sources"] if s["url"] == "https://example.com/krebs"],
+                   ["KrebsOnSecurity", "Figure 1 in the same post"])
             expect("the page's own fields pass through", [second[k] for k in ("title", "period", "published", "url")],
                    [page.EXPECTED["title"], page.EXPECTED["period"], page.EXPECTED["published"],
                     "https://csoh.org/breaches/example.html"])
@@ -481,13 +621,18 @@ def self_test() -> int:
             stale_page = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
             if not (len(stale_page) == 1 and SAMPLE_PAGE in stale_page[0]):
                 failures.append(f"check with a current file and an old sample on the page: want one finding naming the page, got {stale_page}")
-            (root / SAMPLE_PAGE).write_text(stamped, "utf-8")
+            stamped_site = stamp_sample(_fixture_page(), block) if block else ""
+            (root / SAMPLE_PAGE).write_text(stamped_site, "utf-8")
             expect("check on a current file and page", check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE), [])
+            (root / SAMPLE_PAGE).write_text(stamped_site.replace("<code>lead</code>", "<code>value</code>"), "utf-8")
+            untold = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
+            if not (len(untold) == 1 and "stats" in untold[0] and "lead" in untold[0]):
+                failures.append(f"check with a field table that leaves out a part of `stats`: want one finding naming both, got {untold}")
             (root / SAMPLE_PAGE).unlink()
             gone = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
             if not (len(gone) == 1 and SAMPLE_PAGE in gone[0]):
                 failures.append(f"check with no data page: want one finding naming it, got {gone}")
-            (root / SAMPLE_PAGE).write_text(stamped, "utf-8")
+            (root / SAMPLE_PAGE).write_text(stamped_site, "utf-8")
             example = root / "breaches" / "example.html"
             example.write_text(example.read_text("utf-8").replace("She built a tool.", "She built a scanner."), "utf-8")
             stale = check(root, FIXTURE_CHAINS, FIXTURE_SAMPLE)
@@ -520,7 +665,7 @@ def self_test() -> int:
         for failure in failures:
             print(f"  - {failure}")
         return 1
-    print("build_kill_chain_json.py self-test OK (a two-chain site, its data page, 11 refusals)")
+    print(f"build_kill_chain_json.py self-test OK (a two-chain site, its data page, 11 refusals, {len(TABLE_PLANTS)} table plants)")
     return 0
 
 

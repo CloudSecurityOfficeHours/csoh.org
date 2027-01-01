@@ -1114,8 +1114,8 @@ Every script is stdlib-first, idempotent, and only writes when content actually 
 | `sync_attack_maps.py` | Copies the attack map from each beginner kill chain onto its technical page, above the "Find on this page" field | docstring |
 | `sync_kill_chain_index.py` | Writes the lists on `breach-kill-chain-index.html` (kill chains by platform, actor, topic and ATT&CK technique) and the "Kill chains on this topic" block on the topic pages | docstring |
 | `kill_chain_facets.py` | The hand-written tables behind that index: what each breach ran on, who was behind it, and which labs and how-tos go with which topic page. Add a line here with every new kill chain, lab or how-to | docstring |
-| `build_kill_chain_json.py` | Writes `kill-chains.json`, every kill chain as data for download, from the breach pages, the timeline cards and `kill_chain_facets.py`; holds it to `kill-chains.schema.json`; and writes the sample step on `breach-kill-chain-data.html`. Run it after any edit to a breach page, a timeline card or the facet tables | docstring |
-| `kill_chain_page.py` | Reads one technical kill chain page into a dictionary: title, steps, techniques, defenses, sources, deck links. `build_kill_chain_json.py` is its only caller | docstring |
+| `build_kill_chain_json.py` | Writes `kill-chains.json`, every kill chain as data for download, from the breach pages, the timeline cards and `kill_chain_facets.py`; holds it to `kill-chains.schema.json`; and writes the sample step on `breach-kill-chain-data.html`. `--check` also compares that page's field tables with the schema. Run it after any edit to a breach page, a timeline card or the facet tables | docstring |
+| `kill_chain_page.py` | Reads one technical kill chain page into a dictionary: title, steps, techniques, defenses, sources, deck links. Refuses a page that holds text in a place it does not read, so nothing a reader sees can be left out of the data unnoticed. `build_kill_chain_json.py` is its only caller | docstring |
 | `json_schema_lite.py` | Checks a JSON document against a JSON Schema using the standard library, and refuses a schema that uses a keyword it does not check. Holds `kill-chains.json` to its schema in CI, where nothing is installed | docstring |
 | `sync_whats_new.py` | Writes the list on `whats-new.html`, the short list on the home page and the feed `whats-new.xml` from each page's publication date | docstring |
 | `sync_news_archive.py` | Copies cloud headlines from `news.html` into `news-archive.html`, by month, and drops the ones older than its limit | docstring |
@@ -1635,7 +1635,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->371<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->372<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)

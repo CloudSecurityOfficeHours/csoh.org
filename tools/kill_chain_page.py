@@ -14,6 +14,12 @@ whitespace collapsed; paragraphs are joined with a blank line. A part the
 page must have and does not raises PageError, which names the page, so a
 missing part is reported and never written out as an empty value.
 
+Text in a place this module does not read raises PageError too: a paragraph
+with no class inside a step, a note between two steps, a second source box.
+Without that, an edit could change what a reader of the page sees and leave
+the data as it was, and the check that compares the two would still pass.
+The parts of a page that are not the chain are named in FURNITURE.
+
     python3 tools/kill_chain_page.py --self-test  # planted controls
     python3 tools/kill_chain_page.py --all        # parse every page, print totals
 
@@ -42,12 +48,23 @@ MAIN_RE = re.compile(r"<main\b.*?</main>", re.DOTALL)
 JSONLD_RE = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.DOTALL)
 TECHNIQUE_RE = re.compile(r"^https://attack\.mitre\.org/techniques/(T\d{4})(?:/(\d{3}))?/?$")
 CAMPAIGN_RE = re.compile(r"^https://attack\.mitre\.org/campaigns/(C\d{4})/?$")
+# A campaign tag reads "Campaign C0057 - 3CX Supply Chain Attack".
+CAMPAIGN_TEXT_RE = re.compile(r"^(?:Campaign\s+)?(C\d{4})\s+-\s+(\S.*)$")
 # A phase label, a source title and a box heading open with an emoji and a
 # space. The text starts at the first letter, digit or opening bracket.
 LEADING_SYMBOLS_RE = re.compile(r"^[^\w(\[]+")
 TRAILING_ARROW_RE = re.compile(r"\s*[\u2197\u2192]\s*$")
 DEFENSES_HEADING = "How to Defend"
 SOURCES_HEADING = "Primary Sources"
+# Parts of a page that are not the chain: the link to the other reading
+# level, the attack map (a copy of the beginner page's), the find field, the
+# links to the neighbouring chains and the invitation to contribute.
+FURNITURE = ("reading-level", "plain-section", "page-finder", "incident-pager", "contribute-cta")
+# A note in the page header with no heading of its own. It is read as a note.
+HEADER_NOTES = ("mitnick-note",)
+# The information sign such a note opens with. Unicode classes it as a letter,
+# so LEADING_SYMBOLS_RE does not remove it.
+NOTE_MARK_RE = re.compile(r"^[\u2139\ufe0f\s]+")
 
 
 class PageError(Exception):
@@ -153,6 +170,34 @@ def _heading(text: str) -> str:
     return TRAILING_ARROW_RE.sub("", LEADING_SYMBOLS_RE.sub("", text)).strip()
 
 
+def _has(*classes: str):
+    return lambda node: any(node.has(cls) for cls in classes)
+
+
+def _unread(node: Node, read):
+    """Each run of text under `node` that sits outside every element `read`
+    accepts."""
+    for child in node.children:
+        if isinstance(child, str):
+            if child.strip():
+                yield " ".join(child.split())
+        elif not read(child):
+            yield from _unread(child, read)
+
+
+def _refuse_unread(slug: str, where: str, node: Node, read) -> None:
+    stray = next(_unread(node, read), None)
+    if stray is not None:
+        raise PageError(slug, f"text {where} that this tool does not read: {stray[:70]!r}. "
+                              "Move it into a part the tool reads, or teach tools/kill_chain_page.py the new part")
+
+
+def _one(slug: str, nodes: list[Node], what: str) -> Node:
+    if len(nodes) != 1:
+        raise PageError(slug, f"{len(nodes)} {what} where there must be one")
+    return nodes[0]
+
+
 def _links(node: Node, cls: str, page_url: str) -> list[dict]:
     return [{"title": a.text(), "url": urljoin(page_url, a.attrs.get("href") or "")}
             for a in node.all(cls) if a.tag == "a"]
@@ -183,20 +228,32 @@ def _step(step: Node, phase: str | None, slug: str) -> dict:
     if phase is None:
         raise PageError(slug, f"step {number} comes before any .phase-lbl, so it has no phase")
     techniques: list[str] = []
-    campaigns: list[str] = []
+    campaigns: list[dict] = []
     for tag in step.all("mt"):
         href = tag.attrs.get("href") or ""
         technique, campaign = TECHNIQUE_RE.match(href), CAMPAIGN_RE.match(href)
         if technique:
-            found, into = technique.group(1) + (f".{technique.group(2)}" if technique.group(2) else ""), techniques
+            found = technique.group(1) + (f".{technique.group(2)}" if technique.group(2) else "")
+            if not tag.text().startswith(f"{found} - "):
+                raise PageError(slug, f"step {number} has a tag that links to {found} and reads {tag.text()!r}; "
+                                      f"its text must open '{found} - '")
+            if found not in techniques:
+                techniques.append(found)
         elif campaign:
-            found, into = campaign.group(1), campaigns
+            named = CAMPAIGN_TEXT_RE.match(tag.text())
+            if not named or named.group(1) != campaign.group(1):
+                raise PageError(slug, f"step {number} has a campaign tag whose text is not "
+                                      f"'Campaign {campaign.group(1)} - Name': {tag.text()!r}")
+            if campaign.group(1) not in [c["id"] for c in campaigns]:
+                campaigns.append({"id": campaign.group(1), "name": named.group(2).strip()})
         else:
             raise PageError(slug, f"step {number} has an ATT&CK tag that links to neither a technique nor a campaign: {href!r}")
-        if found not in into:
-            into.append(found)
+    codes = step.all("step-code")
+    if len(codes) > 1:
+        raise PageError(slug, f"step {number} has {len(codes)} .step-code boxes; this tool reads one")
+    _refuse_unread(slug, f"in step {number}", step, _has("step-num", "step-title", "mt", "step-desc", "step-code", "stag"))
     details = []
-    code = step.first("step-code")
+    code = codes[0] if codes else None
     line: list[Node | str] = []
     for child in [*(code.children if code else []), Node("br", {})]:
         if not (isinstance(child, Node) and child.tag == "br"):
@@ -264,7 +321,7 @@ def parse_page(html: str, slug: str) -> dict:
         lead, rest = split_lead(stat, "strong")
         if lead is None:
             raise PageError(slug, f"an .inc-stat with no leading <strong>: {stat.text()!r}")
-        stats.append({"value": rest, "label": lead[:-1].rstrip()} if lead.endswith(":") else {"value": lead, "label": rest})
+        stats.append({"text": stat.text(), "lead": re.sub(r"\s*:$", "", lead), "rest": re.sub(r"^:\s*", "", rest)})
 
     steps, phase = [], None
     for node in root.walk():
@@ -275,7 +332,9 @@ def parse_page(html: str, slug: str) -> dict:
     if not steps:
         raise PageError(slug, "no steps (.kc-step)")
 
-    defenses, notes, defended = [], [], False
+    defenses, defended = [], False
+    notes = [{"title": None, "text": NOTE_MARK_RE.sub("", note.text())}
+             for note in root.walk() if any(note.has(cls) for cls in HEADER_NOTES) and note.text()]
     for box in root.all("def-box"):
         heading = _heading(next((c.text() for c in box.children if isinstance(c, Node) and c.tag == "h3"), ""))
         if DEFENSES_HEADING in heading:
@@ -283,23 +342,33 @@ def parse_page(html: str, slug: str) -> dict:
             for item in box.all("def-item"):
                 lead, rest = split_lead(item, "strong")
                 defenses.append({"title": re.sub(r"[.:]$", "", lead) if lead is not None else None, "text": rest})
+            _refuse_unread(slug, "in the defenses box", box, lambda n: n.tag == "h3" or n.has("def-item"))
         else:
             notes.append({"title": heading, "text": "\n\n".join(p.text() for p in box.walk() if p.tag == "p")})
+            _refuse_unread(slug, f"in the box headed {heading!r}", box, lambda n: n.tag in ("h3", "p"))
     if not defended:
         raise PageError(slug, f"no box headed '{DEFENSES_HEADING} ...'")
 
-    boxes = [box for box in root.all("src-box") if not box.has("defense-topics-box")]
-    source_box = next((box for box in boxes
-                       if any(isinstance(c, Node) and c.tag == "h4" and c.text() == SOURCES_HEADING for c in box.children)), None)
-    if source_box is None:
+    source_boxes = []
+    for box in root.all("src-box"):
+        heading = next((c.text() for c in box.children if isinstance(c, Node) and c.tag == "h4"), "")
+        if heading == SOURCES_HEADING and not box.has("defense-topics-box"):
+            source_boxes.append(box)
+        elif not box.has("defense-topics-box"):
+            raise PageError(slug, f"a source box headed {heading!r}; this tool reads '{SOURCES_HEADING}' and the defense topics box")
+        _refuse_unread(slug, f"in the box headed {heading!r}", box, lambda n: n.tag == "h4" or n.has("src-link"))
+    if not source_boxes:
         raise PageError(slug, f"no box headed '{SOURCES_HEADING}'")
-    sources: list[dict] = []
-    for link in _links(source_box, "src-link", page_url) + [
-            {"title": _heading(link["title"]), "url": link["url"]} for link in _links(root, "pm-link", page_url)]:
-        if link["url"] not in {s["url"] for s in sources}:
-            sources.append(link)
+    # Every link in the box is kept, two to one address included. A link in
+    # the header is added only when the box does not already hold its address.
+    sources = _links(_one(slug, source_boxes, f"boxes headed '{SOURCES_HEADING}'"), "src-link", page_url)
+    listed = {source["url"] for source in sources}
+    for link in _links(root, "pm-link", page_url):
+        if link["url"] not in listed:
+            listed.add(link["url"])
+            sources.append({"title": _heading(link["title"]), "url": link["url"]})
 
-    return {
+    chain = {
         "title": need(root.first("inc-title"), ".inc-title heading").text(),
         "period": need(meta.first("inc-year"), ".inc-year in .inc-meta").text(),
         "severity": need(meta.first("sev-badge"), ".sev-badge in .inc-meta").text(),
@@ -314,6 +383,18 @@ def parse_page(html: str, slug: str) -> dict:
         "topics": _links(need(root.first("defense-topics-box"), "Related defense topics box"), "src-link", page_url),
         "deck": _deck(root, "data-breach-deck", page_url, slug),
     }
+
+    # Last, so that a missing part is reported as missing and not as stray text.
+    header = _one(slug, root.all("inc-header"), ".inc-header blocks")
+    _refuse_unread(slug, "in the header line (.inc-meta)", meta, _has("inc-year", "sev-badge", "prov-tag"))
+    _refuse_unread(slug, "in the page header", header,
+                   lambda n: _has("inc-meta", "inc-title", "inc-summary", "inc-stat", "pm-link", "reading-level", *HEADER_NOTES)(n)
+                   or "data-breach-deck" in n.attrs)
+    _refuse_unread(slug, "between the chain's steps", _one(slug, root.all("kill-chain"), ".kill-chain blocks"),
+                   _has("phase-lbl", "kc-step", "def-box", "src-box"))
+    _refuse_unread(slug, "outside the page's header and chain", root,
+                   _has("inc-header", "kill-chain", "phase-lbl", "kc-step", "def-box", "src-box", *FURNITURE))
+    return chain
 
 
 # --- self-test --------------------------------------------------------------
@@ -339,11 +420,20 @@ FIXTURE = """<!DOCTYPE html><html><head>
     <div class="inc-stat"><strong>106M</strong> people affected</div>
     <div class="inc-stat"><strong>117 days</strong> <a class="glossary-link" href="../glossary.html#term-dwell-time">dwell time</a></div>
     <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> A former employee</div>
+    <div class="inc-stat"><strong>CVSS 9.8</strong>: remote, no sign-in</div>
+    <div class="inc-stat"><strong>Not disclosed</strong></div>
   </div>
+  <nav class="reading-level" aria-label="Reading level"><span class="reading-level-label">Reading level</span>
+    <span class="reading-level-opts"><a class="reading-level-opt" href="beginner/example.html">Beginner</a></span>
+    <span class="reading-level-hint">New here? The beginner version explains every term.</span></nav>
   <a class="pm-link" href="https://example.com/krebs" target="_blank" rel="noopener">&#128196; Krebs post-mortem &#8599;</a>
   <a class="pm-link" href="https://example.com/only-in-header" target="_blank" rel="noopener">&#128196; Vendor response &#8599;</a>
   <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/DECKID/export/pdf">slides only</a> or <a href="/slides/breaches/example-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/DECKID/copy">make your own editable copy</a>. Licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>.</p>
+  <div class="mitnick-note">
+    &#8505;&#65039; The site's founder was the administrator in this chain. Read the <a href="../kevin-mitnick.html">tribute</a>.
+  </div>
 </div>
+<div class="page-finder"><label class="visually-hidden" for="find">Find on this page</label><p class="page-finder-status">&uarr;</p></div>
 <section class="plain-section"><svg viewBox="0 0 10 10"><text class="pl-t">Attacker</text><path d="M0 0"/></svg></section>
 <div class="kill-chain">
   <div class="phase-lbl ph-recon">&#128269; <a class="glossary-link" href="../glossary.html#term-reconnaissance">Reconnaissance</a></div>
@@ -407,6 +497,7 @@ FIXTURE = """<!DOCTYPE html><html><head>
     <h4>Primary Sources</h4>
     <div class="src-links">
       <a class="src-link" href="https://example.com/krebs" target="_blank" rel="noopener">KrebsOnSecurity</a>
+      <a class="src-link" href="https://example.com/krebs" target="_blank" rel="noopener">Figure 1 in the same post</a>
       <a class="src-link" href="http://example.org/old" target="_blank" rel="noopener">An old report (PDF)</a>
       <a class="src-link" href="other-chain.html">A sibling chain</a>
     </div>
@@ -419,9 +510,14 @@ FIXTURE = """<!DOCTYPE html><html><head>
     <a class="src-link" href="../data-security.html">Cloud data security</a>
   </div>
 </div>
+<nav class="incident-pager" aria-label="More kill chains"><a href="other-chain.html">Next: Other chain</a></nav>
+<div class="contribute-cta"><h3>Know a breach?</h3><p>Send it in.</p></div>
 </div>
 </main></body></html>
 """
+
+# The same page before its deck is published: no deck paragraph at all.
+FIXTURE_NO_DECK = re.sub(r'  <p class="u-mt-075" data-breach-deck>.*?</p>\n', "", FIXTURE, flags=re.DOTALL)
 
 EXPECTED = {
     "title": "Example Co - SSRF \u2192 IAM Role \u2192 S3 Data Exfiltration",
@@ -430,9 +526,11 @@ EXPECTED = {
     "providers": ["AWS", "npm"],
     "summary": "An engineer exploited a WAF via request forgery.\n\nA jury convicted her in June 2022.",
     "stats": [
-        {"value": "106M", "label": "people affected"},
-        {"value": "117 days", "label": "dwell time"},
-        {"value": "A former employee", "label": "Threat actor"},
+        {"text": "106M people affected", "lead": "106M", "rest": "people affected"},
+        {"text": "117 days dwell time", "lead": "117 days", "rest": "dwell time"},
+        {"text": "Threat actor: A former employee", "lead": "Threat actor", "rest": "A former employee"},
+        {"text": "CVSS 9.8: remote, no sign-in", "lead": "CVSS 9.8", "rest": "remote, no sign-in"},
+        {"text": "Not disclosed", "lead": "Not disclosed", "rest": ""},
     ],
     "published": "2026-04-30",
     "steps": [
@@ -467,7 +565,7 @@ EXPECTED = {
             "title": "Part of a tracked campaign",
             "description": "One paragraph.",
             "techniques": [],
-            "campaigns": ["C0057"],
+            "campaigns": [{"id": "C0057", "name": "3CX Supply Chain Attack"}],
             "details": [{"label": "Result", "value": "Data copied out"}],
             "tags": ["S3"],
         },
@@ -477,10 +575,12 @@ EXPECTED = {
         {"title": None, "text": "An item with no bold lead."},
     ],
     "notes": [
+        {"title": None, "text": "The site's founder was the administrator in this chain. Read the tribute."},
         {"title": "A related tool, seen elsewhere", "text": "First paragraph of the note.\n\nSecond paragraph."},
     ],
     "sources": [
         {"title": "KrebsOnSecurity", "url": "https://example.com/krebs"},
+        {"title": "Figure 1 in the same post", "url": "https://example.com/krebs"},
         {"title": "An old report (PDF)", "url": "http://example.org/old"},
         {"title": "A sibling chain", "url": "https://csoh.org/breaches/other-chain.html"},
         {"title": "Vendor response", "url": "https://example.com/only-in-header"},
@@ -510,6 +610,43 @@ REFUSALS = [
     ("a deck paragraph missing a link",
      '<a href="/slides/breaches/example-slides-with-notes.pdf" download>with speaker notes</a>', "with speaker notes", "deck"),
     ("no steps", '<div class="kc-step', '<div class="other', "no steps"),
+    ("a campaign tag with no name", "Campaign C0057 - 3CX Supply Chain Attack", "Campaign C0057", "campaign"),
+    ("a technique tag whose text names another ID than its link",
+     ">T1552.005 - Cloud Instance Metadata API<", ">T1552.001 - Credentials In Files<", "T1552.005"),
+    # Text in a place this tool does not read. Each must be refused, or an
+    # edit to a page could change what a reader sees and leave the data as it was.
+    ("a second code box in a step",
+     '<div class="step-code"><span class="hl">Result:</span> Data copied out</div>',
+     '<div class="step-code"><span class="hl">Result:</span> Data copied out</div><div class="step-code">A second box</div>',
+     "step-code"),
+    ("a paragraph in a step with no class", '<p class="step-desc">One paragraph.</p>',
+     '<p class="step-desc">One paragraph.</p><p>A stray paragraph.</p>', "A stray paragraph"),
+    ("a list in a step", '<p class="step-desc">One paragraph.</p>',
+     '<p class="step-desc">One paragraph.</p><ul><li>A stray item</li></ul>', "A stray item"),
+    ("a paragraph in the defenses box outside an item", '<div class="def-items">',
+     '<p>A stray defense.</p><div class="def-items">', "A stray defense"),
+    ("a list in a note box", '<p class="step-desc">Second paragraph.</p>',
+     '<p class="step-desc">Second paragraph.</p><ul><li>A stray note item</li></ul>', "A stray note item"),
+    ("a note between steps", '<div class="phase-lbl ph-impact">',
+     '<p class="kc-note">A stray note.</p><div class="phase-lbl ph-impact">', "A stray note"),
+    ("a second source box",
+     '<div class="src-box defense-topics-box">',
+     '<div class="src-box"><h4>Primary Sources</h4><a class="src-link" href="https://example.com/x">X</a></div>'
+     '<div class="src-box defense-topics-box">', "Primary Sources"),
+    ("a source box with a heading this tool does not know",
+     '<div class="src-box defense-topics-box">',
+     '<div class="src-box"><h4>Further reading</h4><a class="src-link" href="https://example.com/x">X</a></div>'
+     '<div class="src-box defense-topics-box">', "Further reading"),
+    ("text in the source box outside a link", '<div class="src-links">\n      <a class="src-link" href="https://example.com/krebs"',
+     '<p>A stray source note.</p><div class="src-links">\n      <a class="src-link" href="https://example.com/krebs"', "A stray source note"),
+    ("a correction note in the header", '<div class="inc-stats">',
+     '<p class="correction">A stray correction.</p><div class="inc-stats">', "A stray correction"),
+    ("text beside the year in the header line", '<span class="inc-year">March-July 2019</span>',
+     '<span class="inc-year">March-July 2019</span> <span>Updated</span>', "Updated"),
+    ("a paragraph outside the header and the chain", '<div class="page-finder">',
+     '<p>A stray page note.</p><div class="page-finder">', "A stray page note"),
+    ("a second header", '<div class="page-finder">',
+     '<div class="inc-header"><p class="inc-summary">Another.</p></div><div class="page-finder">', "inc-header"),
 ]
 
 
@@ -537,7 +674,8 @@ def self_test() -> int:
         else:
             failures.append(f"{what}: accepted")
     try:
-        no_deck = parse_page(FIXTURE.replace(" data-breach-deck", ""), "example")
+        assert FIXTURE_NO_DECK != FIXTURE, "self-test plant for a page with no deck paragraph found nothing to remove"
+        no_deck = parse_page(FIXTURE_NO_DECK, "example")
         if no_deck["deck"] is not None:
             failures.append("a page with no deck paragraph: deck is not None")
     except Exception as exc:  # noqa: BLE001
@@ -576,7 +714,7 @@ def report_all(root: Path = REPO) -> int:
                 ("steps with no description", sum(not s["description"] for s in steps)),
                 ("step tags", sum(len(s["tags"]) for s in steps)),
                 ("figures", len(chain["stats"])),
-                ("figures with an empty side", sum(not (f["value"] and f["label"]) for f in chain["stats"])),
+                ("figures with nothing after the bold part", sum(not f["rest"] for f in chain["stats"])),
                 ("defenses", len(chain["defenses"])),
                 ("defenses with no title", sum(d["title"] is None for d in chain["defenses"])),
                 ("notes", len(chain["notes"])),
