@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="An unpatched Apache Struts flaw let attackers into Equifax's dispute portal in 2017. Unencrypted database passwords on a file share opened 48 more databases.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Equifax 2017, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2017, Equifax, Apache Struts, CVE-2017-5638, patch management, vulnerability scanning, web shell, unencrypted credentials, file share, database service accounts, network segmentation, expired certificate, encrypted traffic inspection, file integrity monitoring, data exfiltration, credit reporting agency, consumer data, asset inventory, People's Liberation Army, indictment">
+    <title>Equifax 2017 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/equifax.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/equifax.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/equifax.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Equifax 2017 Breach Kill Chain">
+    <meta property="og:description" content="From May 13 to July 30, 2017, attackers used an unpatched Apache Struts flaw (CVE-2017-5638) to enter Equifax's US online dispute portal. They installed web shells, found unencrypted database usernames and passwords on a file share, reached 48 databases unrelated to the portal, ran about 9,000 queries and took the results out in small pieces over encrypted web traffic that an expired certificate had left uninspected. Equifax counted 145.5 million US consumers in October 2017 and about 2.4 million more in March 2018. A US indictment announced in February 2020 alleges that four members of China's People's Liberation Army carried out the intrusion. No source read for this page reports an arrest or a trial.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Equifax 2017">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2017">
+    <meta property="article:tag" content="Equifax">
+    <meta property="article:tag" content="Apache Struts">
+    <meta property="article:tag" content="CVE-2017-5638">
+    <meta property="article:tag" content="patch management">
+    <meta property="article:tag" content="web shell">
+    <meta property="article:tag" content="unencrypted credentials">
+    <meta property="article:tag" content="network segmentation">
+    <meta property="article:tag" content="expired certificate">
+    <meta property="article:tag" content="data exfiltration">
+    <meta property="og:url" content="https://csoh.org/breaches/equifax.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/equifax.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Equifax 2017 Breach Kill Chain">
+    <meta name="twitter:description" content="From May 13 to July 30, 2017, attackers used an unpatched Apache Struts flaw (CVE-2017-5638) to enter Equifax's US online dispute portal. They installed web shells, found unencrypted database usernames and passwords on a file share, reached 48 databases unrelated to the portal, ran about 9,000 queries and took the results out in small pieces over encrypted web traffic that an expired certificate had left uninspected. Equifax counted 145.5 million US consumers in October 2017 and about 2.4 million more in March 2018. A US indictment announced in February 2020 alleges that four members of China's People's Liberation Army carried out the intrusion. No source read for this page reports an arrest or a trial.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/equifax.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=d020ead6" as="style"
+        integrity="sha384-e2dcqYvxTTJUCbhHgJGqxhjy2Kd4SBlS7EnzOWYUsu7oNgQKogNvb+i9gP2kNKJs">
+    <link rel="stylesheet" href="/style.css?v=d020ead6"
+        integrity="sha384-e2dcqYvxTTJUCbhHgJGqxhjy2Kd4SBlS7EnzOWYUsu7oNgQKogNvb+i9gP2kNKJs">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Equifax - Unpatched Apache Struts → Web Shells → Unencrypted Credentials on a File Share → 48 Unrelated Databases → Data Out Past an Expired Inspection Certificate",
+  "description": "An unpatched Apache Struts flaw let attackers into Equifax's dispute portal in 2017. Unencrypted database passwords on a file share opened 48 more databases.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/equifax.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Breach of Equifax's US online dispute portal through Apache Struts CVE-2017-5638, May to July 2017",
+    "description": "Apache released a fix for CVE-2017-5638 in Apache Struts on March 7, 2017. Equifax circulated the US-CERT notice internally on March 9 under a policy that required patching within 48 hours, but its US online dispute portal was not patched and a scan on March 15 did not find it. From May 13 to July 30, 2017 attackers used the flaw to enter the portal, installed web shells, found unencrypted usernames and passwords on a file share, reached 48 databases unrelated to the portal, ran about 9,000 queries and removed the results in small compressed pieces over encrypted web traffic. A device meant to inspect that traffic had an expired certificate. Equifax replaced the certificate on July 29, 2017, saw the traffic and took the portal offline on July 30. It told the public on September 7, 2017. Equifax counted 145.5 million US consumers on October 2, 2017 and about 2.4 million more on March 1, 2018, and US government sources give totals from about 145 million to 148 million. On July 22, 2019 Equifax agreed to pay at least $575 million to settle with the FTC, the CFPB and the states. An indictment announced on February 10, 2020 alleges that four members of the 54th Research Institute of China's People's Liberation Army carried out the intrusion. Those charges are allegations."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Equifax"
+    },
+    {
+      "@type": "Organization",
+      "name": "Apache Software Foundation"
+    },
+    {
+      "@type": "Organization",
+      "name": "Mandiant"
+    },
+    {
+      "@type": "Thing",
+      "name": "Apache Struts"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2017-5638"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Equifax 2017",
+      "item": "https://csoh.org/breaches/equifax.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Equifax 2017</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Equifax 2017</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="equifax">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">May to July 2017</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">Apache Struts</span>
+    </div>
+    <h2 class="inc-title">Equifax - Unpatched Apache Struts &rarr; Web Shells &rarr; Unencrypted Credentials on a File Share &rarr; 48 Unrelated Databases &rarr; Data Out Past an Expired Inspection Certificate</h2>
+    <p class="inc-summary">Equifax is a consumer credit reporting agency. From May 13 to July 30, 2017, attackers used a known flaw in Apache Struts (<a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2017-5638) to get into its US online dispute portal, a web application known inside Equifax as ACIS. Apache had released the fix on March 7, 2017, and US-CERT sent a notice on March 8. Equifax sent that notice round internally on March 9, under a policy that required patching within 48 hours. The portal was not patched, and a scan on March 15 did not find it. Once in, the attackers installed web shells, found unencrypted usernames and passwords on a file share, and used them to reach databases that had nothing to do with the portal. They ran about 9,000 queries and took the results out in small compressed pieces over encrypted web traffic. A device that should have inspected that traffic had an expired certificate, so nothing was seen until the certificate was replaced on July 29, 2017. Equifax took the portal offline the next day.</p>
+    <p class="inc-summary"><strong>Equifax counted three times, and the sources still differ.</strong> It said about 143 million US consumers were potentially affected on September 7, 2017, raised that to 145.5 million on October 2, and named about 2.4 million more on March 1, 2018. The Government Accountability Office (GAO) says "at least 145.5 million consumers in the U.S. and nearly 1 million consumers outside of the U.S." The House Oversight report says the number "eventually grew to 148 million". The Federal Trade Commission (FTC) says about 147 million people, and the Justice Department about 145 million American victims. Equifax said the 2.4 million "were not in the previously identified affected population", while the GAO says the overlap had not been determined as of August 2018.</p>
+    <p class="inc-summary"><strong>Outside the US the figures are further apart.</strong> The indictment alleges "nearly a million citizens of the United Kingdom and Canada". The UK's Financial Conduct Authority says about 13.8 million people in the UK. Canada's privacy commissioner records an Equifax estimate of 19,000 there. The Financial Conduct Authority explains part of the UK gap: Equifax's UK arm worked out only in October 2018 that one set of records covered approximately 12.3 million people.</p>
+    <p class="inc-summary"><strong>The only public attribution is an allegation.</strong> On February 10, 2020 the US Justice Department announced a nine-count indictment of four people. It alleges they were members of the 54th Research Institute, a component of China's People's Liberation Army. The department's release says that "The details contained in the charging document are allegations" and that the defendants are presumed innocent. No source read for this page reports an arrest or a trial, and the FBI lists the four as wanted. The FTC's complaint says a forensic consultant found that "multiple attackers were each able to separately exploit" the flaw between May 13 and July 30, 2017, so more than one party may have been inside.</p>
+    <p class="inc-summary"><strong>Most of the detail comes from two documents.</strong> One is the House Oversight majority staff report, which draws on Equifax documents and on a report by Mandiant that is not public. The other is the indictment. Where sources give different numbers, this page gives each one and names its source.</p>
+    <p class="inc-summary"><strong>An earlier break-in may have been someone else.</strong> On March 10, 2017, two days after US-CERT's notice, unidentified individuals scanned Equifax for the flaw and exploited it. Equifax officials told the GAO that the May intrusion was "a separate incident", and Mandiant found no direct evidence that connects the two. The UK's Financial Conduct Authority tells them as one (step 02).</p>
+    <p class="inc-summary"><strong>Equifax settled in 2019.</strong> On July 22, 2019 Equifax agreed to pay "at least $575 million, and potentially up to $700 million" to settle with the FTC, the Consumer Financial Protection Bureau (CFPB) and the states. In October 2023 the UK's Financial Conduct Authority fined Equifax's UK arm £11,164,400.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>145.5 million</strong> US consumers by Equifax's count of October 2, 2017, with about 2.4 million more named on March 1, 2018. US government sources give totals from about 145 million to 148 million</div>
+      <div class="inc-stat"><strong>About 76 days</strong> before discovery, per the GAO and the House report. Canada's privacy commissioner says approximately 77 and the Senate report 78</div>
+      <div class="inc-stat"><strong>About 9,000</strong> queries run on Equifax's databases, per the GAO, the House report and the indictment. The House report says 265 of them returned personal data</div>
+      <div class="inc-stat"><strong>At least $575 million</strong> to settle with the FTC, the CFPB and the states, announced July 22, 2019</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> four members of the 54th Research Institute of China's People's Liberation Army, as alleged in a US indictment announced on February 10, 2020. No source read for this page reports an arrest or a trial</div>
+    </div>
+    <a class="pm-link" href="https://www.gao.gov/assets/gao-18-559.pdf" target="_blank" rel="noopener">📄 GAO: report GAO-18-559 ↗</a>
+    <a class="pm-link" href="https://oversight.house.gov/wp-content/uploads/2018/12/Equifax-Report.pdf" target="_blank" rel="noopener">📄 House Oversight: majority staff report ↗</a>
+    <a class="pm-link" href="https://www.justice.gov/opa/pr/chinese-military-personnel-charged-computer-fraud-economic-espionage-and-wire-fraud-hacking" target="_blank" rel="noopener">📄 Justice Department: charges announced ↗</a>
+    <a class="pm-link" href="https://investor.equifax.com/news-events/press-releases/detail/237/equifax-releases-details-on-cybersecurity-incident" target="_blank" rel="noopener">📄 Equifax: details of the incident ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🌐 Resource Development: Leased Servers, as Alleged</div>
+    <div class="kc-step step-p">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The indictment alleges the intruders worked through about 34 leased servers in nearly 20 countries</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1583/" target="_blank" rel="noopener">T1583 - Acquire Infrastructure</a>
+        </div>
+        <p class="step-desc">Everything in this step comes from the indictment and the Justice Department's release, and none of it has been tested in court. The indictment alleges the conspirators routed their traffic through "approximately thirty-four servers located in nearly twenty countries" to hide where it came from, and that they got the servers outside China from reseller hosting services. The release gives the same count. The indictment also alleges "two China-based IP addresses that connected directly to Equifax's network", and says the majority of the database queries came from those two.</p>
+        <p class="step-desc">The House Oversight report counts something else, the addresses that Equifax saw. It says the attackers used "an estimated 35 different IP addresses" to reach the portal's systems. One number counts machines on the attackers' side and the other counts addresses seen by the victim. They are different measures, and this page does not treat them as one.</p>
+        <p class="step-desc">The indictment does not say whether the leased machines were virtual servers, so this page maps the parent technique and no sub-technique.</p>
+        <div class="step-code">
+          <span class="hl">Servers:</span> approximately 34, in nearly 20 countries (indictment and Justice Department release)<br>
+          <span class="hl">Rented from:</span> reseller hosting services, for the servers outside China (indictment)<br>
+          <span class="hl">Direct connections:</span> two China-based addresses, which sent the majority of the queries (indictment)<br>
+          <span class="hl">Seen at Equifax:</span> an estimated 35 addresses (House report)<br>
+          <span class="hl">Status:</span> alleged. No source read for this page reports a trial<br>
+          <span class="hl">Detect:</span> not at this stage. Nothing reaches the victim until the first request, and Equifax blocked by address only on July 29, 2017, once it could read the traffic (step 11)
+        </div>
+        <div class="step-tags"><span class="stag">Leased Servers</span><span class="stag">Reseller Hosting</span><span class="stag">Alleged</span><span class="stag">T1583</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🔍 <a class="glossary-link" href="../glossary.html#term-reconnaissance">Reconnaissance</a>: A Scan Two Days After US-CERT's Notice</div>
+    <div class="kc-step step-b">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On March 10, 2017 unidentified individuals scanned Equifax for the Struts flaw and ran the whoami command. Equifax told the GAO that the May intrusion was a separate incident</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">T1595.002 - Active Scanning: Vulnerability Scanning</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">T1033 - System Owner/User Discovery</a>
+        </div>
+        <p class="step-desc">The GAO, reporting what Equifax told it, says that on March 10, 2017 "unidentified individuals" scanned the company's systems to see whether they were open to the flaw that US-CERT "had publicly identified just 2 days earlier". The House Oversight report says Mandiant found that the flaw was first exploited at Equifax that day, and that the attackers ran the <code>whoami</code> command, which prints the name of the account a command runs as. The UK's Financial Conduct Authority also describes intruders scanning Equifax's systems that day. The GAO says they gained access to the portal and "confirmed that they could run commands", and adds: "No data was taken at this time."</p>
+        <p class="step-desc">Whether these people had anything to do with the attackers of May is not established. Equifax officials told the GAO that the May intrusion was "a separate incident". The House report says Mandiant found no "direct evidence the March 10 actions were connected to the activity that began on May 13". The UK's Financial Conduct Authority tells them as one incident and says "The activities leading up to the Incident began on 10 March 2017". The indictment does not mention March 10. Who ran the scan is not known.</p>
+        <p class="step-desc">The step is on this page because of what it shows about timing. Apache published the fix on March 7. Three days later someone outside Equifax had found the flaw unpatched there and run a command through it. Equifax's own scan, five days after that, did not find it (step 03).</p>
+        <p class="step-desc">Equifax did act that week. On March 14 it added a detection rule for attempts to exploit Struts. A rule can only match traffic that the sensor can read, and step 08 covers why the portal's traffic could not be read.</p>
+        <div class="step-code">
+          <span class="hl">Date:</span> March 10, 2017, two days after US-CERT's notice (GAO)<br>
+          <span class="hl">Command run:</span> <code>whoami</code> (House report, citing Mandiant)<br>
+          <span class="hl">Data taken:</span> none, per the GAO<br>
+          <span class="hl">Who:</span> not identified. Equifax and Mandiant did not connect them to the May intrusion, and the Financial Conduct Authority tells both as one incident<br>
+          <span class="hl">Why it worked:</span> Equifax still ran a vulnerable version of Struts three days after the fix was published<br>
+          <span class="hl">Detect:</span> exploit attempts against public web applications in the days after a fix is announced. Equifax added its rule for Struts exploit attempts on March 14
+        </div>
+        <div class="step-tags"><span class="stag">Vulnerability Scanning</span><span class="stag">whoami</span><span class="stag">Separate Incident per Equifax</span><span class="stag">T1595.002</span><span class="stag">T1190</span><span class="stag">T1033</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: Apache Struts on the Dispute Portal</div>
+    <div class="kc-step step-r">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On May 13, 2017 attackers used CVE-2017-5638 to run commands on the dispute portal, more than two months after the fix was released</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">Equifax's own statement names the way in: "The attack vector used in this incident occurred through a vulnerability in Apache Struts (CVE-2017-5638)". Struts is a framework from the Apache Software Foundation that web applications are built on. The flaw lets a remote attacker run commands by sending a crafted HTTP header. Apache's bulletin says "It is possible to perform a <a class="glossary-link" href="../glossary.html#term-rce">RCE</a> attack with a malicious Content-Type value." The <a class="glossary-link" href="../glossary.html#term-nvd">National Vulnerability Database</a> scores it 9.8, which it labels critical. The indictment alleges that on or about May 13 "a conspirator began exploiting the Apache Struts vulnerability within Equifax's online dispute portal and created a <a class="glossary-link" href="../glossary.html#term-web-shell">web shell</a> to grant back door access". The former chief executive's testimony is more careful about the date: "it appears that the first date the attacker(s) accessed sensitive information may have been on May 13, 2017".</p>
+        <p class="step-desc">The portal was old. The House report says "Equifax originally built this system in the 1970s", and that it ran on Sun servers with the Solaris operating system.</p>
+        <p class="step-desc">The fix had been out for more than two months. The Struts team first received a report of the flaw on February 14, 2017. Apache announced it and released fixed versions on March 7, and US-CERT sent its notice on March 8. On March 9 Equifax's vulnerability team emailed the notice inside the company. The email rated the flaw critical, and the House report quotes it as saying the flaw "requires patching within 48 hours as per the security policy". The portal was not patched. The Apache Software Foundation's verdict in September 2017 was that "the Equifax data compromise was due to their failure to install the security updates provided in a timely manner". In October 2017 it added that it had no direct information of its own about whether this flaw caused the breach.</p>
+        <p class="step-desc">Sources agree that the alert did not lead to a patch, and differ on why. The House report says Equifax "emailed this alert to over 400 people on March 9", and elsewhere that approximately 430 individuals and various distribution lists received it. The GAO says "the recipient list for the notice was out-of-date and, as a result, the notice was not received by the individuals who would have been responsible" for the patch. The Senate report says the developer who knew the portal used Struts "was not included in the 400-person email distribution list", and that the developer's manager received the alert "but failed to forward it". The UK's Financial Conduct Authority says the employee who oversaw the team responsible for the patch "did not identify the vulnerability after receiving the notice". The FTC's complaint says Equifax "failed to send the email ordering a patch to the employee responsible for maintaining the ACIS Dispute Portal". The former chief executive told Congress that one person had failed to pass the message on. The House report answers that the executive later dismissed over this was "just one of 430 employees" who were sent the alert, and was never directed to forward such emails. It says he called the chief executive's account a gross simplification.</p>
+        <p class="step-desc">A scan was the backstop, and it missed. The former chief executive testified that on March 15 "the scans did not identify the Apache Struts vulnerability". The House report describes two tools. An open source component scan found nothing. Equifax's interim security chief gave the committee the reason: "the scan missed identifying the vulnerability because the scan was run on the root directory, not the subdirectory". A commercial scanner then "checked 958 external-facing Equifax IP addresses" and found no instance either. The other sources speak of one scan. Canada's privacy commissioner and the UK's Financial Conduct Authority give much the same reason, and attach it to the <a class="glossary-link" href="../glossary.html#term-vulnerability-scanner">vulnerability scanner</a>. The Senate report says Equifax did not search at the appropriate network levels. The FTC's complaint says the scanner was "not configured to correctly search all of Defendant's potentially vulnerable assets".</p>
+        <p class="step-desc">One early finding points somewhere else. The House report records that on July 31, 2017 Equifax's own review "identified an unexpected JSP file inserted into the ACIS application through <a class="glossary-link" href="../glossary.html#term-sqli">SQL injection</a>", and that vulnerability testing of the portal the day before had found SQL injection and direct object reference flaws in the portal. Equifax, Mandiant and the indictment all name the Struts flaw as the way in. No source explains how the early finding was resolved.</p>
+        <div class="step-code">
+          <span class="hl">Flaw:</span> CVE-2017-5638 in Apache Struts, scored 9.8 by the National Vulnerability Database<br>
+          <span class="hl">Sent through:</span> a crafted <code>Content-Type</code>, <code>Content-Disposition</code> or <code>Content-Length</code> HTTP header<br>
+          <span class="hl">Fix:</span> Struts 2.3.32 or Struts 2.5.10.1, released March 7, 2017<br>
+          <span class="hl">Equifax's rule:</span> patch within 48 hours. The internal alert went out on March 9<br>
+          <span class="hl">Scan of March 15:</span> 958 external addresses checked and nothing found (House report)<br>
+          <span class="hl">Left at risk:</span> 145 days, by the House report's count of the failure to patch<br>
+          <span class="hl">Stop:</span> an inventory that says which applications contain Struts and who owns each one, and a check on each that the patch landed<br>
+          <span class="hl">Detect:</span> test the scanner against a system that is known to be vulnerable before trusting a clean result
+        </div>
+        <div class="step-tags"><span class="stag">CVE-2017-5638</span><span class="stag">Apache Struts</span><span class="stag">Unpatched</span><span class="stag">Missed by the Scan</span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🚪 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: Web Shells on the Portal</div>
+    <div class="kc-step step-o">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers installed approximately 30 web shells, and nothing was watching for new files</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 - Server Software Component: Web Shell</a>
+        </div>
+        <p class="step-desc">A web shell is a small script on a web server that runs the commands sent to it in web requests. It gives an intruder a way back in that does not depend on the original flaw. The House report says: "Approximately 30 unique web shells were used to perform the attack." The indictment alleges the conspirators "exploited the Apache Struts vulnerability to upload to an Equifax web server multiple unauthorized web shells".</p>
+        <p class="step-desc">The indictment names several of the files: <code>Jquery-1.3.2.min.jsp</code>, <code>css.jsp</code>, <code>ss.jsp</code>, <code>boxover.jsp</code> and <code>six.jsp</code>. It alleges that on or about June 16, 2017 a web shell file was copied through a server in Taiwan, and that a substantively identical web shell was then uploaded to Equifax's network. Some of the names look like ordinary script and style files, which is this page's reading. No source says why the names were chosen, so no masquerading technique is mapped here.</p>
+        <p class="step-desc">New files on the server raised no alarm. The House report says "Equifax did not have file integrity monitoring enabled on the ACIS system at the time of the attack", and the FTC's complaint says the system lacked any such monitoring. Mandiant recommended that Equifax speed up "the deployment of file integrity monitoring technologies on application and web servers". The former chief executive told Congress in October 2017 that the deployment had been accelerated.</p>
+        <div class="step-code">
+          <span class="hl">Count:</span> approximately 30 unique web shells (House report)<br>
+          <span class="hl">Uploaded through:</span> the Struts flaw (indictment)<br>
+          <span class="hl">Dated example:</span> on or about June 16, 2017, by way of a server in Taiwan (indictment)<br>
+          <span class="hl">Why it worked:</span> no file integrity monitoring on the portal's system<br>
+          <span class="hl">Stop:</span> a web application's account that cannot write into the directories the web server serves<br>
+          <span class="hl">Detect:</span> file integrity monitoring on web and application servers, with an alert on any new script file in a web directory
+        </div>
+        <div class="step-tags"><span class="stag">Web Shells</span><span class="stag">JSP Files</span><span class="stag">No File Integrity Monitoring</span><span class="stag">T1505.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: Usernames and Passwords on a File Share</div>
+    <div class="kc-step step-y">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On a file share the attackers found unencrypted usernames and passwords for Equifax's databases</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+        </div>
+        <p class="step-desc">The House report says the attackers "accessed a mounted file share containing unencrypted application <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> (i.e., username and password) stored in a configuration file". The Senate report says "The usernames and passwords the hackers found were saved on a file share" by Equifax employees. Canada's privacy commissioner says the attackers could reach "approximately 11,000 files saved by Equifax Inc. IT staff" to that share over several years. The indictment alleges the conspirators "obtained database service login credentials that could be used to navigate to databases within Equifax's network".</p>
+        <p class="step-desc">The sources describe the place in different words. The GAO calls it "a data repository containing <a class="glossary-link" href="../glossary.html#term-pii">PII</a>, as well as unencrypted usernames and passwords" in one passage and a database in another. The FTC's release shortens it to "an unsecured file", and its complaint agrees with the House and Senate reports: "The attackers also accessed an unsecured file share (or common storage space) connected to the ACIS databases". The reports agree that the usernames and passwords were not encrypted.</p>
+        <p class="step-desc">The admin and admin password story is not part of this intrusion. The claim that a dispute portal was protected by the username admin and the password admin comes from a KrebsOnSecurity report of September 12, 2017. That report is about an employee portal of Equifax's business in Argentina, a different system in a different country, found after the US breach was announced. A 2019 ruling in the securities class action repeats the claim as something the plaintiffs alleged, and does not say the portal was the one breached in 2017. None of the primary accounts of the US intrusion that were searched for this page mentions it. The FTC's phrase "administrative credentials" does not say what the passwords were.</p>
+        <div class="step-code">
+          <span class="hl">Found:</span> usernames and passwords for database service accounts, not encrypted<br>
+          <span class="hl">Where:</span> a file share (House report, Senate report, FTC complaint, Canada's privacy commissioner), a data repository or a database (GAO)<br>
+          <span class="hl">On the share:</span> approximately 11,000 files saved by IT staff (Canada's privacy commissioner)<br>
+          <span class="hl">Why it worked:</span> working logins sat in plain text on storage that the portal's system could read<br>
+          <span class="hl">Stop:</span> keep <a class="glossary-link" href="../glossary.html#term-service-account">service account</a> passwords in a vault and out of files. Mandiant told Equifax to "Accelerate deployment of a privileged account management solution"<br>
+          <span class="hl">Detect:</span> scan shared storage for stored passwords, and alert when a web server's account reads files it has not read before
+        </div>
+        <div class="step-tags"><span class="stag">File Share</span><span class="stag">Unencrypted Credentials</span><span class="stag">Service Accounts</span><span class="stag">T1552.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔓 <a class="glossary-link" href="../glossary.html#term-privilege-escalation">Privilege Escalation</a>: From 3 Databases to 48 More</div>
+    <div class="kc-step step-p">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The service account logins opened 48 databases that had nothing to do with the portal</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+        </div>
+        <p class="step-desc">The portal needed very little. The House report says "the ACIS application required access to only three databases". With the logins from the file share, it says, "The attackers were able to use these credentials to access 48 unrelated databases." The GAO gives the same two numbers, saying access went "beyond the 3 databases associated with the online dispute portal, to include an additional 48 unrelated databases". The indictment alleges that on or about July 5, 2017 a conspirator "accessed a database by using the username and password for one of the compromised database service accounts". That is the first dated login with a stolen account. The indictment also has a conspirator running SQL commands against an Equifax database on May 13.</p>
+        <p class="step-desc">Other sources count differently. A figure in the GAO's report, which is an image, says data was extracted from 51 databases. That equals 3 plus 48, by this page's sum. The FTC's complaint says "dozens of unrelated databases". Canada's privacy commissioner says "several hundred database tables, across a significant number of Equifax Inc. databases". The indictment gives no count.</p>
+        <p class="step-desc">Nothing stood between the portal and the rest. The GAO reports Equifax officials saying that "individual databases were not isolated" or segmented from each other, and so the attackers could reach more of them. <a class="glossary-link" href="../glossary.html#term-network-segmentation">Network segmentation</a> is the control that was missing. The Apache Struts team's advice after the breach covers it: "A breach into the presentation layer should never empower access to significant or even all back-end information resources."</p>
+        <p class="step-desc">One limit held, by Equifax's account. Its first announcement said it had found "no evidence of unauthorized activity on Equifax's core consumer or commercial credit reporting databases".</p>
+        <div class="step-code">
+          <span class="hl">Accounts used:</span> database service accounts, signed in with the usernames and passwords from step 05<br>
+          <span class="hl">Needed by the portal:</span> 3 databases<br>
+          <span class="hl">Reached:</span> 48 more (GAO, House report), dozens (FTC), 51 in a GAO figure<br>
+          <span class="hl">First dated use:</span> on or about July 5, 2017 (indictment)<br>
+          <span class="hl">Sub-technique:</span> none. No source says whether these were local or directory accounts<br>
+          <span class="hl">Stop:</span> let an internet-facing application reach only the databases it uses. Mandiant told Equifax to "Enhance network segmentation, to restrict access from internet facing systems to backend databases and data stores"<br>
+          <span class="hl">Detect:</span> a service account signing in to a database it has never used, or from a server that is not its own
+        </div>
+        <div class="step-tags"><span class="stag">Service Accounts</span><span class="stag">48 Databases</span><span class="stag">No Segmentation</span><span class="stag">T1078</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">🗄 Collection: About 9,000 Queries, Saved and Compressed</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers mapped the databases, ran about 9,000 queries, and packed the results into compressed files</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">T1213.006 - Data from Information Repositories: Databases</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1074/001/" target="_blank" rel="noopener">T1074.001 - Data Staged: Local Data Staging</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1560/" target="_blank" rel="noopener">T1560 - Archive Collected Data</a>
+        </div>
+        <p class="step-desc">The indictment alleges the conspirators spent weeks "running a series of queries to identify Equifax's database structure and the number of records within it". Then came the queries for the data itself. The GAO says "the attackers ran approximately 9,000 queries, a portion of which successfully returned data containing PII". PII is personally identifiable information. The House report gives the same total and is the only source that says how many worked: "265 of the 9,000 queries". The FTC's complaint says "the attackers ran nearly ten thousand queries". The indictment also alleges that from July 20 to July 22, 2017 one defendant used a web shell to send SQL commands to a back-end database.</p>
+        <p class="step-desc">Two gaps made the queries worth running. The data was readable. The House report says "None of the PII contained in these datasets was encrypted at rest", and the FTC's complaint says Equifax "stored more than 145 million SSNs and other sensitive personal information in plain text". And nothing limited the volume. Among the factors that Equifax officials gave the GAO was a "lack of restrictions on the frequency of database queries".</p>
+        <p class="step-desc">The results were written to files and packed. The House report says the attackers "compressed these files and placed them into a web accessible directory". The indictment alleges they "stored results in output files" and "compressed and divided the large data files into more manageable file sizes". Its dated example is from July 10, 2017, when a conspirator made "an archive containing 49 directories" and "split it into 600 megabyte segments". No source names the archiving tool, so this page maps the parent technique.</p>
+        <div class="step-code">
+          <span class="hl">Queries:</span> approximately 9,000 (GAO, House report, indictment), nearly ten thousand (FTC)<br>
+          <span class="hl">Returned personal data:</span> 265 of them (House report)<br>
+          <span class="hl"><a class="glossary-link" href="../glossary.html#term-encryption-at-rest">Encryption at rest</a>:</span> none on these datasets (House report)<br>
+          <span class="hl">Limit on queries:</span> none (GAO)<br>
+          <span class="hl">Staged in:</span> a web accessible directory (House report)<br>
+          <span class="hl">Dated example:</span> 49 directories in one archive, split into 600 megabyte segments, on or about July 10, 2017 (indictment)<br>
+          <span class="hl">Stop:</span> keep less, and encrypt what is kept. Mandiant told Equifax to "Reduce the scope of sensitive data retained in backend databases"<br>
+          <span class="hl">Detect:</span> one account running thousands of queries across databases it does not normally touch, and large new archive files in a web directory
+        </div>
+        <div class="step-tags"><span class="stag">SQL Queries</span><span class="stag">PII</span><span class="stag">Not Encrypted at Rest</span><span class="stag">Compressed Archives</span><span class="stag">T1213.006</span><span class="stag">T1074.001</span><span class="stag">T1560</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">📡 Command and Control: Inside the Portal's Own Encrypted Traffic</div>
+    <div class="kc-step step-b">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Commands travelled as encrypted web traffic to the portal, which Equifax could not inspect because a certificate had expired</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 - Application Layer Protocol: Web Protocols</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1090/003/" target="_blank" rel="noopener">T1090.003 - Proxy: Multi-hop Proxy</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+        </div>
+        <p class="step-desc">The indictment alleges the conspirators used "existing encrypted communication channels within Equifax's network" and ran "approximately 9,000 queries on Equifax's system while masking this activity through encrypted communication channels". A web shell answers web requests, so the commands arrived as encrypted traffic to a site that was supposed to receive encrypted traffic. That last point is this page's reading.</p>
+        <p class="step-desc">Some of the traffic was relayed and some was not. The indictment alleges the conspirators used "<a class="glossary-link" href="../glossary.html#term-rdp">Remote Desktop Protocol</a> and <a class="glossary-link" href="../glossary.html#term-ssh">Secure Shell</a> software" to connect to servers "from other servers they controlled". It also alleges that most of the queries came from two China-based addresses that connected to Equifax directly (step 01). It also alleges that on July 10, 2017 a web shell was used to download a file from the server in Taiwan.</p>
+        <p class="step-desc">A device on Equifax's network was meant to inspect traffic to and from the portal. Its certificate had expired. The GAO says this kept the tool "from performing its intended function of detecting malicious traffic", and adds: "The certificate had expired before May 2017, meaning that traffic was not being inspected throughout the breach."</p>
+        <p class="step-desc">How long it had been expired depends on the source. The GAO, relaying Equifax, says "about 10 months before the breach occurred". The FTC's complaint says "at least 10 months before the discovery of the Breach". The House report says documents it obtained "show the expiration date for the certificate was January 31, 2016", and that Equifax "did not have visibility into the network traffic in the ACIS environment for nineteen months". By this page's count, January 31, 2016 to July 29, 2017 is 18 months. Its footnote notes the GAO's ten months and sets the committee's documents against it. The Senate report says the certificate "had expired eight months earlier in November 2016". Only the House report gives an exact date and says it read the documents. The House report also found that Equifax had allowed at least 324 of its certificates to expire.</p>
+        <div class="step-code">
+          <span class="hl">Channel:</span> the portal's own encrypted web traffic<br>
+          <span class="hl">Hops:</span> leased servers, reached by Remote Desktop Protocol and Secure Shell from other servers the attackers controlled. Most queries came directly from two China-based addresses (indictment)<br>
+          <span class="hl">File pulled in:</span> from the server in Taiwan, through a web shell, on or about July 10, 2017 (indictment)<br>
+          <span class="hl">Inspection:</span> not working. The device's certificate had expired<br>
+          <span class="hl">Expired, by source:</span> about 10 months before the breach (GAO), at least 10 months before discovery (FTC), 19 months before discovery (House report), eight months earlier, in November 2016 (Senate report)<br>
+          <span class="hl">Stop:</span> give every certificate an owner and an expiry alert. Mandiant told Equifax to "Enhance visibility for encrypted traffic by deploying additional inline network traffic decryption capabilities"<br>
+          <span class="hl">Detect:</span> an alarm when an inspection device stops decrypting, and web requests for script files that are not part of the application
+        </div>
+        <div class="step-tags"><span class="stag">Encrypted Web Traffic</span><span class="stag">Expired Certificate</span><span class="stag">Multi-hop</span><span class="stag">T1071.001</span><span class="stag">T1090.003</span><span class="stag">T1105</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 <a class="glossary-link" href="../glossary.html#term-exfiltration">Exfiltration</a>: Small Pieces Over the Web</div>
+    <div class="kc-step step-c">
+      <div class="step-num">09</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The data left in small pieces over the same encrypted web channel</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1030/" target="_blank" rel="noopener">T1030 - Data Transfer Size Limits</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">T1041 - Exfiltration Over C2 Channel</a>
+        </div>
+        <p class="step-desc">The GAO says the attackers "removed the data in small increments, using standard encrypted web protocols". The indictment alleges the output files "were then split into smaller segments to facilitate a quicker download while attempting to lessen the risk of detection". It says the segments made on July 10, 2017 were "downloaded from the Equifax network to a Dutch server via HTTP commands". The House report says "the attackers issued commands through the tool Wget" and used the web shells to move some of the data. No source describes a second protocol, so this page maps exfiltration over the command channel.</p>
+        <p class="step-desc">When Equifax's staff could read the traffic again on July 29, the House report says, the server's responses to most of the recent requests they analyzed "contained more than 10 megabytes of data". The GAO says the attackers could "successfully remove large amounts of PII without triggering an alarm".</p>
+        <p class="step-desc">On May 4, 2018 Equifax gave Congress a count of each kind of data taken from US consumers. Names and dates of birth came to 146.6 million each, Social Security numbers to 145.5 million, addresses to 99 million, gender to 27.3 million, phone numbers to 20.3 million, driver's license numbers to 17.6 million (a figure that includes the 2.4 million partial ones announced in March), email addresses to 1.8 million, payment card numbers with expiration dates to 209,000 and tax IDs to 97,500. It also counted images that approximately 182,000 consumers had uploaded to the portal, among them 38,000 driver's licenses and 3,200 passports or passport cards. Equifax said of the table: "The data described above is not additional stolen data, and it does not impact additional consumers."</p>
+        <p class="step-desc">Other sources differ on some kinds. The FTC's complaint lists "17.6 million email addresses", which matches Equifax's count of driver's license numbers and not its count of email addresses. No source explains the difference. The complaint gives "approximately 147 million names and dates of birth". The indictment alleges "driver's license numbers for at least 10 million Americans" and card numbers for "approximately 200,000 American consumers". It also treats Equifax's database schemas and its compilation of data as stolen trade secrets.</p>
+        <p class="step-desc">Whether the stolen data was ever sold or used is not known here. None of the sources read for this page says.</p>
+        <div class="step-code">
+          <span class="hl">How:</span> small increments over standard encrypted web protocols (GAO)<br>
+          <span class="hl">Tools named:</span> Wget and the web shells (House report)<br>
+          <span class="hl">Dated example:</span> 600 megabyte segments sent to a server in the Netherlands, on or about July 10, 2017 (indictment)<br>
+          <span class="hl">Seen on July 29:</span> responses of more than 10 megabytes (House report)<br>
+          <span class="hl">Taken, by Equifax's count:</span> 146.6 million names and dates of birth, 145.5 million Social Security numbers, 99 million addresses<br>
+          <span class="hl">Stop:</span> limit what an internet-facing server may send out, and to where<br>
+          <span class="hl">Detect:</span> responses far larger than the application's pages, repeated over days. The Apache Struts team's advice: "Establish monitoring for unusual access patterns to your public Web resources."
+        </div>
+        <div class="step-tags"><span class="stag">Small Increments</span><span class="stag">Wget</span><span class="stag">HTTP</span><span class="stag">T1030</span><span class="stag">T1041</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🧹 Stealth: Archives Deleted After Download</div>
+    <div class="kc-step step-p">
+      <div class="step-num">10</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The indictment alleges the attackers deleted their archives once they had downloaded them</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1070/004/" target="_blank" rel="noopener">T1070.004 - Indicator Removal: File Deletion</a>
+        </div>
+        <p class="step-desc">The indictment alleges the conspirators "deleted the compressed files after exfiltrating" the data. Its example is from July 6, 2017, when a conspirator downloaded an archive and "deleted the archive in an effort to conceal their activity".</p>
+        <p class="step-desc">It also alleges they "configured settings on at least one of their leased servers that wiped log files on a daily basis". That is clean-up on the attackers' own server and not on Equifax's, so it is not mapped to this step.</p>
+        <p class="step-desc">Deleting a file on a server does nothing to a record of that file that was already copied somewhere else. The former chief executive told Congress in October 2017 that Equifax was adding "additional network, application, database, and system-level logging", which Mandiant had also recommended. The logs that mattered here did survive. Equifax officials told the GAO that the investigation was helped by "electronic logs that had not been damaged or erased by the attackers".</p>
+        <div class="step-code">
+          <span class="hl">Deleted:</span> compressed archives, after they were downloaded (indictment)<br>
+          <span class="hl">Dated example:</span> on or about July 6, 2017 (indictment)<br>
+          <span class="hl">On the attackers' side:</span> log files wiped daily on at least one leased server (indictment)<br>
+          <span class="hl">Status:</span> alleged<br>
+          <span class="hl">Detect:</span> file integrity monitoring that records a file being created and deleted, and logs sent off the server as they are written
+        </div>
+        <div class="step-tags"><span class="stag">File Deletion</span><span class="stag">Alleged</span><span class="stag">T1070.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🚨 Detection and Response: A New Certificate Shows the Traffic</div>
+    <div class="kc-step step-g">
+      <div class="step-num">11</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On July 29, 2017 Equifax replaced the expired certificate, saw suspicious traffic almost at once, and took the portal offline the next day</div>
+        </div>
+        <p class="step-desc">This step is the defender's, so it carries no ATT&amp;CK technique. The House report gives the most detail. It says that on July 29, "At 9:00 pm, the Equifax Countermeasures team uploaded 67 new SSL certificates" to the inspection device. Almost immediately, the team saw a suspicious request to the portal from an address in China, and it blocked the internet service provider that the address belonged to. The Senate report says it blocked the address. Logs then "showed persistent attempts to contact the ACIS web portal from this IP address since July 25". The next day more suspicious traffic came from a second address, and Equifax took the portal offline at 12:41 pm on July 30. The report says: "The cyberattack ended when the application was taken offline."</p>
+        <p class="step-desc">Other sources tell it more briefly, and some details differ. Equifax says "On July 29, 2017, Equifax's Security team observed suspicious network traffic associated with its U.S. online dispute portal web application." The GAO says "a network administrator conducting routine checks of the operating status and configuration of IT systems discovered that a misconfigured piece of equipment" had let the traffic through unseen. Its footnote explains that the <a class="glossary-link" href="../glossary.html#term-misconfiguration">misconfiguration</a> was the expired certificate, and that the administrator replaced it, so these are the same event. The Senate report says the batch held seventy-four certificates, where the House report says 67.</p>
+        <p class="step-desc">How long the attackers were inside also depends on who is counting. The GAO says "The attack lasted for about 76 days before it was discovered." The House report says 76 days, Canada's privacy commissioner approximately 77, and the Senate report 78. By this page's count, May 13 to July 29, 2017 is 77 days and May 13 to July 30 is 78. The subheading of the Justice Department's release calls it a three-month campaign. The House report's 145 days is a different measure, the time the flaw went unpatched.</p>
+        <p class="step-desc">The news then moved up the company. The chief executive was told on July 31. On August 2 Equifax contacted Mandiant and told the FBI. The GAO dates the investigation from August 2 to October 2, 2017, and the House report dates Mandiant's forensic review from August 3. The GAO says Equifax "declined assistance from DHS" because it already had a consultant. By August 11 the investigation had found that a database table may have been reached, and not only dispute documents. The full board was told on August 24 and August 25. Equifax told the public on September 7, 2017, which the Senate report counts as "six weeks after learning of it". Equifax says it patched the portal before bringing it back online.</p>
+        <p class="step-desc">The reports differ on blame as well. Equifax's former chief executive told Congress that "it appears that the breach occurred because of both human error and technology failures". The House Oversight majority staff wrote: "Such a breach was entirely preventable." The UK's Financial Conduct Authority called the attack "foreseeable and entirely preventable". On September 15, 2017 Equifax said its chief information officer and chief security officer were retiring, and its chief executive left in late September.</p>
+        <div class="step-code">
+          <span class="hl">Noticed:</span> July 29, 2017, at about 9:00 pm, after new certificates went onto the inspection device (House report)<br>
+          <span class="hl">Certificates loaded:</span> 67 (House report), seventy-four (Senate report)<br>
+          <span class="hl">Portal offline:</span> July 30, 2017, at 12:41 pm (House report)<br>
+          <span class="hl">Days inside:</span> about 76 (GAO, House report), approximately 77 (Canada's privacy commissioner), 78 (Senate report)<br>
+          <span class="hl">Told:</span> the chief executive on July 31, Mandiant and the FBI on August 2, the full board on August 24 and August 25, the public on September 7<br>
+          <span class="hl">Forensic work finished:</span> October 2, 2017 (Equifax)<br>
+          <span class="hl">Detect sooner:</span> treat an expired certificate on an inspection device as an outage of that device, with an owner and a deadline
+        </div>
+        <div class="step-tags"><span class="stag">Certificate Replaced</span><span class="stag">Portal Offline</span><span class="stag">Mandiant</span><span class="stag">Public Disclosure</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Know which applications contain which libraries.</strong> The Apache Struts team's first piece of advice after the breach was "Understand which supporting frameworks and libraries are used in your software products and in which versions." The Senate report says "Equifax lacked a comprehensive IT <a class="glossary-link" href="../glossary.html#term-asset-inventory">asset inventory</a>", a gap that Equifax's own audit had recorded in 2015. An alert emailed to more than 400 people did not reach the person who maintained the portal. An asset inventory that maps each library to each application and its owner names that person. See our <a href="../vulnerability-management.html">vulnerability management</a> page.</div>
+        <div class="def-item"><strong>Patch a critical flaw in an internet-facing system within days, and prove the patch landed.</strong> Apache's advice was "Upgrade to Struts 2.3.32 or Struts 2.5.10.1". The Struts team says of patch windows: "Best is to think in terms of hours or a few days, not weeks or months." Equifax's own policy said 48 hours, and the portal stayed unpatched for months. The GAO says Equifax was reportedly implementing "a new management process to identify and patch software vulnerabilities and confirm that vulnerabilities have been addressed". The confirming is the part that was missing.</div>
+        <div class="def-item"><strong>Do not trust a clean scan until the scanner has found a known case.</strong> Both of Equifax's scans came back clean. By the House report's account, one was run on the root directory and not the subdirectory, and the other checked 958 external addresses and found no instance. Mandiant's first recommendation was to "Enhance vulnerability scanning and patch management processes and procedures". Point the scanner at a system that is known to be vulnerable first. If it reports nothing there, its silence elsewhere means nothing.</div>
+        <div class="def-item"><strong>Keep traffic inspection working, and give every certificate an owner.</strong> The inspection device in front of the portal had been blind for months because its certificate had expired. The House report says a certificate management process with defined roles and responsibilities would have kept that certificate active, and it counted at least 324 expired certificates at Equifax. Equifax officials told the GAO that the company had "implemented new tools for continuous monitoring of network traffic". See our <a href="../detection-engineering.html">detection engineering</a> page.</div>
+        <div class="def-item"><strong>Separate internet-facing systems from the databases behind them.</strong> The portal needed three databases and its stolen logins reached 48 more. Mandiant told Equifax to "Enhance network segmentation, to restrict access from internet facing systems to backend databases and data stores", and Equifax officials told the GAO that it had "added restrictions on traffic between internal servers". See our <a href="../network-security.html">network security</a> page.</div>
+        <div class="def-item"><strong>Keep usernames and passwords out of files on shared storage.</strong> The FTC's complaint describes "numerous administrative credentials, stored in plain text". Mandiant's recommendations included "Increase restrictions and controls for accessing data housed within critical databases" and a privileged account management system. Service account passwords belong in a vault that hands them to the one application that needs them. See our <a href="../non-human-identity.html">non-human identity</a> page.</div>
+        <div class="def-item"><strong>Watch web servers for new files, and databases for unusual volume.</strong> About 30 web shells and about 9,000 queries went unnoticed. File integrity monitoring on web and application servers covers the first, and Mandiant recommended it. A limit and an alert on how many queries one account can run covers the second. The GAO lists the missing limit among the factors Equifax officials gave it.</div>
+        <div class="def-item"><strong>Keep less sensitive data, and encrypt what is kept.</strong> The House report says none of the personal data in the datasets the attackers reached was encrypted at rest. Equifax's former chief executive told Congress: "The scope of sensitive data retained in backend databases has been reduced so as to minimize the risk of loss." See our <a href="../data-security.html">data security</a> page, and the glossary entry on encryption at rest.</div>
+        <div class="def-item"><strong>Keep enough logs to reconstruct an intrusion, and keep them off the server.</strong> The indictment alleges the attackers deleted their archives after downloading them. Mandiant told Equifax to "Enforce additional network, application, database, and system-level logging", and the former chief executive told Congress in October 2017 that the company was doing so. Equifax's investigators could rebuild what happened because the logs had not been erased. A log that is copied off a server as it is written is still there after a file on that server is deleted.</div>
+        <div class="def-item"><strong>Read Equifax's list of fixes as its own account.</strong> Mandiant made eleven recommendations. Its report is not public, so this page quotes them as the House report lists them. The House report says Mandiant and Equifax officials confirmed in August 2018 that all eleven were in place. The GAO lists the changes Equifax described and adds: "We did not independently assess Equifax's efforts to address the identified factors." The 2019 settlement order requires Equifax to "obtain third-party assessments of its information security program every two years".</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.gao.gov/assets/gao-18-559.pdf" target="_blank" rel="noopener">US Government Accountability Office: Data Protection: Actions Taken by Equifax and Federal Agencies in Response to the 2017 Breach, GAO-18-559 (August 2018)</a>
+        <a class="src-link" href="https://www.gao.gov/assets/gao-18-559.pdf#page=17" target="_blank" rel="noopener">US Government Accountability Office: Figure 1 of GAO-18-559, how the attackers exploited the vulnerabilities (an image)</a>
+        <a class="src-link" href="https://oversight.house.gov/wp-content/uploads/2018/12/Equifax-Report.pdf" target="_blank" rel="noopener">US House Committee on Oversight and Government Reform: The Equifax Data Breach, Majority Staff Report (December 2018)</a>
+        <a class="src-link" href="https://www.hsgac.senate.gov/wp-content/uploads/imo/media/doc/FINAL%20Equifax%20Report.pdf" target="_blank" rel="noopener">US Senate Permanent Subcommittee on Investigations: How Equifax Neglected Cybersecurity and Suffered a Devastating Data Breach, Staff Report (2019)</a>
+        <a class="src-link" href="https://www.justice.gov/opa/pr/chinese-military-personnel-charged-computer-fraud-economic-espionage-and-wire-fraud-hacking" target="_blank" rel="noopener">US Department of Justice: Chinese Military Personnel Charged with Computer Fraud, Economic Espionage and Wire Fraud for Hacking into Credit Reporting Agency Equifax (February 10, 2020)</a>
+        <a class="src-link" href="https://www.justice.gov/opa/press-release/file/1246891/download" target="_blank" rel="noopener">US Department of Justice: Indictment, United States v. Wu Zhiyong et al. (filed January 28, 2020; a scanned PDF)</a>
+        <a class="src-link" href="https://complexdiscovery.com/wp-content/uploads/2020/02/Wu_Zhiyong_Indictment_Final.pdf" target="_blank" rel="noopener">Indictment, United States v. Wu Zhiyong, Wang Qian, Xu Ke and Liu Lei (the same filing, hosted by ComplexDiscovery; the copy read for this page)</a>
+        <a class="src-link" href="https://www.fbi.gov/wanted/cyber/chinese-pla-members-54th-research-institute" target="_blank" rel="noopener">FBI: Wanted: Chinese PLA Members, 54th Research Institute</a>
+        <a class="src-link" href="https://docs.house.gov/meetings/IF/IF17/20171003/106455/HHRG-115-IF17-Wstate-SmithR-20171003.pdf" target="_blank" rel="noopener">US House Committee on Energy and Commerce: Prepared Testimony of Richard F. Smith (October 3, 2017)</a>
+        <a class="src-link" href="https://www.ftc.gov/news-events/news/press-releases/2019/07/equifax-pay-575-million-part-settlement-ftc-cfpb-states-related-2017-data-breach" target="_blank" rel="noopener">Federal Trade Commission: Equifax to Pay $575 Million as Part of Settlement with FTC, CFPB, and States Related to 2017 Data Breach (July 22, 2019)</a>
+        <a class="src-link" href="https://www.ftc.gov/system/files/documents/cases/172_3203_equifax_complaint_7-22-19.pdf" target="_blank" rel="noopener">Federal Trade Commission: Complaint for Permanent Injunction and Other Relief, FTC v. Equifax Inc. (filed July 22, 2019)</a>
+        <a class="src-link" href="https://investor.equifax.com/news-events/press-releases/detail/240/equifax-announces-cybersecurity-incident-involving-consumer" target="_blank" rel="noopener">Equifax: Equifax Announces Cybersecurity Incident Involving Consumer Information (September 7, 2017)</a>
+        <a class="src-link" href="https://investor.equifax.com/news-events/press-releases/detail/237/equifax-releases-details-on-cybersecurity-incident" target="_blank" rel="noopener">Equifax: Equifax Releases Details on Cybersecurity Incident, Announces Personnel Changes (September 15, 2017)</a>
+        <a class="src-link" href="https://investor.equifax.com/news-events/press-releases/detail/233/equifax-announces-cybersecurity-firm-has-concluded-forensic" target="_blank" rel="noopener">Equifax: Equifax Announces Cybersecurity Firm Has Concluded Forensic Investigation of Cybersecurity Incident (October 2, 2017)</a>
+        <a class="src-link" href="https://investor.equifax.com/news-events/press-releases/detail/213/equifax-releases-updated-information-on-2017-cybersecurity" target="_blank" rel="noopener">Equifax: Equifax Releases Updated Information on 2017 Cybersecurity Incident (March 1, 2018)</a>
+        <a class="src-link" href="https://investor.equifax.com/sec-filings/all-sec-filings/content/0001193125-18-154706/0001193125-18-154706.pdf" target="_blank" rel="noopener">Equifax: Form 8-K with its Statement for the Record Regarding the Extent of the Cybersecurity Incident (May 4, 2018)</a>
+        <a class="src-link" href="https://www.equifax.ca/about-equifax/newsroom/-/intlpress/equifax-provides-canadians-with-additional-clarity-on-cybersecurity-incident-involving-consumer-information/" target="_blank" rel="noopener">Equifax Canada: Equifax Provides Canadians With Additional Clarity on Cybersecurity Incident (September 19, 2017)</a>
+        <a class="src-link" href="https://cwiki.apache.org/confluence/display/WW/S2-045" target="_blank" rel="noopener">Apache Struts: Security Bulletin S2-045 (March 2017)</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2017-5638" target="_blank" rel="noopener">NIST National Vulnerability Database: CVE-2017-5638</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2017/03/08/apache-software-foundation-releases-security-updates" target="_blank" rel="noopener">US-CERT (now CISA): Apache Software Foundation Releases Security Updates (March 8, 2017)</a>
+        <a class="src-link" href="https://news.apache.org/foundation/entry/apache-struts-statement-on-equifax" target="_blank" rel="noopener">Apache Struts Project Management Committee: Apache Struts Statement on Equifax Security Breach (September 9, 2017)</a>
+        <a class="src-link" href="https://news.apache.org/foundation/entry/media-alert-the-apache-software" target="_blank" rel="noopener">Apache Software Foundation: Media Alert on the Equifax Data Breach and the Apache Struts Patches (September 14, 2017)</a>
+        <a class="src-link" href="https://news.apache.org/foundation/entry/responses-to-questions-from-us" target="_blank" rel="noopener">Apache Software Foundation: Responses to Questions from the US House Committee on Energy and Commerce (October 3, 2017)</a>
+        <a class="src-link" href="https://www.priv.gc.ca/en/opc-actions-and-decisions/investigations/investigations-into-businesses/2019/pipeda-2019-001/" target="_blank" rel="noopener">Office of the Privacy Commissioner of Canada: PIPEDA Findings #2019-001, Investigation into Equifax Inc. and Equifax Canada Co. (April 9, 2019)</a>
+        <a class="src-link" href="https://www.fca.org.uk/publication/final-notices/equifax-limited-2023.pdf" target="_blank" rel="noopener">UK Financial Conduct Authority: Final Notice to Equifax Limited (October 3, 2023)</a>
+        <a class="src-link" href="https://krebsonsecurity.com/2017/09/ayuda-help-equifax-has-my-data/" target="_blank" rel="noopener">KrebsOnSecurity: Ayuda! (Help!) Equifax Has My Data! (September 12, 2017; on the Argentina portal)</a>
+        <a class="src-link" href="https://cases.justia.com/federal/district-courts/georgia/gandce/1:2017cv03463/241666/84/0.pdf" target="_blank" rel="noopener">US District Court, Northern District of Georgia: Opinion and Order, In re Equifax Inc. Securities Litigation (January 28, 2019; hosted by Justia)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1583/" target="_blank" rel="noopener">MITRE T1583</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1595/002/" target="_blank" rel="noopener">MITRE T1595.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">MITRE T1033</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">MITRE T1505.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">MITRE T1213.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1074/001/" target="_blank" rel="noopener">MITRE T1074.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1560/" target="_blank" rel="noopener">MITRE T1560</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">MITRE T1071.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1090/003/" target="_blank" rel="noopener">MITRE T1090.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1030/" target="_blank" rel="noopener">MITRE T1030</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">MITRE T1041</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1070/004/" target="_blank" rel="noopener">MITRE T1070.004</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../data-security.html">Data security &amp; KMS</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="event-stream-npm.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="notpetya.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

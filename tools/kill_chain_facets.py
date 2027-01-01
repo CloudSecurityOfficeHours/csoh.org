@@ -179,11 +179,18 @@ CHAINS: dict[str, Chain] = {
     "log4shell": Chain(("software", "packages"), "many"),
     "chaosdb-cosmos": Chain(("azure",), "research"),
     "kaseya-vsa-revil": Chain(("software",), "crime", "REvil", "carried out by its affiliates"),
+    "colonial-pipeline": Chain(("software",), "crime", "DarkSide",
+                               "the FBI named the ransomware; the affiliate that carried out the intrusion is not named"),
     "codecov-bash-uploader": Chain(("cicd", "gcp"), "none"),
     "solarwinds": Chain(("cicd", "software", "azure"), "russia", "APT29 / Cozy Bear",
                         "Russia's SVR, per the US and UK governments"),
     "capital-one": Chain(("aws",), "people", "A former AWS engineer", "convicted in June 2022"),
     "event-stream-npm": Chain(("packages",), "people", "\"right9ctrl\"", "the handle that asked for publish rights"),
+    "equifax": Chain(("software",), "china", "Four members of China's People's Liberation Army",
+                     "alleged in a US indictment announced in February 2020; no trial reported"),
+    "notpetya": Chain(("software",), "russia", "Sandworm Team (GRU Unit 74455)",
+                      "the Russian military, per the White House and the UK government; the unit is alleged in a US indictment"),
+    "target-pos-malware": Chain(("software",), "none"),
     "mitnick-novell": Chain(("software",), "people", "Kevin Mitnick"),
 }
 

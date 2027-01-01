@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="In June 2017 the NotPetya wiper reached companies through updates to M.E.Doc, a Ukrainian tax program, then spread inside networks on stolen Windows credentials.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="NotPetya 2017, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2017, NotPetya, Nyetya, ExPetr, Diskcoder.C, Petya, M.E.Doc, software supply chain, software update compromise, wiper, destructive malware, Mimikatz, PsExec, WMIC, EternalBlue, EternalRomance, MS17-010, SMBv1, lateral movement, credential theft, Maersk, Merck, FedEx, TNT Express, Mondelez, Sandworm, GRU Unit 74455, offline backups, network segmentation">
+    <title>NotPetya 2017 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/notpetya.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/notpetya.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/notpetya.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="NotPetya 2017 Breach Kill Chain">
+    <meta property="og:description" content="On June 27, 2017 a destructive worm reached computers running M.E.Doc, a Ukrainian tax accounting package, through the vendor's own update system. ESET and Cisco Talos found that at least three M.E.Doc updates released between April 14 and June 22, 2017 carried a backdoored module. On each machine the malware stole Windows credentials with a tool based on Mimikatz, used them with PsExec and WMIC to run itself on other machines, used the EternalBlue and EternalRomance exploits against unpatched machines, encrypted files and rebooted to a ransom screen. Where it had administrator rights it also overwrote the boot record. Paying was not a way to get the data back. The White House and the UK government attributed the attack to the Russian military in February 2018, and a US indictment of October 2020 alleges that officers of GRU Unit 74455 carried it out.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="NotPetya 2017">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2017">
+    <meta property="article:tag" content="NotPetya">
+    <meta property="article:tag" content="M.E.Doc">
+    <meta property="article:tag" content="software supply chain">
+    <meta property="article:tag" content="wiper">
+    <meta property="article:tag" content="Mimikatz">
+    <meta property="article:tag" content="PsExec">
+    <meta property="article:tag" content="EternalBlue">
+    <meta property="article:tag" content="MS17-010">
+    <meta property="article:tag" content="Maersk">
+    <meta property="article:tag" content="Sandworm">
+    <meta property="og:url" content="https://csoh.org/breaches/notpetya.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/notpetya.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="NotPetya 2017 Breach Kill Chain">
+    <meta name="twitter:description" content="On June 27, 2017 a destructive worm reached computers running M.E.Doc, a Ukrainian tax accounting package, through the vendor's own update system. ESET and Cisco Talos found that at least three M.E.Doc updates released between April 14 and June 22, 2017 carried a backdoored module. On each machine the malware stole Windows credentials with a tool based on Mimikatz, used them with PsExec and WMIC to run itself on other machines, used the EternalBlue and EternalRomance exploits against unpatched machines, encrypted files and rebooted to a ransom screen. Where it had administrator rights it also overwrote the boot record. Paying was not a way to get the data back. The White House and the UK government attributed the attack to the Russian military in February 2018, and a US indictment of October 2020 alleges that officers of GRU Unit 74455 carried it out.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/notpetya.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=d020ead6" as="style"
+        integrity="sha384-e2dcqYvxTTJUCbhHgJGqxhjy2Kd4SBlS7EnzOWYUsu7oNgQKogNvb+i9gP2kNKJs">
+    <link rel="stylesheet" href="/style.css?v=d020ead6"
+        integrity="sha384-e2dcqYvxTTJUCbhHgJGqxhjy2Kd4SBlS7EnzOWYUsu7oNgQKogNvb+i9gP2kNKJs">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "NotPetya - Backdoored M.E.Doc Updates → Update Server Redirected → Stolen Windows Credentials and SMBv1 Exploits → Disks Encrypted Behind a Ransom Screen",
+  "description": "In June 2017 the NotPetya wiper reached companies through updates to M.E.Doc, a Ukrainian tax program, then spread inside networks on stolen Windows credentials.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/notpetya.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "NotPetya destructive malware attack delivered through M.E.Doc software updates, June 27, 2017",
+    "description": "On June 27, 2017 a destructive worm, named NotPetya by researchers and also called Nyetya, ExPetr, Diskcoder.C and Petya, was delivered to computers running M.E.Doc, a Ukrainian tax accounting package, through the vendor's own update system. ESET and Cisco Talos found that at least three M.E.Doc updates released between April 14 and June 22, 2017 carried a backdoored module, and Talos found that on June 27 someone using a stolen M.E.Doc administrator credential reconfigured the update server to pass update requests to a server the attacker controlled. How that credential was stolen is not public. On each machine the malware stole Windows credentials with a tool based on Mimikatz and used them with PsExec and WMIC to run itself on other machines, used the EternalBlue and EternalRomance SMBv1 exploits against unpatched machines, encrypted files, cleared the event logs and rebooted to a ransom screen. Where it had administrator rights it also overwrote the boot record. Paying was not a way to get the data back. Microsoft's telemetry counted more than 12,500 machines in Ukraine that met the malware, and infections in another 64 countries. Maersk, Merck, FedEx (for TNT Express) and Mondelez reported costs in their own filings, and the Merck and Mondelez filings do not name the malware. The White House and the UK government attributed the attack to the Russian military on February 15, 2018, and the UK National Cyber Security Centre's wording was that the Russian military was almost certainly responsible. A US indictment returned on October 15, 2020 alleges that officers of GRU Unit 74455 carried it out. Those charges are allegations."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "M.E.Doc (Intellect Service)"
+    },
+    {
+      "@type": "Organization",
+      "name": "A.P. Moller-Maersk"
+    },
+    {
+      "@type": "Organization",
+      "name": "Merck & Co."
+    },
+    {
+      "@type": "Organization",
+      "name": "FedEx (TNT Express)"
+    },
+    {
+      "@type": "Organization",
+      "name": "Mondelez International"
+    },
+    {
+      "@type": "Organization",
+      "name": "Saint-Gobain"
+    },
+    {
+      "@type": "Organization",
+      "name": "Reckitt Benckiser"
+    },
+    {
+      "@type": "Organization",
+      "name": "Heritage Valley Health System"
+    },
+    {
+      "@type": "Thing",
+      "name": "Mimikatz"
+    },
+    {
+      "@type": "Thing",
+      "name": "PsExec"
+    },
+    {
+      "@type": "Thing",
+      "name": "EternalBlue"
+    },
+    {
+      "@type": "Thing",
+      "name": "Microsoft security update MS17-010"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "NotPetya 2017",
+      "item": "https://csoh.org/breaches/notpetya.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">NotPetya 2017</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>NotPetya 2017</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="notpetya">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">June 2017</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">Software Update / On-Prem Windows</span>
+    </div>
+    <h2 class="inc-title">NotPetya - Backdoored M.E.Doc Updates &rarr; Update Server Redirected &rarr; Stolen Windows Credentials and SMBv1 Exploits &rarr; Disks Encrypted Behind a Ransom Screen</h2>
+    <p class="inc-summary">On June 27, 2017 a destructive <a class="glossary-link" href="../glossary.html#term-worm">worm</a> reached computers running M.E.Doc, a Ukrainian tax accounting package, through the vendor's own update system. Researchers named it NotPetya. It is also called Nyetya, ExPetr, Diskcoder.C and Petya. ESET and Cisco Talos found that at least three M.E.Doc updates released between April 14 and June 22, 2017 carried a backdoored module. Talos found that on June 27 someone using a stolen M.E.Doc administrator credential reconfigured the update server to pass update requests to a server the attacker controlled. On each machine the malware stole Windows <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> with a tool based on Mimikatz, and used them with PsExec and WMIC to run itself on other machines. Against unpatched machines it used the EternalBlue and EternalRomance SMBv1 exploits. It encrypted files, cleared the event logs and rebooted to a ransom screen. Where it had administrator rights, it also overwrote the boot record.</p>
+    <p class="inc-summary"><strong>Paying was not a way to get the data back.</strong> Kaspersky told victims that "even if they pay the ransom they will not get their data back". The UK National Cyber Security Centre (NCSC) said "The malware was not designed to be decrypted." US-CERT wrote that "it does not appear possible for the attacker to decrypt the victim's files even if the ransom is paid", and Talos called payment useless once the mailbox for it was closed. That is why NotPetya is classed as a wiper and not as <a class="glossary-link" href="../glossary.html#term-ransomware">ransomware</a>. Later in 2017 CrowdStrike showed that flaws in the malware's disk <a class="glossary-link" href="../glossary.html#term-encryption">encryption</a> let it recover much of the data on encrypted disks without any key. Step 10 explains what that does and does not cover.</p>
+    <p class="inc-summary"><strong>It spread over connections that organizations already trusted.</strong> The NCSC wrote: "The malware spread via trusted networks, rather than widely over the internet." ESET's explanation for the cases outside Ukraine is that "affected companies in other countries had <a class="glossary-link" href="../glossary.html#term-vpn">VPN</a> connections to their branches, or to business partners, in Ukraine".</p>
+    <p class="inc-summary"><strong>The US and UK governments blamed the Russian military, and a US indictment alleges which unit.</strong> On February 15, 2018 the White House said that "the Russian military launched the most destructive and costly cyber-attack in history". The same day the NCSC said "the Russian military was almost certainly responsible". An indictment returned on October 15, 2020 alleges that officers in Unit 74455 of the GRU, the Russian Main Intelligence Directorate, carried out the attack. Those charges are accusations, and the Justice Department's announcement says the defendants are presumed innocent. It also says researchers track the people it charged under the labels Sandworm Team, Telebots, Voodoo Bear and Iron Viking.</p>
+    <p class="inc-summary"><strong>The cost is known company by company.</strong> Step 11 gives each victim's figure in its own words. The figures measure different things, so this page does not add them up. The often-quoted total of $10 billion comes from one Wired article, which cites a White House assessment. No government document read for this page states that number.</p>
+    <p class="inc-summary"><strong>How the attackers got into the software vendor is not public.</strong> Talos reports: "An unknown actor had stolen the credentials of an administrator at M.E.Doc." No source read for this page says how those credentials were stolen, or when the attackers first entered the vendor's network.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>More than 12,500</strong> machines in Ukraine met the malware, with infections in another 64 countries (Microsoft's telemetry, which sees only part of the whole)</div>
+      <div class="inc-stat"><strong>At least three updates</strong> to M.E.Doc carried the <a class="glossary-link" href="../glossary.html#term-backdoor">backdoor</a>, released from April 14 to June 22, 2017 (ESET and Talos)</div>
+      <div class="inc-stat"><strong>A little over three hours</strong> that the update server delivered the malware on June 27, by Talos's log times (this page's subtraction)</div>
+      <div class="inc-stat"><strong>Billions of dollars</strong> in damage across Europe, Asia and the Americas, in the White House's words. No government document read for this page gives a more exact worldwide figure</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> the Russian military, according to the White House and the UK government in February 2018. The NCSC's words were "almost certainly responsible". A US indictment alleges officers of GRU Unit 74455</div>
+    </div>
+    <a class="pm-link" href="https://www.cisa.gov/news-events/alerts/2017/07/01/petya-ransomware" target="_blank" rel="noopener">📄 US-CERT: Alert TA17-181A, Petya Ransomware ↗</a>
+    <a class="pm-link" href="https://blog.talosintelligence.com/the-medoc-connection/" target="_blank" rel="noopener">📄 Cisco Talos: The MeDoc Connection ↗</a>
+    <a class="pm-link" href="https://www.welivesecurity.com/2017/07/04/analysis-of-telebots-cunning-backdoor/" target="_blank" rel="noopener">📄 ESET: Analysis of TeleBots' cunning backdoor ↗</a>
+    <a class="pm-link" href="https://www.microsoft.com/en-us/security/blog/2017/06/27/new-ransomware-old-techniques-petya-adds-worm-capabilities/" target="_blank" rel="noopener">📄 Microsoft: Petya adds worm capabilities ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔍 <a class="glossary-link" href="../glossary.html#term-reconnaissance">Reconnaissance</a>: The Tax Software Most Ukrainian Businesses Used</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The indictment alleges that the attackers studied M.E.Doc and Ukraine's company identifier from about April 2017</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1593/" target="_blank" rel="noopener">T1593 - Search Open Websites/Domains</a>
+        </div>
+        <p class="step-desc">M.E.Doc is a tax accounting package. Talos and the Cyber Police of Ukraine name its developer as Intellect Service, and Wired (press) calls the company Linkos Group. Talos writes of "the 80% of UA businesses that use M.E.Doc as their accounting software", so one vendor's update system reached most of the companies in the country.</p>
+        <p class="step-desc">The US indictment of October 2020 alleges that the work began with study of the product. It says: "Beginning in and around April 2017, the Conspirators ... familiarized themselves with the EDRPOU and M.E.Doc". The words left out are the names of three defendants. EDRPOU is a company identifier, and step 04 shows the backdoor collecting it from each customer.</p>
+        <p class="step-desc">This step rests on the indictment alone, so it is an allegation. <a class="glossary-link" href="../glossary.html#term-mitre">MITRE</a> maps the same act to this technique in its entry for the group it calls Sandworm Team.</p>
+        <div class="step-code">
+          <span class="hl">Target:</span> M.E.Doc, a Ukrainian tax accounting package developed by Intellect Service<br>
+          <span class="hl">Reach:</span> 80% of Ukrainian businesses, according to Talos<br>
+          <span class="hl">Alleged start:</span> in and around April 2017<br>
+          <span class="hl">Standing:</span> an allegation in the indictment. No researcher's report covers this step<br>
+          <span class="hl">Defender's view:</span> this happens outside the victims' networks, so a customer has nothing to detect. What a customer can do is know which products on its machines fetch and run their own updates
+        </div>
+        <div class="step-tags"><span class="stag">M.E.Doc</span><span class="stag">EDRPOU</span><span class="stag">Alleged</span><span class="stag">T1593</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: The Vendor's Network, by a Route That Is Not Public</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers got into the M.E.Doc developer and stole an administrator's credentials, and no source says how</div>
+        </div>
+        <p class="step-desc"><a href="https://blog.talosintelligence.com/the-medoc-connection/" target="_blank" rel="noopener noreferrer">Talos</a>, which examined the vendor's servers, writes: "An unknown actor had stolen the credentials of an administrator at M.E.Doc." The Cyber Police of Ukraine said the attackers made an unauthorized intrusion into the operation of one of the developer's personal computers (this page's translation from Ukrainian). ESET studied the backdoor and concluded: "It seems very unlikely that attackers could do this without access to M.E.Doc's source code." The indictment alleges: "The Conspirators gained access to the software code for the M.E.Doc software prior to the NotPetya attacks".</p>
+        <p class="step-desc">None of these says how the credentials were stolen or when the attackers first got in. Talos had no server logs for April or May. ESET lists "How long has this backdoor been in use?" among its open questions, and says: "We have not performed forensic analysis on the M.E.Doc server." The earliest dated trace is the first backdoored update, on April 14, 2017. That is about ten and a half weeks before the attack, by this page's count.</p>
+        <p class="step-desc">Because the method is not public, this step carries no ATT&amp;CK technique.</p>
+        <div class="step-code">
+          <span class="hl">Known:</span> an M.E.Doc administrator's credentials were stolen (Talos)<br>
+          <span class="hl">Not public:</span> how they were stolen, and when the attackers first entered the vendor's network<br>
+          <span class="hl">Police account:</span> an intrusion into one of the developer's personal computers<br>
+          <span class="hl">Alleged:</span> access to the product's source code before the attack<br>
+          <span class="hl">Earliest dated trace:</span> the update of April 14, 2017<br>
+          <span class="hl">Detect:</span> no source describes what the vendor could have seen. A customer could not see this step at all
+        </div>
+        <div class="step-tags"><span class="stag">Method Not Public</span><span class="stag">Stolen Administrator Credential</span><span class="stag">Source Code Access (Alleged)</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🚪 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: A Script on the Vendor's Web Server</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A PHP <a class="glossary-link" href="../glossary.html#term-web-shell">web shell</a> was on M.E.Doc's web server, in a file with a timestamp of May 31, 2017</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 - Server Software Component: Web Shell</a>
+        </div>
+        <p class="step-desc">Talos found a web shell at <code>TESTUpdate/medoc_online.php</code> on the vendor's web server, and identified it as a slightly modified copy of the PAS web shell, which is written in PHP. It reports: "The timestamp in the file was May 31 14:45 2017." ESET found the same file and wrote: "we identified a malicious PHP backdoor that was deployed under medoc_online.php in one of the FTP directories on M.E.Doc's server".</p>
+        <p class="step-desc">A web shell is a script on a web server that runs the commands sent to it. It gives an intruder a second way in, separate from any stolen account. This one sat in one of the server's FTP directories, in a folder named <code>TESTUpdate</code>.</p>
+        <div class="step-code">
+          <span class="hl">File:</span> <code>TESTUpdate/medoc_online.php</code><br>
+          <span class="hl">Kind:</span> a slightly modified PAS web shell, in PHP<br>
+          <span class="hl">File timestamp:</span> May 31, 2017, at 14:45<br>
+          <span class="hl">Found by:</span> Talos and ESET<br>
+          <span class="hl">Detect:</span> file integrity monitoring on every directory a web or FTP server can serve, with an alert on any new script file
+        </div>
+        <div class="step-tags"><span class="stag">Web Shell</span><span class="stag">PAS</span><span class="stag">medoc_online.php</span><span class="stag">T1505.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">📦 Supply Chain Compromise: A Backdoor Inside at Least Three Updates</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At least three M.E.Doc updates, released from April 14 to June 22, 2017, carried a backdoored module that reported on each customer and could run commands</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 - Supply Chain Compromise: Compromise Software Supply Chain</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 - Application Layer Protocol: Web Protocols</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1087/003/" target="_blank" rel="noopener">T1087.003 - Account Discovery: Email Account</a>
+        </div>
+        <p class="step-desc"><a href="https://www.welivesecurity.com/2017/07/04/analysis-of-telebots-cunning-backdoor/" target="_blank" rel="noopener noreferrer">ESET</a> found the backdoor in a module of the product named <code>ZvitPublishedObjects.dll</code>, in "at least three updates that contained the backdoored module". It gives the versions as 10.01.175-10.01.176 of April 14, 10.01.180-10.01.181 of May 15 and 10.01.188-10.01.189 of June 22, 2017. Talos lists the same versions. The indictment alleges: "The Conspirators modified Update Files on or about April 14, 2017; May 15, 2017; and June 21, 2017." The sources therefore differ by a day on the third update. US-CERT dates the compromise of the vendor's development environment "as far back as April 14, 2017". The Cyber Police of Ukraine say that the attackers had gained access to the source code, and that the backdoored update was probably released on May 15, 2017 (this page's translation).</p>
+        <p class="step-desc">On a customer's machine the backdoor collected the organization's EDRPOU number. ESET adds that "the backdoor collects proxy and email settings, including usernames and passwords, from the M.E.Doc application". It had no server of its own. In ESET's words, "it uses the M.E.Doc software's regular update check requests to the official M.E.Doc server", and it sent what it had collected in cookies. The indictment alleges that "victim computers could remotely receive and execute commands from the Conspirators".</p>
+        <p class="step-desc">This worked because the update came from a vendor the customer already trusted. The backdoor's traffic went to the vendor's real server as part of the product's update check, so the address raised no alarm. There were differences to find. ESET says the only one from a legitimate request was the collected information in the cookies, and Talos found that the backdoor contacted the server "every 2 minutes".</p>
+        <p class="step-desc">There was one earlier sign. On May 18, three days after the second backdoored update, ESET saw the XData ransomware, which it detects as Win32/Filecoder.AESNI.C, start right after M.E.Doc ran.</p>
+        <div class="step-code">
+          <span class="hl">Module:</span> <code>ZvitPublishedObjects.dll</code><br>
+          <span class="hl">Backdoored versions:</span> 10.01.175-10.01.176 (April 14), 10.01.180-10.01.181 (May 15) and 10.01.188-10.01.189 (June 22 per ESET and Talos, on or about June 21 per the indictment)<br>
+          <span class="hl">Collected:</span> each organization's EDRPOU number, and proxy and email settings with usernames and passwords<br>
+          <span class="hl">Command channel:</span> the product's own update check to the official M.E.Doc server, with collected data sent in cookies<br>
+          <span class="hl">Earlier sign:</span> on May 18, 2017 ESET saw the XData ransomware start right after M.E.Doc ran<br>
+          <span class="hl">Check a machine:</span> the values <code>Cred</code> and <code>Prx</code> under <code>HKEY_CURRENT_USER\SOFTWARE\WC</code>. ESET says that if they exist, "it is highly likely that the backdoored module did, in fact, run on that computer"<br>
+          <span class="hl">Detect:</span> a business application that starts a program it has never started before. Report it to the vendor as well as to your own security team
+        </div>
+        <div class="step-tags"><span class="stag">Backdoored Update</span><span class="stag">ZvitPublishedObjects.dll</span><span class="stag">EDRPOU</span><span class="stag">T1195.002</span><span class="stag">T1071.001</span><span class="stag">T1087.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">📡 Delivery: The Update Server Is Pointed at the Attacker's Server</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On June 27, 2017 someone logged in to the update server with the stolen administrator credential and passed update requests to a server the attacker controlled</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 - Supply Chain Compromise: Compromise Software Supply Chain</a>
+        </div>
+        <p class="step-desc">Talos reconstructed this from the update server's logs: "They logged into the server, acquired root privileges and then began modifying the configuration file for the NGINX web server." The logs show an sftp session, a switch to root and NGINX configuration errors between 8:57:46 AM and 9:11:59 AM. The result, in Talos's words, was that "the actor was able to manipulate the update server for M.E.Doc to proxy connections to an actor-controlled server". Talos saw the same proxy activity in the logs for June 22.</p>
+        <p class="step-desc">The proxy's error messages show how long the delivery lasted. Talos writes: "The initial log message was at 9:11:59 UTC and the last message was seen at 12:31:12 UTC." It says these times "bracket the beginning and the end of the active infection phase", and that it saw "no new organizations infected outside of this timeframe". That is a little over three hours, by this page's subtraction. The indictment alleges that the malware was delivered "from approximately 12:14 p.m. to 3:31 p.m. Moscow Time". Moscow is three hours ahead of UTC, so that is about a quarter past nine to just after half past twelve UTC (this page's conversion), which agrees with Talos.</p>
+        <p class="step-desc">Other sources give other times. Microsoft's telemetry shows the M.E.Doc updater running the malicious command "on Tuesday, June 27 around 10:30 a.m. GMT". The Cyber Police say that Ukrainian state bodies and private companies came under attack at 10:30, and give no time zone. If that is Kyiv time, it is 07:30 UTC, which is earlier than the window Talos found in the logs, and the sources do not explain the difference.</p>
+        <p class="step-desc">The attacker then cleaned up. The file timestamp on <code>nginx.conf</code> is 12:33 PM UTC, and Talos says the attacker had put the configuration back. The server that received the redirected requests was in OVH address space and was run by a reseller. Talos found that "the server had been wiped the same day at 7:46 PM UTC". The indictment alleges that the traffic went to "a France-based server controlled by the Conspirators". In ATT&amp;CK version 19, T1195.002 covers "manipulation of the update/distribution mechanism" for software, which is what happened here.</p>
+        <div class="step-code">
+          <span class="hl">Login:</span> an sftp session, then a switch to root, in the server's logs for June 27<br>
+          <span class="hl">Change:</span> the NGINX configuration, so that update requests were proxied to the attacker's server<br>
+          <span class="hl">Active infection phase:</span> 9:11:59 UTC to 12:31:12 UTC (Talos)<br>
+          <span class="hl">Alleged window:</span> about 12:14 p.m. to 3:31 p.m. Moscow Time (indictment)<br>
+          <span class="hl">Cleanup:</span> <code>nginx.conf</code> put back, with a file timestamp of 12:33 PM UTC. The attacker's server was wiped at 7:46 PM UTC<br>
+          <span class="hl">Why it worked:</span> a stolen administrator credential opened the server, and the attacker then became root and changed where customers' update requests went. Talos does not say how the attacker got root<br>
+          <span class="hl">Detect:</span> on an update server, alert on any change to the web server's configuration, and on any administrator login that is not part of a planned release
+        </div>
+        <div class="step-tags"><span class="stag">Update Server</span><span class="stag">NGINX Proxy</span><span class="stag">Stolen Credential</span><span class="stag">T1078</span><span class="stag">T1195.002</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Execution: The Updater Starts the Worm</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The M.E.Doc updater ran the malware as a DLL through rundll32, and the malware checked which antivirus was running</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1218/011/" target="_blank" rel="noopener">T1218.011 - System Binary Proxy Execution: Rundll32</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1518/001/" target="_blank" rel="noopener">T1518.001 - Software Discovery: Security Software Discovery</a>
+        </div>
+        <p class="step-desc"><a href="https://www.microsoft.com/en-us/security/blog/2017/06/27/new-ransomware-old-techniques-petya-adds-worm-capabilities/" target="_blank" rel="noopener noreferrer">Microsoft</a> saw the M.E.Doc updater process, <code>EzVit.exe</code>, "executing a malicious command-line matching this exact attack pattern on Tuesday, June 27 around 10:30 a.m. GMT". ESET found that the backdoor's command "perfectly matches the way in which DiskCoder.C was initially executed". CrowdStrike describes the payload: "The malware is a DLL that is launched using rundll32.exe". <code>rundll32.exe</code> is a Windows program that loads a DLL, so the worm started under the name of a program that every Windows machine has.</p>
+        <p class="step-desc">Before it spread, the malware looked at what was protecting the machine. The indictment alleges that "it attempted to escalate its privileges and determine whether particular antivirus processes were running on the computer". Talos identified a check for a Kaspersky process. Microsoft lists Kaspersky and Symantec process names, and says that when the Symantec one is found "the threat does not perform SMB exploitation".</p>
+        <p class="step-desc">The malware also checked for a file of its own. Cybereason's researcher reported: "When first run, the NotPetya ransomware searches for its own filename in the C:\windows\ folder, and if it is found, will cease operating." Creating that file in advance stopped the malware on that machine. Bleeping Computer (press) put it this way: "While this does prevent the ransomware from running, this method is more of a vaccination than a kill switch." It was a check of a local file, with no remote switch behind it. No government, Microsoft, Talos, ESET or Kaspersky analysis read for this page describes it, so it rests on the finder's own post and on press.</p>
+        <div class="step-code">
+          <span class="hl">Parent process:</span> <code>EzVit.exe</code>, the M.E.Doc updater<br>
+          <span class="hl">Launcher:</span> <code>rundll32.exe</code>, loading the malware as a DLL<br>
+          <span class="hl">Seen by Microsoft:</span> around 10:30 a.m. GMT on June 27, 2017<br>
+          <span class="hl">Security software check:</span> Kaspersky and Symantec process names<br>
+          <span class="hl">Local file check:</span> a file named <code>perfc</code> in <code>C:\Windows</code>, with no extension, stopped it (Cybereason, and press)<br>
+          <span class="hl">Built:</span> US-CERT's malware report prints a compile timestamp of June 18, 2017 for the main DLL. An author can set this value, so it is weak evidence<br>
+          <span class="hl">Detect:</span> <code>rundll32.exe</code> started by a business application's updater
+        </div>
+        <div class="step-tags"><span class="stag">rundll32</span><span class="stag">EzVit.exe</span><span class="stag">Vaccine File</span><span class="stag">T1218.011</span><span class="stag">T1518.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: Windows Credentials Taken From Memory</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A tool based on Mimikatz took Windows credentials from LSASS memory, and the malware also read stored credentials and copied the tokens of logged-on users</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1003/001/" target="_blank" rel="noopener">T1003.001 - OS Credential Dumping: LSASS Memory</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/004/" target="_blank" rel="noopener">T1555.004 - Credentials from Password Stores: Windows Credential Manager</a>
+          <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1134/001/" target="_blank" rel="noopener">T1134.001 - Access Token Manipulation: Token Impersonation/Theft</a>
+        </div>
+        <p class="step-desc">The malware dropped a separate program to steal credentials. US-CERT's malware report calls that program "a modified version of the open-source tool known as" Mimikatz. Talos is more careful: "However, Talos has confirmed that the executable is not specifically the Mimikatz tool." CrowdStrike writes: "This file extracts credentials from LSASS similar to Mimikatz." LSASS is the Windows process that holds the credentials of the people and services signed in to a machine. Microsoft adds that the malware reads stored credentials with the <code>CredEnumerateW</code> function, and duplicates the tokens of logged-on users.</p>
+        <p class="step-desc">US-CERT's alert ranks this route first. It says the first method, and in most cases the most effective one, "uses a modified version of the Mimikatz tool to steal the user's Windows credentials". Kaspersky explains why that mattered: "A single infected system on the network possessing administrative credentials is capable of spreading this infection to all the other computers through WMI or PSEXEC."</p>
+        <p class="step-desc">It worked wherever an administrator's credentials were in the memory of a machine the worm reached. Patching does not change that. Maersk, which does not say how the malware spread inside its network, later wrote that "updates and patches applied to both the Windows systems and antivirus were not an effective protection in this case".</p>
+        <div class="step-code">
+          <span class="hl">Tool:</span> a modified Mimikatz, by US-CERT's analysis. Talos says it "is not specifically the Mimikatz tool"<br>
+          <span class="hl">Taken from:</span> LSASS memory, stored credentials (<code>CredEnumerateW</code>) and the tokens of logged-on users<br>
+          <span class="hl">Built:</span> US-CERT prints a compile timestamp of June 6, 2017 for the credential tool. An author can set this value<br>
+          <span class="hl">Stop:</span> Credential Guard, which Microsoft says "fully protects from the credential dump executed by Petya using the external Mimikatz-like tool". Microsoft adds a limit: "Access tokens exposed in memory can still be leveraged by Petya, but this is a less effective propagation mechanism". Give nobody administrative access they do not need<br>
+          <span class="hl">Detect:</span> a program that is not your security software reading LSASS memory
+        </div>
+        <div class="step-tags"><span class="stag">Mimikatz</span><span class="stag">LSASS</span><span class="stag">Access Tokens</span><span class="stag">T1003.001</span><span class="stag">T1555.004</span><span class="stag">T1134.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔁 <a class="glossary-link" href="../glossary.html#term-lateral-movement">Lateral Movement</a>: Stolen Credentials With PsExec and WMIC</div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With valid credentials the malware found other machines, copied itself to their admin$ shares and ran itself there with PsExec or WMIC</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1046/" target="_blank" rel="noopener">T1046 - Network Service Discovery</a>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/002/" target="_blank" rel="noopener">T1021.002 - Remote Services: SMB/Windows Admin Shares</a>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1570/" target="_blank" rel="noopener">T1570 - Lateral Tool Transfer</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1569/002/" target="_blank" rel="noopener">T1569.002 - System Services: Service Execution</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1047/" target="_blank" rel="noopener">T1047 - Windows Management Instrumentation</a>
+        </div>
+        <p class="step-desc">Talos describes the search for targets: "the malware enumerates all visible machines on the network via the NetServerEnum <a class="glossary-link" href="../glossary.html#term-api">API</a> call and then scans for an open TCP 139 port". Microsoft writes: "Once the ransomware has valid credentials, it scans the local network to establish valid connections on ports tcp/139 and tcp/445."</p>
+        <p class="step-desc">It then used the stolen credentials the way an administrator would. In Microsoft's words, it "scans the local network for admin$ shares, copies itself across the network, and executes the newly copied malware binary remotely using PSEXEC". PsExec is a legitimate remote administration tool, and the malware carried its own copy: "The ransomware attempts to drop the legitimate psexec.exe (typically renamed to dllhost.dat) from an embedded resource within the malware." Talos and Microsoft both describe a second route that runs the copy through WMIC, the command-line tool for Windows Management Instrumentation.</p>
+        <p class="step-desc">The indictment alleges the same pattern at Heritage Valley Health System in Pennsylvania. It alleges that the first computer there was infected through a connection to another infected entity's network, and continues: "By stealing and using Heritage Valley user credentials to self-propagate, the malware then spread from the initial infected Heritage Valley computer".</p>
+        <p class="step-desc">Every part of this is ordinary administration: valid credentials, a file share and tools that administrators use. A fully patched machine was still reachable. MITRE's entry for the malware also lists Valid Accounts: Local Accounts (T1078.003) for this step, and the renamed PsExec fits Masquerading (T1036).</p>
+        <div class="step-code">
+          <span class="hl">Find:</span> <code>NetServerEnum</code>, then TCP 139 (Talos). Ports tcp/139 and tcp/445 (Microsoft)<br>
+          <span class="hl">Copy:</span> to the <code>admin$</code> share of each machine<br>
+          <span class="hl">Run:</span> PsExec, carried inside the malware and typically renamed <code>dllhost.dat</code>, or WMIC<br>
+          <span class="hl">Alleged first infection at Heritage Valley:</span> about 7:23 a.m. Eastern Daylight Time on June 27, 2017<br>
+          <span class="hl">Why it worked:</span> the credentials were valid, and the tools are ones administrators use<br>
+          <span class="hl">Stop:</span> US-CERT's advice, "Disable or limit remote WMI and file sharing. Block remote execution through PSEXEC.", with host firewalls that block traffic from one workstation to another<br>
+          <span class="hl">Detect:</span> one machine opening <code>admin$</code> on many others within minutes, or a file named <code>dllhost.dat</code> that is PsExec
+        </div>
+        <div class="step-tags"><span class="stag">PsExec</span><span class="stag">WMIC</span><span class="stag">admin$</span><span class="stag">Heritage Valley (Alleged)</span><span class="stag">T1046</span><span class="stag">T1021.002</span><span class="stag">T1570</span><span class="stag">T1569.002</span><span class="stag">T1047</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">💥 Lateral Movement: EternalBlue and EternalRomance</div>
+    <div class="kc-step step-o">
+      <div class="step-num">09</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Against machines without the March 2017 patch, the malware used the EternalBlue and EternalRomance SMBv1 exploits</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1210/" target="_blank" rel="noopener">T1210 - Exploitation of Remote Services</a>
+        </div>
+        <p class="step-desc">Talos writes: "The sample leverages EternalBlue, EternalRomance, WMI, and PsExec for lateral movement inside an affected network." Microsoft names the two flaws as <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2017-0144 and CVE-2017-0145, and says "both of these vulnerabilities have been fixed by Microsoft in security update MS17-010 on March 14, 2017". The fix had been available for more than three months. Microsoft adds: "Machines that are patched against these exploits (with security update MS17-010) or have disabled SMBv1 are not affected by this particular spreading mechanism."</p>
+        <p class="step-desc">The sources do not agree on the order. The indictment alleges that the malware turned to the exploits "if both methods failed". This page reads that as the two ways of running itself in step 08. US-CERT puts credential theft first. Microsoft's response team describes the exploits first, and then says: "If that technique was not effective, the malware uses other methods like harvesting of credentials and traversing networks to infect other machines." Talos does not rank the methods in the posts read for this page.</p>
+        <p class="step-desc">The exploits were used inside a network and not across the internet. ESET found that EternalBlue was used "only against computers within the local network address space", and Talos wrote: "Unlike WannaCry, Nyetya does not appear to contain an external scanning component." ESET explains the cases outside Ukraine by VPN connections to branches and business partners there. Microsoft's warning applies to every way the worm spread: "it only takes a single infected machine to affect a network".</p>
+        <p class="step-desc">Whether the spread beyond Ukraine was intended is disputed. ESET wrote that the attackers seem to have underestimated how far the malware would spread, and added: "That's why the malware went out of control." The UK government said: "Its indiscriminate design caused it to spread further". Wired (press) quotes a Cisco researcher who argues that the damage outside Ukraine was deliberate.</p>
+        <div class="step-code">
+          <span class="hl">Exploits:</span> EternalBlue and EternalRomance, against SMBv1<br>
+          <span class="hl">Flaws:</span> CVE-2017-0144 and CVE-2017-0145<br>
+          <span class="hl">Fixed by:</span> MS17-010, released March 14, 2017<br>
+          <span class="hl">Reach:</span> the local network, and whatever a VPN joined to it<br>
+          <span class="hl">Order:</span> the indictment, US-CERT and Microsoft's response team each describe it differently<br>
+          <span class="hl">Stop:</span> install MS17-010 and turn off SMBv1. Talos: "Disable SMBv1, if possible, on networks and move to a more updated version of SMB."<br>
+          <span class="hl">Detect:</span> SMBv1 sessions between workstations
+        </div>
+        <div class="step-tags"><span class="stag">EternalBlue</span><span class="stag">EternalRomance</span><span class="stag">MS17-010</span><span class="stag">SMBv1</span><span class="stag">T1210</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🧱 Impact: Files Encrypted, Boot Record Overwritten, Logs Cleared</div>
+    <div class="kc-step step-y">
+      <div class="step-num">10</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The malware encrypted files, overwrote the boot record where it had the rights to, cleared the event logs and forced a reboot into a ransom screen</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">T1486 - Data Encrypted for Impact</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1561/002/" target="_blank" rel="noopener">T1561.002 - Disk Wipe: Disk Structure Wipe</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">T1053.005 - Scheduled Task/Job: Scheduled Task</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1529/" target="_blank" rel="noopener">T1529 - System Shutdown/Reboot</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/005/" target="_blank" rel="noopener">T1685.005 - Disable or Modify Tools: Clear Windows Event Logs</a>
+        </div>
+        <p class="step-desc">The malware encrypted files in place. Microsoft notes: "this threat does not append a new file name extension to encrypted files. Instead, it overwrites the said files." US-CERT's malware report describes a 128-bit key generated at run time. Where it had high privileges it also attacked the disk itself. Microsoft: "Only if the malware is running with highest privilege (i.e., with SeDebugPrivilege enabled), it tries to overwrite the MBR code." The sources differ on whether the old boot record survived. Talos writes that "Nyetya overwrites the boot sector on PhysicalDrive0 without first saving a copy". US-CERT's malware report and CrowdStrike both found an encoded copy written elsewhere on the disk. US-CERT describes what follows: "the machine reboots, and the newly installed malware MBR application encrypts the <span class="no-glossary">MFT</span>". The MBR is the boot record that a disk starts from, and the <span class="no-glossary">MFT</span> is the table that records where every file is. ESET concluded that "Diskcoder.C's authors modified the MBR code in such a way that recovery won't be possible". MITRE's entry for the malware files the boot record encryption under T1486. This page adds T1561.002 for the overwrite.</p>
+        <p class="step-desc">The reboot was set on a timer, and the sources give two values. Talos and US-CERT say one hour: "create a scheduled task via schtasks to reboot the system one hour after infection". Microsoft and Kaspersky give a range: "Petya schedules a reboot for a random time between 10 and 60 minutes from the current time". Microsoft explains that the value is passed as an argument, and that otherwise "a default of 60mins is assumed". The indictment alleges that "it restarted the compromised computer using a shutdown command".</p>
+        <p class="step-desc">It also removed evidence. Talos writes that "the malware cleans event logs on the compromised device using the following command", and prints a command line that uses <code>wevtutil</code> and <code>fsutil</code>. The indictment alleges that the malware tried to make forensic work harder, "including by deleting logs". In ATT&amp;CK version 19 the identifier T1685.005 replaces the older event log technique.</p>
+        <p class="step-desc">The ransom screen asked for $300 in bitcoin, and the sources advise against paying it. CrowdStrike wrote: "No files will be recovered if the ransom is paid." Microsoft found that "The VictimID shown to the user is randomly generated using CryptGenRandom() and does not correspond to the <span class="no-glossary">MFT</span> encryption". US-CERT and Talos report that the mailbox for payments was closed by its provider. On the first day, Kaspersky counted that "the Bitcoin wallet has accrued 24 transactions totalling 2.54 BTC or just under $6,000 USD".</p>
+        <p class="step-desc">Some machines and some data could be recovered without the attackers. Microsoft writes: "In certain cases, recovery to boot the infected machine to a clean state is possible." Its examples are machines with Secure Boot and UEFI, and machines running Kaspersky's antivirus, where the malware overwrote the first 10 sectors of the disk and did not install its own boot code. Once the ransom screen appears, Microsoft says "recovery is not possible" for the system, and advises moving the disk to a clean machine to "use disk recovery tools to recover any recoverable personal files".</p>
+        <p class="step-desc">CrowdStrike went further later in the year. In August 2017 it published tools that use flaws in the boot code's encryption, and said that with them "almost all of the Master File Table (<span class="no-glossary">MFT</span>) can be successfully recovered within minutes". In October it reported on disks that NotPetya had encrypted in real incidents: "we could successfully decrypt almost all of the encrypted files". It called the work "a tedious, yet possible task" and did not release that second tool. This covers only what the boot code encrypted after the reboot. Files that the malware had already encrypted inside Windows need a <a class="glossary-link" href="../glossary.html#term-private-key">private key</a> that the attackers hold, according to CrowdStrike. On July 5 Motherboard (press) reported that people claiming that key decrypted one test file for it, and then stopped replying. It cautioned that this "does not necessarily mean they will be able to decrypt files en masse".</p>
+        <p class="step-desc">The timer also limited the damage, because a machine could spread the worm only until it rebooted. Microsoft notes that "the malware's worm code does not persist across reboot", and that "our telemetry shows it had far less reach than we expected given its worm-like spreading capabilities".</p>
+        <div class="step-code">
+          <span class="hl">Files:</span> overwritten in place, with no new extension<br>
+          <span class="hl">Boot record:</span> overwritten on PhysicalDrive0 where the malware had the rights. Talos found no saved copy, while US-CERT and CrowdStrike found an encoded one<br>
+          <span class="hl">After the reboot:</span> the new boot code encrypts the <span class="no-glossary">MFT</span><br>
+          <span class="hl">Reboot delay:</span> one hour (Talos, US-CERT), or a random 10 to 60 minutes (Microsoft, Kaspersky), set with <code>schtasks</code><br>
+          <span class="hl">Logs:</span> cleared with <code>wevtutil</code> and <code>fsutil</code><br>
+          <span class="hl">Ransom:</span> $300 in bitcoin. "The malware was not designed to be decrypted." (NCSC)<br>
+          <span class="hl">Recover:</span> from offline backups and rebuilt machines. Keep an image of each encrypted disk first, because some of its data may be recoverable<br>
+          <span class="hl">Detect:</span> <code>schtasks</code> creating a shutdown task and <code>wevtutil</code> clearing logs are late signals. Send logs to another system as they are written, because the copies on the machine will be gone
+        </div>
+        <div class="step-tags"><span class="stag">Wiper</span><span class="stag">Boot Record and File Table</span><span class="stag">Forced Reboot</span><span class="stag">Event Logs Cleared</span><span class="stag">T1486</span><span class="stag">T1561.002</span><span class="stag">T1053.005</span><span class="stag">T1529</span><span class="stag">T1685.005</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🧾 Response and Cost: Each Victim in Its Own Words</div>
+    <div class="kc-step step-p">
+      <div class="step-num">11</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Researchers traced the outbreak to M.E.Doc within days, victims rebuilt from backups, and each company reported its own cost</div>
+        </div>
+        <p class="step-desc">US authorities were notified on June 27, 2017, and Talos, Microsoft and Kaspersky published their first analyses that day. US-CERT, which is now part of <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a>, released its alert on July 1. Talos reports that "M.E.Doc was quick to accept an offer of assistance", that two Cisco incident responders arrived in Ukraine on the evening of June 29, and that the vendor gave them access to its engineers, logs and code. The Cyber Police of Ukraine, in a statement dated July 5, describe a different moment. They say that antivirus companies had warned the vendor and were ignored, and that the vendor denied security problems and called it a coincidence. The police searched the vendor and seized its software and hardware to stop further spread, and say that the company's management and staff cooperated fully during the search. They strongly recommended that users stop using M.E.Doc while the investigation ran, to disconnect the computers it was installed on, and to change their passwords and electronic digital signatures. The police statements here are this page's translation from Ukrainian.</p>
+        <p class="step-desc">The counts of victims measure different things, and this page does not merge them. Microsoft: "We saw the first infections in Ukraine, where more than 12,500 machines encountered the threat." It then saw "infections in another 64 countries", and later reported that "more than 70% of the machines that encountered Petya were in Ukraine". Kaspersky's telemetry showed "more than 2,000 attacks" on the first day. Talos relays a Cyber Police figure of "over 2000 affected companies in Ukraine alone". The indictment alleges "Hundreds of worldwide victims". US-CERT, citing multiple reports, says the malware "has infected organizations in several sectors, including finance, transportation, energy, commercial facilities, and healthcare". The NCSC says the attack "particularly affected Ukraine's financial, energy and government institutions". On who was aimed at, the UK government said: "Primary targets were Ukrainian financial, energy and government sectors." The indictment alleges that the aim was "to render inoperable the computer systems used by Ukrainian organizations, including banks, newspapers, and electricity companies".</p>
+        <p class="step-desc">Recovery took from days to months. Maersk, the shipping and port company, says it "was one of many global companies to be hit by a malware later known as NotPetya". It says "The attack was contained on Wednesday 28 June", and that it then "began to systematically bring back users and applications in 500 locations". Wired (press) reports that some Maersk staff worked "day and night for close to two months" on the rebuild. FedEx says "the worldwide operations of TNT Express were significantly affected by the cyberattack known as NotPetya", and that "substantially all TNT Express services were fully restored during the first quarter of 2018", its fiscal quarter that ended on August 31, 2017. Only in the next quarter, it says, were "all of TNT Express's critical operational systems" fully restored. Saint-Gobain, which makes construction materials, said on July 13 that its last affected operations had returned to normal at the start of that week. Its statement speaks of a cyber-attack and does not name the malware. The indictment alleges that Heritage Valley lost mission-critical systems "for approximately one week and other administrative computer systems for almost one month".</p>
+        <p class="step-desc">Each company states its cost in its own terms. Maersk wrote in August 2017: "We expect that the cyber-attack will impact results negatively by USD 200-300m." Its annual report says it "suffered losses in the order of USD 250-300m covering, among other things, loss of revenue, IT restoration costs and extraordinary costs related to operations". FedEx first reported "an estimated $300 million impact from the cyberattack" for its quarter that ended on August 31, 2017. Its annual report says results were "negatively impacted by the NotPetya cyberattack by an estimated $400 million ($1.19 per diluted share) during the first half of the year", which it describes as "primarily from loss of revenue due to decreased shipments in the TNT Express network, as well as incremental costs to restore information-technology systems". The indictment describes about the same sum as money FedEx "spent" on response and recovery. This page uses FedEx's own description. Wired (press) reports that Maersk's chair said at Davos that the company rebuilt 4,000 servers and 45,000 PCs in 10 days. No Maersk document read for this page states that.</p>
+        <p class="step-desc">Merck and Mondelez do not name the malware in their filings. Merck, the pharmaceutical company, writes: "On June 27, 2017, the Company experienced a network cyber-attack that led to a disruption of its worldwide operations, including manufacturing, research and sales operations." It reports "an unfavorable effect on sales in 2017 of approximately $260 million", and expenses "which aggregated approximately $285 million in 2017, net of insurance recoveries of approximately $45 million". It expects that "in 2018 sales will be unfavorably affected in certain markets by approximately $200 million from the cyber-attack". It also reports "a reduction in sales of $125 million in 2017" from borrowing vaccine doses from the CDC stockpile, which it links in part to the production shutdown. Merck gives no single total. The indictment does not name Merck. It alleges that "a large U.S. pharmaceutical manufacturer spent in excess of $500 million responding to, and recovering from, the attack on its computer systems". Wired (press) names Merck as a victim and reports a loss of $870 million.</p>
+        <p class="step-desc">Mondelez, the food company, writes: "On June 27, 2017, a global malware incident impacted our business." For 2017 it reports "a negative impact of 0.4% on our net revenue and Organic Net Revenue growth", and "incremental expenses of $84 million predominantly during the second half of 2017 as part of the recovery effort". Saint-Gobain's preliminary estimate was that "the impact on first half sales should be limited to around 1%". Its final figure was not read for this page. Reckitt Benckiser, which makes consumer goods, published a statement that could not be read for this page. RTE (press) quotes it: "The attack did disrupt the company's ability to manufacture and distribute products to customers in multiple markets across the RB Group". RTE also reports that the company estimated its second-quarter revenue on a like-for-like basis "would fall 2% because of the attack". The indictment alleges that "Heritage Valley spent more than $2 million responding to, and recovering from, the attack".</p>
+        <p class="step-desc">The totals come from governments and from the press, and they do not match. The White House said the attack caused "billions of dollars in damage across Europe, Asia, and the Americas", and the US Treasury used similar words. The UK government said it disrupted organizations across Europe, "costing hundreds of millions of pounds". The Justice Department counted "nearly $1 billion in losses to the three victims identified in the indictment alone". Wired (press) reported "more than $10 billion in total damages, according to a White House assessment confirmed to WIRED by former Homeland Security adviser Tom Bossert". No government document read for this page states that number.</p>
+        <div class="step-code">
+          <span class="hl">First public analyses:</span> June 27, 2017 (Talos, Microsoft, Kaspersky)<br>
+          <span class="hl">US-CERT alert:</span> July 1, 2017. The attribution was added on February 15, 2018<br>
+          <span class="hl">Maersk:</span> losses "in the order of USD 250-300m"<br>
+          <span class="hl">FedEx, for TNT Express:</span> an estimated $400 million, mainly lost revenue<br>
+          <span class="hl">Merck:</span> separate figures for lost sales and for expenses, and no single total. Its filing does not name the malware<br>
+          <span class="hl">Mondelez:</span> $84 million of recovery expenses, and "a negative impact of 0.4% on our net revenue and Organic Net Revenue growth" in 2017. Its filing does not name the malware<br>
+          <span class="hl">Heritage Valley (alleged):</span> more than $2 million, at a health system "which had approximately 80 affected medical facilities"<br>
+          <span class="hl">Total:</span> governments say billions of dollars. The $10 billion figure is Wired's report of a White House assessment
+        </div>
+        <div class="step-tags"><span class="stag">Maersk</span><span class="stag">Merck</span><span class="stag">FedEx / TNT Express</span><span class="stag">Mondelez</span><span class="stag">Heritage Valley</span><span class="stag">No Single Total</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Treat software that updates itself as a way into your network.</strong> The M.E.Doc updater ran what the vendor's server sent it, and for a little over three hours that server passed requests to the attacker. US-CERT's advice at the time was: "Organizations should treat systems with M.E.Doc installed as suspicious, and should examine these systems for additional malicious activity." Talos advised giving such systems "a separate network architecture, increased monitoring and hunting activities in those at-risk systems and networks". The same applies to any product that fetches and runs its own updates. List those products, keep the machines that need them in their own network segment, and do not sign in to those machines with administrator accounts that work elsewhere. See <a href="../software-supply-chain.html">software supply chain</a>.</div>
+        <div class="def-item"><strong>Keep administrator credentials off ordinary machines.</strong> US-CERT calls credential theft the worm's first method and, in most cases, its most effective one. Its advice: "Implement the principle of <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a>. Do not assign administrative access to users unless absolutely needed." Microsoft: "You can prevent credential theft by ensuring credential hygiene across the organization." In practice that means separate accounts for administering servers and workstations, and no domain administrator sign-ins on machines that run business software. Least privilege here decides how many machines one infected computer can reach.</div>
+        <div class="def-item"><strong>Block administration from one machine to another where nobody uses it.</strong> PsExec, WMIC and the <code>admin$</code> share carried the route that US-CERT calls the most effective in most cases. US-CERT: "Disable or limit remote WMI and file sharing. Block remote execution through PSEXEC." It also advises: "Utilize host-based firewalls and block workstation-to-workstation communications to limit unnecessary lateral communications." and "Segregate networks and functions." ESET traced infections outside Ukraine to VPN links with branches and partners, so filter what a branch or partner connection can reach. See <a href="../network-security.html">network security</a>.</div>
+        <div class="def-item"><strong>Install MS17-010, turn off SMBv1, and do not stop there.</strong> US-CERT told organizations to "confirm that you have applied Microsoft's patch for the MS17-010 SMB vulnerability dated March 14, 2017". For anyone who could not install it, Microsoft's response team offered "a possible workaround to reduce the <a class="glossary-link" href="../glossary.html#term-attack-surface">attack surface</a>: disable SMBv1". US-CERT warns that disabling or blocking SMB "may create problems by obstructing access to shared files, data, or devices", so test first. The patch closes the exploit route in step 09. It does nothing about the credential route in step 08, which works on a fully patched machine. See <a href="../vulnerability-management.html">vulnerability management</a>.</div>
+        <div class="def-item"><strong>Keep backups offline, and practice rebuilding everything.</strong> Talos: "Implement a disaster recovery plan that includes backing up and restoring data from backup devices that are kept offline." US-CERT: "Conduct regular backups of data and test your backups regularly as part of a comprehensive disaster recovery plan." A worm that holds administrator credentials can reach any backup those credentials can write to, so at least one copy has to be out of their reach. Plan for the directory servers too. Wired (press), citing unnamed Maersk staff, reports that the company found a single surviving domain controller, in an office in Ghana. Maersk's own reports do not mention it. See <a href="../backup-dr.html">backup and DR</a>.</div>
+        <div class="def-item"><strong>Do not pay, and do not build a plan around a decryptor.</strong> Talos: "Talos strongly recommends users and organizations decline to pay the ransom." US-CERT: "NCCIC recommends against paying ransoms". US-CERT adds that because the mailbox for payments was shut down, "payment is especially unlikely to lead to data recovery". The recovery tools that CrowdStrike published came nearly two months after the attack and covered only part of the damage. Keep an image of an encrypted disk in case such a tool appears, and recover from backups in the meantime.</div>
+        <div class="def-item"><strong>Change every secret the compromised software held.</strong> The backdoored updates, the first of them released on April 14, collected proxy and email settings with usernames and passwords. ESET: "We recommend changing passwords for proxies, and for email accounts for all users of M.E.Doc software." The Cyber Police advised users to change their passwords and electronic digital signatures. Rebuilding a wiped machine does not undo that earlier theft.</div>
+        <div class="def-item"><strong>Send logs to another system as they are written.</strong> The malware cleared the event logs and then made the disk unreadable, so anything a responder needed had to be somewhere else already. Forward process and sign-in events to a <a class="glossary-link" href="../glossary.html#term-siem">SIEM</a> or a log store, and alert on the patterns in step 06, step 07 and step 08: <code>rundll32.exe</code> started by an updater, a program reading LSASS memory, and one machine opening <code>admin$</code> on many others. See <a href="../incident-response.html">incident response</a>.</div>
+        <div class="def-item"><strong>If you ship updates, protect the server that sends them.</strong> A stolen administrator credential was the way in to the server that decided where M.E.Doc's customers got their updates. Require a second factor for every administrator login to an update server. Alert on changes to its web server configuration. Sign each update with a key that is kept off that server, and have the client refuse an update whose signature does not verify, so that a redirected server cannot deliver code of its own. These are this page's suggestions, and no source read for it says which of them M.E.Doc had.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2017/07/01/petya-ransomware" target="_blank" rel="noopener">US-CERT and NCCIC (now CISA): Alert TA17-181A, Petya Ransomware (July 1, 2017, last revised February 15, 2018)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/publications/MIFR-10130295.pdf" target="_blank" rel="noopener">US-CERT: Malware Initial Findings Report MIFR-10130295 (June 30, 2017)</a>
+        <a class="src-link" href="https://blog.talosintelligence.com/the-medoc-connection/" target="_blank" rel="noopener">Cisco Talos: The MeDoc Connection (July 5, 2017)</a>
+        <a class="src-link" href="https://blog.talosintelligence.com/worldwide-ransomware-variant/" target="_blank" rel="noopener">Cisco Talos: New Ransomware Variant Nyetya Compromises Systems Worldwide (June 27, 2017)</a>
+        <a class="src-link" href="https://www.welivesecurity.com/2017/07/04/analysis-of-telebots-cunning-backdoor/" target="_blank" rel="noopener">ESET: Analysis of TeleBots' cunning backdoor (July 4, 2017)</a>
+        <a class="src-link" href="https://www.welivesecurity.com/2017/06/30/telebots-back-supply-chain-attacks-against-ukraine/" target="_blank" rel="noopener">ESET: TeleBots are back: Supply-chain attacks against Ukraine (June 30, 2017)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2017/06/27/new-ransomware-old-techniques-petya-adds-worm-capabilities/" target="_blank" rel="noopener">Microsoft: New ransomware, old techniques: Petya adds worm capabilities (June 27, 2017)</a>
+        <a class="src-link" href="https://web.archive.org/web/20170630id_/https://blogs.technet.microsoft.com/mmpc/2017/06/29/windows-10-platform-resilience-against-the-petya-ransomware-attack/" target="_blank" rel="noopener">Microsoft: Windows 10 platform resilience against the Petya ransomware attack (June 29, 2017; Internet Archive copy)</a>
+        <a class="src-link" href="https://web.archive.org/web/20170629id_/https://blogs.technet.microsoft.com/msrc/2017/06/28/update-on-petya-malware-attacks/" target="_blank" rel="noopener">Microsoft Security Response Center: Update on Petya malware attacks (June 28, 2017; Internet Archive copy)</a>
+        <a class="src-link" href="https://securelist.com/schroedingers-petya/78870/" target="_blank" rel="noopener">Kaspersky Securelist: Schroedinger's Pet(ya) (June 27, 2017)</a>
+        <a class="src-link" href="https://securelist.com/expetrpetyanotpetya-is-a-wiper-not-ransomware/78902/" target="_blank" rel="noopener">Kaspersky Securelist: ExPetr/Petya/NotPetya is a Wiper, Not Ransomware (June 28, 2017)</a>
+        <a class="src-link" href="https://www.crowdstrike.com/en-us/blog/petrwrap-ransomware-technical-analysis-triple-threat-file-encryption-mft-encryption-credential-theft/" target="_blank" rel="noopener">CrowdStrike: NotPetya Technical Analysis (June 29, 2017)</a>
+        <a class="src-link" href="https://www.crowdstrike.com/en-us/blog/petrwrap-technical-analysis-part-2-further-findings-and-potential-for-mbr-recovery/" target="_blank" rel="noopener">CrowdStrike: NotPetya Technical Analysis Part II, Further Findings and Potential for MBR Recovery (2017)</a>
+        <a class="src-link" href="https://www.crowdstrike.com/en-us/blog/decrypting-notpetya-tools-for-recovering-your-mft-after-an-attack/" target="_blank" rel="noopener">CrowdStrike: Decrypting NotPetya, tools for recovering your MFT after an attack (August 23, 2017)</a>
+        <a class="src-link" href="https://www.crowdstrike.com/en-us/blog/full-decryption-systems-encrypted-petya-notpetya/" target="_blank" rel="noopener">CrowdStrike: Full Decryption of Systems Encrypted by Petya/NotPetya (October 17, 2017)</a>
+        <a class="src-link" href="https://web.archive.org/web/20170701id_/https://www.cybereason.com/blog/cybereason-discovers-notpetya-kill-switch" target="_blank" rel="noopener">Cybereason: NotPetya Vaccine Discovered by Cybereason (June 2017; Internet Archive copy)</a>
+        <a class="src-link" href="https://cyberpolice.gov.ua/news/prykryttyam-najmasshtabnishoyi-kiberataky-v-istoriyi-ukrayiny-stav-virus-diskcoderc-881/" target="_blank" rel="noopener">Cyber Police of Ukraine: statement on the Diskcoder.C attack and the search of the M.E.Doc developer (July 5, 2017; in Ukrainian)</a>
+        <a class="src-link" href="https://trumpwhitehouse.archives.gov/briefings-statements/statement-press-secretary-25/" target="_blank" rel="noopener">The White House: Statement from the Press Secretary (February 15, 2018; archived site)</a>
+        <a class="src-link" href="https://www.gov.uk/government/news/foreign-office-minister-condemns-russia-for-notpetya-attacks" target="_blank" rel="noopener">UK Foreign and Commonwealth Office: Foreign Office Minister condemns Russia for NotPetya attacks (February 15, 2018)</a>
+        <a class="src-link" href="https://web.archive.org/web/20180401000000id_/https://www.ncsc.gov.uk/news/russian-military-almost-certainly-responsible-destructive-2017-cyber-attack" target="_blank" rel="noopener">UK National Cyber Security Centre: Russian military almost certainly responsible for destructive 2017 cyber attack (February 15, 2018; Internet Archive copy)</a>
+        <a class="src-link" href="https://home.treasury.gov/news/press-releases/sm0312" target="_blank" rel="noopener">US Department of the Treasury: Treasury Sanctions Russian Cyber Actors for Interference with the 2016 U.S. Elections and Malicious Cyber-Attacks (March 15, 2018)</a>
+        <a class="src-link" href="https://web.archive.org/web/20201019170000/https://www.justice.gov/opa/pr/six-russian-gru-officers-charged-connection-worldwide-deployment-destructive-malware-and" target="_blank" rel="noopener">US Department of Justice: Six Russian GRU Officers Charged in Connection with Worldwide Deployment of Destructive Malware and Other Disruptive Actions in Cyberspace (October 19, 2020; Internet Archive copy)</a>
+        <a class="src-link" href="https://web.archive.org/web/20201020000000id_/https://www.justice.gov/opa/press-release/file/1328521/download" target="_blank" rel="noopener">Indictment: United States v. Andrienko et al., Western District of Pennsylvania (filed October 15, 2020; Internet Archive copy of a scanned PDF)</a>
+        <a class="src-link" href="https://investor.maersk.com/news-releases/news-release-details/interim-report-q2-2017" target="_blank" rel="noopener">A.P. Moller-Maersk: Interim Report Q2 2017, news release (August 16, 2017)</a>
+        <a class="src-link" href="https://investor.maersk.com/static-files/c95cbb9d-bc4d-4394-9664-67d5ba39e4e9#page=6" target="_blank" rel="noopener">A.P. Moller-Maersk: Interim Report Q2 2017, full report (PDF; the cyber-attack section)</a>
+        <a class="src-link" href="https://investor.maersk.com/static-files/250c3398-7850-4c00-8afe-4dbd874e2a85#page=54" target="_blank" rel="noopener">A.P. Moller-Maersk: Annual Report 2017 (PDF; February 9, 2018)</a>
+        <a class="src-link" href="https://www.sec.gov/Archives/edgar/data/0000310158/000031015818000005/mrk1231201710k.htm" target="_blank" rel="noopener">Merck: Form 10-K for 2017 (filed February 27, 2018)</a>
+        <a class="src-link" href="https://www.sec.gov/Archives/edgar/data/1048911/000156459018016877/fdx-10k_20180531.htm" target="_blank" rel="noopener">FedEx: Form 10-K for the fiscal year ended May 31, 2018</a>
+        <a class="src-link" href="https://investors.fedex.com/news-and-events/investor-news/investor-news-details/2017/FedEx-Corp-Reports-First-Quarter-Earnings-20170919000000/default.aspx" target="_blank" rel="noopener">FedEx: FedEx Corp. Reports First Quarter Earnings (September 19, 2017)</a>
+        <a class="src-link" href="https://www.sec.gov/Archives/edgar/data/0001103982/000119312518037332/d466496d10k.htm" target="_blank" rel="noopener">Mondelez International: Form 10-K for 2017 (February 2018)</a>
+        <a class="src-link" href="https://www.wendelgroup.com/sites/default/files/pdfs/presse/cyber-attack_return_to_normal_operations.pdf" target="_blank" rel="noopener">Saint-Gobain: Cyber-attack: return to normal operations (July 13, 2017; copy hosted by Wendel)</a>
+        <a class="src-link" href="https://www.rte.ie/news/business/2017/0706/888165-reckitt-benckiser-growth-forecast" target="_blank" rel="noopener">RTE (press): Reckitt Benckiser downgrades growth forecast after cyber attack (July 6, 2017)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/vaccine-not-killswitch-found-for-petya-notpetya-ransomware-outbreak/" target="_blank" rel="noopener">Bleeping Computer (press): Vaccine, not Killswitch, Found for Petya (NotPetya) Ransomware Outbreak (June 27, 2017)</a>
+        <a class="src-link" href="https://www.vice.com/en/article/notpetya-ransomware-hackers-decrypt-file/" target="_blank" rel="noopener">Motherboard (press): Hackers Linked to NotPetya Ransomware Decrypted a File for Us (July 5, 2017)</a>
+        <a class="src-link" href="https://www.wired.com/story/notpetya-cyberattack-ukraine-russia-code-crashed-the-world/" target="_blank" rel="noopener">Wired (press): The Untold Story of NotPetya, the Most Devastating Cyberattack in History (August 22, 2018)</a>
+        <a class="src-link" href="https://attack.mitre.org/versions/v19/software/S0368/" target="_blank" rel="noopener">MITRE ATT&amp;CK v19: NotPetya, software entry S0368</a>
+        <a class="src-link" href="https://attack.mitre.org/versions/v19/groups/G0034/" target="_blank" rel="noopener">MITRE ATT&amp;CK v19: Sandworm Team, group entry G0034</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1593/" target="_blank" rel="noopener">MITRE T1593</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">MITRE T1505.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">MITRE T1195.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">MITRE T1071.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1087/003/" target="_blank" rel="noopener">MITRE T1087.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1218/011/" target="_blank" rel="noopener">MITRE T1218.011</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1518/001/" target="_blank" rel="noopener">MITRE T1518.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1003/001/" target="_blank" rel="noopener">MITRE T1003.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/004/" target="_blank" rel="noopener">MITRE T1555.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1134/001/" target="_blank" rel="noopener">MITRE T1134.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1046/" target="_blank" rel="noopener">MITRE T1046</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1021/002/" target="_blank" rel="noopener">MITRE T1021.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1570/" target="_blank" rel="noopener">MITRE T1570</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1569/002/" target="_blank" rel="noopener">MITRE T1569.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1047/" target="_blank" rel="noopener">MITRE T1047</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1210/" target="_blank" rel="noopener">MITRE T1210</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1486/" target="_blank" rel="noopener">MITRE T1486</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1561/002/" target="_blank" rel="noopener">MITRE T1561.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1053/005/" target="_blank" rel="noopener">MITRE T1053.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1529/" target="_blank" rel="noopener">MITRE T1529</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1685/005/" target="_blank" rel="noopener">MITRE T1685.005</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../software-supply-chain.html">Software supply chain</a>
+    <a class="src-link" href="../backup-dr.html">Backup, DR &amp; ransomware</a>
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="equifax.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="target-pos-malware.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
