@@ -95,7 +95,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 ### Pages at the repo root
 
 - **Entry points:** `index.html`, `search.html`, `403.html`, `404.html`
-- **Foundations:** `what-is-cloud-security.html`, `shared-responsibility-model.html`, `cloud-security-best-practices.html`, `vendor-landscape.html`, `glossary.html`, `topics.html`, `faq.html`
+- **Foundations:** `what-is-cloud-security.html`, `shared-responsibility-model.html`, `cloud-security-best-practices.html`, `cloud-security-for-solo-builders.html`, `vendor-landscape.html`, `glossary.html`, `topics.html`, `faq.html`
 - **Tool-category comparisons:** `cspm-vs-cnapp.html`, `cspm-vs-cwpp.html`, `cnapp-vs-xdr.html`, `cnapp-to-ai-app.html`
 - **Platform topics:** `containers.html`, `kubernetes.html`, `serverless.html`, `service-mesh-security.html`, `ci-cd.html`, `software-supply-chain.html`, `landing-zones.html`
 - **Security domains:** `iam.html`, `cloud-logging.html`, `working-a-finding.html`, `non-human-identity.html`, `human-risk.html`, `zero-trust.html`, `network-security.html`, `data-security.html`, `vulnerability-management.html`, `api-security.html`, `saas-security.html`, `backup-dr.html`, `threat-modeling.html`

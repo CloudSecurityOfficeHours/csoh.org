@@ -67,6 +67,7 @@ The curriculum, written by practitioners. The site nav has five groups: **Learn*
 | Guide | What it covers |
 |---|---|
 | 🛣️ [Learning Path](https://csoh.org/learning-path.html) | Beginner → working practitioner roadmap with milestones |
+| 🧰 [Solo Builder Path](https://csoh.org/cloud-security-for-solo-builders.html) | Security for a solo founder or a very small startup building a cloud product, in the order the work comes due |
 | 🧑‍🏫 [How-To Guides](https://csoh.org/cloud-security-how-to.html) | OPA, regex, jq, Sigma, and the SIEM query languages (`howto/`) |
 | 🔐 [IAM & Cloud Identity](https://csoh.org/iam.html) | Federation, RBAC/ABAC, JIT, workload identity, privilege-escalation paths |
 | 📡 [Logging & Telemetry](https://csoh.org/cloud-logging.html) | Which logs, which plane, what not to collect, retention cost, first events |
@@ -273,6 +274,9 @@ Pillar page introducing the field: shared responsibility model, core pillars, to
 
 ### 🛣️ Learning Path ([`learning-path.html`](https://csoh.org/learning-path.html))
 Step-by-step roadmap from "no cloud experience" to working practitioner: prerequisites, beginner / intermediate / advanced stages with milestones, specialization tracks, and a "stay current" rhythm. Marked up with `HowTo` schema. Built from what actually works for the 2000+ members of the community.
+
+### 🧰 Solo Builder Path ([`cloud-security-for-solo-builders.html`](https://csoh.org/cloud-security-for-solo-builders.html))
+A path for a solo founder, an indie developer or a startup of one or two people who are building a cloud product and have nobody whose job is security. Twenty steps in five stages, each named for the event that makes it due: day one, the first deploy, the first customer's data, the first security questionnaire, and staying current. Every step has the same parts (do this, why, how, go deeper, time and cost), cites a kill chain where one fits, and ends each stage with what can wait. Provider names appear only in one table per stage, each cell linked to the provider's own documentation. Marked up with `HowTo` schema.
 
 ### 🎓 Cloud Security Degree Programs ([`cloud-security-degree-programs.html`](https://csoh.org/cloud-security-degree-programs.html))
 Academic paths for cloud security: when a degree pays off, degree types and what they fit, what to look for in a program, NSA/CISA CAE and equivalent designations, named US universities (research, federal-track, applied), online and professional master's, and international programs (UK, EU, Canada, Australia, Israel, Asia). `Article` schema.
@@ -760,6 +764,7 @@ csoh.org/
 ├── what-is-cloud-security.html # Pillar: cloud security overview (FAQ schema)
 ├── shared-responsibility-model.html # Provider vs. customer security split
 ├── cloud-security-best-practices.html # Practitioner's controls checklist
+├── cloud-security-for-solo-builders.html # Solo builder path: security for a company of one or two (HowTo schema)
 ├── vendor-landscape.html       # 320+ cloud-security vendors across 32 categories
 ├── glossary.html               # 545 cloud security terms with live search & cross-links
 ├── topics.html                 # Topic map: the curriculum pages, grouped by section
