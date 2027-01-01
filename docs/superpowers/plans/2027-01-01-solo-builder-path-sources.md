@@ -109,7 +109,7 @@ Before the first security questionnaire.
 | id | Do this | Go deeper | Chain | Role | Support | Time | Cost |
 |---|---|---|---|---|---|---|---|
 | written-answers | Write down what stages 1 to 3 put in place, as a page you can publish and answer a questionnaire from | `how-csoh-org-is-secured.html`; `grc.html#evidence` | none |  |  | An afternoon | Free |
-| framework-timing | Decide which framework your buyers will ask for, and start it when a signed deal depends on it | `compliance-frameworks.html#decision-tree`; `compliance-frameworks.html#soc2` | none |  |  | About an hour | Free |
+| framework-timing | Decide which framework your buyers will ask for, and start it when a real deal depends on it | `compliance-frameworks.html#decision-tree`; `compliance-frameworks.html#soc2` | none |  |  | About an hour | Free |
 | threat-model | Draw the system once and write down what could go wrong at each point where data crosses a boundary | `threat-modeling.html#four-questions` | none |  |  | An afternoon | Free |
 | pen-test | When a buyer asks for a penetration test, write the scope and the rules before you hire the tester | `cloud-pentesting.html#roe`; `cloud-pentesting.html#legal` | none |  |  | About an hour | Paid |
 | insurance-and-counsel | Find out what a cyber insurance application asks, and know which lawyer you would call after a breach | `backup-dr.html#insurance` | none |  |  | About an hour | Paid |
@@ -123,7 +123,7 @@ What can wait, and what ends the wait:
 
 - A formal compliance program: the first customer who requires one. `grc.html#what-is`
 - A zero trust program: more people and devices than you can name from memory. `zero-trust.html`
-- A service mesh: more services than one person can hold in their head. `api-security.html#mesh`
+- A service mesh: more services than one person can hold in their head. `service-mesh-security.html`
 
 ## Stage 5
 
@@ -153,4 +153,5 @@ Read on the `checked` date, for the reviews to test the page against. The page s
 - Azure: setting `AllowBlobPublicAccess` to false on a storage account overrides the setting on its containers.
 - Google Cloud: projects older than 90 days must have Essential Contacts for the Security and Technical categories.
 - AWS: penetration tests of the listed services need no prior approval. Azure: no pre-approval, and the rules of engagement apply.
+- GitHub: push protection for a repository needs GitHub Secret Protection, which is sold to GitHub Team and GitHub Enterprise Cloud accounts. Secret scanning runs free on public repositories. Push protection for users is on by default and covers pushes to public repositories only.
 - GitHub: the secure use reference says to pin actions to a full-length commit SHA.

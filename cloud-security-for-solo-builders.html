@@ -605,14 +605,395 @@
 
         <section id="stage-2">
             <h2>Stage 2: Before the first deploy</h2>
+            <p><strong>Goal:</strong> nothing in your repository or your build is worth stealing, and if something goes wrong you can see what happened. Allow two afternoons.</p>
+
+            <article class="path-step" id="step-keyless-deploys">
+                <h3>Deploy without a stored cloud key</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Let your build sign in to the cloud with a short-lived token instead of a stored key, as an identity that can deploy and do nothing else.</dd>
+                    <dt>Why</dt>
+                    <dd>A cloud key stored in your build system can be taken by any code that runs there. In the <a href="breaches/beginner/codecov-bash-uploader.html">Codecov attack of 2021</a>, one line added to a tool that thousands of projects ran sent the secrets in each build to the attacker. Having no long-lived key there to take is something that would have limited it.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Tell your cloud provider to trust sign-ins from your build system. The build proves which repository it is running for and gets a token that expires by itself. This is called OpenID Connect (OIDC) or workload identity federation.</li>
+                        <li>Limit that trust to your own repository and to the branch you deploy from.</li>
+                        <li>Create an identity that is used only for deploys, and give it only the permissions a deploy uses.</li>
+                        <li>Deploy once with it. Then delete the stored key from the build system and from the cloud account.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="howto/replace-ci-keys-with-oidc.html">How to replace stored keys in GitHub Actions, on AWS, Azure and Google Cloud</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>An afternoon. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-secrets-out-of-repo">
+                <h3>Keep secrets out of your repository</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Keep every password, key and token out of the repository, set up a scanner that stops a commit holding one, and know what to do first when one leaks.</dd>
+                    <dt>Why</dt>
+                    <dd>A secret in a repository can be read by everyone who can read the code, and it stays in the history after you delete the line. That was the way in to <a href="breaches/beginner/microsoft-sas-leak.html">38 terabytes of Microsoft files</a>: a link in a public repository held a token that opened a whole storage account for nearly three years.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Keep the secrets your own machine needs in a file the repository ignores. Keep production secrets in your provider's secret store, a service that hands a secret to your application when it runs.</li>
+                        <li>Turn on secret scanning at your code host if your plan includes it, with the setting that blocks a push. Hosts often limit this to public repositories or paid plans. If yours does, use a free scanner that checks each commit on your own machine.</li>
+                        <li>Scan the whole history once, and treat anything it finds as leaked.</li>
+                        <li>When a secret leaks, switch it off first, then issue a new one, then read the audit log (two steps below) to see what was done with it. Deleting the commit does not undo a leak.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="howto/leaked-aws-key.html">How to respond to a leaked AWS access key</a><br><a href="version-control.html#security">A security baseline for your repository</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-pin-dependencies">
+                <h3>Pin what your build pulls in</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Fix the exact version of every package and every shared build step you use, and let a bot propose the updates.</dd>
+                    <dt>Why</dt>
+                    <dd>Your build runs other people's code with your permissions. That was how the attackers got in to projects that used <a href="breaches/beginner/tj-actions-changed-files.html">tj-actions/changed-files</a> in 2025: they moved the version labels of a popular build step onto their own code, and builds that asked for those labels ran it.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Commit your lockfile, which records the exact version of every package, and make the build install only from it.</li>
+                        <li>Refer to each shared build step by its full commit hash. Its owner, or someone who has taken over its owner's account, can move a version label to different code.</li>
+                        <li>Turn on a bot that opens a pull request when a new version is out. Let a new release sit for a few days before you merge it, unless it fixes a security flaw.</li>
+                        <li>Turn off install scripts in your package manager if it allows that, and approve the few packages that need one.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="software-supply-chain.html#do-first">What a small team should do first</a><br><a href="github-actions.html#security">A security baseline for GitHub Actions</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-audit-logging">
+                <h3>Turn on the audit log</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Turn on your provider's audit log for every region, and keep a copy where your application cannot delete it.</dd>
+                    <dt>Why</dt>
+                    <dd>The audit log records who did what in your cloud account. After the <a href="breaches/beginner/scylladb-cloud.html">ScyllaDB Cloud break-in of 2026</a>, logs going back months let the investigators rebuild what the attacker did. They could not show that a production key had been read from a stored file, because nothing had logged the reads there that day. That one extra log would have limited how much was left in doubt.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Find the audit log in your provider's console. Part of it is usually on from the start, but may be kept for only a few months.</li>
+                        <li>Send a copy to storage that keeps it for a year, and include every region, even the ones you do not use.</li>
+                        <li>Put that storage in a separate account or project, or set its permissions so that your application and your deploy identity cannot delete from it.</li>
+                        <li>Set an email alert for three rare events: the log was switched off, a new access key was made, and the owner account signed in.</li>
+                        <li>Search the log once today for something you did this morning, so that you know how before you need to.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="cloud-logging.html#control">Which log to turn on first, and where to keep it</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Free allowance.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-ai-assistants">
+                <h3>Decide what your AI coding assistant may reach</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Decide what an AI coding assistant may read and run on your machine, and keep credentials out of its reach.</dd>
+                    <dt>Why</dt>
+                    <dd>An assistant that can run commands can do whatever you can do. In the <a href="breaches/beginner/nx-s1ngularity.html">Nx attack of 2025</a>, a poisoned package looked for AI tools on developers' machines and told them to hunt for secrets. Fewer secrets within reach is something that would have limited it.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Leave on the prompts that ask you before the assistant runs a command. Skip them only inside a throwaway container or virtual machine that holds no credentials.</li>
+                        <li>Keep production credentials off the machine you code on. Where that is not possible, keep them out of the folders the assistant works in, and sign it in to the test account only.</li>
+                        <li>Add plugins and MCP servers (small programs that connect an assistant to other tools) only from a source you know. Each one can read what you pass to it.</li>
+                        <li>Read generated code before you merge it, and check that each package it adds exists and is the one you meant.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="mcp-security.html#defenses">How to treat MCP servers</a><br><a href="ai-ml-security.html#generated-code">Securing code that an AI model wrote</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Free.</dd>
+                </dl>
+            </article>
+
+            <h3>What your provider calls it</h3>
+            <p>Each link opens the provider's own documentation.</p>
+            <div class="table-scroll">
+                <table class="compact-table compact-table--full">
+                    <thead><tr><th scope="col">Step</th><th scope="col">AWS</th><th scope="col">Azure</th><th scope="col">Google Cloud</th><th scope="col">GitHub</th></tr></thead>
+                    <tbody>
+                        <tr><td class="compact-table__key">Deploy without a stored key</td><td><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html" target="_blank" rel="noopener noreferrer">OpenID Connect identity provider in IAM</a></td><td><a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation" target="_blank" rel="noopener noreferrer">Workload identity federation</a></td><td><a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation" target="_blank" rel="noopener noreferrer">Workload Identity Federation</a></td><td><a href="https://docs.github.com/en/actions/concepts/security/openid-connect" target="_blank" rel="noopener noreferrer">OpenID Connect</a></td></tr>
+                        <tr><td class="compact-table__key">Secrets</td><td><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html" target="_blank" rel="noopener noreferrer">AWS Secrets Manager</a></td><td><a href="https://learn.microsoft.com/en-us/azure/key-vault/general/overview" target="_blank" rel="noopener noreferrer">Azure Key Vault</a></td><td><a href="https://docs.cloud.google.com/secret-manager/docs/overview" target="_blank" rel="noopener noreferrer">Secret Manager</a></td><td><a href="https://docs.github.com/en/code-security/concepts/secret-security/push-protection" target="_blank" rel="noopener noreferrer">Push protection</a>, free on public repositories and a paid add-on for an organization's private ones</td></tr>
+                        <tr><td class="compact-table__key">Pinned versions</td><td>Nothing to set</td><td>Nothing to set</td><td>Nothing to set</td><td><a href="https://docs.github.com/en/actions/reference/security/secure-use" target="_blank" rel="noopener noreferrer">Pin actions to a full-length commit SHA</a></td></tr>
+                        <tr><td class="compact-table__key">Audit log</td><td><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-and-update-a-trail.html" target="_blank" rel="noopener noreferrer">A multi-Region trail in AWS CloudTrail</a></td><td><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/activity-log" target="_blank" rel="noopener noreferrer">Activity log</a>, with a diagnostic setting to keep a copy</td><td><a href="https://docs.cloud.google.com/logging/docs/audit" target="_blank" rel="noopener noreferrer">Cloud Audit Logs</a></td><td><a href="https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization" target="_blank" rel="noopener noreferrer">Audit log for your organization</a></td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>What can wait</h3>
+            <ul>
+                <li><strong>A SIEM</strong>, which is a system that gathers logs from everywhere and raises alerts. It can wait until you have <a href="cloud-logging.html#first-events">more alerts than a few emails can carry</a> and someone with time to read them.</li>
+                <li><strong>Signed builds and provenance</strong>, which is proof of where and how your software was built. It can wait until <a href="software-supply-chain.html#evidence">a customer or a registry asks for it</a>.</li>
+                <li><strong>A private package registry</strong>, which is your own copy of the packages you use. It can wait until you have <a href="software-supply-chain.html#consumer-controls">a second developer, or a package you cannot afford to lose</a>.</li>
+            </ul>
         </section>
 
         <section id="stage-3">
             <h2>Stage 3: Before the first customer's data</h2>
+            <p><strong>Goal:</strong> no customer can see another customer's data, nothing is public by accident, and you know what to do on a bad day. Allow three afternoons or a little more.</p>
+
+            <article class="path-step" id="step-customer-sign-in">
+                <h3>Do not store your customers' passwords</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Use an identity service for customer sign-in, and store no passwords yourself.</dd>
+                    <dt>Why</dt>
+                    <dd>Customer sign-in means handling stolen passwords, resets, MFA and sessions, and a mistake in any of them can expose a customer. An identity service does this one job for many products, so most of those problems have been met before.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Pick an identity service. Your cloud provider has one, there are others that plug into common web frameworks, and some are open source.</li>
+                        <li>Let customers sign in with a passkey or with an account they already have, so that many of them never make a password for your product.</li>
+                        <li>Offer MFA to every customer, and require it for anyone who has admin rights in your product.</li>
+                        <li>Check on your server, for every request, that the session is valid. Use the identity service's own library for that check, and do not write your own.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="api-security.html#authn">Ways to prove who is calling, and how to check each one</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>An afternoon. Free allowance.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-tenant-isolation">
+                <h3>Test that one customer cannot read another's data</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Write a test that signs in as one customer and asks for another customer's record, and run it in every build.</dd>
+                    <dt>Why</dt>
+                    <dd>Being signed in is not the same as being allowed to see a record. Forgetting the second check is the first item on the OWASP list of API risks (OWASP is a non-profit that catalogues common security mistakes). At <a href="breaches/beginner/lightdash-cloud.html">Lightdash Cloud</a>, one stolen token opened the files of 47 organizations because they shared the same storage. Keeping each customer's files apart is what would have limited it.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Create two test customers, each with one record of every kind your product holds.</li>
+                        <li>Signed in as the first, ask for the second's records by their ids. Try to read, change, delete and download. Every attempt should be refused.</li>
+                        <li>Fix what fails in one shared place. Every database query should include the customer that the session belongs to, and a customer id sent by the browser should never be trusted.</li>
+                        <li>Keep each customer's files apart too, in separate storage or behind access that reaches one customer at a time.</li>
+                        <li>Add a case to the test whenever you add a new kind of record.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="api-security.html#bola">Why this mistake is so common, and how to design it out</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>An afternoon. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-private-storage">
+                <h3>Refuse public storage</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Turn on the setting that refuses public access to your file storage, and hand out files through signed links that expire.</dd>
+                    <dt>Why</dt>
+                    <dd>Making a private folder public takes one wrong setting, and nothing in your product looks different afterwards. One other setting rules the mistake out.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Find the setting that blocks public access and turn it on at the highest level your provider offers: the whole account if you can, otherwise each place you store files.</li>
+                        <li>If some files have to be public, such as the images on your website, serve them through a content delivery network and leave the storage itself private.</li>
+                        <li>To give a customer a file, have your application check that the file is theirs, then make a signed link, which works for a few minutes and then stops.</li>
+                        <li>Open the plain address of a private file in a browser window where you are not signed in, and confirm that it is refused.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="howto/close-public-storage.html">How to find and close public storage on AWS, Azure and Google Cloud</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>Minutes. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-backups">
+                <h3>Back up the data, then restore it once</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Back up your data to a place your application's own credentials cannot delete, and restore from it once before a customer depends on it.</dd>
+                    <dt>Why</dt>
+                    <dd>If your application can delete its backups, so can whoever takes over your application. In the <a href="breaches/beginner/codefinger-s3.html">Codefinger attacks</a> reported in 2025, someone with leaked keys locked companies' cloud files and asked for payment. Backups kept out of reach of those keys are what would have limited it.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Turn on automatic daily backups for your database. For file storage, turn on versioning, which keeps the old copy when a file is changed or deleted.</li>
+                        <li>Send a copy to an account or project that holds only backups, and check that your application's credentials cannot delete anything there.</li>
+                        <li>If your provider has a lock that stops a backup being deleted before a set number of days, turn it on.</li>
+                        <li>Restore the newest backup into an empty test environment and check that your product runs on it. Write down the steps and how long it took.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="backup-dr.html#drills">Why the restore matters more than the backup</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>An afternoon. Paid.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-incident-plan">
+                <h3>Write a one-page plan for a bad day</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Write one page that lists the secrets you hold and how to replace each one, who to tell, and how a stranger can report a flaw to you.</dd>
+                    <dt>Why</dt>
+                    <dd>On the day something goes wrong you will have no time to work this out. After the <a href="breaches/beginner/circleci-session-theft.html">CircleCI break-in of 2023</a>, every customer was told to replace every secret stored there. A list made beforehand is what would have limited that work.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>List every secret your product depends on: where it is kept, what it opens, and the steps to replace it.</li>
+                        <li>Add the people to contact, such as your provider's support and a lawyer, and a way to reach your customers that does not depend on your product being up.</li>
+                        <li>Write down your first three moves: switch off the credential involved, save the logs, and note the time of everything you see and do.</li>
+                        <li>Put an address for security reports on your website and in a security.txt file, a small text file that researchers know to look for. Set the security contact in your cloud account to an inbox you read.</li>
+                        <li>Keep a copy that you can reach without your laptop or your cloud account.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="incident-response.html#runbooks">Step-by-step plans for common cloud incidents</a><br><a href="how-csoh-org-is-secured.html#disclosure">How this site takes reports of flaws</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Free.</dd>
+                </dl>
+            </article>
+
+            <h3>What your provider calls it</h3>
+            <p>Each link opens the provider's own documentation.</p>
+            <div class="table-scroll">
+                <table class="compact-table compact-table--full">
+                    <thead><tr><th scope="col">Step</th><th scope="col">AWS</th><th scope="col">Azure</th><th scope="col">Google Cloud</th></tr></thead>
+                    <tbody>
+                        <tr><td class="compact-table__key">Customer sign-in</td><td><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools.html" target="_blank" rel="noopener noreferrer">Amazon Cognito user pools</a></td><td><a href="https://learn.microsoft.com/en-us/entra/external-id/customers/overview-customers-ciam" target="_blank" rel="noopener noreferrer">Microsoft Entra External ID</a></td><td><a href="https://docs.cloud.google.com/identity-platform/docs" target="_blank" rel="noopener noreferrer">Identity Platform</a></td></tr>
+                        <tr><td class="compact-table__key">Private storage</td><td><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html" target="_blank" rel="noopener noreferrer">S3 Block Public Access</a>, for the whole account</td><td><a href="https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent" target="_blank" rel="noopener noreferrer">Anonymous access setting</a>, on each storage account</td><td><a href="https://docs.cloud.google.com/storage/docs/public-access-prevention" target="_blank" rel="noopener noreferrer">Public access prevention</a></td></tr>
+                        <tr><td class="compact-table__key">Backups</td><td><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/whatisbackup.html" target="_blank" rel="noopener noreferrer">AWS Backup</a></td><td><a href="https://learn.microsoft.com/en-us/azure/backup/backup-overview" target="_blank" rel="noopener noreferrer">Azure Backup</a></td><td><a href="https://docs.cloud.google.com/backup-disaster-recovery/docs/concepts/backup-dr" target="_blank" rel="noopener noreferrer">Backup and DR Service</a></td></tr>
+                        <tr><td class="compact-table__key">Security contact</td><td><a href="https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-update-contact-alternate.html" target="_blank" rel="noopener noreferrer">Security contact, under alternate contacts</a></td><td><a href="https://learn.microsoft.com/en-us/azure/defender-for-cloud/configure-email-notifications" target="_blank" rel="noopener noreferrer">Email notifications in Microsoft Defender for Cloud</a></td><td><a href="https://docs.cloud.google.com/resource-manager/docs/managing-notification-contacts" target="_blank" rel="noopener noreferrer">Essential Contacts</a></td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>What can wait</h3>
+            <ul>
+                <li><strong>A paid posture tool</strong>, which checks your cloud settings against a list of known mistakes. It can wait until <a href="cspm-vs-cnapp.html">the checks built into your provider</a> stop being enough.</li>
+                <li><strong>Your own encryption keys.</strong> Your provider already encrypts stored data with keys it manages. Managing your own can wait until <a href="data-security.html#byok">a customer contract asks for it</a>.</li>
+                <li><strong>A second region or a second cloud.</strong> It can wait until you have promised in writing <a href="backup-dr.html#rto-rpo">how long you may be down</a>.</li>
+            </ul>
         </section>
 
         <section id="stage-4">
             <h2>Stage 4: Before the first security questionnaire</h2>
+            <p><strong>Goal:</strong> you can answer a buyer's security questions truthfully, from work you have already done. Allow three afternoons, and expect the last two steps to cost money when you act on them.</p>
+
+            <article class="path-step" id="step-written-answers">
+                <h3>Write down what you already do</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Turn what stages 1 to 3 put in place into a page that you can publish, and answer questionnaires from it.</dd>
+                    <dt>Why</dt>
+                    <dd>Questionnaires ask about the same few subjects in different words: sign-in, access, backups, logging and incidents. If you have worked through the first three stages, you have a true answer for most of them.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Write one sentence for each step you have finished, saying what is in place. Keep dated proof beside it, such as a screenshot or an exported setting.</li>
+                        <li>Group the sentences under the subjects buyers use: sign-in and access, data protection, backups, logging, incidents, and suppliers.</li>
+                        <li>List the companies that handle customer data for you, such as your cloud provider and your email service.</li>
+                        <li>Publish the parts that would not help an attacker, and send the rest when a buyer asks.</li>
+                        <li>Answer only what is true today. Where you have not done something, say so and say when you plan to.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="how-csoh-org-is-secured.html">How this site describes its own security</a><br><a href="grc.html#evidence">What counts as evidence</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>An afternoon. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-framework-timing">
+                <h3>Decide when a framework is worth starting</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Find out which security framework your buyers will ask for, and start it when a real deal depends on it.</dd>
+                    <dt>Why</dt>
+                    <dd>A framework is a published set of security requirements that an outside firm can check you against. SOC 2 and ISO 27001 are the two that business buyers ask about most often. The work takes months and costs money, so starting years early takes time from the product.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Ask the buyers you want most which report they require, and whether your written answers would do for a first contract.</li>
+                        <li>If you will handle health records, payment card data or government data, find out the rules before you build. Those come from laws and contracts, so they do not wait for a buyer to ask.</li>
+                        <li>When a deal does need a report, agree the date with the buyer first. Some reports cover a period of months, and no amount of work makes that period shorter.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="compliance-frameworks.html#decision-tree">Which frameworks apply to you</a><br><a href="compliance-frameworks.html#soc2">What a SOC 2 report involves</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-threat-model">
+                <h3>Work out what could go wrong</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Draw your system once, and write down what could go wrong at each point where data passes between parts that do not trust each other.</dd>
+                    <dt>Why</dt>
+                    <dd>This is called a threat model. It covers your product and nobody else's, so it finds problems that a general list like this page cannot.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Draw a box for your application, your database, your file storage, each outside service and the customer. Draw an arrow for each kind of data that moves between them.</li>
+                        <li>Mark the arrows where one side does not control the other, such as a browser calling your server, or another company sending you an event.</li>
+                        <li>At each mark, ask three things: what if the sender is lying, what if someone else reads this, and what if the other side has been taken over?</li>
+                        <li>Turn the three worst answers into tasks and do them. Keep the drawing with your code, and look at it again when you add something that holds customer data.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="threat-modeling.html#four-questions">The four questions behind every threat model</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>An afternoon. Free.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-pen-test">
+                <h3>Set the rules before a penetration test</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>When a buyer asks for a penetration test, write down what may be tested and how before you hire anyone.</dd>
+                    <dt>Why</dt>
+                    <dd>A penetration test is an agreed attempt to break in to your product, done by someone you pay. Without written permission and a clear scope it can break the law or your provider's rules, or spend your money testing the wrong thing.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Ask the buyer what will satisfy them: who may do the test, how recent it must be, and how much of the report they expect to see.</li>
+                        <li>Write the scope: which addresses and accounts are included, what is off limits, the dates, and who to call if something breaks.</li>
+                        <li>Read your cloud provider's rules on testing. They say what you may test without asking and what is never allowed.</li>
+                        <li>Give the testers two test customers, so that they can try to get from one to the other, and keep real customer data out of it.</li>
+                        <li>Fix what they find, and have the serious findings tested again before you share the report.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="cloud-pentesting.html#roe">What rules of engagement contain</a><br><a href="cloud-pentesting.html#legal">The law and provider policy</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Paid.</dd>
+                </dl>
+            </article>
+
+            <article class="path-step" id="step-insurance-and-counsel">
+                <h3>Look at insurance and legal help before you need them</h3>
+                <dl class="path-step__parts">
+                    <dt>Do this</dt>
+                    <dd>Find out what a cyber insurance application asks, and know which lawyer you would call after a breach.</dd>
+                    <dt>Why</dt>
+                    <dd>An application lists the controls an insurer expects to see, which makes it a useful check even if you never buy a policy. Who you have to tell after a breach, and how soon, depends on the law where you and your customers are.</dd>
+                    <dt>How</dt>
+                    <dd><ol>
+                        <li>Ask an insurance broker for an application form and compare its questions with what you have in place. If you apply, answer only what is true.</li>
+                        <li>Find a lawyer who handles data privacy, ask who you would have to tell after a breach and how soon, and add their number to your one-page plan.</li>
+                    </ol></dd>
+                    <dt>Go deeper</dt>
+                    <dd><a href="backup-dr.html#insurance">What insurers ask about</a></dd>
+                    <dt>Time and cost</dt>
+                    <dd>About an hour. Paid.</dd>
+                </dl>
+            </article>
+
+            <h3>What your provider calls it</h3>
+            <p>Each link opens the provider's own documentation.</p>
+            <div class="table-scroll">
+                <table class="compact-table compact-table--full">
+                    <thead><tr><th scope="col">Step</th><th scope="col">AWS</th><th scope="col">Azure</th><th scope="col">Google Cloud</th></tr></thead>
+                    <tbody>
+                        <tr><td class="compact-table__key">The provider's own audit reports, to send with your answers</td><td><a href="https://docs.aws.amazon.com/artifact/latest/ug/what-is-aws-artifact.html" target="_blank" rel="noopener noreferrer">AWS Artifact</a></td><td><a href="https://learn.microsoft.com/en-us/compliance/assurance/stp-get-started" target="_blank" rel="noopener noreferrer">Service Trust Portal</a></td><td><a href="https://cloud.google.com/security/compliance/compliance-reports-manager" target="_blank" rel="noopener noreferrer">Compliance Reports Manager</a></td></tr>
+                        <tr><td class="compact-table__key">Rules on penetration testing</td><td><a href="https://aws.amazon.com/security/penetration-testing/" target="_blank" rel="noopener noreferrer">Penetration testing policy</a></td><td><a href="https://learn.microsoft.com/en-us/azure/security/fundamentals/pen-testing" target="_blank" rel="noopener noreferrer">Penetration testing rules</a></td><td><a href="https://support.google.com/cloud/answer/6262505" target="_blank" rel="noopener noreferrer">Cloud Security FAQ, penetration testing</a></td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>What can wait</h3>
+            <ul>
+                <li><strong>A formal compliance program</strong>, which is the standing work of keeping policies, controls and proof up to date. It can wait until <a href="grc.html#what-is">the first customer who requires one</a>.</li>
+                <li><strong>A zero trust program</strong>, which is a design where no request is trusted because of the network it came from. It can wait until you have <a href="zero-trust.html">more people and devices than you can name from memory</a>.</li>
+                <li><strong>A service mesh</strong>, which is a layer that protects the traffic between many small services. It can wait until you have <a href="service-mesh-security.html">more services than one person can keep in their head</a>.</li>
+            </ul>
         </section>
 
         <section id="stage-5">
