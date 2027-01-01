@@ -67,6 +67,7 @@ The curriculum, written by practitioners. The site nav has five groups: **Learn*
 | Guide | What it covers |
 |---|---|
 | 🛣️ [Learning Path](https://csoh.org/learning-path.html) | Beginner → working practitioner roadmap with milestones |
+| 🧰 [Solo Builder Path](https://csoh.org/cloud-security-for-solo-builders.html) | Security for a solo founder or a very small startup building a cloud product, in the order the work comes due |
 | 🧑‍🏫 [How-To Guides](https://csoh.org/cloud-security-how-to.html) | OPA, regex, jq, Sigma, and the SIEM query languages (`howto/`) |
 | 🔐 [IAM & Cloud Identity](https://csoh.org/iam.html) | Federation, RBAC/ABAC, JIT, workload identity, privilege-escalation paths |
 | 📡 [Logging & Telemetry](https://csoh.org/cloud-logging.html) | Which logs, which plane, what not to collect, retention cost, first events |
@@ -263,9 +264,9 @@ Our recommended learning sequence:
 ## 📄 Website Pages
 
 ### 🏠 Homepage ([`index.html`](https://csoh.org/))
-Three front doors and the next session:
+Four front doors and the next session:
 - Compact hero with the community pitch (no category card grid)
-- Three doors: new to the field (`learning-path.html`), already doing the job (`topics.html`), here for Friday (`sessions.html`)
+- Four doors: new to the field (`learning-path.html`), already doing the job (`topics.html`), building your own product (`cloud-security-for-solo-builders.html`), here for Friday (`sessions.html`)
 - Next-session strip stamped by `tools/sync_next_session.py`
 - Organization / WebSite JSON-LD for SERP visibility
 
@@ -274,6 +275,9 @@ Pillar page introducing the field: shared responsibility model, core pillars, to
 
 ### 🛣️ Learning Path ([`learning-path.html`](https://csoh.org/learning-path.html))
 Step-by-step roadmap from "no cloud experience" to working practitioner: prerequisites, beginner / intermediate / advanced stages with milestones, specialization tracks, and a "stay current" rhythm. Marked up with `HowTo` schema. Built from what actually works for the 2000+ members of the community.
+
+### 🧰 Solo Builder Path ([`cloud-security-for-solo-builders.html`](https://csoh.org/cloud-security-for-solo-builders.html))
+A path for a solo founder, an indie developer or a startup of one or two people who are building a cloud product and have nobody whose job is security. Twenty steps in four stages, each named for the event that makes it due (day one, the first deploy, the first customer's data, the first security questionnaire), and a fifth stage for staying current. Every step has the same parts (do this, why, how, go deeper, time and cost), and cites a kill chain where one fits. The first four stages end with what can wait. Each stage has one table of what AWS, Azure and Google Cloud call it, linked to the provider's own documentation. Marked up with `HowTo` schema.
 
 ### 🎓 Cloud Security Degree Programs ([`cloud-security-degree-programs.html`](https://csoh.org/cloud-security-degree-programs.html))
 Academic paths for cloud security: when a degree pays off, degree types and what they fit, what to look for in a program, NSA/CISA CAE and equivalent designations, named US universities (research, federal-track, applied), online and professional master's, and international programs (UK, EU, Canada, Australia, Israel, Asia). `Article` schema.
@@ -756,7 +760,7 @@ Edit `threat-research.html` directly. Each link is a standard `.resource-card` i
 csoh.org/
 │
 │  ── Entry points ──
-├── index.html                  # Homepage: three front doors + next session
+├── index.html                  # Homepage: four front doors + next session
 ├── search.html                 # Site-wide MiniSearch full-text search
 ├── 403.html                    # Custom 403 (Forbidden) error page
 ├── 404.html                    # Custom 404 (Not Found) error page
@@ -765,6 +769,7 @@ csoh.org/
 ├── what-is-cloud-security.html # Pillar: cloud security overview (FAQ schema)
 ├── shared-responsibility-model.html # Provider vs. customer security split
 ├── cloud-security-best-practices.html # Practitioner's controls checklist
+├── cloud-security-for-solo-builders.html # Solo builder path: security for a company of one or two (HowTo schema)
 ├── vendor-landscape.html       # 320+ cloud-security vendors across 32 categories
 ├── glossary.html               # 553 cloud security terms with live search & cross-links
 ├── topics.html                 # Topic map: the curriculum pages, grouped by section
@@ -1312,9 +1317,9 @@ The scripts are idempotent and safe to re-run. [tools/CROSSLINK_GLOSSARY_README.
 
 ### Customizing the Homepage
 
-The homepage opens with three doors and the next-session strip. There is no resource-category grid. Edit `index.html`:
+The homepage opens with four doors and the next-session strip. There is no resource-category grid. Edit `index.html`:
 - Hero copy (`.hero--home`): the heading, the one-line lede, and one button that goes to the mailing list sign-up, where the Zoom link is sent
-- The three `#doors` cards (learning path / topics / sessions)
+- The four `#doors` cards (learning path / topics / solo builder path / sessions)
 - The next-session strip (`.next-session`) and its buttons. The stamped date is owned by `tools/sync_next_session.py`, so do not hand-edit it
 - The stat strip. Its resource and deck counts sit in count markers owned by `tools/sync_counts.py`; the attendance and community figures are typed by hand
 - The community, testimonials and about sections below it
@@ -1621,14 +1626,14 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 ### Author authority (E-E-A-T)
 
 - ✅ Dedicated bio page at `/about-shawn-nunley.html` with full Person schema
-- ✅ Visible "About the author" card at the bottom of all pillar articles (<!--count:author_card_pages-->146<!--/count--> pages and counting)
+- ✅ Visible "About the author" card at the bottom of all pillar articles (<!--count:author_card_pages-->147<!--/count--> pages and counting)
 - ✅ Visible byline + footer "Founded by" link site-wide
 - ✅ `rel="author"` on every author link
 - ✅ `sameAs` external profile links (LinkedIn, GitHub, csoh.org)
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->482<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->483<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
@@ -1639,7 +1644,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->376<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->377<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)

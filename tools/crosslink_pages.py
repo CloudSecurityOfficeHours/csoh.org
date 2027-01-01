@@ -112,6 +112,7 @@ TARGET_PAGES = [
     "chat-resources.html",
     "what-is-cloud-security.html",
     "learning-path.html",
+    "cloud-security-for-solo-builders.html",
     "cloud-security-best-practices.html",
     "shared-responsibility-model.html",
     "cspm-vs-cnapp.html",
