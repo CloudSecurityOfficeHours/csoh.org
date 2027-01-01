@@ -56,7 +56,13 @@ REPO = Path(__file__).resolve().parent.parent
 BLOCK_RE = re.compile(
     r'(<div class="code-block[^"]*")([^>]*)(>\s*<pre>)(.*?)(</pre>)', re.S)
 
-DATA_LANG_RE = re.compile(r'\s*data-lang="[^"]*"')
+DATA_LANG_RE = re.compile(r'\s*data-lang="([^"]*)"')
+
+# The example queries on breach-kill-chain-data.html, command and output.
+# tools/build_kill_chain_json.py writes these blocks with their labels. The
+# output changes with the data, so a guess from its text could change with it
+# and an OVERRIDES key would go stale: the label already there is kept.
+LABELLED_RE = re.compile(r'<!-- (kill-chain-example:[^:]+):start -->.*?<!-- \1:end -->', re.S)
 
 # Every language a block may be stamped with. A stamp outside this set fails
 # the run. Most of them have an entry in CODE_LANGS in main.js, which colours
@@ -579,14 +585,27 @@ def target_files() -> list[Path]:
 def process(path: Path, apply: bool) -> tuple[int, int, Counter]:
     """Return (blocks seen, blocks whose stamp would change, language tally)."""
     text = path.read_text(encoding='utf-8')
+    new, seen, changed, tally = stamp(text)
+    if apply and new != text:
+        path.write_text(new, encoding='utf-8')
+    return seen, changed, tally
+
+
+def stamp(text: str) -> tuple[str, int, int, Counter]:
+    """The page stamped, then the three things process() returns."""
     seen = changed = 0
     tally: Counter = Counter()
+    labelled = [m.span() for m in LABELLED_RE.finditer(text)]
 
     def repl(m: re.Match) -> str:
         nonlocal seen, changed
         seen += 1
         head, attrs, mid, body, close = m.groups()
-        lang = classify(body)
+        own = DATA_LANG_RE.search(attrs)
+        if own and any(start < m.start() < end for start, end in labelled):
+            lang = own.group(1)
+        else:
+            lang = classify(body)
         tally[lang] += 1
         cleaned = DATA_LANG_RE.sub('', attrs)
         new_attrs = f'{cleaned} data-lang="{lang}"'
@@ -595,9 +614,7 @@ def process(path: Path, apply: bool) -> tuple[int, int, Counter]:
         return f'{head}{new_attrs}{mid}{body}{close}'
 
     new = BLOCK_RE.sub(repl, text)
-    if apply and new != text:
-        path.write_text(new, encoding='utf-8')
-    return seen, changed, tally
+    return new, seen, changed, tally
 
 
 def self_test() -> None:
@@ -609,6 +626,13 @@ def self_test() -> None:
         for want, got, line in wrong:
             print(f'SELF-TEST FAILED: expected {want}, got {got}: {line}')
         print('A classifier rule changed behaviour; fix it before trusting --check.')
+        sys.exit(1)
+    # The same block twice: its label is kept inside a generator's markers and
+    # corrected outside them.
+    block = '<div class="code-block" data-lang="text"><pre>valid: 2 chains</pre></div>'
+    marked = f'<!-- kill-chain-example:x:start -->{block}<!-- kill-chain-example:x:end -->'
+    if stamp(marked + block)[0] != marked + block.replace('"text"', '"yaml"'):
+        print("SELF-TEST FAILED: a label inside a generator's markers must be kept, and one outside them corrected")
         sys.exit(1)
 
 
