@@ -129,7 +129,8 @@ class _Builder(HTMLParser):
         self.stack[-1].children.append(data)
 
 
-def _tree(html: str, slug: str) -> Node:
+def tree(html: str, slug: str) -> Node:
+    """The <main> element of a page as a tree of Nodes."""
     main = MAIN_RE.search(html)
     if not main:
         raise PageError(slug, "no <main> element")
@@ -139,7 +140,7 @@ def _tree(html: str, slug: str) -> Node:
     return builder.root
 
 
-def _lead(node: Node, tag: str, cls: str | None = None) -> tuple[str | None, str]:
+def split_lead(node: Node, tag: str, cls: str | None = None) -> tuple[str | None, str]:
     """The text of the element that opens `node`, when it is a `tag` (with
     class `cls`), and the text after it. (None, all the text) otherwise."""
     kids = [c for c in node.children if not (isinstance(c, str) and not c.strip())]
@@ -203,7 +204,7 @@ def _step(step: Node, phase: str | None, slug: str) -> dict:
             continue
         holder = Node("#line", {})
         holder.children, line = line, []
-        label, value = _lead(holder, "span", "hl")
+        label, value = split_lead(holder, "span", "hl")
         if label is not None and label.endswith(":"):
             details.append({"label": label[:-1].rstrip(), "value": value})
         elif holder.text():
@@ -240,12 +241,12 @@ def parse_deck(html: str, attribute: str, page_url: str, slug: str) -> dict | No
     """The three deck links in the paragraph that carries `attribute`
     (data-breach-deck on a technical page, data-beginner-deck on a beginner
     page), or None when the page has no such paragraph."""
-    return _deck(_tree(html, slug), attribute, page_url, slug)
+    return _deck(tree(html, slug), attribute, page_url, slug)
 
 
 def parse_page(html: str, slug: str) -> dict:
     """The chain on one technical page. See the module docstring."""
-    root = _tree(html, slug)
+    root = tree(html, slug)
     page_url = f"{SITE}breaches/{slug}.html"
 
     def need(node: Node | None, what: str) -> Node:
@@ -260,7 +261,7 @@ def parse_page(html: str, slug: str) -> dict:
 
     stats = []
     for stat in root.all("inc-stat"):
-        lead, rest = _lead(stat, "strong")
+        lead, rest = split_lead(stat, "strong")
         if lead is None:
             raise PageError(slug, f"an .inc-stat with no leading <strong>: {stat.text()!r}")
         stats.append({"value": rest, "label": lead[:-1].rstrip()} if lead.endswith(":") else {"value": lead, "label": rest})
@@ -280,7 +281,7 @@ def parse_page(html: str, slug: str) -> dict:
         if DEFENSES_HEADING in heading:
             defended = True
             for item in box.all("def-item"):
-                lead, rest = _lead(item, "strong")
+                lead, rest = split_lead(item, "strong")
                 defenses.append({"title": re.sub(r"[.:]$", "", lead) if lead is not None else None, "text": rest})
         else:
             notes.append({"title": heading, "text": "\n\n".join(p.text() for p in box.walk() if p.tag == "p")})
