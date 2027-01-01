@@ -186,7 +186,7 @@ Each is placed to avoid a deck's cited text where it can be. Decks that go stale
 
 Shawn approved this design with one addition: fix any decks that end up stale.
 
-- **Which decks.** The stale lists for all four deck kinds (`--stale --published-only` on the topic, how-to, breach and beginner tools) are taken on `origin/main` before the work and on the branch after it. The difference is this work's. A deck that was already stale on main is reported and left alone, which is the author's reading of "end up stale".
+- **Which decks.** The stale lists for all four deck kinds (`--stale --published-only` on the topic, how-to, breach and beginner tools) are taken on `origin/main` before the work and on the branch after it. The difference is this work's. A deck that was already stale on main is fixed too when this work edits its page, because a deck is recorded whole and cannot be cleared for one sentence. When this was written that was the learning path's deck, stale since edits to two of its sections. A deck that was already stale and whose page this work does not touch is reported and left alone. Both are the author's reading of "end up stale".
 - **What fixed means.** The published deck and its page agree again and the deck is no longer flagged, under the same link.
 - **A page edit no slide or note carries.** This is the expected case for one added link. The deck is recorded as reviewed against the new page text, keeping its id and its publish date. Before doing so the builder reads the deck's outline against the page edit, so a deck is never cleared on the hashes alone.
 - **A page edit that changes what a slide or its notes say.** The outline is edited to match and passes `--check` and `--build`. The live deck is changed in place through the Slides connector, then downloaded and compared with the build until they match. The same id is recorded, the notes PDF is rebuilt with `tools/build_deck_notes.py --build`, the links are stamped, and the deck index is synced.
@@ -194,7 +194,7 @@ Shawn approved this design with one addition: fix any decks that end up stale.
 
 ### Registration
 
-`sitemap.xml` (a hand-added `<url>`), `README.md` (featured guides row, page description, project tree, the doors line), `ARCHITECTURE.md` (repo map), `llms.txt`, `TARGET_PAGES` in `tools/crosslink_pages.py` (run for this page alone), the page list in `tools/check_mobile_layout.py`, an entry and a rendered card in `tools/generate_og_images.py`, and `tools/sync_whats_new.py` (the page carries a `datePublished`). If `tools/sync_beginner_links.py` keeps a list of pages, the new page joins it so a later beginner version is picked up.
+`sitemap.xml` (a hand-added `<url>`), `README.md` (featured guides row, page description, project tree, the doors line), `ARCHITECTURE.md` (repo map), `llms.txt`, `TARGET_PAGES` in `tools/crosslink_pages.py` (run for this page alone), the page list in `tools/check_mobile_layout.py`, an entry and a rendered card in `tools/generate_og_images.py`, and `tools/sync_whats_new.py` (the page carries a `datePublished`). `tools/sync_beginner_links.py` works from a fixed list of breach hub pages and is left alone: every kill chain has a beginner version, and this page's links are written to those directly.
 
 ### Accuracy
 
@@ -206,7 +206,7 @@ Shawn approved this design with one addition: fix any decks that end up stale.
 
 ### Checks before it is called done
 
-The gates that `validate-html.yml` runs, including `tools/check_csp.py`, `tools/sync_chrome.py --check`, `tools/check_readme_coverage.py --check` and `tools/sync_whats_new.py --check`. The page and the home page rendered under production's CSP with scripts on and off, in light and dark, at 320px and at desktop width. Each generator that was run is run a second time. The stale lists for all four deck kinds match what they were on `origin/main`.
+The gates that `validate-html.yml` runs, including `tools/check_csp.py`, `tools/sync_chrome.py --check`, `tools/check_readme_coverage.py --check` and `tools/sync_whats_new.py --check`. The page and the home page rendered under production's CSP with scripts on and off, in light and dark, at 320px and at desktop width. Each generator that was run is run a second time. The stale lists for all four deck kinds hold nothing this work caused, and no deck for a page this work edited.
 
 ## Calls made by the author
 
