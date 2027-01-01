@@ -18,7 +18,7 @@ Each of stages 1 to 4 has a step table and a provider table.
 
 The design lists 27 candidates for stages 1 to 4. Twenty are steps. The other seven went as follows.
 
-- The domain and its registrar: the registrar is named in the owner account step as one of the accounts to protect the same way. Mail authentication is a "What can wait" item in stage 1, until the first email sent to customers from the domain.
+- The domain and its registrar: the registrar is named in the laptop and passwords step as one of the accounts to protect first. Mail authentication is a "What can wait" item in stage 1, until the first email sent to customers from the domain.
 - A deploy identity that can do only the deploy: merged into the keyless deploys step, because the narrow role is set up in the same sitting as the federation.
 - Let the provider run what it can: moved to the `platforms` section, where the reader choosing a hosting platform meets it.
 - Updates that arrive without you remembering: merged into the pinning step (a pin with nothing proposing updates goes stale) and into stage 5's monthly review.
@@ -35,15 +35,16 @@ Day one: the accounts you own.
 | owner-account | Put the strongest sign-in the provider offers on the account that owns everything, remove any access keys from it, and make a separate admin user for daily work | `iam.html#mfa` | `snowflake-unc5537` | way-in | Opening move: infostealer credentials, no MFA. Heading: Require strong authentication for every Snowflake user, human and service. | About an hour | Free |
 | way-back-in | Set up a second way to sign in and a way to recover the account, and make both as strong as the sign-in itself | none | `storm-2949-entra-sspr` | way-in | Opening move: suspected self-service password reset (SSPR) abuse through social engineering. Heading: Treat self-service password reset as a credential-issuance system and protect it like one. | About an hour | Free |
 | spending-alert | Set a monthly budget with an alert that emails you well below the figure that would hurt | `cloud-security-home-lab.html#guardrails` | `black-october-ai-platforms` | limits | Heading: Scope AI keys by model, region and budget. Its text says to set budget alerts and quotas low enough that abuse hits a ceiling, and to review billing as a security signal. | Minutes | Free |
-| laptop-and-passwords | Encrypt the laptop's disk, turn on automatic updates, and keep every password in a password manager with its own strong sign-in | `human-risk.html#personal-credentials` | `lastpass` | way-in | Opening move: a developer's work laptop, then a keylogger on an unmanaged home PC. Heading: Keep production credentials off home computers. | About an hour | Free |
+| laptop-and-passwords | Encrypt the laptop's disk, turn on automatic updates, and keep every work password in a password manager with its own strong sign-in | `human-risk.html#personal-credentials` | `lastpass` | way-in | Opening move: a developer's work laptop, then a keylogger on an unmanaged home PC. Heading: Keep production credentials off home computers. | About an hour | Free |
 | separate-production | Put production in its own account, subscription or project, apart from anything you experiment in | `landing-zones.html#when-not` | `midnight-blizzard-microsoft` | way-in | Opening move: password spray on a legacy test tenant with no MFA. Heading: Bring non-production tenants under the same identity baseline as production, or delete them. | About an hour | Free |
 
 | id | AWS | AWS doc | Azure | Azure doc | Google Cloud | Google Cloud doc | checked |
 |---|---|---|---|---|---|---|---|
 | owner-account | Root user | https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html | Global Administrator role | https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/best-practices | Super administrator account | https://docs.cloud.google.com/resource-manager/docs/super-admin-best-practices | 2027-01-01 |
+| owner-account | An administrative user in IAM Identity Center | https://docs.aws.amazon.com/IAM/latest/UserGuide/getting-started-account-iam.html | A second user in Microsoft Entra ID | https://learn.microsoft.com/en-us/entra/fundamentals/how-to-create-delete-users | A second Google account, granted a role on the project | https://docs.cloud.google.com/iam/docs/granting-changing-revoking-access | 2027-01-01 |
 | way-back-in | More than one MFA device on the root user | https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_lost-or-broken.html | Emergency access accounts | https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access | Backup codes | https://support.google.com/accounts/answer/1187538 | 2027-01-01 |
 | spending-alert | AWS Budgets | https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html | Budgets in Cost Management | https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets | Budgets and budget alerts | https://docs.cloud.google.com/billing/docs/how-to/budgets | 2027-01-01 |
-| separate-production | A separate account, in AWS Organizations | https://docs.aws.amazon.com/organizations/latest/userguide/orgs_introduction.html | A separate subscription | https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/landing-zone/design-area/resource-org-subscriptions | A separate project | https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects | 2027-01-01 |
+| separate-production | A second account, created from the first with AWS Organizations | https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_accounts_create.html | A second subscription | https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/landing-zone/design-area/resource-org-subscriptions | A second project | https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects | 2027-01-01 |
 
 What can wait, and what ends the wait:
 
@@ -142,6 +143,9 @@ What a new integration triggers: where customers hand the product their keys or 
 Read on the `checked` date, for the reviews to test the page against. The page states none of these outside a provider table.
 
 - AWS: the root user and IAM users can each register up to eight MFA devices.
+- AWS: a root user access key can be deactivated and later deleted, and requests with an inactive key are denied.
+- Azure: the user who creates a Microsoft Entra tenant is given the Global Administrator role.
+- Budgets: AWS Budgets updates up to three times a day, Azure cost data is typically 8 to 24 hours behind, and an alerts-only budget stops no spending on any of the three.
 - AWS: a trail keeps a record of events past the 90 days of event history.
 - Azure: activity log events are kept for 90 days, and a diagnostic setting sends them somewhere for longer.
 - Google Cloud: Admin Activity audit logs record changes to configuration, and audit log entries are immutable.
