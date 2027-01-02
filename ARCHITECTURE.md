@@ -118,7 +118,7 @@ This is the short catalogue of the repository. [README.md](README.md#-project-st
 |---|---|
 | `breaches/` | <!--count:breaches-->104<!--/count--> kill chain pages, one per incident. `breach-timeline.html` is their index. |
 | `breaches/beginner/` | Beginner versions of the kill chains, one per chain, under the same filename as the chain. Each retells the incident in plain language with diagrams and links to and from its chain through the reading-level switch. |
-| `meetings/` | <!--count:meetings-->127<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. A recap still in its pull request also has a source file, `meetings/src/YYYY-MM-DD.md`, which is where it is edited: `tools/rebuild_recaps.py` renders the page and everything generated from it. Markdown is not published. |
+| `meetings/` | <!--count:meetings-->128<!--/count--> recap pages, one per Friday session, written by `tools/add_meeting.py`. `meetings.html` is their index. A recap still in its pull request also has a source file, `meetings/src/YYYY-MM-DD.md`, which is where it is edited: `tools/rebuild_recaps.py` renders the page and everything generated from it. Markdown is not published. |
 | `howto/` | <!--count:howto_guides-->29<!--/count--> how-to guides. `cloud-security-how-to.html` is their hub. |
 | `portfolio/` | Step-by-step portfolio project walk-throughs. `cloud-security-portfolio-projects.html` is their hub. |
 | `homelab/` | Command-line home lab walk-throughs. `cloud-security-home-lab.html` is the overview. |

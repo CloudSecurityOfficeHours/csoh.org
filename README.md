@@ -213,7 +213,7 @@ The rest of the curriculum lives on [`topics.html`](https://csoh.org/topics.html
 #### Archive
 | Resource | What it covers |
 |---|---|
-| 📝 [Meeting Recaps](https://csoh.org/meetings.html) | <!--count:meetings-->127<!--/count--> weekly session recaps, searchable |
+| 📝 [Meeting Recaps](https://csoh.org/meetings.html) | <!--count:meetings-->128<!--/count--> weekly session recaps, searchable |
 | 🎬 [Presentations](https://csoh.org/presentations.html) | Archive of recorded talks with topic tags and direct video links |
 | 🎙️ [Guest Speakers](https://csoh.org/speakers.html) | How the guest-speaker program works, what makes a good talk, and the no-sales-pitch rule |
 | 💬 [Chat Resources](https://csoh.org/chat-resources.html) | <!--count:chat_links_floor-->560+<!--/count--> community-shared URLs from live sessions, security-validated |
@@ -558,7 +558,7 @@ Archive of past Zoom session presentations:
 
 ### 📝 Meeting Recaps ([`meetings.html`](https://csoh.org/meetings.html))
 Topic-by-topic recaps of weekly sessions since March 2024:
-- **<!--count:meetings-->127<!--/count--> meeting recaps** with per-topic summaries and speaker notes
+- **<!--count:meetings-->128<!--/count--> meeting recaps** with per-topic summaries and speaker notes
 - Searchable, filterable by year and by tag (AI, Vulnerabilities, Guest Speaker, Supply Chain, Conferences, etc.)
 - **Full-text search**: the search field reads the body of every recap from `meetings-search-index.json`, fetched when the field is first used, so a speaker's name or a topic finds the sessions that mention it
 - Published from Zoom AI Companion summaries: every Saturday `publish-recaps.yml` runs `tools/backfill_zoom_summaries.py`, which hands each unpublished summary to `tools/add_meeting.py` and opens a pull request for a person to review. `add_meeting.py` also takes a note written by hand or exported from Apple Notes, and `tools/fetch_zoom_transcript.py` downloads a session's VTT transcript for anyone writing such a note
@@ -893,7 +893,7 @@ csoh.org/
 ├── mentorship.html             # Community mentorship program
 ├── conferences.html            # Security & hacker conferences directory with pros/cons
 ├── presentations.html          # Archive of recorded presentations
-├── meetings.html               # Weekly meeting recaps (127 entries, topic-by-topic)
+├── meetings.html               # Weekly meeting recaps (128 entries, topic-by-topic)
 ├── chat-resources.html         # Community-shared URLs from Zoom sessions
 ├── what-practitioners-think.html # Hub for the session-digest series below
 ├── what-practitioners-think-about-ai-security.html
@@ -941,7 +941,7 @@ csoh.org/
 │  ── Subdirectory page sets ──
 ├── breaches/                   # 104 per-breach kill chain pages (Capital One, SolarWinds, etc.)
 │   └── beginner/               # Beginner versions of kill chains (breaches/beginner/): plain language, diagrams, every term defined
-├── meetings/                   # 127 per-meeting recap pages (split from meetings.html)
+├── meetings/                   # 128 per-meeting recap pages (split from meetings.html)
 │   └── src/                    # One Markdown source (YYYY-MM-DD.md) per recap still in its pull request; not published
 ├── portfolio/                  # Hands-on portfolio-project walkthroughs (see hub page above)
 ├── homelab/                    # Deep command-line home-lab walkthroughs
@@ -1654,7 +1654,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->515<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->516<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
@@ -1665,7 +1665,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 ### Social previews
 
 - ✅ **Open Graph** + **Twitter Card** meta on every indexable page (title, description, type, url, image)
-- ✅ **Per-article social images**: <!--count:og_images-->393<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->127<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
+- ✅ **Per-article social images**: <!--count:og_images-->394<!--/count--> unique 1200×630 JPG previews under `img/og/` (top-level pages via [tools/generate_og_images.py](tools/generate_og_images.py), plus `img/og/breaches/`, `img/og/howto/`, `img/og/portfolio/`, and <!--count:meetings-->128<!--/count--> meeting recaps in `img/og/meetings/` via [tools/generate_meeting_og_images.py](tools/generate_meeting_og_images.py)) so each page has its own LinkedIn/Slack/Twitter preview, not a generic site banner
 - ✅ **`og:type`: profile** on the bio page with `profile:first_name` / `profile:last_name`
 
 ### Performance signals (Core Web Vitals)
