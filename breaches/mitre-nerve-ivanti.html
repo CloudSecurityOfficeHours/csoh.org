@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Two Ivanti zero-days let an attacker into MITRE&#x27;s research network. It then hid in the VMware servers under it and was not found until April 2024.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="MITRE NERVE, MITRE breach, Ivanti Connect Secure, CVE-2023-46805, CVE-2024-21887, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, VPN session hijacking, MFA bypass, VMware vCenter, ESXi, rogue virtual machine, VPXUSER, BRICKSTORM, BEEFLUSH, ROOTROT, WIREFIRE, BUSHWALK, UNC5221, ESXi Secure Boot, local.sh">
+    <title>MITRE NERVE / Ivanti 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/mitre-nerve-ivanti.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/mitre-nerve-ivanti.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/mitre-nerve-ivanti.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="MITRE NERVE / Ivanti 2024 Breach Kill Chain">
+    <meta property="og:description" content="By MITRE&#x27;s account, an attacker on December 31, 2023 used two zero-day Ivanti VPN flaws to enter NERVE, MITRE&#x27;s unclassified research network. It hijacked VPN sessions that had already passed multi-factor authentication, used a compromised administrator account to reach VMware vCenter and ESXi, and ran virtual machines that vCenter did not list. MITRE secured its Ivanti system after the flaws became public in January 2024 and did not see the attacker in VMware until April. MITRE says data was taken and has not said what. No cloud account is known to have been accessed.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="MITRE NERVE / Ivanti 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="Ivanti Connect Secure">
+    <meta property="article:tag" content="zero-day">
+    <meta property="article:tag" content="VPN session hijacking">
+    <meta property="article:tag" content="VMware vCenter">
+    <meta property="article:tag" content="ESXi">
+    <meta property="article:tag" content="rogue virtual machines">
+    <meta property="article:tag" content="BRICKSTORM">
+    <meta property="article:tag" content="UNC5221">
+    <meta property="og:url" content="https://csoh.org/breaches/mitre-nerve-ivanti.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/mitre-nerve-ivanti.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="MITRE NERVE / Ivanti 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="By MITRE&#x27;s account, an attacker on December 31, 2023 used two zero-day Ivanti VPN flaws to enter NERVE, MITRE&#x27;s unclassified research network. It hijacked VPN sessions that had already passed multi-factor authentication, used a compromised administrator account to reach VMware vCenter and ESXi, and ran virtual machines that vCenter did not list. MITRE secured its Ivanti system after the flaws became public in January 2024 and did not see the attacker in VMware until April. MITRE says data was taken and has not said what. No cloud account is known to have been accessed.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/mitre-nerve-ivanti.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "MITRE NERVE - Two Ivanti VPN Zero-Days → Live VPN Sessions Hijacked Past MFA → Administrator Account Into VMware → Virtual Machines vCenter Could Not List → Restarted by a Startup Script → Data Taken",
+  "description": "Two Ivanti zero-days let an attacker into MITRE's research network. It then hid in the VMware servers under it and was not found until April 2024.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/mitre-nerve-ivanti.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Intrusion into MITRE's NERVE research network, December 31, 2023 to April 2024",
+    "description": "By MITRE's account, an attacker on December 31, 2023 used two zero-day Ivanti VPN flaws to enter NERVE, MITRE's unclassified research network. It hijacked VPN sessions that had already passed multi-factor authentication, used a compromised administrator account to reach VMware vCenter and ESXi, and ran virtual machines that vCenter did not list. MITRE secured its Ivanti system after the flaws became public in January 2024 and did not see the attacker in VMware until April. MITRE says data was taken and has not said what. No cloud account is known to have been accessed."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    },
+    {
+      "@type": "Organization",
+      "name": "Ivanti"
+    },
+    {
+      "@type": "Organization",
+      "name": "Mandiant"
+    },
+    {
+      "@type": "Organization",
+      "name": "Volexity"
+    },
+    {
+      "@type": "Organization",
+      "name": "CrowdStrike"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "Ivanti Connect Secure"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "VMware vCenter Server"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "VMware ESXi"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2023-46805"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2024-21887"
+    },
+    {
+      "@type": "Thing",
+      "name": "BRICKSTORM"
+    },
+    {
+      "@type": "Thing",
+      "name": "BEEFLUSH"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "MITRE NERVE / Ivanti 2024",
+      "item": "https://csoh.org/breaches/mitre-nerve-ivanti.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">MITRE NERVE / Ivanti 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>MITRE NERVE / Ivanti 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="mitre-nerve-ivanti">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2023 to April 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">VMware / <a class="glossary-link" href="../glossary.html#term-vpn">VPN</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/mitre-nerve-ivanti.html">Beginner</a>
+        <a class="reading-level-opt" href="mitre-nerve-ivanti.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">MITRE NERVE - Two Ivanti VPN Zero-Days &rarr; Live VPN Sessions Hijacked Past MFA &rarr; Administrator Account Into VMware &rarr; Virtual Machines vCenter Could Not List &rarr; Restarted by a Startup Script &rarr; Data Taken</h2>
+    <p class="inc-summary"><a class="glossary-link" href="../glossary.html#term-mitre">MITRE</a> is a not-for-profit that runs research and development centers for the US government, and it also publishes ATT&amp;CK, the catalog that the technique tags on this page come from. By MITRE's account, on December 31, 2023 an attacker got into NERVE, its unclassified network for research and prototyping, through two <a class="glossary-link" href="../glossary.html#term-zero-day">zero-day</a> flaws in an Ivanti VPN appliance. The attacker took over VPN sessions that were already signed in, moved into the VMware servers that ran the network, and hid there in virtual machines that the management console did not list. MITRE disclosed the breach on April 19, 2024.</p>
+    <p class="inc-summary"><strong>This was not a cloud account breach.</strong> No source reports that an AWS, Azure, Google Cloud or <a class="glossary-link" href="../glossary.html#term-saas">SaaS</a> account was accessed. It is on this site for two reasons. Whoever controls vCenter and ESXi controls every <a class="glossary-link" href="../glossary.html#term-vm">virtual machine</a> under them, in the way that whoever controls a cloud account's <a class="glossary-link" href="../glossary.html#term-management-plane">management plane</a> controls everything in it. And the way in turned on identity: <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> was in place, and the attacker used sessions from after that check.</p>
+    <p class="inc-summary"><strong>MITRE closed the way in and missed what had come through it.</strong> After Ivanti disclosed the flaws on January 10, 2024, MITRE followed the published advice and secured its Ivanti system. Its chief technology officer later <a href="https://therecord.media/mitre-breached-ivanti-zero-days" target="_blank" rel="noopener noreferrer">said</a> of that moment that "the back door was already open". The attacker had reached VMware days earlier and was not found until April.</p>
+    <p class="inc-summary"><strong>What was taken is not public.</strong> MITRE says data was exfiltrated. It has not said what the data was, how much there was or whose it was.</p>
+    <p class="inc-summary"><strong>Two of MITRE's three technical posts could not be read for this page.</strong> The posts of <a href="https://medium.com/mitre-engenuity/advanced-cyber-threats-impact-even-the-most-prepared-56444e980dc8" target="_blank" rel="noopener noreferrer">April 19</a> and <a href="https://medium.com/mitre-engenuity/technical-deep-dive-understanding-the-anatomy-of-a-cyber-intrusion-080bddc679f3" target="_blank" rel="noopener noreferrer">May 3, 2024</a> refuse automated reading. Anything here that comes from them is credited to the news outlet or to the later MITRE post that quotes them. The <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">May 22 post</a>, MITRE's two news releases and its published technique and malware lists were read directly. Where this page says something is not public, it means that none of the sources read gives it.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>10 days</strong> from the break-in on December 31, 2023 to Ivanti's disclosure of the flaws on January 10, 2024</div>
+      <div class="inc-stat"><strong>More than three months</strong> from the break-in to its discovery in April 2024</div>
+      <div class="inc-stat"><strong>Data taken</strong> by MITRE's own account. What it was, and how much, is not public</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> a Chinese nation-state adversary, in MITRE's words of May 24, 2024</div>
+    </div>
+    <a class="pm-link" href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener">📄 MITRE: how the attacker abused VMware, May 22, 2024 ↗</a>
+    <a class="pm-link" href="https://www.mitre.org/news-insights/news-release/mitre-response-cyber-attack-one-its-rd-networks" target="_blank" rel="noopener">📄 MITRE: first disclosure, April 19, 2024 ↗</a>
+    <a class="pm-link" href="https://www.mitre.org/news-insights/impact-story/mitre-concludes-its-internal-cyber-attack-investigation" target="_blank" rel="noopener">📄 MITRE: internal investigation closed, May 24, 2024 ↗</a>
+    <a class="pm-link" href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener">📄 SecurityWeek: timeline from MITRE's May 3 post ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/16E_Z_TctJO4IERAwNLZEGL8leMiiV2mRGuZVE5PgrQQ/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/breaches/mitre-nerve-ivanti-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/16E_Z_TctJO4IERAwNLZEGL8leMiiV2mRGuZVE5PgrQQ/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+  <!-- attack-map -->
+  <!-- Copied from beginner/mitre-nerve-ivanti.html by tools/sync_attack_maps.py. Edit the map there and re-run it. -->
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. The dashed box is NERVE, MITRE's research network, and the attacker starts outside it. Arrows 1 to 4 show the attacker moving in, 5 shows a connection out, and 6 shows data leaving. The step that tells each one is in brackets. Steps 3, 6 and 8 are not drawn.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the MITRE NERVE attack</title>
+        <desc id="pl-map-desc">An attacker on the internet breaks into the VPN appliance at the edge of NERVE. From there it reaches vCenter and takes control of the ESXi servers. It starts hidden machines on those servers, and they can contact the attacker's control servers on the internet. Data from NERVE is later sent out to the control servers, by a route that is not public.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside NERVE</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">VPN appliance</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">lets staff in</text>
+
+        <rect class="pl-n pl-n--key" x="222" y="206" width="130" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">vCenter</text>
+        <text class="pl-t pl-t--soft" x="287" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">lists the machines</text>
+
+        <rect class="pl-n" x="400" y="206" width="130" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">ESXi servers</text>
+        <text class="pl-t pl-t--soft" x="465" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">run the machines</text>
+
+        <rect class="pl-n pl-n--bad" x="232" y="338" width="160" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Hidden machines</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">run on ESXi servers</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="470" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">NERVE's data</text>
+        <text class="pl-t pl-t--soft" x="312" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">exact route not public</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="470" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Control servers</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">run by the attacker</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 106 L227 106" marker-end="url(#pl-ah)"/>
+          <path d="M287 138 L287 201" marker-end="url(#pl-ah)"/>
+          <path d="M352 238 L395 238" marker-end="url(#pl-ah)"/>
+          <path d="M465 270 L465 372 L397 372" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L84 372 L84 465" marker-end="url(#pl-ah)"/>
+          <path d="M232 504 L161 504" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="110.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="287" cy="168" r="11" fill="#dc2626"/><text class="pl-badge-n" x="287" y="172.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="371" cy="238" r="11" fill="#dc2626"/><text class="pl-badge-n" x="371" y="242.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="465" cy="318" r="11" fill="#dc2626"/><text class="pl-badge-n" x="465" y="322.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="148" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="148" y="376.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="192" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="192" y="508.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker uses two flaws in the VPN appliance to get in. (Step 1)</li>
+          <li>It takes over sessions that are already signed in (Step 2). With an administrator's account it takes control of vCenter. (Step 4)</li>
+          <li>vCenter manages the ESXi servers, so the attacker now controls those too. (Step 4)</li>
+          <li>It starts machines of its own. They are drawn apart here, but they run on the ESXi servers, and vCenter does not list them. (Step 5)</li>
+          <li>The hidden machines can contact the attacker's control servers on the internet. (Step 5)</li>
+          <li>Data from NERVE is sent to the attacker's servers, using hidden code the attacker controlled. A file name in MITRE's list suggests to us that the code was on the VPN appliance. No account we found says so outright, so the arrow does not show the exact route. (Step 7)</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+  <!-- /attack-map -->
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A VPN Appliance With No Fix Available</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">By MITRE's account, the attacker on December 31, 2023 chained two unknown Ivanti flaws and left a <a class="glossary-link" href="../glossary.html#term-web-shell">web shell</a> on the VPN appliance</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 - Server Software Component: Web Shell</a>
+        </div>
+        <p class="step-desc">Ivanti Connect Secure, formerly Pulse Secure, is an appliance that sits at the edge of a network and lets staff connect from outside. The attacker used two flaws in it together. One, <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2023-46805, <a href="https://cloud.google.com/blog/topics/threat-intelligence/suspected-apt-targets-ivanti-zero-day" target="_blank" rel="noopener noreferrer">let a request skip the login check</a>. The other, CVE-2024-21887, let a request run commands on the appliance. Neither was public, and there was no patch to install. Ivanti disclosed both on January 10, 2024 and <a href="https://www.ivanti.com/blog/security-update-for-ivanti-connect-secure-and-ivanti-policy-secure-gateways" target="_blank" rel="noopener noreferrer">released the first patches</a> on January 31, a month after this break-in.</p>
+        <p class="step-desc">The attacker then installed ROOTROT, a web shell written in Perl, <a href="https://thehackernews.com/2024/05/china-linked-hackers-used-rootrot.html" target="_blank" rel="noopener noreferrer">according to MITRE's May 3 post</a> as reported by The Hacker News. Mandiant, which named it, <a href="https://cloud.google.com/blog/topics/threat-intelligence/ivanti-post-exploitation-lateral-movement" target="_blank" rel="noopener noreferrer">describes it</a> as code hidden inside a legitimate Connect Secure file. It takes an encoded command in a web request and runs it. MITRE's <a href="https://github.com/center-for-threat-informed-defense/public-resources/tree/master/nerve-incident/Malware%20Metadata" target="_blank" rel="noopener noreferrer">malware list</a> records the file name <code>setcookie.cgi</code>.</p>
+        <p class="step-desc">The start date moved as MITRE learned more. It first said the activity began in January 2024. Its May 3 post put the first evidence at December 31, 2023, <a href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener noreferrer">SecurityWeek reported</a>, and this page uses that.</p>
+        <p class="step-desc">MITRE's chief technology officer <a href="https://www.mitre.org/news-insights/news-release/mitre-response-cyber-attack-one-its-rd-networks" target="_blank" rel="noopener noreferrer">said</a> that over 1,700 organizations were compromised by a nation-state actor through this appliance in January. That number describes the wider Ivanti campaign. It does not count MITRE systems. How the attacker chose MITRE is not public.</p>
+        <div class="step-code">
+          <span class="hl">Entry point:</span> an internet-facing Ivanti Connect Secure VPN appliance<br>
+          <span class="hl">Flaws:</span> CVE-2023-46805 (authentication bypass) and CVE-2024-21887 (<a class="glossary-link" href="../glossary.html#term-command-injection">command injection</a>)<br>
+          <span class="hl">Left behind:</span> the ROOTROT web shell, in a file that belongs on the appliance<br>
+          <span class="hl">Why it worked:</span> the flaws were unknown, so no update could have stopped this step<br>
+          <span class="hl">Detect:</span> changed files on the appliance, and connections from the appliance into the network that it does not normally make<br>
+          <span class="hl">Limit:</span> what the appliance can reach once it is taken over
+        </div>
+        <div class="step-tags"><span class="stag">Ivanti Connect Secure</span><span class="stag">Zero-Day Chain</span><span class="stag">ROOTROT</span><span class="stag">T1190</span><span class="stag">T1505.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🎫 <a class="glossary-link" href="../glossary.html#term-lateral-movement">Lateral Movement</a>: Sessions That Had Already Passed MFA</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker hijacked users' live VPN sessions, so multi-factor authentication never came up</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1563/" target="_blank" rel="noopener">T1563 - Remote Service Session Hijacking</a>
+        </div>
+        <p class="step-desc">Multi-factor authentication is checked when a person signs in. After that the system remembers them with a session, and the session is what it trusts. MITRE <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">says</a> the attacker hijacked users' sessions on the appliance, used them to move toward the VMware environment, and got around MFA by doing so. MITRE calls them Pulse sessions, after the product's old name.</p>
+        <p class="step-desc">How the sessions were taken is not public. No source read says whether it was a stolen cookie, a stolen token or something else, so this page does not name a method. MITRE filed the step under Remote Service Session Hijacking, and the tag here is its choice.</p>
+        <p class="step-desc">Work on the same appliance shows how much an intruder there could get. In a lab, <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a> <a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-060b" target="_blank" rel="noopener noreferrer">found</a> that someone with full control of it could read the <a class="glossary-link" href="../glossary.html#term-active-directory">Active Directory</a> passwords of users who had active sessions. That is a general finding about the product. Nobody has said it happened at MITRE.</p>
+        <div class="step-code">
+          <span class="hl">Taken over:</span> VPN sessions that were already signed in<br>
+          <span class="hl">Control in place:</span> multi-factor authentication, which is checked at sign-in<br>
+          <span class="hl">Not public:</span> how the sessions were hijacked, and how many<br>
+          <span class="hl">Detect:</span> one session used from two addresses, or a user's session reaching servers that user never touches<br>
+          <span class="hl">Stop:</span> short sessions, a fresh check before administrator work, and no route from the VPN to the systems that run the network
+        </div>
+        <div class="step-tags"><span class="stag">VPN Sessions</span><span class="stag">MFA Bypassed</span><span class="stag">Method Not Public</span><span class="stag">T1563</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Discovery: Learning the Network From Users' Own Bookmarks</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On January 4, 2024 the attacker contacted vCenter and ESXi, then logged in to several accounts by remote desktop</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/001/" target="_blank" rel="noopener">T1021.001 - Remote Services: Remote Desktop Protocol</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1135/" target="_blank" rel="noopener">T1135 - Network Share Discovery</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1217/" target="_blank" rel="noopener">T1217 - Browser Information Discovery</a>
+        </div>
+        <p class="step-desc">Four days after the break-in the attacker began to map NERVE. SecurityWeek, <a href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener noreferrer">reporting MITRE's May 3 post</a>, says it interacted with VMware vCenter and ESXi hosts. ESXi is the <a class="glossary-link" href="../glossary.html#term-hypervisor">hypervisor</a>, the software on a physical server that runs the virtual machines. vCenter is the console that manages many of those servers at once. Security Affairs, citing the same post, <a href="https://securityaffairs.com/162811/hacking/mitre-security-breach-china.html" target="_blank" rel="noopener noreferrer">says</a> the attacker reached vCenter through the compromised Ivanti appliance.</p>
+        <p class="step-desc"><a href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener noreferrer">SecurityWeek</a>, quoting the same post, says it also logged in to several accounts inside NERVE over <a class="glossary-link" href="../glossary.html#term-rdp">RDP</a>, using hijacked <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a>, and read those users' browser bookmarks and file shares. Bookmarks are a cheap map. An administrator's browser usually holds links to the consoles worth finding, and opening it makes none of the noise of a network scan. MITRE's <a href="https://github.com/center-for-threat-informed-defense/public-resources/tree/master/nerve-incident/Observed%20ATT%26CK%20Techniques" target="_blank" rel="noopener noreferrer">technique list</a> records the bookmarks, the file shares and the search of local files as separate entries.</p>
+        <p class="step-desc">Whose accounts these were, and where the credentials came from, is not public. MITRE's <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">May 22 recap</a> says web shells and backdoors were used to harvest credentials, and does not tie any one account to any one tool.</p>
+        <div class="step-code">
+          <span class="hl">Date:</span> January 4, 2024<br>
+          <span class="hl">Looked at:</span> vCenter, several ESXi hosts, browser bookmarks and file shares<br>
+          <span class="hl">Not public:</span> the accounts used, and how their credentials were taken<br>
+          <span class="hl">Detect:</span> remote desktop logins that start from the VPN appliance, from machines that never make them, or from the internet. MITRE lists one outside address that connected this way<br>
+          <span class="hl">Stop:</span> keep the addresses and logins of management systems on separate administrator machines
+        </div>
+        <div class="step-tags"><span class="stag">RDP</span><span class="stag">Browser Bookmarks</span><span class="stag">File Shares</span><span class="stag">T1021.001</span><span class="stag">T1135</span><span class="stag">T1217</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆ Lateral Movement: An Administrator Account Opens VMware</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With a compromised administrator account the attacker took control of vCenter and the ESXi servers, and tunneled <a class="glossary-link" href="../glossary.html#term-ssh">SSH</a> to the servers through vCenter</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/004/" target="_blank" rel="noopener">T1021.004 - Remote Services: SSH</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1505/003/" target="_blank" rel="noopener">T1505.003 - Server Software Component: Web Shell</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1572/" target="_blank" rel="noopener">T1572 - Protocol Tunneling</a>
+        </div>
+        <p class="step-desc">On January 5, by the May 3 post as <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">MITRE quotes it on May 22</a>, the attacker used compromised administrator credentials to take control of the VMware infrastructure and began changing virtual machines. The login came from an address inside NERVE, in the passage of MITRE's May 3 post that <a href="https://securityaffairs.com/162811/hacking/mitre-security-breach-china.html" target="_blank" rel="noopener noreferrer">Security Affairs quotes</a>, so it would have looked like internal traffic. Which account it was is not public. Neither is how it was stolen, or whether it was a directory account or one of VMware's own.</p>
+        <p class="step-desc">The attacker then worked on SSH, the remote command line, which ESXi can have switched off. Two MITRE accounts differ slightly. Its May 3 post, as quoted in the later one, speaks of an attempt to enable SSH on January 5. A table in its <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">May 22 post</a> says SSH was enabled on the hypervisors. MITRE filed that in 2024 under a technique for changing a system <a class="glossary-link" href="../glossary.html#term-firewall">firewall</a>. No source describes a firewall rule being changed, and ATT&amp;CK v19 covers switching on SSH for ESXi under Remote Services: SSH, so this page uses that tag alone.</p>
+        <p class="step-desc">Accounts also differ on a virtual machine of the attacker's own on January 5. The May 3 post as <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">MITRE quotes it</a> speaks of its destruction. As <a href="https://securityaffairs.com/162811/hacking/mitre-security-breach-china.html" target="_blank" rel="noopener noreferrer">Security Affairs quotes it</a>, the attacker attempted to destroy it.</p>
+        <p class="step-desc">On January 7, <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">by MITRE's account</a>, came BEEFLUSH, a web shell that had not been publicly described before. The attacker placed it under the web server that is part of vCenter and used it to run a tunneling tool written in Python. The tunnel carried SSH traffic between the attacker's virtual machines and the ESXi hosts. Mandiant <a href="https://cloud.google.com/blog/topics/threat-intelligence/brickstorm-espionage-campaign" target="_blank" rel="noopener noreferrer">calls the same web shell</a> SLAYSTYLE.</p>
+        <div class="step-code">
+          <span class="hl">Dates:</span> January 5, 2024 for the administrator account. January 7 for BEEFLUSH<br>
+          <span class="hl">Gained:</span> control of vCenter and the ESXi hosts, and so of the virtual machines on them<br>
+          <span class="hl">Tunnel:</span> BEEFLUSH on vCenter, a Python tool, then SSH to the hypervisors<br>
+          <span class="hl">Not public:</span> which administrator account, and how it was compromised<br>
+          <span class="hl">Detect:</span> SSH being switched on for a hypervisor, and SSH sessions nobody planned<br>
+          <span class="hl">Stop:</span> reach vCenter and ESXi only from a separate management network, with MFA on the login
+        </div>
+        <div class="step-tags"><span class="stag">vCenter</span><span class="stag">ESXi</span><span class="stag">BEEFLUSH</span><span class="stag">SSH Tunnel</span><span class="stag">T1078</span><span class="stag">T1021.004</span><span class="stag">T1505.003</span><span class="stag">T1572</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">👻 Stealth: Virtual Machines vCenter Did Not List</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker started its own virtual machines directly on the hypervisors, where the management tools could not see them</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1564/006/" target="_blank" rel="noopener">T1564.006 - Hide Artifacts: Run Virtual Instance</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+        </div>
+        <p class="step-desc">Normally a virtual machine is created through vCenter, which adds it to an inventory. The attacker went around that. MITRE <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">says</a> it copied the files for its machines straight onto the ESXi hosts over SFTP and started them by running <code>/bin/vmx</code>, the program that runs a virtual machine. A machine started that way is running and is registered nowhere. vCenter did not show it. Neither did the ESXi web page, or some of the commands on the host itself that ask the same <a class="glossary-link" href="../glossary.html#term-api">API</a>.</p>
+        <p class="step-desc">These machines held BRICKSTORM, a <a class="glossary-link" href="../glossary.html#term-backdoor">backdoor</a>. Each had two network connections, one that could reach the internet and the attacker's command and control servers and one on the core administrative networks inside NERVE. That made them a private bridge between the two. Anvilogic, <a href="https://www.anvilogic.com/threat-reports/mitre-nerve-cyberattack-report" target="_blank" rel="noopener noreferrer">summarizing the May 3 post</a>, says that virtual machines the attacker added followed local naming conventions. How many there were is not public.</p>
+        <p class="step-desc">The work was done as VPXUSER, an account that VMware creates by default. vCenter <a href="https://www.vmware.com/docs/default-accounts-in-vmware-vsphere" target="_blank" rel="noopener noreferrer">makes it</a> on each ESXi host that it takes over managing, gives it a random password for each host and keeps those passwords, encrypted, in its own database. On January 7, in a passage of the May 3 post that MITRE repeats, the same account made seven API calls listing mounted and unmounted drives. How the attacker came to act as VPXUSER is not public. This page's inference is that control of vCenter probably led to it. Mandiant has <a href="https://cloud.google.com/blog/topics/threat-intelligence/vmware-esxi-zero-day-bypass/" target="_blank" rel="noopener noreferrer">described a different group</a> taking these passwords from a vCenter database.</p>
+        <div class="step-code">
+          <span class="hl">Account used:</span> VPXUSER, which vCenter uses to manage each ESXi host<br>
+          <span class="hl">How they were started:</span> files copied over SFTP, then <code>/bin/vmx</code><br>
+          <span class="hl">Inside them:</span> the BRICKSTORM backdoor, and two network interfaces<br>
+          <span class="hl">Why it worked:</span> the inventory everyone checks lists registered machines, and these were never registered<br>
+          <span class="hl">Detect:</span> on each ESXi host, compare <code>vim-cmd vmsvc/getallvms</code> (registered) with <code>esxcli vm process list</code> (running)<br>
+          <span class="hl">Not public:</span> how many machines there were
+        </div>
+        <div class="step-tags"><span class="stag">Rogue VMs</span><span class="stag">VPXUSER</span><span class="stag">BRICKSTORM</span><span class="stag">SFTP</span><span class="stag">T1564.006</span><span class="stag">T1105</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔁 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: One Line in a Startup Script</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A line added to the hypervisor's startup script brought the hidden machines back after every restart</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1037/004/" target="_blank" rel="noopener">T1037.004 - Boot or Logon Initialization Scripts: RC Scripts</a>
+        </div>
+        <p class="step-desc">A virtual machine that vCenter does not know about will not be started again by vCenter. So the attacker <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">edited</a> <code>/etc/rc.local.d/local.sh</code>, a script that ESXi runs when it starts, and added a line that calls <code>/bin/vmx</code> with the path of a hidden machine. The line sends its output nowhere and runs in the background. After a reboot the machine returned by itself.</p>
+        <p class="step-desc">The file is legitimate and administrators do use it, which is why an extra line can sit there unread. MITRE asked VMware's product security team about countermeasures, and the answer was Secure Boot, which checks that the software a host starts with has not been altered. MITRE calls it the most effective one against this form of persistence. It would not have stopped the stolen account or the VPN break-in.</p>
+        <div class="step-code">
+          <span class="hl">File changed:</span> <code>/etc/rc.local.d/local.sh</code> on the ESXi host<br>
+          <span class="hl">Line added:</span> <code>/bin/vmx -x</code> followed by the path of the hidden machine's <code>.vmx</code> file<br>
+          <span class="hl">Detect:</span> <code>grep -r /bin/vmx /etc/rc.local.d/</code> on each host. A result needs explaining<br>
+          <span class="hl">Stop:</span> UEFI Secure Boot on the ESXi hosts
+        </div>
+        <div class="step-tags"><span class="stag">local.sh</span><span class="stag">ESXi Startup</span><span class="stag">Secure Boot</span><span class="stag">T1037.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Collection and <a class="glossary-link" href="../glossary.html#term-exfiltration">Exfiltration</a>: After the Flaws Were Public</div>
+    <div class="kc-step step-r">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker staged data from January 11 and sent it out on January 19, 2024, after the Ivanti flaws had been announced</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1074/" target="_blank" rel="noopener">T1074 - Data Staged</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">T1041 - Exfiltration Over C2 Channel</a>
+        </div>
+        <p class="step-desc">Ivanti disclosed the two flaws on January 10 and offered a mitigation to use until patches were ready. The next day, <a href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener noreferrer">SecurityWeek reports</a> from the May 3 post, the attacker deployed another web shell, WIREFIRE, and began preparing data to leave. Dark Reading <a href="https://www.darkreading.com/cloud-security/chinese-hackers-deployed-backdoor-quintet-to-down-mitre" target="_blank" rel="noopener noreferrer">places</a> WIREFIRE on the compromised Ivanti appliance. By Anvilogic's summary, the collected data was staged as encoded files on the Ivanti help site.</p>
+        <p class="step-desc">On January 19 the data went out. The attacker used a further web shell, BUSHWALK, to <a href="https://thehackernews.com/2024/05/china-linked-hackers-used-rootrot.html" target="_blank" rel="noopener noreferrer">send it</a> from NERVE to its own servers. Dark Reading notes that it was a different variant from the one Mandiant had described. That was also the day CISA <a href="https://www.cisa.gov/news-events/directives/ed-24-01-mitigate-ivanti-connect-secure-and-ivanti-policy-secure-vulnerabilities" target="_blank" rel="noopener noreferrer">ordered</a> US federal agencies to act on the Ivanti flaws. MITRE secured its appliance in response to the advisories. No source read gives the day, which leaves open whether the appliance was already secured when the data left.</p>
+        <p class="step-desc">MITRE files the exfiltration in two ways. The table from its April post, <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">reprinted on May 22</a>, says the attacker sent data out through its command and control systems. One of its <a href="https://github.com/center-for-threat-informed-defense/public-resources/tree/master/nerve-incident/Observed%20ATT%26CK%20Techniques" target="_blank" rel="noopener noreferrer">lists on GitHub</a> uses a different technique, Exfiltration Over Alternative Protocol, and gives no detail. This page uses the first, because the reports describe BUSHWALK sending data to the attacker's control servers and none describes a separate route.</p>
+        <p class="step-desc">The contents, the amount and the owner of the data are not public. On April 19 MITRE said it was still working out the scope of the information that may be involved. Its closing statement of May 24 does not mention data.</p>
+        <div class="step-code">
+          <span class="hl">January 10, 2024:</span> Ivanti discloses the flaws and offers a mitigation<br>
+          <span class="hl">January 11:</span> WIREFIRE deployed, and data staging begins<br>
+          <span class="hl">January 19:</span> data sent out, using BUSHWALK<br>
+          <span class="hl">Suspected control servers:</span> four host names under <code>workers.dev</code> in MITRE's indicator list. workers.dev is a public cloud service, Cloudflare Workers, so these would be the attacker's own use of one<br>
+          <span class="hl">Not public:</span> what was taken, how much, and whose it was<br>
+          <span class="hl">Detect:</span> large transfers out through the VPN appliance, and new files among its web pages
+        </div>
+        <div class="step-tags"><span class="stag">WIREFIRE</span><span class="stag">BUSHWALK</span><span class="stag">Contents Not Public</span><span class="stag">T1074</span><span class="stag">T1041</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🛠 Detection and Response: The Back Door Found in April</div>
+    <div class="kc-step step-g">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">An attempt on MITRE's corporate network failed, and MITRE discovered the intruder in April 2024</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1018/" target="_blank" rel="noopener">T1018 - Remote System Discovery</a>
+        </div>
+        <p class="step-desc">From mid-February to mid-March the attacker kept its access and tried to go further. It pinged one of the domain controllers of MITRE's corporate network and tried to move there. MITRE <a href="https://thehackernews.com/2024/05/china-linked-hackers-used-rootrot.html" target="_blank" rel="noopener noreferrer">says</a> that failed. The other attempts to reach new resources <a href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener noreferrer">failed too</a>, although the attacker <a href="https://www.anvilogic.com/threat-reports/mitre-nerve-cyberattack-report" target="_blank" rel="noopener noreferrer">went on using</a> virtual environments inside vCenter.</p>
+        <p class="step-desc">MITRE found the intrusion in April. The Record <a href="https://therecord.media/mitre-breached-ivanti-zero-days" target="_blank" rel="noopener noreferrer">reported</a> on April 19 that it had been discovered the week before. The exact day is not public. MITRE's release says that it detected suspicious activity on NERVE, and not what the activity was.</p>
+        <p class="step-desc">It took NERVE offline, brought in outside investigators and told the authorities and affected parties, whom it does not name. Changing the rules on the edge firewall was not enough to contain it, MITRE said in a passage <a href="https://msspalert.com/news/mitre-cyber-strike-offers-lessons-on-response-remediation" target="_blank" rel="noopener noreferrer">relayed by MSSP Alert</a>, because NERVE was connected to laboratories across the organization. It had to shut down access systems and isolate equipment in a range of them, and move projects to other platforms.</p>
+        <p class="step-desc">On April 19 MITRE <a href="https://www.mitre.org/news-insights/news-release/mitre-response-cyber-attack-one-its-rd-networks" target="_blank" rel="noopener noreferrer">said</a> that, on the evidence so far, nothing indicated that its core enterprise network or its partners' systems were affected. The <a href="https://www.mitre.org/news-insights/impact-story/mitre-concludes-its-internal-cyber-attack-investigation" target="_blank" rel="noopener noreferrer">closing statement</a> of May 24 does not repeat or withdraw that. The statement says the internal investigation, done with law enforcement and CrowdStrike, was finished and that a federal one continued. No charges or <a class="glossary-link" href="../glossary.html#term-sanctions">sanctions</a> over this intrusion were found for this page.</p>
+        <div class="step-code">
+          <span class="hl">Mid-February to mid-March:</span> attempts to reach other systems, including a corporate domain controller, failed<br>
+          <span class="hl">April 2024:</span> discovered after suspicious activity on NERVE<br>
+          <span class="hl">April 19:</span> disclosed by MITRE<br>
+          <span class="hl">May 24:</span> internal investigation closed, federal investigation still open<br>
+          <span class="hl">Why it took so long:</span> MITRE dealt with the appliance and did not detect the move into VMware<br>
+          <span class="hl">Lesson:</span> after a flaw in an edge device, search the systems behind it as well
+        </div>
+        <div class="step-tags"><span class="stag">Failed Pivot</span><span class="stag">Found in April</span><span class="stag">NERVE Taken Offline</span><span class="stag">T1018</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>After a flaw in an edge device, hunt inward from it.</strong> This is what MITRE missed, by its own account. <a href="https://www.volexity.com/blog/2024/01/10/active-exploitation-of-two-zero-day-vulnerabilities-in-ivanti-connect-secure-vpn/" target="_blank" rel="noopener noreferrer">Volexity</a> warned on the day of disclosure that a mitigation or a patch does not undo a break-in that has already happened, and told customers to look for movement from the appliance into the network. <a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-060b" target="_blank" rel="noopener noreferrer">CISA</a> gives the same advice. Start with every connection the appliance made since the earliest known exploitation, and follow each one to the system it reached.</div>
+        <div class="def-item"><strong>Replace what the appliance knew.</strong> CISA and Volexity both say to treat credentials stored on an affected appliance as stolen. For federal agencies, <a href="https://www.cisa.gov/news-events/directives/ed-24-01-mitigate-ivanti-connect-secure-and-ivanti-policy-secure-vulnerabilities" target="_blank" rel="noopener noreferrer">CISA's directive</a> set an order for domain accounts: reset the passwords twice, then revoke <a class="glossary-link" href="../glossary.html#term-kerberos">Kerberos</a> tickets, then revoke tokens for cloud accounts where the directory is connected to one. This page adds a step that follows from step 02: once the appliance is clean or replaced, end every VPN session, because a new password does not by itself close a session that is already open. Mandiant's <a href="https://services.google.com/fh/files/misc/ivanti-connect-secure-remediation-hardening.pdf" target="_blank" rel="noopener noreferrer">guide for these appliances</a> also limits how long a session lasts and turns off sessions that persist or move between addresses.</div>
+        <div class="def-item"><strong>Do not clear an appliance on its integrity check alone.</strong> Ivanti provides a tool that looks for changed files. CISA <a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-060b" target="_blank" rel="noopener noreferrer">found</a> during real incidents that the checker built into the appliance and an earlier external one both failed to detect compromise. Mandiant <a href="https://cloud.google.com/blog/topics/threat-intelligence/investigating-ivanti-zero-day-exploitation" target="_blank" rel="noopener noreferrer">explains</a> that the tool takes a snapshot, so it can miss an attacker who has already put the files back.</div>
+        <div class="def-item"><strong>Ask each hypervisor what it is running.</strong> Compare the registered machines with the running ones on the ESXi host itself, as in step 05. A machine that is running and not registered needs an explanation. MITRE published <a href="https://github.com/center-for-threat-informed-defense/public-resources/tree/master/nerve-incident" target="_blank" rel="noopener noreferrer">a script</a> for this, and CrowdStrike's <a href="https://github.com/CrowdStrike/VirtualGHOST" target="_blank" rel="noopener noreferrer">VirtualGHOST</a> makes the same comparison. MITRE's script turns SSH on for each host while it works and should turn it off again, so check afterwards. A machine that is moving between hosts can show up as a false alarm. CrowdStrike advises taking a forensic image quickly, because it has seen attackers delete these machines once they are done.</div>
+        <div class="def-item"><strong>Alert when SSH is switched on for vCenter or ESXi.</strong> Both <a href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener noreferrer">MITRE</a> and <a href="https://cloud.google.com/blog/topics/threat-intelligence/brickstorm-espionage-campaign" target="_blank" rel="noopener noreferrer">Mandiant</a> recommend it. Most organizations rarely need direct SSH to a hypervisor, so the alert should be quiet. Watch the <code>vpxuser</code> account as well. VMware <a href="https://www.vmware.com/docs/default-accounts-in-vmware-vsphere" target="_blank" rel="noopener noreferrer">says</a> administrators have no reason to log in to ESXi with it, and Elastic publishes <a href="https://www.elastic.co/guide/en/security/current/esxi-ssh-session-from-vpxuser.html" target="_blank" rel="noopener noreferrer">a detection rule</a> for any SSH session it opens. Alert on every such session, including one that comes from vCenter, because here the attacker's SSH traffic passed through vCenter. On ESXi 8.0 and later, Google's 2026 guide <a href="https://cloud.google.com/blog/topics/threat-intelligence/vsphere-brickstorm-defender-guide" target="_blank" rel="noopener noreferrer">advises</a> removing the account's shell access. VMware warns that this affects what vCenter can manage, so test it first.</div>
+        <div class="def-item"><strong>Turn on Secure Boot for ESXi, and read the startup script.</strong> MITRE recommends Secure Boot after consulting VMware. Mandiant <a href="https://cloud.google.com/blog/topics/threat-intelligence/vsphere-active-directory-integration-risks" target="_blank" rel="noopener noreferrer">lists it</a> among its <a class="glossary-link" href="../glossary.html#term-hardening">hardening</a> steps too, next to lockdown mode and a setting called <code>execInstalledOnly</code>, which restricts a host to running software that was properly installed. These protect the host. They do nothing about a stolen administrator account.</div>
+        <div class="def-item"><strong>Put the management systems where the VPN cannot reach them.</strong> After the breach MITRE's chief technology officer <a href="https://www.mitre.org/news-insights/news-release/mitre-response-cyber-attack-one-its-rd-networks" target="_blank" rel="noopener noreferrer">called for</a> micro-segmentation and said that multi-factor authentication alone is not enough. CISA's advisory tells organizations to let only unprivileged accounts use the VPN. In this chain, that means a VPN session should have no route to vCenter, and an administrator should have to come through a separate machine with its own sign-in.</div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 Who MITRE Says It Was</h3>
+      <p class="step-desc">MITRE's wording grew firmer over five weeks. On April 19, 2024 it spoke of a foreign nation-state actor and <a href="https://www.techtarget.com/searchsecurity/news/366581853/Mitre-breached-by-nation-state-threat-actor-via-Ivanti-flaws" target="_blank" rel="noopener noreferrer">declined to say more</a>. On May 3, as <a href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener noreferrer">SecurityWeek</a> reports, it said its indicators overlapped with those Mandiant attributes to a group it calls UNC5221. On May 22 it wrote that the adversary aligns with UNC5221. On May 24 it said NERVE was hacked by a Chinese nation-state adversary.</p>
+      <p class="step-desc">UNC5221 is Mandiant's name. Mandiant <a href="https://cloud.google.com/blog/topics/threat-intelligence/investigating-ivanti-zero-day-exploitation" target="_blank" rel="noopener noreferrer">assessed</a> with moderate confidence that the group is a China-nexus espionage actor, and <a href="https://cloud.google.com/blog/topics/threat-intelligence/ivanti-post-exploitation-lateral-movement" target="_blank" rel="noopener noreferrer">said</a> it was the only group it tracked using these two flaws before they became public. Mandiant's reports read for this page do not name MITRE as a victim.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 Two Reports That Look Like This One</h3>
+      <p class="step-desc">On April 4, 2024, two weeks before MITRE's disclosure, Mandiant <a href="https://cloud.google.com/blog/topics/threat-intelligence/ivanti-post-exploitation-lateral-movement" target="_blank" rel="noopener noreferrer">described</a> an unnamed victim where UNC5221 went from an Ivanti appliance to vCenter, created virtual machines and installed BRICKSTORM. The Record asked MITRE whether that was its own case and got no answer. Some details match, such as new machines named to fit in with local ones. Others do not. Mandiant found no evidence that the machines in its case were run or used, and its BRICKSTORM file and control address are not the ones MITRE lists. This page does not treat the two as one.</p>
+      <p class="step-desc">In December 2025 CISA, the NSA and Canada's Cyber Centre <a href="https://www.cisa.gov/news-events/analysis-reports/ar25-338a" target="_blank" rel="noopener noreferrer">published a report</a> on BRICKSTORM, and <a href="https://www.cisa.gov/news-events/alerts/2025/12/04/prc-state-sponsored-actors-use-brickstorm-malware-across-public-sector-and-information-technology" target="_blank" rel="noopener noreferrer">CISA's alert</a> says Chinese state-sponsored actors also create hidden virtual machines on VMware. That report names no victims. It says they are mostly in government services and information technology. It shows that the method outlived this case. It adds no facts about MITRE.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 How It Compares</h3>
+      <p class="step-desc">The <a href="ivanti-storm-3429.html">Ivanti ITSM</a> chain has the same vendor and a different story. There, in December 2026, the service breached was one that Ivanti hosts itself, and customers were reached with credentials they had stored in it. Here the appliance was MITRE's own.</p>
+      <p class="step-desc"><a href="scattered-spider-mgm.html">MGM Resorts</a> also ended at the hypervisor. By the attackers' account they encrypted more than 100 ESXi hosts, and the outage lasted 10 days. Here the hypervisor was a place to hide.</p>
+      <p class="step-desc">At <a href="cisco-2022.html">Cisco</a> the attacker also came in through a VPN protected by multi-factor authentication. It got past the check at sign-in and enrolled devices of its own. At MITRE the sessions were already past that check.</p>
+      <p class="step-desc"><a href="php2shell-pan-os.html">PHP2Shell</a> is another attack on security appliances at the edge of the network. There, one operator aimed at 240 firewalls and, by the researchers' count, took full control of 24. Here the record follows one network from the appliance inward.</p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://ctid.mitre.org/blog/2024/05/22/infiltrating-defenses-abusing-vmware-in-mitres-cyber-intrusion/" target="_blank" rel="noopener">MITRE: Infiltrating Defenses, abusing VMware in MITRE's cyber intrusion (May 22, 2024)</a>
+        <a class="src-link" href="https://www.mitre.org/news-insights/news-release/mitre-response-cyber-attack-one-its-rd-networks" target="_blank" rel="noopener">MITRE: response to cyber attack in one of its R&amp;D networks (April 19, 2024)</a>
+        <a class="src-link" href="https://www.mitre.org/news-insights/impact-story/mitre-concludes-its-internal-cyber-attack-investigation" target="_blank" rel="noopener">MITRE: internal investigation concluded (May 24, 2024)</a>
+        <a class="src-link" href="https://github.com/center-for-threat-informed-defense/public-resources/tree/master/nerve-incident" target="_blank" rel="noopener">MITRE: NERVE incident folder, with indicators and detection script</a>
+        <a class="src-link" href="https://github.com/center-for-threat-informed-defense/public-resources/tree/master/nerve-incident/Observed%20ATT%26CK%20Techniques" target="_blank" rel="noopener">MITRE: observed ATT&amp;CK techniques</a>
+        <a class="src-link" href="https://github.com/center-for-threat-informed-defense/public-resources/tree/master/nerve-incident/Malware%20Metadata" target="_blank" rel="noopener">MITRE: malware file details</a>
+        <a class="src-link" href="https://medium.com/mitre-engenuity/advanced-cyber-threats-impact-even-the-most-prepared-56444e980dc8" target="_blank" rel="noopener">MITRE: first technical post (April 19, 2024). Original, not read for this page</a>
+        <a class="src-link" href="https://medium.com/mitre-engenuity/technical-deep-dive-understanding-the-anatomy-of-a-cyber-intrusion-080bddc679f3" target="_blank" rel="noopener">MITRE: second technical post (May 3, 2024). Original, not read for this page</a>
+        <a class="src-link" href="https://www.securityweek.com/mitre-hack-china-linked-group-breached-systems-in-december-2023/" target="_blank" rel="noopener">SecurityWeek: breached in December 2023 (May 7, 2024)</a>
+        <a class="src-link" href="https://thehackernews.com/2024/05/china-linked-hackers-used-rootrot.html" target="_blank" rel="noopener">The Hacker News: ROOTROT and the timeline (May 7, 2024)</a>
+        <a class="src-link" href="https://securityaffairs.com/162811/hacking/mitre-security-breach-china.html" target="_blank" rel="noopener">Security Affairs: details of the May 3 post (May 7, 2024)</a>
+        <a class="src-link" href="https://www.darkreading.com/cloud-security/chinese-hackers-deployed-backdoor-quintet-to-down-mitre" target="_blank" rel="noopener">Dark Reading: the web shells and backdoors (May 7, 2024)</a>
+        <a class="src-link" href="https://www.anvilogic.com/threat-reports/mitre-nerve-cyberattack-report" target="_blank" rel="noopener">Anvilogic: threat report on the NERVE attack (May 16, 2024)</a>
+        <a class="src-link" href="https://therecord.media/mitre-breached-ivanti-zero-days" target="_blank" rel="noopener">The Record: MITRE breached through Ivanti zero-days (April 19, 2024)</a>
+        <a class="src-link" href="https://www.techtarget.com/searchsecurity/news/366581853/Mitre-breached-by-nation-state-threat-actor-via-Ivanti-flaws" target="_blank" rel="noopener">TechTarget: MITRE breached by nation-state actor (April 22, 2024)</a>
+        <a class="src-link" href="https://msspalert.com/news/mitre-cyber-strike-offers-lessons-on-response-remediation" target="_blank" rel="noopener">MSSP Alert: MITRE's lessons on response</a>
+        <a class="src-link" href="https://www.volexity.com/blog/2024/01/10/active-exploitation-of-two-zero-day-vulnerabilities-in-ivanti-connect-secure-vpn/" target="_blank" rel="noopener">Volexity: active exploitation of two Ivanti zero-days (January 10, 2024)</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/suspected-apt-targets-ivanti-zero-day" target="_blank" rel="noopener">Mandiant: Cutting Edge, the Ivanti zero-days</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/investigating-ivanti-zero-day-exploitation" target="_blank" rel="noopener">Mandiant: Cutting Edge, Part 2</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/ivanti-post-exploitation-lateral-movement" target="_blank" rel="noopener">Mandiant: Cutting Edge, Part 4, lateral movement (April 4, 2024)</a>
+        <a class="src-link" href="https://www.ivanti.com/blog/security-update-for-ivanti-connect-secure-and-ivanti-policy-secure-gateways" target="_blank" rel="noopener">Ivanti: security update, with the patch dates</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-060b" target="_blank" rel="noopener">CISA and partners: advisory AA24-060B on Ivanti gateways</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/directives/ed-24-01-mitigate-ivanti-connect-secure-and-ivanti-policy-secure-vulnerabilities" target="_blank" rel="noopener">CISA: Emergency Directive 24-01 and its supplements</a>
+        <a class="src-link" href="https://www.vmware.com/docs/default-accounts-in-vmware-vsphere" target="_blank" rel="noopener">VMware: default accounts in vSphere (PDF)</a>
+        <a class="src-link" href="https://www.elastic.co/guide/en/security/current/esxi-ssh-session-from-vpxuser.html" target="_blank" rel="noopener">Elastic: detection rule for SSH sessions opened by vpxuser</a>
+        <a class="src-link" href="https://github.com/CrowdStrike/VirtualGHOST" target="_blank" rel="noopener">CrowdStrike: VirtualGHOST</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/vsphere-active-directory-integration-risks" target="_blank" rel="noopener">Mandiant: vSphere and Active Directory risks</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/brickstorm-espionage-campaign" target="_blank" rel="noopener">Google Threat Intelligence: BRICKSTORM espionage campaign (September 24, 2025)</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/vsphere-brickstorm-defender-guide" target="_blank" rel="noopener">Google: vSphere and BRICKSTORM defender guide (April 2, 2026)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2025/12/04/prc-state-sponsored-actors-use-brickstorm-malware-across-public-sector-and-information-technology" target="_blank" rel="noopener">CISA: BRICKSTORM alert (December 4, 2025)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/analysis-reports/ar25-338a" target="_blank" rel="noopener">CISA, NSA and Cyber Centre: BRICKSTORM malware analysis report</a>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../zero-trust.html">Zero trust</a>
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../iam.html">Identity and access management</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="snowflake-unc5537.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="xz-utils-backdoor.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

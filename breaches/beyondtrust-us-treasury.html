@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A stolen API key worked against a separate AWS account that ran BeyondTrust's remote support service. Treasury says staff workstations were then accessed.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="BeyondTrust / US Treasury 2024, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, BeyondTrust, Remote Support SaaS, US Treasury, API key theft, AWS, cross-account access, third-party risk, remote access tools, password reset, zero-day, stolen API key, infrastructure API key, privileged access management, Silk Typhoon, CISA, Departmental Offices">
+    <title>BeyondTrust / US Treasury 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beyondtrust-us-treasury.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beyondtrust-us-treasury.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beyondtrust-us-treasury.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="BeyondTrust / US Treasury 2024 Breach Kill Chain">
+    <meta property="og:description" content="An intruder used a zero-day in a third-party application to reach an asset in a BeyondTrust AWS account, took an infrastructure API key, and used it against a separate AWS account that ran the Remote Support service. Local application passwords were reset, and 17 customers were involved. At the US Treasury, workstations and unclassified documents were accessed. Treasury blamed a China state-sponsored actor, which China denies. The third-party application, where the key was kept and the starting date have not been published.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="BeyondTrust / US Treasury 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="BeyondTrust">
+    <meta property="article:tag" content="Remote Support SaaS">
+    <meta property="article:tag" content="US Treasury">
+    <meta property="article:tag" content="API key theft">
+    <meta property="article:tag" content="AWS">
+    <meta property="article:tag" content="cross-account access">
+    <meta property="article:tag" content="third-party risk">
+    <meta property="article:tag" content="remote access tools">
+    <meta property="article:tag" content="password reset">
+    <meta property="og:url" content="https://csoh.org/breaches/beyondtrust-us-treasury.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/beyondtrust-us-treasury.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="BeyondTrust / US Treasury 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="An intruder used a zero-day in a third-party application to reach an asset in a BeyondTrust AWS account, took an infrastructure API key, and used it against a separate AWS account that ran the Remote Support service. Local application passwords were reset, and 17 customers were involved. At the US Treasury, workstations and unclassified documents were accessed. Treasury blamed a China state-sponsored actor, which China denies. The third-party application, where the key was kept and the starting date have not been published.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/beyondtrust-us-treasury.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "BeyondTrust / US Treasury - Flaw in a Third-Party Application → Infrastructure API Key Taken → Key Works in a Second AWS Account → Local Passwords Reset → Treasury Workstations Opened",
+  "description": "A stolen API key worked against a separate AWS account that ran BeyondTrust's remote support service. Treasury says staff workstations were then accessed.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/beyondtrust-us-treasury.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Intrusion at BeyondTrust's Remote Support SaaS and access to US Treasury workstations, late 2024",
+    "startDate": "2024-09",
+    "description": "An intruder used a zero-day vulnerability in a third-party application, which BeyondTrust has not named, to gain access to an online asset in a BeyondTrust AWS account. From there the intruder obtained an infrastructure API key that worked against a separate AWS account running Remote Support SaaS. The key was used to reset local application passwords, and BeyondTrust counts 17 customers involved. At the US Department of the Treasury the intruder remotely accessed certain workstations and unclassified documents. The start date given here is the month of the FBI's approximate assessment for the Treasury intrusion; BeyondTrust has not published one. BeyondTrust confirmed the problem on December 5, 2024, revoked the key and published an advisory on December 8. Treasury wrote to the Senate on December 30 and attributed the incident to a China state-sponsored actor without naming a group. China denies it. BeyondTrust has not said that CVE-2024-12356 or CVE-2024-12686, two flaws it found in its own product during the investigation, were used in this attack."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "BeyondTrust"
+    },
+    {
+      "@type": "Organization",
+      "name": "US Department of the Treasury"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "Organization",
+      "name": "Federal Bureau of Investigation"
+    },
+    {
+      "@type": "Organization",
+      "name": "US Department of Justice"
+    },
+    {
+      "@type": "Organization",
+      "name": "Microsoft"
+    },
+    {
+      "@type": "Organization",
+      "name": "Amazon Web Services"
+    },
+    {
+      "@type": "Thing",
+      "name": "Remote Support SaaS"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "BeyondTrust / US Treasury 2024",
+      "item": "https://csoh.org/breaches/beyondtrust-us-treasury.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">BeyondTrust / US Treasury 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>BeyondTrust / US Treasury 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="beyondtrust-us-treasury">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">September to December 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS</span>
+      <span class="prov-tag prov-blue">Remote Support <a class="glossary-link" href="../glossary.html#term-saas">SaaS</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/beyondtrust-us-treasury.html">Beginner</a>
+        <a class="reading-level-opt" href="beyondtrust-us-treasury.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">BeyondTrust / US Treasury - Flaw in a Third-Party Application &rarr; Infrastructure API Key Taken &rarr; Key Works in a Second AWS Account &rarr; Local Passwords Reset &rarr; Treasury Workstations Opened</h2>
+    <p class="inc-summary">BeyondTrust sells Remote Support, a product that help desks use to connect to other people's computers. It also runs the product for customers as SaaS, in AWS. An intruder used a <a class="glossary-link" href="../glossary.html#term-zero-day">zero-day</a> in another company's application to reach an online asset in one BeyondTrust AWS account, and took an infrastructure <a class="glossary-link" href="../glossary.html#term-api-key">API key</a> from there. The key worked against a separate AWS account, the one that ran Remote Support, and was used to reset local application passwords. That opened certain customers' instances. BeyondTrust counts 17 customers involved. One was the US Department of the Treasury, where in late 2024 the intruder remotely accessed staff workstations and unclassified documents.</p>
+    <p class="inc-summary"><strong>An API key that works in another cloud account joins the two accounts.</strong> The break-in began in one AWS account, and the customers were served from another. One key was enough to cross. <strong>A remote support vendor can also have a way into the customers it serves</strong>, so a break-in at the vendor can arrive on a customer's desktops with no mistake by the customer.</p>
+    <p class="inc-summary"><strong>The public record is thin.</strong> Almost everything known about the attack itself comes from two short documents: BeyondTrust's report, last updated on January 28, 2025, and Treasury's letter to the Senate of December 30, 2024. BeyondTrust has not published which third-party application was attacked, where the key was kept or when the intrusion began. The date range at the top of this page is the FBI's assessment of the Treasury intrusion.</p>
+    <p class="inc-summary"><strong>Two flaws in BeyondTrust's own product are often reported as the way in, and BeyondTrust has not said so.</strong> It found <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2024-12356 and CVE-2024-12686 during the same investigation and lists them apart from the third-party flaw. The notes after step 07 set out who claims what about them, who was blamed for the attack, and which figures come only from unnamed people or an unpublished report.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>17 customers</strong> of the hosted Remote Support service were involved, by BeyondTrust's count. No source read for this page names any of them but Treasury</div>
+      <div class="inc-stat"><strong>About three months</strong> of intrusion activity at Treasury, from about September 2 to December 6, 2024, as the FBI assesses it</div>
+      <div class="inc-stat"><strong>"Several" workstations</strong> and certain unclassified documents, as Treasury described it in December 2024</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> a China state-sponsored actor, according to Treasury's letter, which named no group. China denies it</div>
+    </div>
+    <a class="pm-link" href="https://www.beyondtrust.com/remote-support-saas-service-security-investigation" target="_blank" rel="noopener">📄 BeyondTrust: security investigation report (updated January 28, 2025) ↗</a>
+    <a class="pm-link" href="https://s3.documentcloud.org/documents/25472698/letter-from-treasury-re-december-2024-cyberattack.pdf" target="_blank" rel="noopener">📄 US Treasury: letter to the Senate Banking Committee (December 30, 2024) ↗</a>
+    <a class="pm-link" href="https://www.justice.gov/opa/media/1391896/dl" target="_blank" rel="noopener">📄 FBI affidavit for a seizure warrant (unsealed March 5, 2025) ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1xl2VwCFCB5zId6EIb0SZ8T5brZhgxv479rM5VXiW0MQ/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/breaches/beyondtrust-us-treasury-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1xl2VwCFCB5zId6EIb0SZ8T5brZhgxv479rM5VXiW0MQ/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <!-- attack-map -->
+  <!-- Copied from beginner/beyondtrust-us-treasury.html by tools/sync_attack_maps.py. Edit the map there and re-run it. -->
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box belongs to BeyondTrust. The intruder starts outside it, and the US Treasury, a customer, is outside it too. Customers' instances were served from the second account. They have a box of their own so that arrow 4 can show the password resets.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the BeyondTrust and US Treasury attack</title>
+        <desc id="pl-map-desc">An intruder on the internet breaks into one of BeyondTrust's AWS accounts and gets a key. The intruder uses the key in a second BeyondTrust account, the one that runs Remote Support, and resets passwords in customers' instances. Treasury's letter suggests, but does not say outright, that the intruder reached its staff computers from there. Treasury is outside BeyondTrust.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside BeyondTrust</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Intruder</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="74" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">First account</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">a key within reach</text>
+
+        <rect class="pl-n" x="232" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Second account</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">runs Remote Support</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Instances</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">17 customers involved</text>
+
+        <rect class="pl-n pl-n--data" x="12" y="338" width="144" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">US Treasury</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">staff computers</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 238 L227 238" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L161 372" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="197" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="124.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="150" cy="238" r="11" fill="#dc2626"/><text class="pl-badge-n" x="150" y="242.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="312" cy="300" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="304.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="197" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="376.5" fill="#fff">5</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The intruder uses a flaw in another company's software to get into one of BeyondTrust's AWS accounts (Step 1).</li>
+          <li>From that account the intruder gets a secret key (Step 2).</li>
+          <li>The intruder uses the key in a second account, the one that runs Remote Support (Step 3).</li>
+          <li>The intruder uses the key to reset passwords, which opens some customers' instances (Step 4).</li>
+          <li>Treasury says its staff computers were then reached remotely, and some unclassified documents with them. Its letter does not say outright that the support tool was the route, but it describes no other (Steps 5 and 6).</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+  <!-- /attack-map -->
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Flaw in Another Company's Application</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A zero-day in a third-party application gave the intruder access to an online asset in a BeyondTrust AWS account</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">BeyondTrust's report gives this step one sentence. Its investigation, carried out with an outside forensics firm, found that "a zero-day vulnerability of a third-party application" was used to gain access to "an online asset in a BeyondTrust AWS account". A zero-day is a flaw that attackers use before a fix exists. BeyondTrust says this one has since been patched.</p>
+        <p class="step-desc">The report does not name the application, the company that makes it or the flaw's CVE number, and it does not say what the asset was. It calls the asset "online" without saying in so many words that the application faced the internet, so the match to T1190 is this page's reading.</p>
+        <p class="step-desc">It gives no date either. BeyondTrust's timeline starts on December 5, 2024, the day it confirmed the problem. The FBI assesses that the intrusion at Treasury began around September 2, 2024. If that is right, this step had happened by then. That is this page's inference: the FBI says the Treasury intruders used the stolen key, and the key was taken in step 02.</p>
+        <p class="step-desc">Much of the news coverage is older than this account. It says the way in was unknown, or points to the two flaws in BeyondTrust's own product.</p>
+        <div class="step-code">
+          <span class="hl">Entry:</span> a zero-day in a third-party application<br>
+          <span class="hl">Reached:</span> an online asset in one BeyondTrust AWS account<br>
+          <span class="hl">Not public:</span> the application, its maker, the CVE, the asset and the date<br>
+          <span class="hl">Why it worked:</span> no patch existed for the flaw<br>
+          <span class="hl">Stop:</span> a zero-day cannot be patched in advance, so limit what the host running the application can read and which systems it can contact<br>
+          <span class="hl">Detect:</span> an application server that starts a shell, reads <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> or connects to an address it has never used
+        </div>
+        <div class="step-tags"><span class="stag">Zero-Day</span><span class="stag">Third-Party Application</span><span class="stag">AWS</span><span class="stag">Application Not Named</span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: An Infrastructure API Key</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">From that asset the intruder obtained an infrastructure API key for Remote Support SaaS</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">T1552 - Unsecured Credentials</a>
+        </div>
+        <p class="step-desc">An API key is a secret that a program sends to prove who it is. BeyondTrust says access to the asset let the intruder "obtain an infrastructure API key", and elsewhere calls it a key "for Remote Support SaaS". Treasury's letter describes it as a key the vendor used to secure the cloud service, and the FBI says it confirmed that the hackers used a stolen key.</p>
+        <p class="step-desc">No source read for this page says where the key was. It could have been in a file, an <a class="glossary-link" href="../glossary.html#term-environment-variable">environment variable</a>, a secrets store or something else the asset could reach. BeyondTrust also does not say what kind of key it was, what it was allowed to do, or how old it was. The report does not call it an <a class="glossary-link" href="../glossary.html#term-aws-access-key">AWS access key</a>, so this page does not either. T1552 covers credentials an intruder finds within reach. It is the closest match, and no sub-technique is given because they depend on where the key was kept.</p>
+        <div class="step-code">
+          <span class="hl">Taken:</span> one infrastructure API key for Remote Support SaaS<br>
+          <span class="hl">Confirmed by:</span> BeyondTrust, Treasury and the FBI<br>
+          <span class="hl">Not public:</span> where the key was kept, its type, its permissions and its age<br>
+          <span class="hl">Why it worked:</span> a key that served one system could be reached from a different one<br>
+          <span class="hl">Stop:</span> keep no standing key where an exposed host can reach it. Issue short-lived credentials to the one system that needs them<br>
+          <span class="hl">Detect:</span> a secret read by a host or an account that does not normally read it
+        </div>
+        <div class="step-tags"><span class="stag">API Key</span><span class="stag">Key Location Not Public</span><span class="stag">T1552</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔀 Across the Account Line: One Key, Two AWS Accounts</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The key worked against a separate AWS account, the one that ran the Remote Support service</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+        </div>
+        <p class="step-desc">BeyondTrust ran Remote Support in its own AWS account, apart from the account where the break-in started. That is standard advice. AWS says that separate accounts keep the resources and data of one environment apart from others by default, and that this helps to contain a breach. The key got round that. In BeyondTrust's words it "could then be leveraged against a separate AWS account which operated Remote Support infrastructure".</p>
+        <p class="step-desc">This page draws a lesson that the report does not spell out. Two accounts limit a break-in only while nothing in the first one opens the second. A stored key that works across the line joins them, and a diagram that shows two boxes will not show it. To find these links you have to ask, for each secret in an account, which other systems accept it.</p>
+        <p class="step-desc">In <a href="storm-0558.html">Storm-0558</a>, in 2023, another group tied to China used a different sort of stolen key against US government targets. Theirs was a Microsoft <a class="glossary-link" href="../glossary.html#term-signing-key">signing key</a>, and it let them forge sign-in tokens and read email. Microsoft could not establish how it was taken. Here the route to the key is known in outline, and the key opened a support tool.</p>
+        <div class="step-code">
+          <span class="hl">From:</span> the AWS account that held the online asset<br>
+          <span class="hl">To:</span> the AWS account that ran Remote Support<br>
+          <span class="hl">Joined by:</span> one API key<br>
+          <span class="hl">Not public:</span> which interface accepted the key, and whether the key was limited by source address<br>
+          <span class="hl">Why it worked:</span> the second account accepted a key that the intruder had taken from the first<br>
+          <span class="hl">Stop:</span> tie each key to the addresses it should be used from and the few actions it needs<br>
+          <span class="hl">Detect:</span> a service key used from a new address, or for an action that its owning system never performs
+        </div>
+        <div class="step-tags"><span class="stag">Cross-Account</span><span class="stag">Stolen Key</span><span class="stag"><a class="glossary-link" href="../glossary.html#term-blast-radius">Blast Radius</a></span><span class="stag">T1078</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔁 Account Manipulation: Passwords Reset Inside Customers' Instances</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The key was used to reset local application passwords, which enabled access to certain customers' Remote Support instances</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/" target="_blank" rel="noopener">T1098 - Account Manipulation</a>
+        </div>
+        <p class="step-desc">BeyondTrust says the key was used to enable access to certain instances "by resetting local application passwords". A local password here is one that Remote Support keeps itself. The alternative is to have people sign in through the customer's own <a class="glossary-link" href="../glossary.html#term-idp">identity provider</a>, which BeyondTrust's advice to customers now suggests. Someone who can reset a local password can choose the new one, and never needs the old one.</p>
+        <p class="step-desc">BeyondTrust counts 17 Remote Support SaaS customers involved. It says no other product and no <a class="glossary-link" href="../glossary.html#term-fedramp">FedRAMP</a> instance was affected, and that <a class="glossary-link" href="../glossary.html#term-ransomware">ransomware</a> was not involved. Apart from Treasury, the customers have not been named. Also unpublished are the accounts that were reset, whether they were administrators, whether a second factor applied to them, and whether any customer noticed a reset.</p>
+        <p class="step-desc">BeyondTrust had been on the other side of a vendor break-in about a year before. In <a href="okta-support-har.html">the Okta support system breach</a> of 2023 it was the customer: it reported suspicious activity to Okta on October 2 and later supplied the address that helped Okta find the intruder. That attacker collected customers' session tokens from support files. This one needed a single infrastructure key, and used it to reset passwords.</p>
+        <div class="step-code">
+          <span class="hl">Action:</span> local application passwords reset with the stolen key<br>
+          <span class="hl">Customers involved:</span> 17, per BeyondTrust<br>
+          <span class="hl">Not affected:</span> other BeyondTrust products and FedRAMP instances, per BeyondTrust<br>
+          <span class="hl">Not public:</span> the accounts reset, their privileges, the other 16 customers, and how many of the 17 had an instance opened<br>
+          <span class="hl">Why it worked:</span> an infrastructure key had the power to change sign-in details inside customers' instances<br>
+          <span class="hl">Stop:</span> use an outside identity provider for the support tool and delete local accounts that are not in use<br>
+          <span class="hl">Detect:</span> a local password reset that no administrator asked for
+        </div>
+        <div class="step-tags"><span class="stag">Password Reset</span><span class="stag">Local Accounts</span><span class="stag">17 Customers</span><span class="stag">T1098</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">🤝 Into the Customer: The Support Tool Reaches Treasury</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With the stolen key the intruder got past the service's security and remotely accessed workstations in Treasury's Departmental Offices</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">T1199 - Trusted Relationship</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1219/" target="_blank" rel="noopener">T1219 - Remote Access Tools</a>
+        </div>
+        <p class="step-desc">Treasury used BeyondTrust's cloud service to give technical support to staff in its Departmental Offices. Its letter to the Senate says that with the stolen key the actor was able to override the service's security and "remotely access certain Treasury DO user workstations". A Treasury spokesperson told CyberScoop that "several" workstations were accessed.</p>
+        <p class="step-desc">A remote support tool exists to open sessions on computers inside its customers' networks. Whoever controls it has the same reach, and needs no flaw on the customer's side. No source read for this page describes a mistake by Treasury.</p>
+        <p class="step-desc">How the sessions were started has not been published. Nor has whether staff saw a prompt on screen, or what the intruder ran. Treasury's letter does not say in so many words that the sessions went through Remote Support, but it describes no other route, so the T1219 tag rests on that reading.</p>
+        <p class="step-desc"><a href="jumpcloud-supply-chain.html">JumpCloud</a>, in 2023, was also a vendor whose own management tool led to a small number of customers' computers. There a phished engineer's access ended in malware being sent to customers' devices. Here no source read reports malware on a customer's computer.</p>
+        <p class="step-desc">On January 6, 2025 <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a> said "there is no indication that any other federal agencies have been impacted", and limited the statement to what was known "at this time". No later update from CISA was found for this page.</p>
+        <div class="step-code">
+          <span class="hl">Customer:</span> US Department of the Treasury, Departmental Offices<br>
+          <span class="hl">Reached:</span> "several" staff workstations, per Treasury in December 2024<br>
+          <span class="hl">Other federal agencies:</span> none known, per CISA on January 6, 2025<br>
+          <span class="hl">Not public:</span> how sessions were opened, what users saw, and what was run<br>
+          <span class="hl">Why it worked:</span> the customer's computers trusted the service, and the intruder held a key to it<br>
+          <span class="hl">Stop:</span> limit which computers the support tool can reach, and have the person at the machine accept each session<br>
+          <span class="hl">Detect:</span> a support session with no matching help desk ticket, or outside working hours
+        </div>
+        <div class="step-tags"><span class="stag">Remote Support</span><span class="stag">US Treasury</span><span class="stag">Vendor Access</span><span class="stag">T1199</span><span class="stag">T1219</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📄 Collection: Unclassified Documents</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The intruder accessed unclassified documents kept by the users of those workstations</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1005/" target="_blank" rel="noopener">T1005 - Data from Local System</a>
+        </div>
+        <p class="step-desc">Treasury's letter says the actor was able to access "certain unclassified documents maintained by those users". It gives no number, no subject and no office beyond the Departmental Offices. It does not say whether the files sat on the workstations or on a shared drive, so T1005 is the closest fit and not a certainty.</p>
+        <p class="step-desc">The letter speaks of access. It does not say that documents were copied out, and this page lists no <a class="glossary-link" href="../glossary.html#term-exfiltration">exfiltration</a> technique. Treasury said it had no evidence that the actor still had access to its information.</p>
+        <p class="step-desc">Treasury promised Congress a supplemental report within 30 days. No public copy was found for this page. Larger and more exact figures have been published, but they reached the press through unnamed people and a report that has not been published. They are in the notes below.</p>
+        <div class="step-code">
+          <span class="hl">Accessed:</span> "certain unclassified documents", per Treasury<br>
+          <span class="hl">Not public:</span> how many, on what subjects, and whether copies were taken<br>
+          <span class="hl">Why it worked:</span> not published. A remote support session can generally see what the signed-in user can see<br>
+          <span class="hl">Stop:</span> keep sensitive files in a store with its own access check, and off desktops<br>
+          <span class="hl">Detect:</span> many documents opened or copied during a remote support session
+        </div>
+        <div class="step-tags"><span class="stag">Unclassified Documents</span><span class="stag">Departmental Offices</span><span class="stag">T1005</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔍 Detection and Response: December 2 to December 30</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">BeyondTrust noticed odd behavior on December 2, revoked the key on December 5 and told Treasury on December 8</div>
+        </div>
+        <p class="step-desc">BeyondTrust's advisory, as Help Net Security quoted it in December 2024, said its security team detected "potentially anomalous behavior" on December 2, 2024, tied to one customer's instance. The report as it reads today leaves that date out and starts on December 5. That day BeyondTrust confirmed the behavior and identified the stolen key. It revoked the key, suspended and quarantined the affected instances, gave those customers replacements and brought in its forensics firm. It published the advisory on December 8 and told federal law enforcement on December 10.</p>
+        <p class="step-desc">Treasury says BeyondTrust notified it on December 8. It took the service offline and brought in CISA, the FBI and others. On December 30, 22 days after that notice, it reported a "major incident" to the Senate Banking Committee, and that is how the public learned of Treasury's part. Treasury also told ABC News that it no longer uses the service.</p>
+        <p class="step-desc">The sources disagree on two dates. For the cut-off, BeyondTrust says it revoked the key on December 5, and the FBI affidavit says the intrusion ran until about December 6, when the key was changed. For the start, the FBI says about September 2. BeyondTrust gives no start date. It says it found no unauthorized access to the instances after early December 2024. On notice to customers, the advisory, as BleepingComputer quoted it on December 19, said the known affected ones were told on December 5. Treasury says it was told on December 8. No source read says whether Treasury was known to be affected on the earlier date.</p>
+        <div class="step-code">
+          <span class="hl">December 2, 2024:</span> odd behavior noticed on one customer's instance<br>
+          <span class="hl">December 5:</span> confirmed. Key revoked and affected instances suspended<br>
+          <span class="hl">December 8:</span> first public advisory, and Treasury notified<br>
+          <span class="hl">December 30:</span> Treasury writes to the Senate<br>
+          <span class="hl">January 17, 2025:</span> BeyondTrust completes its investigation<br>
+          <span class="hl">January 28, 2025:</span> BeyondTrust's report last updated<br>
+          <span class="hl">Lesson:</span> if the FBI's start date is right, the key worked for about three months before anyone noticed
+        </div>
+        <div class="step-tags"><span class="stag">Key Revoked</span><span class="stag">Instances Quarantined</span><span class="stag">Major Incident</span><span class="stag">Disclosure</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>❓ Note: Were BeyondTrust's Own Two Flaws Used?</h3>
+      <p>No source read for this page that investigated the attack says so. BeyondTrust found two zero-day flaws in Remote Support and Privileged Remote Access on December 13, 2024, while it was investigating. CVE-2024-12356 lets an attacker with no account run commands. CVE-2024-12686 needs administrator rights that the attacker already has, so it could not be the first way in by itself. BeyondTrust's report traces the break-in to a different company's application, and does not say that either of its own flaws was used. Treasury's letter and the FBI affidavit mention a stolen key and neither CVE.</p>
+      <p>CISA added the first flaw to its <a class="glossary-link" href="../glossary.html#term-kev">Known Exploited Vulnerabilities</a> catalog on December 19, 2024 and the second on January 13, 2025, in each case "based on evidence of active exploitation". It did not say where they had been exploited, or by whom.</p>
+      <p>Some publications go further, under their own names. SecurityWeek wrote in January 2025 that it "appears" the first flaw was used in the Treasury attack. BleepingComputer stated in February 2025 that the attackers used both flaws and a stolen key, and credited BeyondTrust with saying so. BeyondTrust's report does not say it. In October 2026 BleepingComputer wrote that the attackers are "believed" to have done so. Rapid7, which rebuilt the exploit for CVE-2024-12356 in its lab, says the flaw was exploited as a zero-day and has a "link" to the Treasury attack. It also notes that Treasury's disclosure does not mention it. Its tests needed a further flaw in PostgreSQL, CVE-2025-1094, every time. That is a finding about the exploit, not about what happened at BeyondTrust. Censys wrote that BeyondTrust had "not explicitly confirmed" exploitation.</p>
+      <p>Anyone who runs these products on their own servers should have the December 2024 fixes in place whatever the answer is. BeyondTrust patched the instances it hosts on December 14 and 15.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛰️ Note: Who Was Blamed, and by Whom</h3>
+      <p>Treasury's letter says the incident "has been attributed to a China state-sponsored Advanced Persistent Threat (APT) actor", based on available indicators. BeyondTrust passes on what law enforcement told it, and speaks of "China-nexus threat actors". Neither names a group. China's foreign ministry called the charge "groundless accusations that lack evidence".</p>
+      <p>The name Silk Typhoon came from others. Bloomberg reported in January 2025 that the Treasury hackers were the group known by that name. It later cited a Treasury report it had reviewed, which used the names Silk Typhoon and UNC5221. The Justice Department, on March 5, 2025, said the group APT27 is "also known to private sector security researchers" by several names, those two among them.</p>
+      <p>On January 17, 2025 Treasury's Office of Foreign Assets Control sanctioned one person, described as affiliated with China's Ministry of State Security, who it says "was associated with" the compromise. On March 5 the Justice Department unsealed indictments and seizure papers, and some of them concern the same person. The claim about Treasury is in an FBI affidavit that supports a seizure warrant. It is not in the charges against this person, which date from 2018 and 2023, before the Treasury intrusion. The affidavit says that internet addresses supplied by Treasury belonged to rented servers, and that some were leased through an account created on September 29, 2024, which the FBI links to this person. The Justice Department calls these papers "merely allegations", and said that day that the defendants were at large. This page names none of them.</p>
+      <p>Also on March 5, Microsoft described Silk Typhoon stealing <a class="glossary-link" href="../glossary.html#term-api">API</a> keys from companies that sell privileged access tools, then using them to reach those companies' customers. It lists resetting a default administrator account through the key among the group's methods. That is close to steps 02 to 05, but Microsoft names neither BeyondTrust nor Treasury, so this page does not count it as evidence about this attack.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🗞️ Note: What Rests on Unnamed People or an Unpublished Report</h3>
+      <p>Officials told House members that the hackers accessed 419 Treasury computers and at least 3,029 files, according to one person who was in the room and whom Politico did not name. By the same account, officials said Treasury's logs showed that only unclassified information was compromised. Treasury declined to comment. Politico's account of the briefing also says the intruder gained access to the information between September 30 and November 18. That is a shorter period than the FBI's, and may measure the access to files and not the whole intrusion. Bloomberg, citing a Treasury report it had reviewed, gave more than 400 machines and more than 3,000 files, said employee usernames and passwords were accessed too, and said that email and classified systems were not breached. It added that the intruders worked outside normal hours to avoid being noticed. Treasury's own public word for the computers, two weeks earlier, was "several".</p>
+      <p>The offices usually named come from the same sort of source. The Washington Post, as Reuters reported it, cited unnamed officials for the Office of Foreign Assets Control, which runs US <a class="glossary-link" href="../glossary.html#term-sanctions">sanctions</a>, and the Office of Financial Research. CNN, as SecurityWeek reported it, cited three for the committee that reviews foreign investments. Treasury's letter names only the Departmental Offices.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>List every key in one cloud account that works in another, and remove what you can.</strong> This chain crossed from one AWS account to a second with one key. Search each account's secrets stores, configuration files and build settings, and write down which system accepts each key. Where both ends are in AWS, replace stored keys with roles. AWS's guidance today is that workloads should use the temporary credentials of an <a class="glossary-link" href="../glossary.html#term-iam-role">IAM role</a>, so that no long-lived key has to be handed out. A role that another account may use is a link as well, so keep its <a class="glossary-link" href="../glossary.html#term-trust-policy">trust policy</a> narrow.</div>
+        <div class="def-item"><strong>Make a stolen key useless from anywhere else.</strong> Limit each remaining key to the network addresses it should be used from and the actions it needs. For AWS credentials, policies can test <code>aws:SourceIp</code> today, or <code>aws:SourceVpc</code> for requests that go through a <a class="glossary-link" href="../glossary.html#term-vpc">VPC</a> endpoint, and <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> records the source address of each call. The stolen key's type is not public, so this page cannot say whether these would have applied to it. For a vendor's own API, look for an address list in its settings. On December 16, 2024 BeyondTrust pointed customers to its guidance on network restrictions and on securing the Remote Support API.</div>
+        <div class="def-item"><strong>Keep powerful keys away from hosts that run exposed third-party software.</strong> No patch existed for the first flaw, so what mattered was what the host could reach. ATT&amp;CK's advice for T1190 is to give the application's <a class="glossary-link" href="../glossary.html#term-service-account">service account</a> <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a>, separate exposed servers from everything else, and restrict their outbound traffic. Keep an inventory of third-party applications in every account, so that you can find them when a zero-day is announced.</div>
+        <div class="def-item"><strong>As a customer, take local passwords out of your remote support tool.</strong> The intruder got in by resetting passwords that the product kept itself. BeyondTrust advises customers to consider an outside identity provider, such as one using SAML, to delete accounts that are not in use, and to restrict network access where possible. Its report does not say whether instances set up that way were spared.</div>
+        <div class="def-item"><strong>Send the support tool's logs to your own monitoring, and alert on resets and odd sessions.</strong> BeyondTrust's advice includes sending all configuration changes and sign-in events to your <a class="glossary-link" href="../glossary.html#term-siem">SIEM</a>. CISA's guide to remote access software says that customers who have a provider do their monitoring and logging should make sure the contract lets them see the provider's activity and connections to their network. It also says to keep logs where the remote tool cannot alter them. Alert on a password reset nobody requested, and on a support session with no ticket behind it.</div>
+        <div class="def-item"><strong>Limit which computers a support vendor can reach.</strong> If the tool can open any desktop, so can whoever takes over the tool. Leave senior officials' and administrators' machines out of the general support group, and require the person at the keyboard to accept a session where the product allows it. BeyondTrust's own list asks customers to apply least privilege to endpoint access as well as to user roles.</div>
+        <div class="def-item"><strong>Plan for the day you have to switch the vendor off.</strong> Treasury took the service offline, and BeyondTrust suspended the affected instances and supplied replacements. Know in advance how your help desk would work without the tool, and who can cut it off at night. CISA's guide says contracts should set out how and when a provider tells you about an incident. Then check what the tool did on your computers while the key was live, as far back as your logs go. BeyondTrust's report lists nine internet addresses seen in its investigation. Use them to search logs from late 2024. They are too old to serve as a block list now.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.beyondtrust.com/remote-support-saas-service-security-investigation" target="_blank" rel="noopener">BeyondTrust: Remote Support SaaS Service Security Investigation (December 8, 2024, updated January 28, 2025)</a>
+        <a class="src-link" href="https://s3.documentcloud.org/documents/25472698/letter-from-treasury-re-december-2024-cyberattack.pdf" target="_blank" rel="noopener">US Department of the Treasury: letter to the Senate Banking Committee (December 30, 2024, PDF, copy on DocumentCloud)</a>
+        <a class="src-link" href="https://www.justice.gov/opa/media/1391896/dl" target="_blank" rel="noopener">FBI: affidavit in support of a seizure warrant, District of Columbia (unsealed March 5, 2025, PDF, allegations)</a>
+        <a class="src-link" href="https://www.justice.gov/opa/pr/justice-department-charges-12-chinese-contract-hackers-and-law-enforcement-officers-global" target="_blank" rel="noopener">US Department of Justice: announcement of charges and seizures (March 5, 2025, allegations)</a>
+        <a class="src-link" href="https://home.treasury.gov/news/press-releases/jy2792" target="_blank" rel="noopener">US Department of the Treasury: sanctions announcement (January 17, 2025)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/news/cisa-update-treasury-breach" target="_blank" rel="noopener">CISA: Update on Treasury Breach (January 6, 2025)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2024/12/19/cisa-adds-one-known-exploited-vulnerability-catalog" target="_blank" rel="noopener">CISA: CVE-2024-12356 added to the exploited list (December 19, 2024)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/alerts/2025/01/13/cisa-adds-two-known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA: CVE-2024-12686 added to the exploited list (January 13, 2025)</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2024-12356" target="_blank" rel="noopener">NVD: CVE-2024-12356</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2024-12686" target="_blank" rel="noopener">NVD: CVE-2024-12686</a>
+        <a class="src-link" href="https://www.rapid7.com/blog/post/ra-cve-2024-12356-analysis/" target="_blank" rel="noopener">Rapid7: analysis of CVE-2024-12356</a>
+        <a class="src-link" href="https://censys.com/advisory/cve-2024-12356" target="_blank" rel="noopener">Censys: advisory on CVE-2024-12356 (January 2025)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2025/03/05/silk-typhoon-targeting-it-supply-chain/" target="_blank" rel="noopener">Microsoft: Silk Typhoon targeting IT supply chain (March 5, 2025; does not mention this incident)</a>
+        <a class="src-link" href="https://www.helpnetsecurity.com/2024/12/18/beyondtrust-fixes-critical-vulnerability-in-remote-access-support-solutions-cve-2024-12356/" target="_blank" rel="noopener">Press: Help Net Security, quoting BeyondTrust's advisory on the December 2 date (December 18, 2024)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/beyondtrust-says-hackers-breached-remote-support-saas-instances/" target="_blank" rel="noopener">Press: BleepingComputer, quoting BeyondTrust's advisory on notice to customers (December 2024)</a>
+        <a class="src-link" href="https://cyberscoop.com/treasury-workstations-hacked-china-beyondtrust-identity-access-management/" target="_blank" rel="noopener">Press: CyberScoop: Treasury workstations hacked by China-linked threat actors (December 30, 2024)</a>
+        <a class="src-link" href="https://www.yahoo.com/news/metro-atlanta-company-confirms-remote-203534883.html" target="_blank" rel="noopener">Press: WSB-TV with ABC News and AP, carried by Yahoo, on Treasury no longer using the service (January 1, 2025)</a>
+        <a class="src-link" href="https://www.aljazeera.com/news/2024/12/30/china-blamed-by-us-for-treasury-department-hack" target="_blank" rel="noopener">Press: Al Jazeera, for China's denial (December 2024)</a>
+        <a class="src-link" href="https://www.yahoo.com/news/us-treasurys-sanctions-office-hacked-000131001.html" target="_blank" rel="noopener">Press: Reuters, carried by Yahoo, on the Washington Post's report (January 2025, unnamed officials)</a>
+        <a class="src-link" href="https://techcrunch.com/2025/01/10/china-hacked-us-treasurys-cfius-which-reviews-foreign-investments-for-national-security-risks" target="_blank" rel="noopener">Press: TechCrunch, on Bloomberg's Silk Typhoon report (January 10, 2025)</a>
+        <a class="src-link" href="https://www.securityweek.com/china-targeted-foreign-investment-sanctions-offices-in-treasury-hack-reports/" target="_blank" rel="noopener">Press: SecurityWeek, on CNN's report and CVE-2024-12356 (January 13, 2025)</a>
+        <a class="src-link" href="https://www.yahoo.com/news/chinese-hackers-accessed-thousands-treasury-003919627.html" target="_blank" rel="noopener">Press: Politico, carried by Yahoo, on the House briefing (January 2025, one unnamed person)</a>
+        <a class="src-link" href="https://www.yahoo.com/news/chinese-hackers-accessed-yellens-computer-230339479.html" target="_blank" rel="noopener">Press: Bloomberg, carried by Yahoo, on a Treasury report it reviewed (January 16, 2025)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/postgresql-flaw-exploited-as-zero-day-in-beyondtrust-breach/" target="_blank" rel="noopener">Press: BleepingComputer, which says both flaws were used (February 2025)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/beyondtrust-patches-zero-day-exploited-in-attacks-since-august/" target="_blank" rel="noopener">Press: BleepingComputer, on a later and separate BeyondTrust flaw (October 2026)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/benefits-of-using-multiple-aws-accounts.html" target="_blank" rel="noopener">AWS: benefits of using multiple AWS accounts (as it reads today)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html" target="_blank" rel="noopener">AWS: security best practices in IAM (as it reads today)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html" target="_blank" rel="noopener">AWS: global condition context keys (as it reads today)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html" target="_blank" rel="noopener">AWS: CloudTrail record contents (as it reads today)</a>
+        <a class="src-link" href="https://www.cisa.gov/resources-tools/resources/guide-securing-remote-access-software" target="_blank" rel="noopener">CISA, NSA, FBI and partners: Guide to Securing Remote Access Software (June 2023)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">MITRE T1552</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/" target="_blank" rel="noopener">MITRE T1098</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">MITRE T1199</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1219/" target="_blank" rel="noopener">MITRE T1219</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1005/" target="_blank" rel="noopener">MITRE T1005</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../aws-security.html">AWS security</a>
+    <a class="src-link" href="../saas-security.html">SaaS security (SSPM)</a>
+    <a class="src-link" href="../iam.html">IAM, MFA &amp; cloud identity</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="cyberhaven-chrome-extension.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="ultralytics-cache-poisoning.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

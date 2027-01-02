@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Ray, a tool that runs AI workloads, took jobs from anyone who could reach it. Attackers sent reverse shells from September 2023, and crypto miners.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="ShadowRay, Ray, Anyscale, Oligo Security, CVE-2023-48022, disputed CVE, breach analysis, kill chain, MITRE ATT&amp;CK, C0045, cloud security incident, post-mortem, 2024, AI infrastructure security, Ray Jobs API, port 8265, Ray token authentication, KubeRay, GPU cryptojacking, XMRig, reverse shell, Interactsh">
+    <title>ShadowRay 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/shadowray.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/shadowray.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/shadowray.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="ShadowRay 2024 Breach Kill Chain">
+    <meta property="og:description" content="On March 26, 2024 Oligo Security reported that attackers had taken over hundreds of clusters running Ray, an open-source framework for AI workloads. Ray&#x27;s job server ran whatever it was sent and had no login, and these clusters could be reached from the internet. Oligo found miners, reverse shells and a password file read. Keys for databases, AWS, OpenAI, Hugging Face, Stripe and Slack were on the same machines, and their use was not shown. Ray&#x27;s maker, Anyscale, disputes that the missing login is a vulnerability.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="ShadowRay 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="Ray">
+    <meta property="article:tag" content="CVE-2023-48022">
+    <meta property="article:tag" content="AI infrastructure">
+    <meta property="article:tag" content="disputed CVE">
+    <meta property="article:tag" content="missing authentication">
+    <meta property="article:tag" content="cryptojacking">
+    <meta property="article:tag" content="reverse shell">
+    <meta property="og:url" content="https://csoh.org/breaches/shadowray.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/shadowray.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="ShadowRay 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="On March 26, 2024 Oligo Security reported that attackers had taken over hundreds of clusters running Ray, an open-source framework for AI workloads. Ray&#x27;s job server ran whatever it was sent and had no login, and these clusters could be reached from the internet. Oligo found miners, reverse shells and a password file read. Keys for databases, AWS, OpenAI, Hugging Face, Stripe and Slack were on the same machines, and their use was not shown. Ray&#x27;s maker, Anyscale, disputes that the missing login is a vulnerability.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/shadowray.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "ShadowRay - Ray's Job Server Left Open to the Internet → Encoded Test Job Phones Home → Reverse Shells → Public Script Run to Get Root → Password File Read → Cryptocurrency Miners",
+  "description": "Ray, a tool that runs AI workloads, took jobs from anyone who could reach it. Attackers sent reverse shells from September 2023, and crypto miners.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/shadowray.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "ShadowRay attacks on internet-exposed Ray clusters, reported March 26, 2024",
+    "description": "On March 26, 2024 Oligo Security reported that attackers had taken over hundreds of clusters running Ray, an open-source framework for AI workloads. Ray's job server ran whatever it was sent and had no login, and these clusters could be reached from the internet. Oligo found miners, reverse shells and a password file read. Keys for databases, AWS, OpenAI, Hugging Face, Stripe and Slack were on the same machines, and their use was not shown. Ray's maker, Anyscale, disputes that the missing login is a vulnerability."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Oligo Security"
+    },
+    {
+      "@type": "Organization",
+      "name": "Anyscale"
+    },
+    {
+      "@type": "Organization",
+      "name": "Bishop Fox"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "Ray"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2023-48022"
+    },
+    {
+      "@type": "Thing",
+      "name": "Ray Jobs API"
+    },
+    {
+      "@type": "Thing",
+      "name": "KubeRay"
+    },
+    {
+      "@type": "Thing",
+      "name": "XMRig"
+    },
+    {
+      "@type": "Thing",
+      "name": "Interactsh"
+    },
+    {
+      "@type": "Thing",
+      "name": "PRoot"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "ShadowRay 2024",
+      "item": "https://csoh.org/breaches/shadowray.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">ShadowRay 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>ShadowRay 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="shadowray">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported March 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple"><a class="glossary-link" href="../glossary.html#term-ai">AI</a> Platform</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/shadowray.html">Beginner</a>
+        <a class="reading-level-opt" href="shadowray.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">ShadowRay - Ray&#x27;s Job Server Left Open to the Internet &rarr; Encoded Test Job Phones Home &rarr; Reverse Shells &rarr; Public Script Run to Get Root &rarr; Password File Read &rarr; Cryptocurrency Miners</h2>
+    <p class="inc-summary">Ray is an open-source framework that spreads Python and AI work over a group of machines, called a cluster. Anyone who wants the cluster to do something sends it a job, and until late 2025 Ray had no login to ask who was sending it. On March 26, 2024 the security company Oligo reported that attackers had found clusters reachable from the internet and sent them jobs of their own: a test that phoned home, reverse shells, a command that read a password file, and cryptocurrency miners. The earliest attacker job it found ran on September 5, 2023.</p>
+    <p class="inc-summary"><strong>Oligo is the only source for the attack.</strong> It sells a product that protects running applications, and it published screenshots from the machines it examined. It named no victim and no attacker. The evidence comes from many clusters, so the steps below are a composite, and Oligo does not say that any one cluster saw all of them. Their order is this page's own.</p>
+    <p class="inc-summary"><strong>What was done and what was lying there are different lists.</strong> Oligo shows the jobs, the shells and the miners. It also found <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> on the same machines for databases, AWS, <a class="glossary-link" href="../glossary.html#term-ssh">SSH</a>, OpenAI, Hugging Face, Stripe and Slack. Whoever controlled a machine could have copied them. Oligo says secrets were leaked and, in a later report, stolen, but it shows nobody taking or using one. Each step keeps the two apart, and the exposed keys have a box of their own after the defenses.</p>
+    <p class="inc-summary"><strong>The maker of Ray says this is not a vulnerability.</strong> The missing login has a number, <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2023-48022, and the CVE record marks it as disputed. Anyscale, the company that developed and maintained Ray at the time, says running whatever it is sent is what Ray is for, and that its documentation told people to keep a cluster on a closed network. Both positions are set out below. Attackers used the open door whichever side is right.</p>
+    <p class="inc-summary"><strong>What to do today.</strong> Ray now has a login. Access tokens arrived in <a href="https://github.com/ray-project/ray/releases/tag/ray-2.52.0" target="_blank" rel="noopener noreferrer">version 2.52</a> in November 2025, switched off unless you turned them on. <a href="https://github.com/ray-project/ray/releases/tag/ray-2.61.0" target="_blank" rel="noopener noreferrer">Version 2.61</a>, released on December 5, 2026, turns them on by default, with one large exception: KubeRay 1.8 and later switches them off on <a class="glossary-link" href="../glossary.html#term-kubernetes">Kubernetes</a> unless the cluster's settings ask for them. Clusters older than 2.52 have no tokens to switch on and need an upgrade, and Ray's own <a href="https://docs.ray.io/en/latest/ray-security/index.html" target="_blank" rel="noopener noreferrer">security page</a> says tokens do not replace a closed network.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Hundreds of compromised clusters</strong> found by Oligo as of its March 2024 report. A cluster is a group of many machines</div>
+      <div class="inc-stat"><strong>September 5, 2023</strong> is the date of the earliest attacker job Oligo found, twelve weeks before the CVE was published</div>
+      <div class="inc-stat"><strong>0</strong> victims or attackers named. Oligo says it notified numerous companies</div>
+      <div class="inc-stat"><strong>No total loss</strong> has been published. Oligo's figure of almost a billion US dollars estimates what the hardware is worth</div>
+    </div>
+    <a class="pm-link" href="https://www.oligo.security/blog/shadowray-attack-ai-workloads-actively-exploited-in-the-wild" target="_blank" rel="noopener">📄 Oligo Security: the ShadowRay report, March 26, 2024 ↗</a>
+    <a class="pm-link" href="https://www.anyscale.com/blog/update-on-ray-cves-cve-2023-6019-cve-2023-6020-cve-2023-6021-cve-2023-48022-cve-2023-48023" target="_blank" rel="noopener">📄 Anyscale: why it disputes the CVE, November 30, 2023 ↗</a>
+    <a class="pm-link" href="https://www.cve.org/CVERecord?id=CVE-2023-48022" target="_blank" rel="noopener">📄 CVE record: CVE-2023-48022, marked disputed ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1jDR1QYsO1J4UiegrvF8e15EFmXheBtSjJjVICzP5iJg/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/breaches/shadowray-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1jDR1QYsO1J4UiegrvF8e15EFmXheBtSjJjVICzP5iJg/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+  <!-- attack-map -->
+  <!-- Copied from beginner/shadowray.html by tools/sync_attack_maps.py. Edit the map there and re-run it. -->
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box runs on a victim's cluster, and the attackers start outside it, at the top left. A number that appears twice is one step with two moves. Oligo is the only source for the attack. Its evidence comes from many clusters, and it does not say that any one of them saw every step.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the ShadowRay attacks</title>
+        <desc id="pl-map-desc">Attackers on the internet send jobs to a job server that asks for no login, and the cluster's machines run them. The machines call a test service, which can tell the sender that the code ran. They also call the attackers directly and take commands, download a public script, read a password file into Ray's own job output, and run coin miners that connect to a mining pool.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">A victim's Ray cluster</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attackers</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">and their machines</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Job server</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">asks for no login</text>
+
+        <rect class="pl-n" x="12" y="206" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Test service</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">reports each call</text>
+
+        <rect class="pl-n" x="232" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">The machines</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">run every job</text>
+
+        <rect class="pl-n" x="12" y="338" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Public script</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">free to download</text>
+
+        <rect class="pl-n pl-n--key" x="372" y="338" width="160" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Password file</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">on the machine</text>
+
+        <rect class="pl-n" x="12" y="470" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Mining pool</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">pays out coins</text>
+
+        <rect class="pl-n pl-n--bad" x="232" y="470" width="160" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Coin miners</text>
+        <text class="pl-t pl-t--soft" x="312" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">run on the machines</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M312 138 L312 201" marker-end="url(#pl-ah)"/>
+          <path d="M232 252 L161 252" marker-end="url(#pl-ah)"/>
+          <path d="M84 206 L84 143" marker-end="url(#pl-ah)"/>
+          <path d="M232 224 L181 224 L181 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M120 338 L120 304 L262 304 L262 275" marker-end="url(#pl-ah)"/>
+          <path d="M362 270 L362 304 L452 304 L452 333" marker-end="url(#pl-ah)"/>
+          <path d="M362 206 L362 143" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 465" marker-end="url(#pl-ah)"/>
+          <path d="M232 504 L161 504" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="194" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="194" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="312" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="174.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="196" cy="252" r="11" fill="#dc2626"/><text class="pl-badge-n" x="196" y="256.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="84" cy="174" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="178.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="181" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="181" y="176.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="180" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="180" y="308.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="410" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="410" y="308.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="362" cy="174" r="11" fill="#dc2626"/><text class="pl-badge-n" x="362" y="178.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="312" cy="380" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="384.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="194" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="194" y="508.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attackers send a job to the job server, and the cluster's machines run it.</li>
+          <li>One job makes a machine call a public test service, which can tell the sender that the code ran.</li>
+          <li>Other jobs make a machine call the attackers and take commands from them.</li>
+          <li>On one machine, the attackers fetch and run a public script that claims to give them full control.</li>
+          <li>Jobs read a password file on the machine, and Ray's own job output shows what is in it.</li>
+          <li>Coin miners are installed on the machines. They use the cluster's chips and connect to a mining pool, a group that mines together and shares the coins.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+  <!-- /attack-map -->
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Job Server With No Login</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Attackers sent their own jobs to Ray clusters whose dashboard port was open to the internet</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/campaigns/C0045/" target="_blank" rel="noopener">Campaign C0045 - ShadowRay</a>
+        </div>
+        <p class="step-desc">Ray's dashboard listens on port 8265, and the same port carries the Jobs <a class="glossary-link" href="../glossary.html#term-api">API</a>. A job is a short web request with a command in it. The cluster runs the command. Bishop Fox, which reported the problem to Anyscale on August 28, 2023, <a href="https://bishopfox.com/blog/ray-versions-2-6-3-2-8-0" target="_blank" rel="noopener noreferrer">showed</a> that one request with no credentials was enough to run a command on the cluster. That is <a class="glossary-link" href="../glossary.html#term-rce">remote code execution</a>, and it needs no exploit in the usual sense, because the request is the same one a data scientist would send.</p>
+        <p class="step-desc">So the whole defense was the network. Oligo says Ray's dashboard always listens on every network interface. For Ray 2.9, released in December 2023, the picture is mixed: <a href="https://docs.ray.io/en/releases-2.9.0/cluster/cli.html" target="_blank" rel="noopener noreferrer">the documentation</a> gives the default as 127.0.0.1, which only the machine itself can reach, while <a href="https://raw.githubusercontent.com/ray-project/ray/ray-2.9.0/python/ray/autoscaler/aws/example-full.yaml" target="_blank" rel="noopener noreferrer">the project's own example file</a> for clusters on AWS set it to 0.0.0.0, meaning every interface, and a comment told readers they did not need to change that line. Oligo also points to the Kubernetes guide and to settings in KubeRay, the tool that runs Ray on Kubernetes. An address of 0.0.0.0 does not put a machine on the internet by itself. A public address and an open <a class="glossary-link" href="../glossary.html#term-firewall">firewall</a> or <a class="glossary-link" href="../glossary.html#term-security-group">security group</a> rule have to be there too.</p>
+        <p class="step-desc">How the attackers found these clusters has not been published. <a class="glossary-link" href="../glossary.html#term-mitre">MITRE</a>'s ATLAS case study says they could have scanned for them, which is a possibility and not a finding. Oligo saw hundreds of compromised clusters. The same report says thousands of exposed servers were already compromised, and a cluster is many servers. It told <a href="https://www.techtarget.com/searchsecurity/news/366575576/Unpatched-flaw-in-Anyscales-Ray-AI-framework-under-attack" target="_blank" rel="noopener noreferrer">TechTarget</a> that it had seen about 500 exposed addresses. Those figures count different things and nobody has reconciled them, so this page uses the clusters.</p>
+        <p class="step-desc">Oligo says the affected organizations included medical companies, video analytics companies and elite educational institutions, and it lists education, cryptocurrency and biopharma among the sectors. It names none of them, and does not say how it came to examine the machines or whether any owner had noticed first.</p>
+        <div class="step-code">
+          <span class="hl">Entry point:</span> the Jobs API on port 8265, reachable from the internet<br>
+          <span class="hl">Why it worked:</span> Ray ran any job it received, and nothing outside the cluster was keeping strangers away<br>
+          <span class="hl">Seen by Oligo:</span> attacker jobs in the job history of compromised clusters<br>
+          <span class="hl">Not public:</span> the victims, and how the attackers found them<br>
+          <span class="hl">Detect:</span> job requests to <code>/api/jobs/</code> from addresses you do not recognize<br>
+          <span class="hl">Stop:</span> keep the port off the internet, and turn tokens on
+        </div>
+        <div class="step-tags"><span class="stag">Ray</span><span class="stag">Missing Authentication</span><span class="stag">CVE-2023-48022 (disputed)</span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙ Execution: A Test That Phones Home</div>
+    <div class="kc-step step-y">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">An encoded job made the cluster look up a domain name, a way to tell the sender that the code had run</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/006/" target="_blank" rel="noopener">T1059.006 - Command and Scripting Interpreter: Python</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/013/" target="_blank" rel="noopener">T1027.013 - Obfuscated Files or Information: Encrypted/Encoded File</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1016/" target="_blank" rel="noopener">T1016 - System Network Configuration Discovery</a>
+        </div>
+        <p class="step-desc">One job in Oligo's screenshots is a line of Base64 text piped into a decoder and then into a shell. Base64 is a way of writing any data as plain letters and digits. It hides nothing from a person who decodes it, though a quick look or a simple filter will miss what is inside. Decoded, the job is a few words of Python that ask for the address of a random name under <code>oast.fun</code>.</p>
+        <p class="step-desc">That domain belongs to a free public server for Interactsh, an open-source tool that security testers use to find out whether a target ran their code. The random name is unique to one test. When the lookup arrives, the server's owner tells the tester that it came, and from which address. The cluster does not have to send anything else, and <a class="glossary-link" href="../glossary.html#term-dns">DNS</a> lookups are often allowed out of networks that block other traffic.</p>
+        <p class="step-desc">Oligo reads the encoding as an attempt to avoid detection. Honest testers use the same service, so a lookup alone does not prove an attack. Palo Alto Networks <a href="https://unit42.paloaltonetworks.com/exploits-interactsh/" target="_blank" rel="noopener noreferrer">warned</a> in 2021 that attackers use it widely too, and that real exploits can follow the test. A lookup that nobody on your side can explain is a good reason to read the job history.</p>
+        <div class="step-code">
+          <span class="hl">Seen by Oligo:</span> the encoded job, listed in the history as succeeded, and its decoded text<br>
+          <span class="hl">Not shown:</span> what the same attackers did next on that cluster. By our reading of the picture, the test is listed just above the failed downloads of step 3, so it may have come after them<br>
+          <span class="hl">Detect:</span> lookups of <code>oast.fun</code> and the other public Interactsh domains, and jobs that decode text straight into a shell<br>
+          <span class="hl">Stop:</span> let clusters resolve and reach only the names their work needs
+        </div>
+        <div class="step-tags"><span class="stag">Base64</span><span class="stag">DNS Callback</span><span class="stag">Interactsh</span><span class="stag">T1059.006</span><span class="stag">T1027.013</span><span class="stag">T1016</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙ Execution: Reverse Shells</div>
+    <div class="kc-step step-o">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Jobs opened interactive shells that connected out to machines the attackers controlled</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/006/" target="_blank" rel="noopener">T1059.006 - Command and Scripting Interpreter: Python</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">T1059.004 - Command and Scripting Interpreter: Unix Shell</a>
+        </div>
+        <p class="step-desc">A <a class="glossary-link" href="../glossary.html#term-reverse-shell">reverse shell</a> turns the connection around. The victim's machine calls the attacker, and the attacker then types commands into it. Firewalls are usually stricter about what comes in than about what goes out, so this often works where a direct connection would fail. Oligo found several of these, some of them still live when it looked. The one it shows in detail is a single line of Python that opens a connection, ties the shell's input and output to it, and starts a terminal. It ran under the account called <code>ray</code>.</p>
+        <p class="step-desc">The oldest record is from September 5, 2023. It shows two jobs that fetched a file from the internet, marked it as a program and ran it. The one that tried to use <code>sudo</code> ended after a second. The other ran for more than 45 minutes. Ray lists both as failed, which describes how a job ended and not what it did while it ran. Oligo's caption calls this its oldest reverse shell, and the listing itself shows only the download and the run.</p>
+        <p class="step-desc">Oligo describes the shells as a way to keep access. It does not describe anything that would survive a restart, such as a scheduled task, a new service or an added SSH key. That means <a class="glossary-link" href="../glossary.html#term-persistence">persistence</a> in the strict sense is not shown here.</p>
+        <div class="step-code">
+          <span class="hl">Seen by Oligo:</span> live reverse shells, and others in the job history<br>
+          <span class="hl">Oldest record:</span> September 5, 2023, which Oligo calls a reverse shell. The CVE was published on November 28, 2023<br>
+          <span class="hl">Not shown:</span> what was typed into the shells<br>
+          <span class="hl">Detect:</span> Python or a shell on a cluster machine holding a connection to an unknown address<br>
+          <span class="hl">Stop:</span> limit outbound connections to the services the cluster uses
+        </div>
+        <div class="step-tags"><span class="stag">Reverse Shell</span><span class="stag">Python pty</span><span class="stag">Outbound Access</span><span class="stag">T1059.006</span><span class="stag">T1059.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔓 <a class="glossary-link" href="../glossary.html#term-privilege-escalation">Privilege Escalation</a>: A Public Script for Root</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On a machine without sudo, attackers downloaded a public script that announces root access</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">T1059.004 - Command and Scripting Interpreter: Unix Shell</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+        </div>
+        <p class="step-desc">On one machine the attackers could not use <code>sudo</code>, the usual way to run a command as the administrator, because it was not installed. Oligo's screenshot shows them downloading a script from a shortened link and running it. The script is public. It prints a message saying you now have root and then starts a shell through PRoot, an open-source tool.</p>
+        <p class="step-desc">The message should be read with care. <a href="https://raw.githubusercontent.com/proot-me/proot/master/doc/proot/manual.rst" target="_blank" rel="noopener noreferrer">PRoot's manual</a> says the option used here makes the user appear to be root and fakes the privileges. Programs that check for root before they start will be satisfied, and the system underneath will not give them anything new. This page's reading is that the script gave apparent root and not the real thing. Oligo describes the payload as one for gaining root access, and it does not say what was done with it.</p>
+        <p class="step-desc">MITRE's campaign record files this action under T1068, Exploitation for Privilege Escalation. That technique means exploiting a software flaw, and none is shown here, so this page tags only the script and the download.</p>
+        <p class="step-desc">Many clusters needed no such step. Oligo says many of them ran as root already, so a job sent to one of those had full control of the machine or container from the start. It also reports that no engine on VirusTotal flagged the script, out of 59.</p>
+        <div class="step-code">
+          <span class="hl">Seen by Oligo:</span> the download and run of the script, on a machine without <code>sudo</code><br>
+          <span class="hl">Not shown:</span> real root access gained by it<br>
+          <span class="hl">Already there:</span> many clusters were running as root<br>
+          <span class="hl">Detect:</span> a cluster machine downloading a script and running it in one line<br>
+          <span class="hl">Stop:</span> run Ray as an ordinary user, and do not count on antivirus to catch public tools
+        </div>
+        <div class="step-tags"><span class="stag">PRoot</span><span class="stag">Apparent Root</span><span class="stag">Running as Root</span><span class="stag">T1059.004</span><span class="stag">T1105</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: The Password File</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Jobs printed the machine's password file into Ray's own job output</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1003/008/" target="_blank" rel="noopener">T1003.008 - OS Credential Dumping: /etc/passwd and /etc/shadow</a>
+        </div>
+        <p class="step-desc">Reading a file on an open Ray cluster takes one job. Oligo says attackers ran <code>cat /etc/shadow</code> several times and that the job history shows it succeeded. On a Linux machine that file holds the hashes of the account passwords, and only root can normally read it.</p>
+        <p class="step-desc">The screenshot printed beside that sentence shows a different command. It lists <code>cat /etc/passwd</code> twice, both successful. That file names the accounts and, on a modern system, holds no passwords or hashes. Both statements can be true, since Oligo had more history than it printed. The published picture proves the milder one.</p>
+        <p class="step-desc">No one has reported a password from these files being cracked or used.</p>
+        <p class="step-desc">This is the only credential theft Oligo shows as an action. The cloud and AI keys on these machines are described as exposed, and they are in the box after the defenses.</p>
+        <div class="step-code">
+          <span class="hl">Seen by Oligo:</span> <code>/etc/passwd</code> read twice, in a screenshot. <code>/etc/shadow</code> read several times, in the text<br>
+          <span class="hl">Exposed, use not shown:</span> database, AWS, SSH, OpenAI, Hugging Face, Stripe and Slack credentials<br>
+          <span class="hl">Why it worked:</span> a job runs with all the rights of the Ray process<br>
+          <span class="hl">Detect:</span> jobs that read <code>/etc/passwd</code>, <code>/etc/shadow</code> or print the environment<br>
+          <span class="hl">Stop:</span> run as an ordinary user, so the file with the hashes stays closed
+        </div>
+        <div class="step-tags"><span class="stag">/etc/shadow</span><span class="stag">Job History</span><span class="stag">Linux Accounts</span><span class="stag">T1003.008</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Impact: Somebody Else's GPUs</div>
+    <div class="kc-step step-g">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Attackers installed cryptocurrency miners and left them running on the clusters</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 - Resource Hijacking: Compute Hijacking</a>
+        </div>
+        <p class="step-desc">AI clusters are full of graphics processors, or GPUs, which are expensive to rent and also good at mining some cryptocurrencies. Oligo found three kinds of miner: XMRig, NBMiner and a Java program that mined a coin called Zephyr. Some of the XMRig copies ran only in memory. In the command history of one machine, the attackers installed a small terminal tool, downloaded XMRig from its own public release page and started it in the background.</p>
+        <p class="step-desc">One machine had six XMRig processes running at once under three different accounts, one of them root. All six were signed in to the mining pool under the same account name, which suggests one operator. Across the clusters, Oligo saw patterns that suggested the same people, and it thinks they probably belong to a well-established group. It does not name one.</p>
+        <p class="step-desc">The first miner Oligo noticed was installed on February 21, 2024. The address it used had been accepting connections since September 5, 2023. In one mining pool, the attackers' account stood 148th out of 3,216.</p>
+        <p class="step-desc">Two sums from the report are often repeated as losses. The first, $858,480, is what one of the most expensive GPU machines on AWS would cost at list price for a year. The second, almost a billion US dollars, is Oligo's estimate of what the machines and computing power that might have been compromised are worth. Neither says what the attackers earned or what a victim paid, and no such figure is public.</p>
+        <div class="step-code">
+          <span class="hl">Seen by Oligo:</span> XMRig, NBMiner and a Zephyr miner running, connected to mining pools<br>
+          <span class="hl">Not public:</span> what the mining earned, or what it cost any victim<br>
+          <span class="hl">Why these machines:</span> GPUs are expensive and were hard to get, Oligo says<br>
+          <span class="hl">Detect:</span> connections to mining pools, and GPU or CPU use that no scheduled job explains<br>
+          <span class="hl">Stop:</span> limit outbound connections, and set a spending alert on the account that pays for the cluster
+        </div>
+        <div class="step-tags"><span class="stag">XMRig</span><span class="stag">GPU Theft</span><span class="stag"><a class="glossary-link" href="../glossary.html#term-cryptojacking">Cryptojacking</a></span><span class="stag">T1105</span><span class="stag">T1496.001</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Keep Ray's ports off the internet.</strong> This closes the way in that Oligo describes. Put the cluster on a private network, allow port 8265, and port 10001 for the Ray Client, which runs code for strangers in the same way, only from the machines that send it work, and reach it from elsewhere through a <a class="glossary-link" href="../glossary.html#term-bastion-host">bastion host</a> or a proxy that checks who is calling. Oligo, Bishop Fox and Ray's own documentation all ask for this. Check the setting called <code>dashboard-host</code> in your start command, your Helm values and any example file you copied.</div>
+        <div class="def-item"><strong>Turn on Ray's login tokens.</strong> From version 2.52 they can be switched on with <code>RAY_AUTH_MODE=token</code>. From version 2.61, released on December 5, 2026, they are on by default, and <code>ray start --head</code> will not start without one. <strong>Kubernetes is the exception.</strong> KubeRay 1.8 and later sets <code>RAY_AUTH_MODE=disabled</code> for you unless <code>authOptions</code> in the cluster's settings has <code>mode: token</code>, so upgrading both leaves the login off. Set it, then send a job without a token and check that the answer is 401 Unauthorized. Clusters set up without a token on 2.60 or earlier stop working after that upgrade until every machine has the token, so plan for it, and do not fix the breakage by setting <code>RAY_AUTH_MODE=disabled</code>. Ray's documentation says a token is not an alternative to a controlled network. Use both.</div>
+        <div class="def-item"><strong>Test from outside what strangers can reach.</strong> Since version 2.11 Ray has a <code>check-open-ports</code> command, which asks a server on the internet to connect back. Its <a href="https://github.com/ray-project/ray-open-ports-checker" target="_blank" rel="noopener noreferrer">notes</a> warn that address translation, custom firewall rules and KubeRay can make it miss an open port, so a clean result is not proof. Scan your own public addresses as well.</div>
+        <div class="def-item"><strong>Read disputed CVEs before you ignore them.</strong> A dispute is an argument over whether something is a flaw in the product. It does not tell you whether your copy is safe. Oligo says many scanners leave disputed entries out, and this one was missing from the OSV database at the time. Ask your scanner vendor what it does with them, and give each critical one to a person who can answer whether the thing it describes is true of your setup.</div>
+        <div class="def-item"><strong>Give the cluster a small identity and an ordinary user.</strong> Bishop Fox pointed out that, by Ray's documentation, cluster machines on AWS were given full <a class="glossary-link" href="../glossary.html#term-ec2">EC2</a> and <a class="glossary-link" href="../glossary.html#term-s3">S3</a> permissions by default. Replace that with a role that reaches only the buckets the work uses, following <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a>. Run the Ray process as a user that is not root. On Kubernetes, do not give the Ray operator administrator rights over the whole cluster.</div>
+        <div class="def-item"><strong>Keep long-lived keys out of the environment.</strong> Every job could read the Ray process's <a class="glossary-link" href="../glossary.html#term-environment-variable">environment variables</a>, and that is where many of the exposed keys were. Fetch secrets from a <a class="glossary-link" href="../glossary.html#term-secrets-manager">secrets manager</a> when a job needs one, use a separate key for each project, and set spending limits on AI accounts where the provider offers them.</div>
+        <div class="def-item"><strong>Limit and watch what leaves.</strong> The test lookup, the shells, the downloads and the mining pools all needed outbound access. Allow the package mirrors, storage and model hubs your work uses, and alert on the rest. Lookups of public callback domains such as <code>oast.fun</code> deserve an alert of their own.</div>
+        <div class="def-item"><strong>Keep the job history and read it.</strong> Much of this was written down, in Ray's own job list and in the machines' command history. Send job records and dashboard access logs somewhere the cluster cannot change, and look for jobs that decode text into a shell, download and run a file, or come from unknown addresses. A <a href="https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/08/CSA_research_note_ray-cve-2025-62593-active-exploitation_20260818-csa-styled.pdf" target="_blank" rel="noopener noreferrer">Cloud Security Alliance note</a> from August 2026, AI-assisted and about a later Ray flaw, gives the same advice about unexpected requests to <code>/api/jobs</code>.</div>
+        <div class="def-item"><strong>If a cluster was open, assume it was used.</strong> The Ray project's advice for an exposed cluster is to shut it down at once and to treat everything it had access to as at risk. This page would add two things to that: cut its network access first, and save the job history and logs before the machines are deleted. Then replace every key the cluster could read, from a clean machine, and check each provider's usage records for the time it was open. OpenAI, Stripe, Hugging Face and AWS each publish steps for replacing a leaked key. Rebuild the cluster from scratch.</div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 What Was Within Reach, and Not Shown to Be Used</h3>
+      <p class="step-desc">On the compromised machines Oligo found keys and passwords in the environment of the Ray process: OpenAI, Stripe and Slack keys, a Hugging Face token, AWS access keys, and PostgreSQL and Redis passwords. It also found private SSH keys, AWS credentials for reaching the other machines in a cluster, and a Ray operator with administrator rights over the Kubernetes API. In one case a <a class="glossary-link" href="../glossary.html#term-pod">pod</a> held a token for an AWS role.</p>
+      <p class="step-desc">The report spells out what an attacker could do with them: download or encrypt a database, run up an OpenAI bill, replace a model on Hugging Face, charge through Stripe, read Slack messages. These are possibilities. Oligo shows none of them happening, and it reported the OpenAI keys to OpenAI. It also writes that sensitive information has been leaked through these servers, and that attackers had access to cloud services. In November 2025, looking back, it went further and said the attackers had stolen secrets and taken data out. Apart from the password files in step 5, it printed no evidence of that for the attacks on this page. The safe reading is that every one of those keys had to be replaced, and that nobody has said publicly whether any was used.</p>
+      <p class="step-desc">MITRE's ATT&amp;CK record of the campaign has no entry for cloud or AI keys being used either, so this page gives them no technique tag.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 The Dispute Over the CVE</h3>
+      <p class="step-desc">Anyscale set out its position on <a href="https://www.anyscale.com/blog/update-on-ray-cves-cve-2023-6019-cve-2023-6020-cve-2023-6021-cve-2023-48022-cve-2023-48023" target="_blank" rel="noopener noreferrer">November 30, 2023</a>, four months before Oligo's report. Five CVEs had been filed against Ray. It fixed four. The fifth, the missing login, it called "a long-standing design decision". Ray exists to run code on other machines, it said, so the boundary has to be around the cluster and not inside it, and the documentation said so. It worried that a login would give people false confidence and lead them to put clusters in unsafe places. It also granted that reasonable people could disagree, and it promised to add authentication later as an extra layer.</p>
+      <p class="step-desc">The other side is just as simple. Bishop Fox rated the missing login critical, because anyone who reached the port could take over the cluster. Oligo found that the industry experts it spoke to had not heard of the Jobs API or the CVE, that official examples made the dashboard listen on every interface, and that many scanners ignored the CVE because it was disputed. The score of 9.8 on the <a href="https://www.cve.org/CVERecord?id=CVE-2023-48022" target="_blank" rel="noopener noreferrer">CVE record</a> was added by <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a>, not by Anyscale. CVE-2023-48022 was not in CISA's catalog of <a class="glossary-link" href="../glossary.html#term-kev">known exploited vulnerabilities</a> at the end of 2026. A different Ray flaw is: CVE-2025-62593, added on August 17, 2026 and fixed in version 2.52. It can reach a cluster on a private network through the browser of somebody inside, so closing the port does not replace that upgrade.</p>
+      <p class="step-desc">The day after the report, Anyscale <a href="https://www.anyscale.com/blog/update-on-ray-cve-2023-48022-new-verification-tooling-available" target="_blank" rel="noopener noreferrer">wrote</a> that Oligo had contacted it and said it had evidence of attacks on some misconfigured open-source clusters. It said the clusters it hosts itself were not affected, because they have authentication, and it released a tool to check for open ports. Before that post it had told TechTarget that, to its knowledge, no Anyscale customer had reported malicious activity that could be related.</p>
+      <p class="step-desc">Since then the PyTorch Foundation has taken over Ray from Anyscale, in October 2025, and the product has changed. Ray has tokens, they are on by default in the newest version except under KubeRay, and the CVE record mentions them. GitHub's advisory still lists no fixed version, and the record is still marked disputed.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 ShadowRay 2.0 Was Somebody Else, Oligo Says</h3>
+      <p class="step-desc">In November 2025 Oligo <a href="https://www.oligo.security/blog/shadowray-2-0-attackers-turn-ai-against-itself-in-global-campaign-that-hijacks-ai-into-self-propagating-botnet" target="_blank" rel="noopener noreferrer">described</a> a second campaign against the same open door and called it ShadowRay 2.0. It attributes that one to new attackers, who used the name IronErn440. Their code spread from one Ray cluster to another, installed scheduled tasks and services so that it would survive a restart, and Oligo says it was also turned on other websites to knock them offline. Oligo thinks it could have been active since September 2024. None of that belongs to the attacks on this page.</p>
+      <p class="step-desc">Oligo then put the number of Ray servers exposed to the internet at more than 230,000, and in another passage at over 200,000, some of them decoys set up by researchers. That is a count of what could be reached and not of what was broken into. Anyscale told <a href="https://www.theregister.com/2025/11/18/selfreplicating_botnet_ray_clusters/" target="_blank" rel="noopener noreferrer">The Register</a> that the cause was how people deploy Ray and not Ray itself. Ray's login tokens came out later the same week.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 How It Compares</h3>
+      <p class="step-desc">Oligo calls this the first known case of AI workloads being attacked through weaknesses in modern AI infrastructure. That is its claim. Microsoft <a href="https://www.microsoft.com/en-us/security/blog/2020/06/10/misconfigured-kubeflow-workloads-are-a-security-risk/" target="_blank" rel="noopener noreferrer">reported</a> in June 2020 that miners had been installed on tens of Kubernetes clusters through open dashboards for Kubeflow, another tool for AI work, which is a very similar story.</p>
+      <p class="step-desc">Two other chains on this site start from AI platforms and go further. In the <a href="huggingface-openai-agent.html">Hugging Face and OpenAI agent</a> case, the way in was through flaws in how a dataset was processed, and the cluster credentials found there were used to move into other clusters. In <a href="black-october-ai-platforms.html">Black October</a>, two stolen AI keys carried about 2.5 million model calls. Those pages show what the keys within reach here are worth to somebody who does use them.</p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.oligo.security/blog/shadowray-attack-ai-workloads-actively-exploited-in-the-wild" target="_blank" rel="noopener">Oligo Security: ShadowRay, attack on AI workloads (March 26, 2024)</a>
+        <a class="src-link" href="https://attack.mitre.org/campaigns/C0045/" target="_blank" rel="noopener">MITRE ATT&amp;CK: Campaign C0045, ShadowRay</a>
+        <a class="src-link" href="https://github.com/mitre-atlas/atlas-data/blob/main/dist/ATLAS.yaml" target="_blank" rel="noopener">MITRE ATLAS data file: case study AML.CS0023, ShadowRay</a>
+        <a class="src-link" href="https://www.cve.org/CVERecord?id=CVE-2023-48022" target="_blank" rel="noopener">CVE record: CVE-2023-48022 (disputed)</a>
+        <a class="src-link" href="https://github.com/advisories/GHSA-6wgj-66m2-xxp2" target="_blank" rel="noopener">GitHub Advisory Database: CVE-2023-48022</a>
+        <a class="src-link" href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities catalog</a>
+        <a class="src-link" href="https://bishopfox.com/blog/ray-versions-2-6-3-2-8-0" target="_blank" rel="noopener">Bishop Fox: Ray versions 2.6.3 and 2.8.0 (November 2023)</a>
+        <a class="src-link" href="https://www.anyscale.com/blog/update-on-ray-cves-cve-2023-6019-cve-2023-6020-cve-2023-6021-cve-2023-48022-cve-2023-48023" target="_blank" rel="noopener">Anyscale: update on five Ray CVEs (November 30, 2023)</a>
+        <a class="src-link" href="https://www.anyscale.com/blog/update-on-ray-cve-2023-48022-new-verification-tooling-available" target="_blank" rel="noopener">Anyscale: update on CVE-2023-48022 and a checking tool (March 27, 2024)</a>
+        <a class="src-link" href="https://www.techtarget.com/searchsecurity/news/366575576/Unpatched-flaw-in-Anyscales-Ray-AI-framework-under-attack" target="_blank" rel="noopener">TechTarget: flaw in Ray under attack (March 27, 2024)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/hackers-exploit-ray-framework-flaw-to-breach-servers-hijack-resources/" target="_blank" rel="noopener">BleepingComputer: Ray framework flaw exploited (March 26, 2024)</a>
+        <a class="src-link" href="https://docs.ray.io/en/releases-2.8.0/ray-security/index.html" target="_blank" rel="noopener">Ray 2.8.0 documentation: security</a>
+        <a class="src-link" href="https://docs.ray.io/en/releases-2.9.0/cluster/cli.html" target="_blank" rel="noopener">Ray 2.9.0 documentation: ray start options</a>
+        <a class="src-link" href="https://raw.githubusercontent.com/ray-project/ray/ray-2.9.0/python/ray/autoscaler/aws/example-full.yaml" target="_blank" rel="noopener">Ray 2.9.0: example AWS cluster file</a>
+        <a class="src-link" href="https://github.com/ray-project/ray/releases/tag/ray-2.11.0" target="_blank" rel="noopener">Ray 2.11.0 release notes: check-open-ports</a>
+        <a class="src-link" href="https://github.com/ray-project/ray-open-ports-checker" target="_blank" rel="noopener">Ray Open Ports Checker</a>
+        <a class="src-link" href="https://github.com/ray-project/ray/releases/tag/ray-2.52.0" target="_blank" rel="noopener">Ray 2.52.0 release notes: token authentication added</a>
+        <a class="src-link" href="https://github.com/ray-project/ray/releases/tag/ray-2.61.0" target="_blank" rel="noopener">Ray 2.61.0 release notes: token authentication on by default</a>
+        <a class="src-link" href="https://github.com/kuberay-project/kuberay/releases/tag/v1.8.0" target="_blank" rel="noopener">KubeRay: v1.8.0 release notes (November 26, 2026)</a>
+        <a class="src-link" href="https://docs.ray.io/en/latest/kuberay/user-guides/auth.html" target="_blank" rel="noopener">Ray: token authentication with KubeRay</a>
+        <a class="src-link" href="https://docs.ray.io/en/latest/ray-security/index.html" target="_blank" rel="noopener">Ray documentation: security, current version</a>
+        <a class="src-link" href="https://docs.ray.io/en/latest/ray-security/token-auth.html" target="_blank" rel="noopener">Ray documentation: token authentication</a>
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/exploits-interactsh/" target="_blank" rel="noopener">Palo Alto Networks Unit 42: exploits that use Interactsh</a>
+        <a class="src-link" href="https://raw.githubusercontent.com/proot-me/proot/master/doc/proot/manual.rst" target="_blank" rel="noopener">PRoot manual</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2020/06/10/misconfigured-kubeflow-workloads-are-a-security-risk/" target="_blank" rel="noopener">Microsoft: misconfigured Kubeflow workloads (June 10, 2020)</a>
+        <a class="src-link" href="https://www.oligo.security/blog/shadowray-2-0-attackers-turn-ai-against-itself-in-global-campaign-that-hijacks-ai-into-self-propagating-botnet" target="_blank" rel="noopener">Oligo Security: ShadowRay 2.0 (November 18, 2025)</a>
+        <a class="src-link" href="https://www.theregister.com/2025/11/18/selfreplicating_botnet_ray_clusters/" target="_blank" rel="noopener">The Register: self-replicating botnet on Ray clusters (November 18, 2025)</a>
+        <a class="src-link" href="https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/08/CSA_research_note_ray-cve-2025-62593-active-exploitation_20260818-csa-styled.pdf" target="_blank" rel="noopener">Cloud Security Alliance: research note on Ray (August 2026, AI-assisted)</a>
+        <a class="src-link" href="https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety" target="_blank" rel="noopener">OpenAI: API key safety</a>
+        <a class="src-link" href="https://docs.stripe.com/keys-best-practices" target="_blank" rel="noopener">Stripe: managing secret API keys</a>
+        <a class="src-link" href="https://huggingface.co/docs/hub/security-tokens" target="_blank" rel="noopener">Hugging Face: user access tokens</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html" target="_blank" rel="noopener">AWS: Update access keys</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html" target="_blank" rel="noopener">AWS: Revoke IAM role temporary security credentials</a>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../ai-ml-security.html">AI and ML security</a>
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../kubernetes.html">Kubernetes security</a>
+    <a class="src-link" href="../api-security.html">API security</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="xz-utils-backdoor.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="change-healthcare-alphv.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
