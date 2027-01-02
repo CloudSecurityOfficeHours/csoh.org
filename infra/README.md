@@ -486,12 +486,12 @@ warns if it never reached Azure. The default is measured, not guessed: 25
 samples can miss Azure entirely, while 40 reached it in every trial. Pass `--samples 1` when checking a
 single origin hostname.
 
-**Scope: the edge and the CloudFront origin.** `deploy.yml` runs the checker
-twice, against the apex and against the CloudFront hostname with `--samples 1`.
-`nginx-security-headers.conf` is not asserted by CI against anything, and the
-script never compares the three files to each other. Keeping them in step is
-manual (see the table above); check the Cloud Run hostname by hand after editing
-the nginx copy.
+**Scope: the edge, the CloudFront origin and the Cloud Run origin.**
+`deploy.yml` runs the checker in three steps: against the apex, against the
+CloudFront hostname with `--samples 1`, and against the Cloud Run hostname with
+`--samples 1`, once for each kind of nginx `location`. The script never
+compares the three files to each other. Keeping them in step is manual (see the
+table above).
 
 It exits non-zero on any missing or drifted header, and `deploy.yml`'s
 `purge-cloudflare` job runs it right after the existing SRI verification, so
@@ -501,8 +501,9 @@ header. Because `ignore_changes` is still there, fixing a reported drift means
 editing the header in the Cloudflare dashboard to match the repo, or dropping
 the `lifecycle` block for one apply.
 
-Delete the checker when the cloudflare v5 provider upgrade lets
-`ignore_changes` go away.
+When the cloudflare v5 provider upgrade lets `ignore_changes` go away, the run
+against the apex can go. Keep the checker and its two origin runs: nothing else
+compares what the CloudFront and Cloud Run origins serve with `rules.tf`.
 
 ## One-time bootstrap
 

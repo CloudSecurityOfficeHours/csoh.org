@@ -87,7 +87,9 @@ this basis is an editorial choice, not a correction.
 the date the page was first committed (`git log --follow --diff-filter=A`), not
 the incident date, which belongs in the page text. A January 1 value is flagged
 as a template nobody filled in. The check reads the page-level JSON-LD
-`datePublished`, not a nested item such as a news article on `news.html`.
+`datePublished`, not a nested item such as a news article on `news.html`. A
+page that really was first committed on a January 1 is not flagged once it is
+listed, with that date, in `PLACEHOLDER_DATE_EXCEPTIONS`.
 
 **`N+` is a floor, and count claims are reported rather than fixed.** "300+
 glossary terms" with 317 live is true. A number in prose carries context a regex
@@ -122,7 +124,7 @@ drift. A category total that disagrees with its own cards still is.
 - Skips `<script>`, `<style>`, and fenced code blocks for prose checks. An
   em-dash in vendored JS or a code sample is not prose.
 - **Git cannot tell you when a page's content last changed.** Site-wide SRI and
-  chrome sweeps touch every file at once, so all 272 pages share a last-commit
+  chrome sweeps touch every file at once, so every page shares a last-commit
   date. That is why `dateModified` is treated as authoritative and why the
   weekly workflow filters sweep commits out of its review slice.
 - Vendor counts are derivable even though `vendor-landscape.html` has no card

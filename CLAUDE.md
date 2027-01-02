@@ -153,7 +153,9 @@ highlight) · both input lists in `check-broken-links.yml`
 (`check_readme_coverage.py` fails without them) and the usage line in
 `.lychee.toml` ·
 `tools/build_search_index.py` (`SUBDIR_TYPES`) · `tools/crosslink_pages.py`
-(`SUBDIR_PATTERNS`) · `sitemap.xml` · the repo map in `ARCHITECTURE.md` and the
+(`SUBDIR_PATTERNS`) · `tools/sync_whats_new.py` (the folder list in `collect()`
+and a heading in `KINDS`; its pages stay off whats-new.html and out of the feed
+without them) · `sitemap.xml` · the repo map in `ARCHITECTURE.md` and the
 project tree in `README.md` (`check_readme_coverage.py` fails without either).
 The search, cross-link and sitemap entries
 are judgement calls: `homelab/` and `portfolio/` are search-indexed as `guide`
@@ -524,7 +526,7 @@ never hand-edit the output.
 | `kill-chains.json`, every kill chain as data for download, and the sample step and example queries on breach-kill-chain-data.html (between `kill-chain-sample` and `kill-chain-example:<name>` markers) | `tools/build_kill_chain_json.py`, after any edit to a breach page, a timeline card's date or industries, `tools/kill_chain_facets.py`, or a deck `--stamp`. `kill-chains.schema.json` is written by hand: a new field goes in the schema, the builder and the field tables on breach-kill-chain-data.html together. An example query is edited in `EXAMPLES` in the tool, with its output in `example_output()`; the self-test runs the real command and compares the two. A breach page with text in a place `tools/kill_chain_page.py` does not read is refused: put the text in a part it reads, or teach it the new part | `--check` in `validate-html.yml`, which also compares the field tables with the schema |
 | List on whats-new.html, the short list on index.html, and `whats-new.xml` | `tools/sync_whats_new.py`, from each page's publication date; a change that is not a page goes in its `NOTES`. Run it after adding any page | `--check` in `validate-html.yml` |
 | Headlines on news-archive.html | `tools/sync_news_archive.py`, from news.html | none: `site-update-deploy.yml` runs it |
-| Breach timeline `ItemList`, the prev/next pager on every breaches/ page, sitemap entries for breach pages | `tools/register_kill_chain.py --fix`, from the card order on breach-timeline.html | `--check` in `validate-html.yml`, which also wants each chain's OG image, README row and breach-lessons list |
+| Breach timeline `ItemList`, and the prev/next pager and sitemap entry of every technical page in breaches/ (the tool does not read breaches/beginner/, so a beginner page's sitemap entry is added by hand) | `tools/register_kill_chain.py --fix`, from the card order on breach-timeline.html | `--check` in `validate-html.yml`, which also wants each chain's OG image, README row and breach-lessons list |
 | Upcoming-session cards on calendar.html | `tools/sync_calendar.py`, from the public Google Calendar feed | none: it goes stale with time, so `update-calendar.yml` runs it every 6 hours and opens a PR |
 | Dark-mode mirror block | `tools/sync_dark_branch.py` | `--check` in Lint |
 

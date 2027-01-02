@@ -115,6 +115,7 @@ Many checks fail because a second copy of the text you changed is now out of ste
 | Breach page registration, breach deck index | A breach card's title changed | Run fixer |
 | Breach timeline index | A card's title, date or industries changed | Run fixer. If it still fails, the output names a value that is not allowed, such as an industry that is not on the list |
 | Attack map copies | A beginner page's attack map changed | Run fixer |
+| Kill chain data file | Text on a breach page, or its card on the timeline, changed. `kill-chains.json`, the file people download, holds a copy | Run fixer. It rewrites `kill-chains.json`, which is not a page, so Push refuses while that file is in the list. Getting the file into the pull request is a job for a session |
 | Slide decks (how-to, breach, topic, beginner) | A card's title changed, or a deck quotes wording that changed | Run fixer. A finding that still names a `.deck` file needs that outline line changed in `tools/decks/`, which is a job for a session |
 | Code block labels | A code sample with a hand-set language label changed | Needs its entry in `stamp_code_langs.py` updated, in a session |
 | Writing rules | A dash, or another style rule | Change the text |

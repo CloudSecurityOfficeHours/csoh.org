@@ -138,9 +138,10 @@ job:
 7. Syncs each recap's recording link and `VideoObject` (`sync_recap_videos.py`)
 8. Stamps the next session date (`sync_next_session.py`)
 9. Rebuilds the meetings search index (`build_meetings_search_index.py`)
-10. Refreshes `<lastmod>` dates in `sitemap.xml` (`update_sitemap.py`)
-11. Verifies every news source has a banner image (`check_news_banners.py`)
-12. Takes the captured preview images that a card is waiting for, records them in the mapping, and syncs the cards to it (see [`GENERATE_PREVIEW_README.md`](GENERATE_PREVIEW_README.md))
+10. Copies the cloud headlines on `news.html` into `news-archive.html` (`sync_news_archive.py`)
+11. Refreshes `<lastmod>` dates in `sitemap.xml` (`update_sitemap.py`)
+12. Verifies every news source has a banner image (`check_news_banners.py`)
+13. Takes the captured preview images that a card is waiting for, records them in the mapping, and syncs the cards to it (see [`GENERATE_PREVIEW_README.md`](GENERATE_PREVIEW_README.md))
 
 Each step that changes a file commits and pushes it back to `main` on its own,
 with a CI-skip marker so the commit doesn't re-trigger the workflow.

@@ -14,7 +14,7 @@ python3 tools/sync_counts.py --check    # exit 1 if anything is out of sync (no 
 No workflow runs `--check`. It is a local check, not a CI gate. CI runs the fixer instead:
 
 - [`update-counts.yml`](../.github/workflows/update-counts.yml) runs it on a weekly schedule, on manual dispatch, and on every push to `main` that touches a count source named in its `paths:` list. It commits the result to `main`.
-- [`publish-recaps.yml`](../.github/workflows/publish-recaps.yml) runs it when there is a new recap to publish, so the pull request it opens carries the new meeting count. It goes through `tools/rebuild_recaps.py --downstream`, which runs the fixer as one of the steps that follow a new recap.
+- [`publish-recaps.yml`](../.github/workflows/publish-recaps.yml) runs it when there is a new recap to publish, so the pull request it opens carries the new meeting count. It goes through `tools/rebuild_recaps.py --downstream`, which runs the fixer as one of the steps that follow a new recap. The job that opens the pull request runs the fixer once more in its own checkout, because it does not take the Markdown docs or `tools/generate_og_images.py` from the job that fetched the recaps.
 - [`rebuild-recaps.yml`](../.github/workflows/rebuild-recaps.yml) runs it the same way, through `tools/rebuild_recaps.py`, when a recap's source file under `meetings/src/` is pushed to the recap pull request's branch.
 
 Two local tools run it too. `tools/submit_resource.py` runs the fixer after it adds a card. The local site editor (`tools/edit_site.py`) runs `--check` after a save and offers the fixer when it fails.

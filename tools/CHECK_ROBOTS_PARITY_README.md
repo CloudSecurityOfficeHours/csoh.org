@@ -176,7 +176,7 @@ script compares a body, and a 404 body is not a robots.txt.
 ## In CI
 
 It runs in the `purge-cloudflare` job, in the step "Verify live robots.txt matches the
-repo (edge and every origin)", after the two security-header steps. That job `needs:`
+repo (edge and every origin)", after the three security-header steps. That job `needs:`
 all three publishers and already checks out the repo (with `persist-credentials: false`)
 for `check_edge_headers.py`.
 

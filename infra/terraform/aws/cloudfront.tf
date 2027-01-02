@@ -219,8 +219,9 @@ resource "aws_cloudfront_distribution" "site" {
 #
 # KEEP IN STEP: these values must match the ones in ../cloudflare/rules.tf and
 # ../../../nginx-security-headers.conf. On every deploy, deploy.yml runs
-# tools/check_edge_headers.py twice, against the public edge and against this
-# distribution's own hostname, and compares both with rules.tf. If you change
+# tools/check_edge_headers.py against the public edge, against this
+# distribution's own hostname and against the Cloud Run hostname, and
+# compares each with rules.tf. If you change
 # a header, change it in all three places, then apply this stack by hand: the
 # deploy checks this policy and does not apply it.
 # =============================================================================

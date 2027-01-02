@@ -30,7 +30,7 @@ The list of target pages is at the top of `crosslink_pages.py` in `TARGET_PAGES`
 
 Three page directories are left out of `SUBDIR_PATTERNS` on purpose. `breaches/beginner/` pages link each term by hand where they define it, and a run would move those links into the surrounding prose. `homelab/` and `portfolio/` pages carry no generated glossary links. A new page directory is cross-linked only once a pattern for it is added; nothing reports a directory the list does not name.
 
-Root pages that should *not* be cross-linked are named in `DELIBERATELY_UNLINKED`, each with a reason: the glossary itself (`crosslink_glossary.py` owns it), `news.html` (rebuilt every 3h, so links would be wiped), `calendar.html` (its cards are rewritten from the calendar feed by `sync_calendar.py`), `topics.html` (a navigational index), `countdown.html` (a stand-alone clock with no prose), `search.html` (a JS UI with ~40 words), the error pages, and the Search Console stub.
+Root pages that should *not* be cross-linked are named in `DELIBERATELY_UNLINKED`, each with a reason: the glossary itself (`crosslink_glossary.py` owns it), `news.html` (rebuilt every 3h, so links would be wiped), `calendar.html` (its cards are rewritten from the calendar feed by `sync_calendar.py`), `topics.html` (a navigational index), `countdown.html` (a stand-alone clock with no prose), `search.html` (a JS UI with ~40 words), `how-we-research.html` and `accessibility.html` (about the site itself, in plain words that need no glossary), `whats-new.html` and `news-archive.html` (lists written by `sync_whats_new.py` and `sync_news_archive.py`), the error pages, and the Search Console stub.
 
 Keep both lists complete. A page in neither is silently never visited - no error, no warning, just a page shipping with zero glossary links. `tools/check_crosslink_coverage.py` fails if a root page is in neither list, and runs in `validate-html.yml`.
 
@@ -45,7 +45,7 @@ Keep both lists complete. A page in neither is silently never visited - no error
   - `<code>`, `<pre>`, `<script>`, `<style>`
   - `<h1>` through `<h6>` (headings shouldn't get inline links)
   - `<header>`, `<footer>`, `<nav>` (chrome, not content)
-  - `<title>`/`<head>` and `<button>` text
+  - `<title>`/`<head>`, `<button>` and `<summary>` text
   - `.code-block` and `.tag-example` class blocks (example snippets)
   - `<span class="no-glossary">`, for one phrase whose words spell a key in another sense: `IRS-CI` (the IRS's Criminal Investigation unit, not CI/CD), "a separate cloud run by EU-resident operators" (not Cloud Run). A denylist entry would remove the key from every page; this removes one occurrence. The linker then links the next occurrence on the page, so check the re-run and wrap that too if it is the same false sense.
   - `<tspan class="no-glossary">`, the same marker for a label inside an inline SVG, where a `<span>` is not rendered
@@ -53,6 +53,7 @@ Keep both lists complete. A page in neither is silently never visited - no error
   - HTML comments, attribute values, JSON-LD schema blocks
   - deck lines: the `<p>` that links a page to its slide deck, the `<details>` slide preview of a how-to or topic deck, and the deck strip on a hub page's card (`data-breach-deck`, `data-howto-deck`, `data-topic-deck` and their `-hub-deck` forms). The deck tools write each line whole and their `--check` fails on any other text, so a glossary link inside one would fail CI
   - the attack map between the `attack-map` markers on a technical kill chain page. `sync_attack_maps.py` copies it from the beginner page and its `--check` fails if the copy differs, so the linker holds the region out before it strips any link: it neither adds a link there nor removes one the beginner page wrote
+  - the kill chain lists that `sync_kill_chain_index.py` writes: between the `chain-index-*` markers on `breach-kill-chain-index.html`, and the "Kill chains on this topic" block between the `kill-chains` markers on a topic page. Its `--check` compares the page with what it would write, so these regions are held out the same way
 - **DENYLIST** (`PAGE_DENYLIST` from `glossary_terms.py`) filters keys that overlap with ordinary English: single words (`public`, `data`, `cloud`, `agent`, etc.), remnants extracted from compound entries like `Blue / Red Team`, and headword fragments that read as everyday phrases (`in use`, `service provider`). Before denying a fragment, read how its live links use it: `in transit` comes from the same headword as `in use`, but every link to it is about data in transit, so it stays linkable. If a generic word starts auto-linking somewhere unhelpful, add it to `PAGE_EXTRA_DENYLIST` (page prose only) or `BASE_DENYLIST` (both linkers) in `glossary_terms.py`.
 
 ## When to run it
