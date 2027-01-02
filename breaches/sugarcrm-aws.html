@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Unit 42 handled several cases where a SugarCRM flaw led to AWS keys in a file, database copies made public, and root logins that failed.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="SugarCRM 2023, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, SugarCRM, CVE-2023-22952, zero-day, AWS, Amazon EC2, Amazon RDS, AWS access keys, long-term credentials, IAM user, credentials file, GetCallerIdentity, Pacu, Scout Suite, AWS Organizations, Cost Explorer, RDS snapshot, public database, security group, unused regions, root user, GuardDuty, CloudTrail, VPC flow logs, IMDSv2, least privilege, Unit 42, Black Hat">
+    <title>SugarCRM Zero-Day / AWS 2023 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/sugarcrm-aws.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/sugarcrm-aws.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/sugarcrm-aws.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="SugarCRM Zero-Day / AWS 2023 Breach Kill Chain">
+    <meta property="og:description" content="On August 10, 2023 Unit 42 described several incident response cases in which attackers exploited CVE-2023-22952 in SugarCRM servers running on Amazon EC2. The servers held long-term AWS access keys in a plain-text file. With those keys the attackers mapped the account and its organization, copied the CRM databases into new public ones, started servers, and tried to log in as root, which failed. Unit 42 says the cause was not a vulnerability in AWS. The number of cases, the victims, the attackers, and whether any data was downloaded have not been published.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="SugarCRM Zero-Day / AWS 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="SugarCRM">
+    <meta property="article:tag" content="CVE-2023-22952">
+    <meta property="article:tag" content="zero-day">
+    <meta property="article:tag" content="AWS access keys">
+    <meta property="article:tag" content="IAM user">
+    <meta property="article:tag" content="Amazon EC2">
+    <meta property="article:tag" content="Amazon RDS">
+    <meta property="article:tag" content="RDS snapshot">
+    <meta property="article:tag" content="AWS Organizations">
+    <meta property="article:tag" content="root user">
+    <meta property="article:tag" content="least privilege">
+    <meta property="og:url" content="https://csoh.org/breaches/sugarcrm-aws.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/sugarcrm-aws.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="SugarCRM Zero-Day / AWS 2023 Breach Kill Chain">
+    <meta name="twitter:description" content="On August 10, 2023 Unit 42 described several incident response cases in which attackers exploited CVE-2023-22952 in SugarCRM servers running on Amazon EC2. The servers held long-term AWS access keys in a plain-text file. With those keys the attackers mapped the account and its organization, copied the CRM databases into new public ones, started servers, and tried to log in as root, which failed. Unit 42 says the cause was not a vulnerability in AWS. The number of cases, the victims, the attackers, and whether any data was downloaded have not been published.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/sugarcrm-aws.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "SugarCRM Zero-Day / AWS - CRM Server Exploited → Long-Term AWS Keys Read From a File → Account, Organization and Bill Mapped → Database Copies Made Public → New Servers, Some in Unusual Regions → Root Logins Fail",
+  "description": "Unit 42 handled several cases where a SugarCRM flaw led to AWS keys in a file, database copies made public, and root logins that failed.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/sugarcrm-aws.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Attacks on AWS accounts through the SugarCRM flaw CVE-2023-22952, described by Unit 42 in August 2023",
+    "description": "Several incident response cases, described together by Unit 42 on August 10, 2023, in which CVE-2023-22952 in self-hosted SugarCRM was the way in to AWS accounts. In the cases Unit 42 responded to, the servers were Amazon EC2 instances that held long-term AWS access keys in plain text. The attackers used the keys to scan the accounts, query AWS Organizations and the cost service, copy SugarCRM databases from RDS snapshots into new public databases, and start EC2 instances, in some cases in regions the organization did not normally use, according to TechTarget. Attempts to log in as the root user failed. Unit 42 says the cause was not a vulnerability in AWS. The number of cases, the victims, the attackers, the dates, the purpose of the new servers, and whether data was downloaded are not public."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "SugarCRM"
+    },
+    {
+      "@type": "Organization",
+      "name": "Unit 42, Palo Alto Networks"
+    },
+    {
+      "@type": "Organization",
+      "name": "Amazon Web Services"
+    },
+    {
+      "@type": "Organization",
+      "name": "Censys"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2023-22952"
+    },
+    {
+      "@type": "Thing",
+      "name": "AWS access key"
+    },
+    {
+      "@type": "Thing",
+      "name": "Amazon RDS"
+    },
+    {
+      "@type": "Thing",
+      "name": "AWS Organizations"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "SugarCRM Zero-Day / AWS 2023",
+      "item": "https://csoh.org/breaches/sugarcrm-aws.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">SugarCRM Zero-Day / AWS 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>SugarCRM Zero-Day / AWS 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="sugarcrm-aws">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported August 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/sugarcrm-aws.html">Beginner</a>
+        <a class="reading-level-opt" href="sugarcrm-aws.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">SugarCRM Zero-Day / AWS - CRM Server Exploited &rarr; Long-Term AWS Keys Read From a File &rarr; Account, Organization and Bill Mapped &rarr; Database Copies Made Public &rarr; New Servers, Some in Unusual Regions &rarr; Root Logins Fail</h2>
+    <p class="inc-summary">On August 10, 2023 Unit 42, the threat research and <a class="glossary-link" href="../glossary.html#term-incident-response">incident response</a> team at Palo Alto Networks, described what followed when attackers exploited SugarCRM, a <a class="glossary-link" href="../glossary.html#term-crm">customer relationship management</a> product, on servers that its customers ran in AWS. The servers held long-term <a class="glossary-link" href="../glossary.html#term-aws-access-key">AWS access keys</a> in a plain-text file. The attackers took the keys and worked inside the AWS accounts with them. They mapped the account and the organization around it, looked up what it spent, copied the CRM databases into new public ones, started servers, and tried to log in as root. The root logins failed. Unit 42 says the cause was not a vulnerability in AWS.</p>
+    <p class="inc-summary"><strong>This page describes several cases, not one breach.</strong> Unit 42 writes about "multiple cases" from its incident response work and tells them as a single story. It does not give the number of cases, a victim, a sector or a country. Each step below says whether Unit 42 reports it for all the cases, for some, or without saying. No single victim is known to have been through all six steps.</p>
+    <p class="inc-summary"><strong>One investigator is the source for what happened in AWS.</strong> That is Unit 42's article and its Black Hat talk of the same day. TechTarget interviewed the speaker and adds two details, marked as such below. The SugarCRM flaw itself is better documented, by SugarCRM, Censys and the US government's vulnerability records.</p>
+    <p class="inc-summary"><strong>What left the accounts has not been published.</strong> Unit 42 files the database step under <a class="glossary-link" href="../glossary.html#term-exfiltration">exfiltration</a>, and describes copies that were set up so that someone outside could log in to them. It does not say that data was taken in any case, or how much. Where network logs were switched off, it says its findings on that question were limited.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>"Multiple cases"</strong> handled by Unit 42. The number has not been published</div>
+      <div class="inc-stat"><strong>2 to 4 days</strong> of AWS activity, and 21 to 27 days of "broader activity", on a Unit 42 slide that does not define either term</div>
+      <div class="inc-stat"><strong>Victims:</strong> not named, and no sector or country given</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not identified. Whether one group was behind every case has not been published</div>
+    </div>
+    <a class="pm-link" href="https://unit42.paloaltonetworks.com/sugarcrm-cloud-incident-black-hat/" target="_blank" rel="noopener">📄 Unit 42: the article on the cases ↗</a>
+    <a class="pm-link" href="https://i.blackhat.com/BH-US-23/Presentations/US-23-Zimmermann-WhenaZeroDayandAccessKeysCollide.pdf" target="_blank" rel="noopener">📄 Unit 42: slides from the Black Hat talk (PDF) ↗</a>
+    <a class="pm-link" href="https://sugarclub.sugarcrm.com/engage/b/sugar-news/posts/jan-5-2023-security-vulnerability-update" target="_blank" rel="noopener">📄 SugarCRM: security update and FAQ on the flaw ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Flaw in the CRM Server</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers exploited CVE-2023-22952 in SugarCRM and ran their own code on the server underneath it</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">This was the way in for all the cases Unit 42 describes. The flaw let an attacker inject PHP code through SugarCRM's email templates module, because the input was not validated. SugarCRM traces it to a missing authentication check, so the login page was no protection. The result was <a class="glossary-link" href="../glossary.html#term-rce">remote code execution</a> on the machine that ran the application. In the cases Unit 42 responded to, that machine was an Amazon <a class="glossary-link" href="../glossary.html#term-ec2">EC2</a> instance.</p>
+        <p class="step-desc">Unit 42 calls it a <a class="glossary-link" href="../glossary.html#term-zero-day">zero-day</a>, and it was one when it became public. Someone posted a working exploit to a public mailing list on December 28, 2022. By January 5, 2023 SugarCRM had told customers about the flaw and a hotfix, and on January 11 it released the fixed versions 12.0.2 and 11.0.5. The US Cybersecurity and Infrastructure Security Agency (<a class="glossary-link" href="../glossary.html#term-cisa">CISA</a>) added the flaw to its <a class="glossary-link" href="../glossary.html#term-cisa-kev">Known Exploited Vulnerabilities</a> catalog on February 2.</p>
+        <p class="step-desc">Unit 42 does not say when each of its cases began. So the public record does not show whether the servers were hit before a fix existed or were still unpatched after it. It also does not say whether the attackers used the public exploit. Customers whose SugarCRM ran in the vendor's own cloud did not have to patch. SugarCRM patched those systems itself, and said an outside forensics firm found no intrusion in them.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> all the cases, per Unit 42<br>
+          <span class="hl">Flaw:</span> CVE-2023-22952, rated 8.8 out of 10 in the US National Vulnerability Database<br>
+          <span class="hl">Affected:</span> Sugar Sell, Serve, Enterprise, Professional and Ultimate. Instances with the SugarIdentity login service switched on were not exploitable, per SugarCRM<br>
+          <span class="hl">Exploit public:</span> December 28, 2022<br>
+          <span class="hl">Fix:</span> a hotfix by January 5, 2023, then versions 12.0.2 and 11.0.5 on January 11<br>
+          <span class="hl">Not public:</span> the dates of the cases, and whether the public exploit was used<br>
+          <span class="hl">Stop:</span> apply the hotfix or the fixed version, and keep the CRM off the open internet where staff can reach it another way<br>
+          <span class="hl">Detect:</span> files with PHP inside them in <code>/cache/images/</code>, and web requests for them
+        </div>
+        <div class="step-tags"><span class="stag">CVE-2023-22952</span><span class="stag">SugarCRM</span><span class="stag">EC2</span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>The wider SugarCRM attacks in January 2023</h3>
+      <p class="step-desc">The same flaw was attacked far more widely. Unit 42 does not say whether its cases were part of that wave. Censys, which scans the internet, looked for the <a class="glossary-link" href="../glossary.html#term-web-shell">web shell</a> that the public exploit leaves behind: a small PHP program, disguised as an image, that runs whatever command it is sent. On January 5, 2023 it found that shell on 291 hosts, out of 3,066 SugarCRM instances it could see. By January 11 it had found 354 addresses with it.</p>
+      <p class="step-desc">Those are counts of hacked SugarCRM servers at any hosting company. They are not counts of AWS accounts, and Censys says nothing about AWS keys. We found no published figure for how many of those servers held cloud credentials.</p>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Credential Access: AWS Keys in a Text File</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On the server the attackers found long-term AWS access keys, stored as plain text</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+        </div>
+        <p class="step-desc">The AWS command line can keep credentials in a file in the user's home directory. Unit 42 found such credentials on the hacked servers "in the cases we observed". The keys were long-term ones that belonged to <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> users, which means they went on working until somebody switched them off. Anyone who could read the file could copy them.</p>
+        <p class="step-desc">This is the point where a hacked web application became a hacked cloud account. Unit 42 does not say why the keys were on the servers, or which operating system account the attackers' code ran as when it read them.</p>
+        <p class="step-desc">IMDSv2 would not have stopped this. IMDSv2 is the version of the EC2 <a class="glossary-link" href="../glossary.html#term-imds">instance metadata service</a> that asks for a session token before it hands over a role's temporary credentials. These keys came from a file, and the metadata service was not involved. Unit 42 does recommend IMDSv2, as part of its advice to replace stored keys with roles. That is the difference from <a href="capital-one.html">Capital One</a>, where a forged request got a role's temporary credentials out of the metadata service.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> all the cases Unit 42 observed<br>
+          <span class="hl">File on Linux:</span> <code>$HOME/.aws/credentials</code><br>
+          <span class="hl">File on Windows:</span> <code>%UserProfile%\.aws\credentials</code><br>
+          <span class="hl">Key type:</span> long-term access keys of IAM users<br>
+          <span class="hl">Why it worked:</span> the key was readable from the server and did not expire<br>
+          <span class="hl">Not public:</span> why the keys were there<br>
+          <span class="hl">Stop:</span> an <a class="glossary-link" href="../glossary.html#term-iam-role">IAM role</a> attached to the instance, and no stored key<br>
+          <span class="hl">Detect:</span> scan servers for <code>.aws/credentials</code> files, and alert when a server's key is used from an address that is not the server's
+        </div>
+        <div class="step-tags"><span class="stag">Long-Term Keys</span><span class="stag">Plain Text</span><span class="stag">IAM User</span><span class="stag">T1552.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Discovery: The Account, the Organization and the Bill</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With the keys the attackers asked AWS who they were, scanned the account, and looked up the organization and its costs</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">T1526 - Cloud Service Discovery</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 - Cloud Infrastructure Discovery</a>
+        </div>
+        <p class="step-desc">The first call was <code>GetCallerIdentity</code>, which tells the holder of a key which account and user it belongs to. Then came two open-source tools. <a class="glossary-link" href="../glossary.html#term-pacu">Pacu</a> is an attack toolkit for AWS, and <a class="glossary-link" href="../glossary.html#term-scoutsuite">Scout Suite</a> is an auditing tool that lists an account's resources and weak settings. In some of the cases Pacu was already on the server, left from an earlier <a class="glossary-link" href="../glossary.html#term-penetration-testing">penetration test</a>. Unit 42 never saw Scout Suite on a server, and knew of it from the user agent in the logs.</p>
+        <p class="step-desc">The tools went through common services: EC2, IAM, RDS, S3, SNS, SES and Lambda. Unit 42 singles out two other lookups. One set went to AWS Organizations, the service that ties many accounts together. <code>DescribeOrganization</code> gave the attackers the ID of the management account and its email address, which they used in step 06. AWS's documentation says any account in an organization may make that call.</p>
+        <p class="step-desc">The other was <code>GetCostAndUsage</code>, which returns what the account spends. Unit 42's reading is that a large bill makes a few new servers harder to notice, and that a small one may come with tighter alerts. That is the investigator's explanation of the call, not something the attackers said.</p>
+        <p class="step-desc">Unit 42 reports these calls for the cases together and does not say how many included each one. Where the organization had <a class="glossary-link" href="../glossary.html#term-guardduty">GuardDuty</a> switched on, Unit 42 says it caught the misused keys "fairly early on in the attack". What those organizations did with the alert is not published.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> the cases together. Pacu already on the server: "some"<br>
+          <span class="hl">First call:</span> <code>GetCallerIdentity</code><br>
+          <span class="hl">Organization calls:</span> <code>ListOrganizationalUnitsForParent</code>, <code>ListAccounts</code>, <code>DescribeOrganization</code><br>
+          <span class="hl">Cost call:</span> <code>GetCostAndUsage</code><br>
+          <span class="hl">Why it worked:</span> the user behind the key was allowed to read far more than a CRM needs<br>
+          <span class="hl">Stop:</span> a policy on the key that covers only the calls the application makes. It stops the scans and lookups, but not <code>GetCallerIdentity</code>, which needs no permission<br>
+          <span class="hl">Detect:</span> an application's key calling Organizations or Cost Explorer. Unit 42 notes that these calls look harmless and may raise no alert on their own
+        </div>
+        <div class="step-tags"><span class="stag">Pacu</span><span class="stag">Scout Suite</span><span class="stag">AWS Organizations</span><span class="stag">Cost Explorer</span><span class="stag">T1078.004</span><span class="stag">T1526</span><span class="stag">T1580</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 Databases: Copies Made Public</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers copied the SugarCRM databases into new ones, made those public, and changed the master password</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1686/001/" target="_blank" rel="noopener">T1686.001 - Disable or Modify System Firewall: Cloud Firewall</a>
+        </div>
+        <p class="step-desc">The SugarCRM databases ran on Amazon RDS, a <a class="glossary-link" href="../glossary.html#term-managed-database">managed database</a> service. The attackers never had to break into a database. Everything they did went through AWS's own control calls, and the stolen key was allowed to make them. They took snapshots of the SugarCRM databases, each a full copy at one moment, and restored them as new databases. They made the new databases public, attached <a class="glossary-link" href="../glossary.html#term-security-group">security groups</a> that let traffic in, and set a new master password. With that password they could log in.</p>
+        <p class="step-desc">The security groups were the organization's own. They already allowed SSH connections in, and the attackers added port 3306, which MySQL uses. Unit 42 does not print the address range of that new rule. The original databases had no downtime, so nothing broke that would have told the owners.</p>
+        <p class="step-desc">Whether anyone then downloaded data is not public. <a class="glossary-link" href="../glossary.html#term-vpc-flow-logs">VPC flow logs</a> count the bytes that leave a network, and Unit 42 used them where they were switched on. It does not publish what they showed. In the cases without them, it says, "we were limited in our findings of data exfiltration".</p>
+        <p class="step-desc">Unit 42 reports this step for "the incidents we observed" and gives no number. ATT&amp;CK has a technique for cloud snapshots, but its text is about compute resources such as virtual machines and disks, so this page does not use it for a database.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> "the incidents we observed", with no count<br>
+          <span class="hl">Copy:</span> <code>CreateDBSnapshot</code>, then <code>RestoreDBInstanceFromDBSnapshot</code><br>
+          <span class="hl">Open:</span> <code>AuthorizeSecurityGroupIngress</code>, adding port 3306<br>
+          <span class="hl">Take over:</span> <code>ModifyDBInstance</code>, setting a new master password<br>
+          <span class="hl">Downtime:</span> none on the original databases<br>
+          <span class="hl">Not public:</span> whether data was downloaded, and how much<br>
+          <span class="hl">Stop:</span> no permission to create, restore or modify databases on a key that an application uses<br>
+          <span class="hl">Detect:</span> Security Hub CSPM control RDS.2, which checks for publicly accessible databases, and an alert on a restore that follows a snapshot made by an application's key
+        </div>
+        <div class="step-tags"><span class="stag">Amazon RDS</span><span class="stag">Snapshot Restore</span><span class="stag">Port 3306</span><span class="stag">T1686.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🖥️ New Servers: The Usual Regions, and in Some Cases Others</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers started their own EC2 instances, in some cases in regions the organization did not normally use</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1578/002/" target="_blank" rel="noopener">T1578.002 - Modify Cloud Compute Infrastructure: Create Cloud Instance</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1535/" target="_blank" rel="noopener">T1535 - Unused/Unsupported Cloud Regions</a>
+        </div>
+        <p class="step-desc">After the databases the attackers turned to EC2. They made machine images of the running SugarCRM servers, imported an SSH key pair of their own, and created new instances. They attached existing security groups that allowed SSH from any address.</p>
+        <p class="step-desc">They also started a server in a region in a new part of the world. A region is one of AWS's separate geographic areas, and settings such as key pairs and security groups do not carry over. So they imported a key pair again, created a new security group open to SSH from anywhere, and started an instance from a public AWS Marketplace image. Unit 42's article describes this without saying how many cases it covers. TechTarget, reporting the talk, says it happened "in some cases".</p>
+        <p class="step-desc">The attackers also stopped and started their instances during their time in the accounts. Unit 42 offers two reasons. The EC2 console showed only running instances by default, so a stopped one was easy to miss. A stopped instance also costs less, so it is less likely to set off a cost alert. Both reasons are Unit 42's assessment.</p>
+        <p class="step-desc">What the new servers were for has not been published. Unit 42 treats the instances in other regions as the clearest attempt to keep a foothold. It says the attackers did not try to stop <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> or disable GuardDuty, so the calls in this step were there to be found in the logs.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> usual regions, reported for the cases together. Other regions, "in some cases", per TechTarget<br>
+          <span class="hl">Usual regions:</span> <code>CreateImage</code>, <code>ImportKeyPair</code>, <code>RunInstances</code><br>
+          <span class="hl">Another region:</span> <code>CreateSecurityGroup</code>, <code>ImportKeyPair</code>, <code>RunInstances</code><br>
+          <span class="hl">Left alone:</span> CloudTrail and GuardDuty<br>
+          <span class="hl">Not public:</span> which regions, how many instances, and what they were for<br>
+          <span class="hl">Stop:</span> a rule that refuses requests to regions you do not use, and no <code>ec2:RunInstances</code> on an application's key<br>
+          <span class="hl">Detect:</span> any <code>ImportKeyPair</code> or <code>RunInstances</code> in a region with no workloads
+        </div>
+        <div class="step-tags"><span class="stag">EC2</span><span class="stag">Unused Regions</span><span class="stag">Key Pair Import</span><span class="stag">T1578.002</span><span class="stag">T1535</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆️ <a class="glossary-link" href="../glossary.html#term-privilege-escalation">Privilege Escalation</a>: Root Logins That Failed</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attackers tried to log in as the root user, and every attempt failed</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Every AWS account has a root user that ordinary permission policies do not limit. It logs in with an email address, and step 03 had given the attackers the address for the management account. They used those details and did not get in. The technique above is listed as attempted, and it failed.</p>
+        <p class="step-desc">Unit 42's article does not say why the logins failed. TechTarget, reporting the talk, says that in some cases <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> was the reason. For the other cases no reason is public, and neither is what the attackers typed as the password.</p>
+        <p class="step-desc">Unit 42 says failed root logins are noisy and stood out in CloudTrail. It also notes something the attackers left out: they did not try to create new IAM users, which it had seen in other cases. The published account does not say when the root attempts came relative to the other steps. This page puts them last because Unit 42 tells them after the EC2 activity.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> reported for the cases together<br>
+          <span class="hl">Result:</span> failed, every time<br>
+          <span class="hl">Used:</span> the details returned by the Organizations calls in step 03<br>
+          <span class="hl">Why it failed:</span> multi-factor authentication "in some cases", per TechTarget. Otherwise not public<br>
+          <span class="hl">Stop:</span> multi-factor authentication on every root user, and no root password at all on member accounts<br>
+          <span class="hl">Detect:</span> an alert on any root login, failed or not
+        </div>
+        <div class="step-tags"><span class="stag">Root User</span><span class="stag">Attempt Failed</span><span class="stag">MFA</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>Two things this page infers, and nobody has confirmed</h3>
+      <p class="step-desc">The first is when it happened. Unit 42 says "during the past year" and TechTarget says "last year", and neither gives a date. One of the user agents Unit 42 lists names version 1.29.58 of botocore, a library inside the AWS command line. That version was uploaded to the Python package index on January 26, 2023, three weeks after the SugarCRM hotfix. So at least some of the activity probably came after a fix was available. It does not show when the SugarCRM server itself was broken into. A user agent can be faked, and nobody has said these were.</p>
+      <p class="step-desc">The second is which account the keys opened. AWS lets only an organization's management account, or an account it has delegated to, call <code>ListAccounts</code>. Unit 42 describes attackers running that call to get account IDs. If it worked, then in at least one case the key on the CRM server belonged to an account of that kind. That matters because <a class="glossary-link" href="../glossary.html#term-scp">service control policies</a>, the organization-wide limits, have no effect on users in the management account. They do apply to a delegated account.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Patch the CRM, then check whether someone was there first.</strong> A fix stops step 01 only for servers that had not been hit yet, and it does not remove a web shell. SugarCRM and Censys both say to look through <code>/cache/images/</code> on the server. Censys adds that the file name can be anything, so search inside the files for PHP. For versions it no longer supports, SugarCRM also describes blocking executable files in that folder at the web server until the upgrade is done.</div>
+        <div class="def-item"><strong>Take long-term keys off servers.</strong> Unit 42 says there is "never a good reason" to keep them on EC2, and AWS says to use an IAM role instead. A role's credentials are temporary and are not kept in this file, so step 02 would have found nothing to copy there. By our reading this has a limit. Code running on a hacked server can still ask for the role's credentials and use them until they expire, with IMDSv2 or without it. What the role may do matters as much.</div>
+        <div class="def-item"><strong>Give the application's identity only the calls it makes.</strong> Unit 42 blames "expansive permissions" for everything that followed the key theft, and says narrower ones would have stopped the attackers. A CRM does not need to restore databases, start servers or read the organization's structure. Refusing those calls covers steps 04 and 05 and most of step 03. It cannot stop <code>GetCallerIdentity</code>, which AWS answers whatever the policy says. IAM Access Analyzer can today draft a policy from the calls an identity has made. By our reading, this would not protect the customer records the CRM itself can read, because the attackers were already on that server.</div>
+        <div class="def-item"><strong>Turn on GuardDuty in every region, and send its findings to someone who will act.</strong> Unit 42 and AWS both recommend all regions. In these cases it caught the stolen keys early where it was on. Among the findings AWS documents today is <code>PenTest:IAMUser/ParrotLinux</code>, for calls from a Parrot Security Linux machine, and several of the user agents Unit 42 lists contain the word "parrot". No source says that this finding fired.</div>
+        <div class="def-item"><strong>Check for public databases, not only public snapshots.</strong> Unit 42 describes snapshots restored as new databases, and mentions no snapshot being made public. In AWS Security Hub CSPM today, control RDS.1 looks for public snapshots, so it would not catch step 04 as described. RDS.2 looks for publicly accessible database instances, and matches it. Either one reports after the fact. Only permissions stop the copy from being made.</div>
+        <div class="def-item"><strong>Refuse regions you do not use.</strong> Unit 42 says organizations can disable them. AWS today allows that only for regions launched after March 20, 2019. The older ones are on by default and cannot be switched off, so they need a policy that refuses requests to them. AWS offers a region deny control for organizations run through Control Tower. In a member account, a policy like that would have blocked the second half of step 05. It does nothing about servers started in your usual regions, and a service control policy does not bind the management account.</div>
+        <div class="def-item"><strong>Protect root, and alert on it.</strong> Unit 42 advises multi-factor authentication on root and an alert whenever it is used. AWS today also recommends removing root credentials from member accounts altogether. This step failed in these cases, and the copied databases and new servers did not depend on it.</div>
+        <div class="def-item"><strong>Keep the logs that show what left.</strong> Turn on VPC flow logs before you need them, and keep them for longer than an intrusion may go unnoticed. CloudTrail's built-in event history goes back 90 days today, so send a trail to storage you control. Logs would not have stopped any step. They decide whether you can tell customers what happened.</div>
+        <div class="def-item"><strong>If a server with a stored key is hacked, treat the AWS account as part of the incident.</strong> AWS's guidance is to replace the key, deactivate the old one, confirm that nothing breaks, and then delete it. On a server, replace it with an IAM role, not with another stored key. AWS says to check for resources in every region, including ones you never used, and Unit 42 found some of these in just such places. After an attack like this one, look for stopped instances, restored databases, snapshots, machine images, imported key pairs and new security group rules. Deactivating the key removes none of them.</div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>How this differs from related chains</h3>
+      <p class="step-desc"><a href="env-file-extortion-aws.html">Exposed .env files</a> also starts with a long-lived AWS key on a web server. There the server handed the file to anyone who asked, with no exploit, and the attacker went on to delete S3 data and demand a ransom. No ransom demand is reported here. In the <a href="shinyhunters-s3-extortion.html">S3 extortion signed ShinyHunters</a>, another set of missing logs left it open whether data was stolen. In <a href="scarleteel.html">SCARLETEEL</a> the first credentials were a role's, taken from the metadata service by code in a Kubernetes pod, and the attacker went for S3 and Lambda.</p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/sugarcrm-cloud-incident-black-hat/" target="_blank" rel="noopener">Unit 42, Palo Alto Networks: When a Zero Day and Access Keys Collide in the Cloud: Responding to the SugarCRM Zero-Day Vulnerability (August 10, 2023, updated August 16)</a>
+        <a class="src-link" href="https://i.blackhat.com/BH-US-23/Presentations/US-23-Zimmermann-WhenaZeroDayandAccessKeysCollide.pdf" target="_blank" rel="noopener">Unit 42 at Black Hat USA 2023: slides of the talk with the same title (PDF, August 10, 2023)</a>
+        <a class="src-link" href="https://www.techtarget.com/cybersecurity/news/366547861/Palo-Alto-SugarCRM-zero-day-reveals-growing-cloud-threats" target="_blank" rel="noopener">Press: TechTarget: Palo Alto: SugarCRM zero-day reveals growing cloud threats, with an interview with the speaker (August 10, 2023)</a>
+        <a class="src-link" href="https://sugarclub.sugarcrm.com/engage/b/sugar-news/posts/jan-5-2023-security-vulnerability-update" target="_blank" rel="noopener">SugarCRM: Security vulnerability update and FAQ (January 5, 2023, updated later that month)</a>
+        <a class="src-link" href="https://sugarclub.sugarcrm.com/engage/b/sugar-news/posts/january-13-2023-security-vulnerability-update" target="_blank" rel="noopener">SugarCRM: Security vulnerability update, with the forensics firm's result for its own cloud (January 13, 2023, updated January 30)</a>
+        <a class="src-link" href="https://censys.com/tracking-a-sugarcrm-zero-day/" target="_blank" rel="noopener">Censys: Tracking a SugarCRM Zero-Day (January 5, 2023, updated through January 17)</a>
+        <a class="src-link" href="https://www.securityweek.com/recently-disclosed-vulnerability-exploited-hack-hundreds-sugarcrm-servers/" target="_blank" rel="noopener">Press: SecurityWeek: Recently Disclosed Vulnerability Exploited to Hack Hundreds of SugarCRM Servers (January 12, 2023)</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2023-22952" target="_blank" rel="noopener">US National Vulnerability Database: CVE-2023-22952 (published January 11, 2023)</a>
+        <a class="src-link" href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2023-22952" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities catalog entry for CVE-2023-22952 (added February 2, 2023)</a>
+        <a class="src-link" href="https://pypi.org/project/botocore/1.29.58/" target="_blank" rel="noopener">Python Package Index: botocore 1.29.58 (released January 26, 2023)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/organizations/latest/APIReference/API_ListAccounts.html" target="_blank" rel="noopener">AWS: ListAccounts, and which accounts may call it</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html" target="_blank" rel="noopener">AWS: DescribeOrganization, and which accounts may call it</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html" target="_blank" rel="noopener">AWS: GetCallerIdentity, which needs no permission</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html" target="_blank" rel="noopener">AWS: Service control policies</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-ec2.html" target="_blank" rel="noopener">AWS: Use an IAM role for applications on EC2 instances</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html" target="_blank" rel="noopener">AWS: Use the Instance Metadata Service</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html" target="_blank" rel="noopener">AWS: Root user best practices</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html" target="_blank" rel="noopener">AWS: GuardDuty IAM finding types</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_regions.html" target="_blank" rel="noopener">AWS: GuardDuty regions</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/securityhub/latest/userguide/rds-controls.html" target="_blank" rel="noopener">AWS: Security Hub controls for RDS</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/controltower/latest/controlreference/primary-region-deny-policy.html" target="_blank" rel="noopener">AWS: Control Tower region deny control</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html" target="_blank" rel="noopener">AWS: Enable or disable regions, and which ones cannot be disabled</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html" target="_blank" rel="noopener">AWS: CloudTrail event history</a>
+        <a class="src-link" href="https://repost.aws/knowledge-center/potential-account-compromise" target="_blank" rel="noopener">AWS re:Post: What to do about unauthorized activity in an account</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">MITRE T1526</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">MITRE T1580</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1686/001/" target="_blank" rel="noopener">MITRE T1686.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1578/002/" target="_blank" rel="noopener">MITRE T1578.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1535/" target="_blank" rel="noopener">MITRE T1535</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../aws-security.html">AWS Security</a>
+    <a class="src-link" href="../iam.html">IAM &amp; identity</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../cloud-logging.html">Logging &amp; telemetry</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="scattered-spider-mgm.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="jumpcloud-supply-chain.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
