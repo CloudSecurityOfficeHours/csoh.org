@@ -1644,7 +1644,7 @@ CSOH is engineered for organic discovery across traditional search (Google, Bing
 
 ### Discoverability
 
-- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->494<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
+- ✅ **`sitemap.xml`**: <!--count:sitemap_urls-->505<!--/count--> URLs, `<lastmod>` refreshed from git commit dates by the housekeeping workflow after a push to `main`, not by the deploy ([tools/update_sitemap.py](tools/update_sitemap.py))
 - ✅ **`robots.txt`**: Allow: / for all major crawlers, plus explicit allow-rules for 21 AI/LLM bots (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, MistralAI-User, Cohere, etc.)
 - ✅ **RSS feed** (`feed.xml`) for the news aggregator
 - ✅ **`humans.txt`** for human-readable credits, linked via `<link rel="author">`
