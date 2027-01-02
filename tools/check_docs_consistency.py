@@ -355,9 +355,15 @@ def check_placeholder_dates(path: Path, text: str) -> list[Finding]:
     Reads the page-level JSON-LD date, not the first datePublished in the
     file. news.html has no page datePublished; its first match is a news
     article, which on January 1 is a real publication date.
+
+    A recap under meetings/ is named for the Friday session. When that
+    Friday is January 1, datePublished is the session date even if the
+    page was first committed the next day.
     """
     dp = page_date_published(text)
     if not dp or not dp.endswith("-01-01"):
+        return []
+    if path.parent.name == "meetings" and path.stem == dp:
         return []
     if first_commit_days(REPO).get(rel(path)) == dp:
         return []
@@ -818,6 +824,10 @@ def self_test() -> int:
             (full / name).write_text(page % "2027-01-01", encoding="utf-8")
             git("add", name, day=day)
             git("commit", "-q", "-m", name, day=day)
+        (full / "meetings").mkdir()
+        (full / "meetings" / "2027-01-01.html").write_text(page % "2027-01-01", encoding="utf-8")
+        git("add", "meetings/2027-01-01.html", day="2027-01-02")
+        git("commit", "-q", "-m", "recap", day="2027-01-02")
         git("clone", "-q", "--depth", "1", full.as_uri(), str(shallow))
 
         for root, name, day, want, what in (
@@ -826,6 +836,7 @@ def self_test() -> int:
             (full, "new-year.html", "2026-01-01", True, "a January 1 of another year is not reported"),
             (full, "not-committed.html", "2027-01-01", True, "a page git does not know is not reported"),
             (full, "template.html", "2027-02-10", False, "an ordinary date is reported"),
+            (full, "meetings/2027-01-01.html", "2027-01-01", False, "a January 1 recap published the next day is reported"),
             # A shallow clone shows every file as added by its oldest commit.
             (shallow, "template.html", "2027-01-01", True, "a shallow clone's made-up dates are believed"),
         ):
