@@ -656,6 +656,7 @@ All <!--count:breaches-->121<!--/count--> reconstructions, one row each. Key Tec
 | [Citrix Bleed / Boeing](https://csoh.org/breaches/citrix-bleed-boeing.html) | 2023 | Citrix NetScaler | T1190, T1539, T1550.004, T1657 |
 | [EleKtra-Leak](https://csoh.org/breaches/elektra-leak.html) | 2023 | AWS / GitHub | T1593.003, T1078.004, T1578.002, T1496.001 |
 | [Storm-1283 / Azure](https://csoh.org/breaches/storm-1283-oauth-mining.html) | 2023 | Azure / Entra ID | T1078.004, T1098.001, T1098.003, T1496.001 |
+| [Evil MinIO](https://csoh.org/breaches/evil-minio.html) | 2023 | MinIO (self-hosted object storage) | T1684, T1190, T1554, T1059.004 |
 | [Snowflake / UNC5537](https://csoh.org/breaches/snowflake-unc5537.html) | 2024 | Snowflake | T1078.004, T1555.003, T1213.006, T1657 |
 | [Promptware](https://csoh.org/breaches/promptware.html) | 2024-2026 | AI / LLM (Gemini, Copilot) | T1566, T1071.001, T1534, T1125 |
 | [Change Healthcare / ALPHV](https://csoh.org/breaches/change-healthcare-alphv.html) | 2024 | Citrix / on-prem | T1133, T1078, T1021, T1041 |

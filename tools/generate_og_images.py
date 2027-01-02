@@ -1077,6 +1077,10 @@ PAGES = [
      "Storm-1283 2023 Kill Chain",
      "A compromised Azure account, OAuth apps with their own secrets, and mining on someone else's bill.",
      "Breach Kill Chain"),
+    ("breaches/evil-minio.html",
+     "Evil MinIO 2023 Kill Chain",
+     "A storage server told to update itself to a backdoored copy, by Security Joes' account",
+     "Breach Kill Chain"),
     ("breaches/dropbox-sign.html", "Dropbox Sign 2024 Kill Chain", "Dropbox says an intruder with a compromised token accessed customer data.", "Breach Kill Chain"),
 
     # ── Portfolio projects ──────────────────────────────────────────────────
