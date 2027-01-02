@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Microsoft says Storm-1283 used a compromised account and OAuth apps to mine on Azure VMs. Compute fees ranged from 10,000 to 1.5 million US dollars.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Storm-1283, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, Azure, Microsoft Entra ID, OAuth application, service principal, client secret, app registration, cryptomining, cryptojacking, Azure virtual machines, Contributor role, subscription owner, Azure RBAC, line-of-business application, compute hijacking, quota, workload identity, Microsoft Threat Intelligence">
+    <title>Storm-1283 / Azure Cryptomining 2023 Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/storm-1283-oauth-mining.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/storm-1283-oauth-mining.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/storm-1283-oauth-mining.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Storm-1283 / Azure Cryptomining 2023 Kill Chain">
+    <meta property="og:description" content="On December 12, 2023 Microsoft described Storm-1283, an actor that used a compromised user account to mine cryptocurrency in other organizations' Azure subscriptions. The account had an ownership role on a subscription. The actor created a new OAuth application named much like the tenant's domain, gave it the Contributor role, and added credentials to business applications that already existed. It deployed a small set of virtual machines through an existing application and more later through the new one. Microsoft puts compute fees at 10,000 to 1.5 million US dollars across targeted organizations. Microsoft is the only source. How the account was compromised, when this happened and who was hit have not been published.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Storm-1283 / Azure Cryptomining 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="Storm-1283">
+    <meta property="article:tag" content="Azure">
+    <meta property="article:tag" content="Microsoft Entra ID">
+    <meta property="article:tag" content="OAuth application">
+    <meta property="article:tag" content="service principal">
+    <meta property="article:tag" content="cryptomining">
+    <meta property="article:tag" content="cryptojacking">
+    <meta property="article:tag" content="Azure RBAC">
+    <meta property="article:tag" content="Azure virtual machines">
+    <meta property="og:url" content="https://csoh.org/breaches/storm-1283-oauth-mining.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/storm-1283-oauth-mining.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Storm-1283 / Azure Cryptomining 2023 Kill Chain">
+    <meta name="twitter:description" content="On December 12, 2023 Microsoft described Storm-1283, an actor that used a compromised user account to mine cryptocurrency in other organizations' Azure subscriptions. The account had an ownership role on a subscription. The actor created a new OAuth application named much like the tenant's domain, gave it the Contributor role, and added credentials to business applications that already existed. It deployed a small set of virtual machines through an existing application and more later through the new one. Microsoft puts compute fees at 10,000 to 1.5 million US dollars across targeted organizations. Microsoft is the only source. How the account was compromised, when this happened and who was hit have not been published.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/storm-1283-oauth-mining.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Storm-1283 - Compromised Account With an Azure Ownership Role → New App Named Like the Tenant → Contributor Role → Credentials Added to Existing Apps → A Few Mining VMs → More VMs Later, and Compute Fees of 10,000 to 1.5 Million US Dollars Across Targeted Organizations",
+  "description": "Microsoft says Storm-1283 used a compromised account and OAuth apps to mine on Azure VMs. Compute fees ranged from 10,000 to 1.5 million US dollars.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/storm-1283-oauth-mining.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Storm-1283 cryptomining through OAuth applications in Azure, reported by Microsoft in December 2023",
+    "description": "On December 12, 2023 Microsoft described Storm-1283, an actor that used a compromised user account to mine cryptocurrency in other organizations' Azure subscriptions. The account had an ownership role on a subscription. The actor created a new OAuth application named much like the tenant's domain, gave it the Contributor role, and added credentials to business applications that already existed. It deployed a small set of virtual machines through an existing application and more later through the new one. Microsoft puts compute fees at 10,000 to 1.5 million US dollars across targeted organizations. Microsoft is the only source. How the account was compromised, when this happened and who was hit have not been published."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Microsoft"
+    },
+    {
+      "@type": "Thing",
+      "name": "Storm-1283"
+    },
+    {
+      "@type": "Thing",
+      "name": "Microsoft Entra ID"
+    },
+    {
+      "@type": "Thing",
+      "name": "Microsoft Azure"
+    },
+    {
+      "@type": "Thing",
+      "name": "OAuth 2.0"
+    },
+    {
+      "@type": "Thing",
+      "name": "Cryptojacking"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Storm-1283 / Azure Cryptomining 2023",
+      "item": "https://csoh.org/breaches/storm-1283-oauth-mining.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Storm-1283 / Azure Cryptomining 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Storm-1283 / Azure Cryptomining 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="storm-1283-oauth-mining">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported December 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-azure">Azure / <a class="glossary-link" href="../glossary.html#term-entra-id">Entra ID</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/storm-1283-oauth-mining.html">Beginner</a>
+        <a class="reading-level-opt" href="storm-1283-oauth-mining.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Storm-1283 - Compromised Account With an Azure Ownership Role &rarr; New App Named Like the Tenant &rarr; Contributor Role &rarr; Credentials Added to Existing Apps &rarr; A Few Mining VMs &rarr; More VMs Later, and Compute Fees of 10,000 to 1.5 Million US Dollars Across Targeted Organizations</h2>
+    <p class="inc-summary">On December 12, 2023 Microsoft Threat Intelligence described an actor it tracks as Storm-1283, which used a compromised user account to mine cryptocurrency inside other organizations' Azure subscriptions. The account had an ownership role on an <a class="glossary-link" href="../glossary.html#term-azure-subscription">Azure subscription</a>. With it the actor created a new <a class="glossary-link" href="../glossary.html#term-oauth-app">OAuth application</a> named much like the organization's own domain, gave that application the Contributor role, and added its own credentials to business applications that were already there. It deployed a small set of <a class="glossary-link" href="../glossary.html#term-vm">virtual machines</a> through one of the existing applications, and came back later to deploy more through the new one.</p>
+    <p class="inc-summary"><strong>One Microsoft post is the whole record.</strong> The Storm-1283 part is a few paragraphs and a diagram, in a post that covers three separate actors. No victim's account, court record or independent investigation was found for this page, and the press coverage read for it adds no first-hand facts. Microsoft is the investigator here and also the company whose cloud was used.</p>
+    <p class="inc-summary"><strong>The cost is a range, with no total.</strong> Microsoft puts the compute fees at 10,000 to 1.5 million US dollars across the organizations targeted, depending on what the actor did and for how long. It does not say how many organizations there were, what period the fees cover, or whether anybody had to pay them. The range is not a measure of what the actor earned.</p>
+    <p class="inc-summary"><strong>Several basic facts have not been published.</strong> They are how the account was compromised, whether it had <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> (MFA), when the attack took place, and who was hit. Microsoft names no organization, country or sector. The steps below say where each gap falls.</p>
+    <p class="inc-summary"><strong>An application does not need the person who set it up.</strong> It signs in with a secret of its own. Microsoft makes the point about OAuth misuse in general: attackers can go on using an application after the account they started from is closed to them. Resetting the user's password would therefore have left those secrets working. Deleting only the unfamiliar new application would have left the added credentials on the trusted ones. That second point is this page's reading, because Microsoft does not describe a clean-up that failed.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>10,000 to 1.5 million US dollars</strong> in compute fees across targeted organizations, by Microsoft's account</div>
+      <div class="inc-stat"><strong>Two rounds</strong> of virtual machines, the first through an existing application and the second through a new one</div>
+      <div class="inc-stat"><strong>One source:</strong> a Microsoft post of December 12, 2023. The victims are not named or counted</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> Storm-1283, the kind of temporary name Microsoft gives to new or developing activity. No person, known group or country is given</div>
+    </div>
+    <a class="pm-link" href="https://www.microsoft.com/en-us/security/blog/2023/12/12/threat-actors-misuse-oauth-applications-to-automate-financially-driven-attacks/" target="_blank" rel="noopener">📄 Microsoft Threat Intelligence: threat actors misuse OAuth applications ↗</a>
+    <a class="pm-link" href="https://learn.microsoft.com/en-us/security/zero-trust/security-operations-playbook-compromised-malicious-app" target="_blank" rel="noopener">📄 Microsoft: playbook for compromised and malicious applications ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Compromised Account, Signed In Through a VPN</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Storm-1283 signed in through a VPN with a compromised user account that had an ownership role on an Azure subscription</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Microsoft's account opens with the user account already in the actor's hands. Storm-1283 used it to sign in through a virtual private network (<a class="glossary-link" href="../glossary.html#term-vpn">VPN</a>), and the diagram in the post shows the same thing.</p>
+        <p class="step-desc">The account was worth having because of its rights in Azure. Microsoft calls them "an ownership role on an Azure subscription". A subscription is the container that holds an organization's Azure resources and receives the bill for them. This page takes the phrase to mean the built-in Owner role, or another role that can also hand out access. Step 03 depends on that ability. In <a href="storm-0501-cloud-ransomware.html">Storm-0501</a>, reported in 2025, a different actor had to work its way from on-premises servers up to Owner, and then destroyed data. Here the rights came with the first account, and the aim was to keep mining for as long as possible.</p>
+        <p class="step-desc">How the account was compromised has not been published. The introduction to the post says that the actors it covers used phishing or password spraying against accounts without strong authentication. Its advice section mentions <a class="glossary-link" href="../glossary.html#term-credential-stuffing">credential stuffing</a>, phishing and proxy-based phishing, and says that most of the compromised accounts had no MFA. Both passages speak for all three actors in the post, and neither says which cases it means. This page does not claim that the account was phished, or that it had no MFA.</p>
+        <p class="step-desc">The post does not say whose VPN it was either. It advises watching important accounts for sign-ins from free VPN services. That would fit an actor hiding its own address, but Microsoft does not draw the link, so this step has no technique for remote access or for a proxy.</p>
+        <div class="step-code">
+          <span class="hl">Account:</span> a user account with an ownership role on a subscription<br>
+          <span class="hl">Signed in from:</span> a VPN. Whose it was is not stated<br>
+          <span class="hl">How it was compromised:</span> not published<br>
+          <span class="hl">MFA on this account:</span> not published<br>
+          <span class="hl">When:</span> not published. The report is dated December 12, 2023<br>
+          <span class="hl">Stop:</span> <a class="glossary-link" href="../glossary.html#term-phishing-resistant">phishing-resistant</a> MFA on every account that can assign Azure roles<br>
+          <span class="hl">Detect:</span> sign-ins to those accounts from VPN services your staff do not use
+        </div>
+        <div class="step-tags"><span class="stag">Compromised Account</span><span class="stag">Subscription Ownership</span><span class="stag">Way In Not Published</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🪪 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: A New Application Named Like the Organization</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The actor created an OAuth application in Entra ID with a name close to the tenant's own domain, and added a set of secrets to it</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1136/003/" target="_blank" rel="noopener">T1136.003 - Cloud Account</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/010/" target="_blank" rel="noopener">T1036.010 - Masquerade Account Name</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">T1098.001 - Additional Cloud Credentials</a>
+        </div>
+        <p class="step-desc">Entra ID keeps identities for programs as well as for people. When someone registers an application, Entra ID also creates a <a class="glossary-link" href="../glossary.html#term-service-principal">service principal</a>, which is the application's identity inside that organization's <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a>. A <a class="glossary-link" href="../glossary.html#term-client-secret">client secret</a> is the application's password. Anyone who holds the application's ID and a valid secret can sign in as the application, and Microsoft's documentation lists MFA among the things such an identity cannot do.</p>
+        <p class="step-desc">Microsoft says this application was single-tenant, meaning that it belonged to that one organization, and that its name was similar to the tenant's domain name. The post prints no example. A name like that could pass for one of the organization's own in a list of applications, which is this page's reading of why it was chosen. Microsoft describes no consent screen and no second user being tricked, so this was not <a class="glossary-link" href="../glossary.html#term-consent-phishing">consent phishing</a>.</p>
+        <p class="step-desc">The account may not have needed special rights for this step. By default, according to Microsoft's current documentation, any user can register an application and manage the ones they create. The post does not say whether these organizations had kept that default, or whether the account also held an administrator role in Entra ID.</p>
+        <div class="step-code">
+          <span class="hl">Created:</span> one new single-tenant application, as the post describes it<br>
+          <span class="hl">Name:</span> similar to the tenant's domain name. No example published<br>
+          <span class="hl">Secrets:</span> a set of secrets, as the post puts it. The number and lifetime are not published<br>
+          <span class="hl">Tool used:</span> not published<br>
+          <span class="hl">Why it worked:</span> the account was allowed to register an application and create secrets for it<br>
+          <span class="hl">Stop:</span> let only administrators or named staff register applications<br>
+          <span class="hl">Detect:</span> a new application whose name resembles your own domain, created by someone who does not normally create them
+        </div>
+        <div class="step-tags"><span class="stag">App Registration</span><span class="stag">Single-Tenant</span><span class="stag">Look-Alike Name</span><span class="stag">T1136.003</span><span class="stag">T1036.010</span><span class="stag">T1098.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆️ <a class="glossary-link" href="../glossary.html#term-privilege-escalation">Privilege Escalation</a>: Contributor for the New Application</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The actor used the compromised account to give the new application the Contributor role on one of the active subscriptions</div>
+          <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">T1098.003 - Additional Cloud Roles</a>
+        </div>
+        <p class="step-desc">An application registered in Entra ID can do nothing to Azure resources until somebody gives it a role there. Microsoft says the account's ownership role is what let the actor do that. The role was Contributor, one of the built-in roles in Azure <a class="glossary-link" href="../glossary.html#term-rbac">role-based access control</a>. It can manage every kind of resource, virtual machines included, but it cannot assign roles to anyone else.</p>
+        <p class="step-desc">Contributor is a smaller role than the one the account already had. What the actor gained, by this page's reading, was a second identity that could create machines without the user.</p>
+        <p class="step-desc">This kind of access is easy to overlook. An Azure role is separate from the permissions an application asks for to read mail or files through Microsoft Graph, so a review of those permissions alone would miss it. Microsoft's current guidance for a related alert tells investigators to check both the application's Graph scopes and the role granted to it in the subscription.</p>
+        <p class="step-desc">This page follows the order of Microsoft's text. The diagram differs a little: it draws the new application and the existing ones as two routes side by side, and puts the secrets after the role. It also speaks of raising the privileges of applications, in the plural, while the text names a role only for the new one. Whether the existing ones were given more rights is not clear.</p>
+        <div class="step-code">
+          <span class="hl">Role:</span> Contributor<br>
+          <span class="hl">Scope:</span> one active subscription<br>
+          <span class="hl">Granted by:</span> the compromised user account<br>
+          <span class="hl">Why it worked:</span> one account was able to hand out roles on its own authority<br>
+          <span class="hl">Stop:</span> few owners, and conditions on which roles they may assign and to whom<br>
+          <span class="hl">Detect:</span> "Create role assignment" in the Azure Activity Log, where the role went to an application
+        </div>
+        <div class="step-tags"><span class="stag">Contributor</span><span class="stag">Azure RBAC</span><span class="stag">Role Assignment</span><span class="stag">T1098.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔑 Persistence: Extra Credentials on Trusted Applications</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The actor added its own credentials to line-of-business applications that the organization already had</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">T1098.001 - Additional Cloud Credentials</a>
+        </div>
+        <p class="step-desc">A line-of-business application is one an organization runs for its own work. Microsoft says the actor took existing ones that the compromised account could reach and gave them a further set of credentials. An application in Entra ID can hold several credentials at once. The original ones can go on working, so adding another need not interrupt whatever the application does.</p>
+        <p class="step-desc">This change is harder to spot than the new application in step 02. No unfamiliar name appears in the list. What changes is one property of an application that people already know. At least one of these applications was able to deploy virtual machines, because step 05 used it. Microsoft does not say whether it already had that right.</p>
+        <p class="step-desc">The post does not say how many applications were changed, what they were for, or whether the user was listed as their owner. An older application with useful rights also mattered in <a href="midnight-blizzard-microsoft.html">Midnight Blizzard / Microsoft</a>, disclosed a month later. That actor got in through a test account, and it was after Microsoft's own executive email.</p>
+        <div class="step-code">
+          <span class="hl">Target:</span> existing line-of-business applications the account could reach<br>
+          <span class="hl">Change:</span> one more set of credentials, beside those already there<br>
+          <span class="hl">How many, and which:</span> not published<br>
+          <span class="hl">Why it worked:</span> one user's access was enough to create a new way to sign in as an application<br>
+          <span class="hl">Stop:</span> block new passwords on applications by policy, and keep the list of application owners short<br>
+          <span class="hl">Detect:</span> an "Update Application" entry for certificates and secrets in the Entra audit log, outside a planned change
+        </div>
+        <div class="step-tags"><span class="stag">Line-of-Business Apps</span><span class="stag">Added Credentials</span><span class="stag">Trusted Identity</span><span class="stag">T1098.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">⛏️ Impact: A Small Set of Mining Machines</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Through one of the existing applications, the actor deployed a small set of virtual machines and started mining</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 - Compute Hijacking</a>
+        </div>
+        <p class="step-desc">The first machines did not come from the new application. Microsoft says the actor used one of the existing applications to deploy a small set of machines in the compromised subscriptions, and then began mining. Using somebody else's computers this way is called <a class="glossary-link" href="../glossary.html#term-cryptojacking">cryptojacking</a>. The miner keeps the coins, and the subscription is charged for the machines.</p>
+        <p class="step-desc">Microsoft does not say why the actor began small, or why it began with an existing application. A few machines made by an application that people know are less likely to be questioned, which is this page's reading.</p>
+        <p class="step-desc">Almost nothing technical about the mining has been published. The post gives no number of machines, no sizes or regions, and no mining software, coin or pool. Microsoft had described larger patterns in a post on cryptojacking in July 2023, such as raised quotas and graphics hardware. That post does not name Storm-1283, so none of it is used here.</p>
+        <div class="step-code">
+          <span class="hl">Deployed by:</span> one of the existing applications from step 04<br>
+          <span class="hl">Size:</span> a small set. No count published<br>
+          <span class="hl">Where:</span> in the compromised subscriptions. Regions not published<br>
+          <span class="hl">Mining software, coin and pool:</span> not published<br>
+          <span class="hl">Stop:</span> limits on VM sizes and regions, set above the subscription<br>
+          <span class="hl">Detect:</span> <code>Microsoft.Compute/virtualMachines/write</code> performed by an application that does not normally create machines
+        </div>
+        <div class="step-tags"><span class="stag">Cryptojacking</span><span class="stag">Azure Virtual Machines</span><span class="stag">Existing App</span><span class="stag">T1496.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💸 Impact: More Machines Later, and the Bill</div>
+    <div class="kc-step step-r">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The actor returned later and deployed more virtual machines through the new application, and the machine names were built from the tenant and the region</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 - Compute Hijacking</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">T1036.005 - Match Legitimate Resource Name or Location</a>
+        </div>
+        <p class="step-desc">Microsoft says the actor came back and used the new application to deploy more machines. How much later is not stated. By then the new application had what it needed: a secret from step 02 and the Contributor role from step 03.</p>
+        <p class="step-desc">The machines were named <code>[DOMAINNAME]_[ZONENAME]_[1-9]</code>, which Microsoft explains as the tenant name followed by the region name. It assesses that the names were meant to look unremarkable, because the actor wanted the setup to last as long as possible. It does not say whether both rounds used the pattern.</p>
+        <p class="step-desc">For hunting, the post suggests looking for the domain name or for region words such as Japan, France and Brazil in the names of machines. Those words are search terms. They are not a list of the regions the actor used, which has not been published. The post also warns that the naming may change.</p>
+        <p class="step-desc">Microsoft gives the result as compute fees of 10,000 to 1.5 million US dollars across targeted organizations. Two related chains report no bill at all. In <a href="scarleteel.html">SCARLETEEL</a> a miner ran inside a container the attacker had broken into, in AWS, and the only cost figure on that page is an estimate from a separate, later report. In <a href="llmjacking.html">LLMjacking</a> the stolen cloud credentials were tried against AI models, and the large cost figure on that page is a calculated worst case.</p>
+        <p class="step-desc">Microsoft says its analysts detected the activity, and that the applications used in the attack were blocked with the help of the Entra team. It told the affected organizations and recommended further actions. It does not say how long the machines had been running, what the further actions were, or whether any fees were waived.</p>
+        <div class="step-code">
+          <span class="hl">Deployed by:</span> the new application, with Contributor<br>
+          <span class="hl">Time between the two rounds:</span> not published<br>
+          <span class="hl">VM names:</span> <code>[DOMAINNAME]_[ZONENAME]_[1-9]</code><br>
+          <span class="hl">Compute fees:</span> 10,000 to 1.5 million US dollars across targeted organizations, depending on activity and duration<br>
+          <span class="hl">Found by:</span> Microsoft Threat Intelligence, by its own account<br>
+          <span class="hl">Response:</span> applications blocked, affected organizations informed<br>
+          <span class="hl">Stop:</span> low unused quota, so that there is less to take<br>
+          <span class="hl">Detect:</span> a new application creating machines, an unusual quota increase, and a cost alert as the backstop
+        </div>
+        <div class="step-tags"><span class="stag">Second Round</span><span class="stag">New App</span><span class="stag">VM Naming Pattern</span><span class="stag">Compute Fees</span><span class="stag">T1496.001</span><span class="stag">T1036.005</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Protect the accounts that can hand out Azure roles first.</strong> This is the control for step 01. If the account was opened with a stolen password alone, phishing-resistant MFA would have kept the actor out. Microsoft's post recommends MFA for all users, especially administrators and accounts with VM Contributor rights, and <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a>'s baseline for Entra ID calls for phishing-resistant MFA for everyone. Microsoft now also requires MFA for people who make changes in the Azure portal, a rule that started rolling out in October 2024, after this report. Changes made through the command line followed from October 2025. Two limits apply. Microsoft has not said whether this account had MFA. And MFA does not apply to an application, so it would do nothing about steps 05 and 06 once the secrets existed.</div>
+        <div class="def-item"><strong>Take application registration away from ordinary users.</strong> In Entra ID, set "Users can register applications" to No and give the Application Developer role to the people who need it. CISA's baseline says the same, and limits registration to administrators. This would have blocked step 02 only if the account held no role that still allows it, such as Application Developer or an administrator role. Which roles it held is not known. It does not cover step 04, because people can still manage the applications they own.</div>
+        <div class="def-item"><strong>Treat a new credential on an existing application as an alert.</strong> Step 04 leaves a record in the Entra audit log, and it came before the first machines. Microsoft's operations guide rates a credential added to an existing application as high risk, and a CISA alert from 2021, written about a different actor, tells defenders to look for the same change. Entra ID can now also block new passwords on applications through an app management policy, which CISA recommends. Certificates can still be added unless you restrict those too.</div>
+        <div class="def-item"><strong>Keep few owners, and limit what each may assign.</strong> Step 03 worked because one account could give a role to an application it had just made. Microsoft advises at most three owners for a subscription, and says to add a condition to any role that can create role assignments. A condition can limit which roles may be assigned and who may receive them. An owner without such a condition can still grant anything. Every role assignment is written to the Azure Activity Log, which shows the past 90 days.</div>
+        <div class="def-item"><strong>Alert when an application creates a virtual machine.</strong> Microsoft names the operation to watch, <code>Microsoft.Compute/virtualMachines/write</code>, and it covers steps 05 and 06. An alert on it does not prevent the first machine, but it can limit the bill. Deployment pipelines do the same thing every day, so keep a list of the applications that are supposed to create machines and alert on the rest. App governance, a part of Microsoft Defender for Cloud Apps, has an alert for a new single-tenant application that creates machines in bulk. That describes step 06 better than step 05, where an older application made only a few. <a href="../howto/kusto-kql.html">Kusto Query Language (KQL)</a> is what you would write your own rule in.</div>
+        <div class="def-item"><strong>Limit how much one subscription can spend before anyone looks.</strong> Both of Microsoft's 2023 posts say to limit unused quota and watch for increases. Quota slows mining and does not prevent it, because a Contributor can ask for more and Microsoft usually answers within minutes. <a href="../howto/azure-policy.html">Azure Policy</a> has built-in rules for allowed locations and allowed VM sizes. Assign them to a management group above the subscription. Microsoft's documentation says that a subscription owner cannot alter a policy set there. Set cost alerts as well, but know what they do: a budget sends a warning when it is exceeded, and stops nothing.</div>
+        <div class="def-item"><strong>Restrict where your applications may sign in from.</strong> <a class="glossary-link" href="../glossary.html#term-conditional-access">Conditional Access</a> can block a service principal by location or by risk, which could have refused a stolen or added secret used from elsewhere. It covers single-tenant applications registered in your own tenant, and needs a Workload Identities Premium license. It does not cover multitenant applications or managed identities. A policy that lists applications by name would also miss one created yesterday.</div>
+        <div class="def-item"><strong>Clean up every identity the account touched.</strong> Secure the user, then list every application it created or changed. Microsoft's playbook says to weigh the business effect and disable sign-in for a suspect application first, which gives you time to decide. For one you keep, it says to add a new certificate and then remove every old credential at once, on the application and on its service principals. Microsoft repeated the advice to revoke or rotate exposed credentials at once in a 2026 post about another actor. Our own additions for a mining case are to remove the role assignments the account made and to look for machines in every region and subscription. Do not rely on the secret alone: an access token normally lasts 60 to 90 minutes from the moment it is issued, so one issued just before the clean-up can outlive the secret.</div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 The Other Two Actors in Microsoft's Report, Kept Separate</h3>
+      <p class="step-desc">The same post describes two more actors that misused OAuth applications. Microsoft reports nothing in this box for Storm-1283, and the largest numbers in the post belong here. At least one news headline gave the email count to Storm-1283 by mistake.</p>
+      <p class="step-desc">One actor, which Microsoft does not name, took over accounts with a phishing kit that steals sessions. In some cases it opened email attachments that contained words such as "payment" and "invoice". It also created around 17,000 multitenant applications that sent more than 927,000 phishing emails. Microsoft dates that activity from July to November 2023. It gives no dates for Storm-1283.</p>
+      <p class="step-desc">The other, Storm-1286, tried passwords across many accounts and used new applications to send spam. Most of the accounts it got into had no MFA. What the three have in common is the method: a compromised user account, and then an application that goes on working without it.</p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2023/12/12/threat-actors-misuse-oauth-applications-to-automate-financially-driven-attacks/" target="_blank" rel="noopener">Microsoft Threat Intelligence: Threat actors misuse OAuth applications to automate financially driven attacks (December 12, 2023; the only first-hand source, text and Figure 1)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2023/07/25/cryptojacking-understanding-and-defending-against-cloud-compute-resource-abuse/" target="_blank" rel="noopener">Microsoft: Cryptojacking: Understanding and defending against cloud compute resource abuse (July 25, 2023; other cases, used for defense only)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/microsoft-oauth-apps-used-to-automate-bec-and-cryptomining-attacks/" target="_blank" rel="noopener">Press: BleepingComputer: Microsoft: OAuth apps used to automate BEC and cryptomining attacks (December 12, 2023; repeats the Microsoft post)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/security/zero-trust/security-operations-playbook-compromised-malicious-app" target="_blank" rel="noopener">Microsoft: Compromised and malicious applications investigation (current)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa21-008a" target="_blank" rel="noopener">CISA: Detecting Post-Compromise Threat Activity in Microsoft Cloud Environments, AA21-008A (2021; about a different actor)</a>
+        <a class="src-link" href="https://github.com/cisagov/ScubaGear/blob/main/PowerShell/ScubaGear/baselines/aad.md" target="_blank" rel="noopener">CISA: ScubaGear secure configuration baseline for Microsoft Entra ID (current)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2026/09/25/storm-3168-agentic-driven-cloud-attacks-using-compromised-service-principals/" target="_blank" rel="noopener">Microsoft: Storm-3168: Agentic-driven cloud attacks using compromised service principals (September 25, 2026; about a different actor, used for response advice)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/defender-xdr/microsoft-threat-actor-naming" target="_blank" rel="noopener">Microsoft: How Microsoft names threat actors (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-service-principal-portal" target="_blank" rel="noopener">Microsoft: Register an app and create a service principal (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/delegate-app-roles" target="_blank" rel="noopener">Microsoft: Delegate app registration permissions (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/fundamentals/users-default-permissions" target="_blank" rel="noopener">Microsoft: Default user permissions in Entra ID (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-app-management-policies" target="_blank" rel="noopener">Microsoft: Configure restrictions on how applications can be configured (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/architecture/security-operations-applications" target="_blank" rel="noopener">Microsoft: Entra security operations guide for applications (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/conditional-access/workload-identity" target="_blank" rel="noopener">Microsoft: Conditional Access for workload identities (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/authentication/concept-mandatory-multifactor-authentication" target="_blank" rel="noopener">Microsoft: Mandatory multifactor authentication for Azure and admin portals (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens" target="_blank" rel="noopener">Microsoft: Access tokens, on how long they last (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/privileged" target="_blank" rel="noopener">Microsoft: Azure built-in roles, on Owner and Contributor (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/role-based-access-control/best-practices" target="_blank" rel="noopener">Microsoft: Best practices for Azure RBAC (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-overview" target="_blank" rel="noopener">Microsoft: Delegate Azure access management to others (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/role-based-access-control/change-history-report" target="_blank" rel="noopener">Microsoft: View activity logs for Azure RBAC changes (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/defender-cloud-apps/app-governance-anomaly-detection-alerts" target="_blank" rel="noopener">Microsoft: App governance threat detection alerts (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/quotas/per-vm-quota-requests" target="_blank" rel="noopener">Microsoft: Increase VM-family vCPU quotas (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/governance/policy/samples/built-in-policies" target="_blank" rel="noopener">Microsoft: Azure Policy built-in definitions (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/governance/management-groups/overview" target="_blank" rel="noopener">Microsoft: Management groups, on policies a subscription owner cannot alter (current)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets" target="_blank" rel="noopener">Microsoft: Create and manage budgets (current)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1136/003/" target="_blank" rel="noopener">MITRE T1136.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1036/010/" target="_blank" rel="noopener">MITRE T1036.010</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/001/" target="_blank" rel="noopener">MITRE T1098.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">MITRE T1098.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">MITRE T1496.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">MITRE T1036.005</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../azure-security.html">Azure security</a>
+    <a class="src-link" href="../iam.html">IAM &amp; cloud identity</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../cloud-logging.html">Cloud logging</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
