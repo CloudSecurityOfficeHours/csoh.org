@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A support contractor's stolen password opened PowerSchool's support portal, which had no MFA, and led into school districts' student databases in 2024.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="PowerSchool 2024, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, PowerSchool, PowerSource, student information system, K-12, schools, student data, contractor account, stolen credentials, multi-factor authentication, customer support portal, remote support access, third-party risk, data extortion, ransom payment, log retention, data retention">
+    <title>PowerSchool 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/powerschool.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/powerschool.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/powerschool.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="PowerSchool 2024 Breach Kill Chain">
+    <meta property="og:description" content="In 2024 a support contractor's stolen username and password opened PowerSource, PowerSchool's customer support portal, which had no multi-factor authentication. A maintenance tool there led into the student information systems of customers whose remote support setting was on. Student and teacher tables were exported between December 19 and 23, 2024. PowerSchool received a demand for 30 Bitcoin on December 28 and paid an amount it has not published. School districts were extorted with the same data in May 2025, by a sender who has not been named publicly. The attacker claimed 62.4 million students and 9.5 million teachers. PowerSchool reported about 48.5 million people to the state of Texas.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="PowerSchool 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="PowerSchool">
+    <meta property="article:tag" content="PowerSource">
+    <meta property="article:tag" content="student information system">
+    <meta property="article:tag" content="K-12">
+    <meta property="article:tag" content="multi-factor authentication">
+    <meta property="article:tag" content="contractor account">
+    <meta property="article:tag" content="vendor remote access">
+    <meta property="article:tag" content="data extortion">
+    <meta property="article:tag" content="log retention">
+    <meta property="article:tag" content="data retention">
+    <meta property="og:url" content="https://csoh.org/breaches/powerschool.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/powerschool.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="PowerSchool 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="In 2024 a support contractor's stolen username and password opened PowerSource, PowerSchool's customer support portal, which had no multi-factor authentication. A maintenance tool there led into the student information systems of customers whose remote support setting was on. Student and teacher tables were exported between December 19 and 23, 2024. PowerSchool received a demand for 30 Bitcoin on December 28 and paid an amount it has not published. School districts were extorted with the same data in May 2025, by a sender who has not been named publicly. The attacker claimed 62.4 million students and 9.5 million teachers. PowerSchool reported about 48.5 million people to the state of Texas.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/powerschool.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "PowerSchool - Support Contractor's Login Stolen → Support Portal With No Second Factor → Maintenance Tool Opens Customers' Systems → Student and Teacher Tables Exported → Ransom Paid → School Districts Extorted Anyway",
+  "description": "A support contractor's stolen password opened PowerSchool's support portal, which had no MFA, and led into school districts' student databases in 2024.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/powerschool.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Theft of student and teacher data from PowerSchool customers, 2024",
+    "description": "A support contractor's stolen login was used on PowerSource, PowerSchool's customer support portal, which did not support multi-factor authentication. US charges say one customer's student and teacher data was taken with it on or about September 4, 2024. Between December 19 and 23, 2024 a maintenance tool in the portal was used to open customers' student information systems and export their Students and Teachers tables. PowerSchool received a demand for 30 Bitcoin, about $2.85 million, on December 28, 2024, paid an amount it has not published, and told customers on January 7, 2025. In May 2025 school districts in the US and Canada were extorted with the same data. A US college student pleaded guilty in June 2025 and was sentenced in October 2025. PowerSchool reported about 48.5 million people affected in a filing with the state of Texas. How the login was stolen, how many customers were affected, and who sent the May 2025 demands are not public."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "PowerSchool"
+    },
+    {
+      "@type": "Organization",
+      "name": "CrowdStrike"
+    },
+    {
+      "@type": "Organization",
+      "name": "Office of the Information and Privacy Commissioner of Alberta"
+    },
+    {
+      "@type": "Organization",
+      "name": "Information and Privacy Commissioner of Ontario"
+    },
+    {
+      "@type": "Organization",
+      "name": "Office of the Privacy Commissioner of Canada"
+    },
+    {
+      "@type": "Organization",
+      "name": "US Department of Justice"
+    },
+    {
+      "@type": "Organization",
+      "name": "North Carolina Department of Public Instruction"
+    },
+    {
+      "@type": "Organization",
+      "name": "Toronto District School Board"
+    },
+    {
+      "@type": "Thing",
+      "name": "Student information system"
+    },
+    {
+      "@type": "Thing",
+      "name": "Multi-factor authentication"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "PowerSchool 2024",
+      "item": "https://csoh.org/breaches/powerschool.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">PowerSchool 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>PowerSchool 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="powerschool">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue"><a class="glossary-link" href="../glossary.html#term-saas">SaaS</a> / Education</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/powerschool.html">Beginner</a>
+        <a class="reading-level-opt" href="powerschool.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">PowerSchool - Support Contractor's Login Stolen &rarr; Support Portal With No Second Factor &rarr; Maintenance Tool Opens Customers' Systems &rarr; Student and Teacher Tables Exported &rarr; Ransom Paid &rarr; School Districts Extorted Anyway</h2>
+    <p class="inc-summary">PowerSchool makes a student information system (SIS), the database where a school district keeps names, addresses, grades and health notes. Its support staff reached customers' systems through a web portal called PowerSource. In 2024 someone signed in to that portal with a support contractor's stolen username and password, and it asked for nothing more. A maintenance tool in the portal then opened the SIS of customers whose remote support setting was on. Between December 19 and 23, 2024 the Students and Teachers tables of many customers were exported. A ransom demand came on December 28. PowerSchool paid, and told customers on January 7, 2025. In May 2025 school districts received new demands based on the same data.</p>
+    <p class="inc-summary"><strong>One vendor login reached many customers at once.</strong> The districts had made no mistake with their own passwords. What mattered was a setting in each system that let the vendor in, and that several districts say they did not know was on.</p>
+    <p class="inc-summary"><strong>The same login had been used months earlier.</strong> US court papers say it was used on September 4, 2024 to take one customer's data, and the person charged pleaded guilty. CrowdStrike, which investigated for PowerSchool, saw it used by an "unknown actor" from August 16 to September 17. It was not noticed at the time, according to the Ontario regulator's report as The Register describes it.</p>
+    <p class="inc-summary"><strong>Some basic facts have not been published.</strong> They include how the login was stolen, how many customers were affected, and how much PowerSchool paid. CrowdStrike's report and the Ontario regulator's report could not be opened for this page. What they found is given here as others quote or summarize it: SecurityWeek, CyberScoop, the Alberta regulator, The Register and a law firm.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>One stolen login</strong>, a support contractor's, on a portal with no second factor</div>
+      <div class="inc-stat"><strong>48.5 million people</strong>, in a report PowerSchool filed with Texas in May 2025. The attacker claimed 62.4 million students and 9.5 million teachers</div>
+      <div class="inc-stat"><strong>30 Bitcoin</strong>, about $2.85 million, demanded. PowerSchool paid and has not said how much</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> a US college student pleaded guilty in June 2025. Who sent the May 2025 demands is not public</div>
+    </div>
+    <a class="pm-link" href="https://oipc.ab.ca/wp-content/uploads/2025/11/FINAL-Investigation-Report-Regarding-PowerSchool-Breach-FOIP2025-IR-02_for-distribution.pdf" target="_blank" rel="noopener">📄 Alberta privacy regulator: investigation report (November 17, 2025) ↗</a>
+    <a class="pm-link" href="https://www.justice.gov/usao-ma/media/1400921/dl" target="_blank" rel="noopener">📄 US Attorney, Massachusetts: the federal charges (May 20, 2025) ↗</a>
+    <a class="pm-link" href="https://www.priv.gc.ca/en/opc-news/news-and-announcements/2025/let_powerschool_20250715/" target="_blank" rel="noopener">📄 PowerSchool: letter of commitment to Canada's Privacy Commissioner (July 2025) ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credentials">Credentials</a>: How the Login Was Stolen Is Not Public</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A support contractor's username and password reached the attacker, and PowerSchool has not said how</div>
+        </div>
+        <p class="step-desc">The login belonged to a contractor who worked for PowerSchool. The US charges say so, and so does PowerSchool's letter to Canada's Privacy Commissioner. PowerSchool told the Alberta regulator that the account had a Support Engineer role, which let it do maintenance on customers' systems.</p>
+        <p class="step-desc">The Alberta regulator asked how the login had been stolen. Its report says PowerSchool gave no evidence of any steps it took to find out, and concludes that it took none. North Carolina's education department wrote in January 2025 that the login was "compromised via malware". It gave no source for that, and no second source was found for this page.</p>
+        <p class="step-desc">The password was 10 characters long. PowerSchool called it complex. The regulator did not accept that. Its report cites a US government standard of at least 15 characters where a password is the only check. That version of the standard came out in 2025. The one in force at the time of the breach asked for at least eight. PowerSchool's own policy asked for eight.</p>
+        <p class="step-desc">Because the method is not public, this step carries no ATT&amp;CK technique.</p>
+        <div class="step-code">
+          <span class="hl">Credential:</span> one support contractor's username and password<br>
+          <span class="hl">Role:</span> Support Engineer, with maintenance access to customers' systems<br>
+          <span class="hl">How it was stolen:</span> not published by PowerSchool. One customer wrote "malware", with no source<br>
+          <span class="hl">Stop:</span> check staff and contractor passwords against lists of stolen ones, as the Alberta regulator recommends, and do not let a password be the only check (step 02)<br>
+          <span class="hl">Detect:</span> a contractor's login turning up in a list of stolen passwords
+        </div>
+        <div class="step-tags"><span class="stag">Contractor Account</span><span class="stag">Stolen Password</span><span class="stag">Method Not Public</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Support Portal That Asked Only for a Password</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The stolen login opened PowerSource, a support portal on the open internet that had no multi-factor authentication</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1133/" target="_blank" rel="noopener">T1133 - External Remote Services</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Customers used PowerSource to ask for help. PowerSchool's support staff used it to connect to customers' systems. It was a web application that anyone on the internet could reach, and PowerSchool says it ran on AWS. PowerSchool told TechCrunch that the portal did not support <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> (MFA) at the time. The username and password from step 01 were enough.</p>
+        <p class="step-desc">PowerSchool told NBC News that most of its other systems did require a second factor. This one was an exception, and two outside checks did not look at it. The Alberta regulator found that PowerSource was outside the scope of the company's <a class="glossary-link" href="../glossary.html#term-soc-2">SOC 2</a> audit for the year to June 2024, and outside a <a class="glossary-link" href="../glossary.html#term-penetration-testing">penetration test</a> that ended the same month. PowerSchool told the regulator that a third check, an <a class="glossary-link" href="../glossary.html#term-iso">ISO</a> 27001 audit in March 2024, did include PowerSource.</p>
+        <div class="step-code">
+          <span class="hl">Portal:</span> PowerSource, PowerSchool's customer support site, on AWS by its own account<br>
+          <span class="hl">Reachable from:</span> anywhere on the internet<br>
+          <span class="hl">Second factor:</span> none. The portal did not support one<br>
+          <span class="hl">Why it worked:</span> a password was the only check on a portal that led to customers' databases<br>
+          <span class="hl">Stop:</span> MFA on every support portal, and no direct route to it from the internet<br>
+          <span class="hl">Detect:</span> a support login from a country or hosting company that the contractor has never used
+        </div>
+        <div class="step-tags"><span class="stag">PowerSource</span><span class="stag">No MFA</span><span class="stag">AWS</span><span class="stag">T1133</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🕰️ First Theft: September 2024, and No Alarm</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On September 4, 2024 the login was used to take one customer's student and teacher data, more than three months before the main theft</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Two sources cover this period. CrowdStrike's report, dated February 28, 2025, says an "unknown actor" used the same login on PowerSource between August 16 and September 17, 2024. CrowdStrike did not find enough evidence to tie that to whoever was active in December. It could not tell whether customers' data had been opened either, because the SIS logs "did not go back far enough".</p>
+        <p class="step-desc">The US charges, filed in May 2025, are more exact about one day. They say a named person used the contractor's login on or about September 4, 2024, and on or about the same day took student and teacher data belonging to one PowerSchool customer. That person pleaded guilty in June 2025. The plea covers September 4. Who used the login on the other days between August 16 and September 17 is not public, and neither is the name of the customer.</p>
+        <p class="step-desc">The Ontario regulator counted the failure to notice this among the causes of the breach. According to a law firm's summary of its report, the earlier activity was not detected in time "due in part to the limited log retention period". The charges say the data was taken and do not say how.</p>
+        <div class="step-code">
+          <span class="hl">August 16 to September 17, 2024:</span> the login is used on PowerSource by an "unknown actor", per CrowdStrike<br>
+          <span class="hl">September 4, 2024:</span> one customer's data is taken, per the charges and the guilty plea<br>
+          <span class="hl">Time until PowerSchool learned of the breach:</span> 115 days, from September 4 to December 28, by this page's count<br>
+          <span class="hl">Why it worked:</span> nobody saw the odd sign-ins, and the logs that would have shown more were gone by the time anyone looked<br>
+          <span class="hl">Stop:</span> shut off a support login as soon as its use cannot be matched to support work<br>
+          <span class="hl">Detect:</span> support sessions that match no open ticket, in logs kept long enough to look back on
+        </div>
+        <div class="step-tags"><span class="stag">Earlier Access</span><span class="stag">Log Retention</span><span class="stag">Covered by the Plea</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🖥️ Preparation: A Rented Server</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On December 19, 2024 a server was leased from a provider in Ukraine</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1583/003/" target="_blank" rel="noopener">T1583.003 - Acquire Infrastructure: Virtual Private Server</a>
+        </div>
+        <p class="step-desc">The charges say the person who was later convicted leased "a computer server from a cloud storage provider located in Ukraine" on or about December 19, 2024. CrowdStrike dates the first December activity inside PowerSchool to the same day. The charges do not describe the server further, so the virtual private server technique is the closest fit.</p>
+        <p class="step-desc">This left a trace that customers could see. BleepingComputer reported that customers' own logs showed the December sessions coming from an address that belonged to a web hosting company in Ukraine.</p>
+        <div class="step-code">
+          <span class="hl">Leased:</span> on or about December 19, 2024, per the charges<br>
+          <span class="hl">Used for:</span> receiving the data the next day, per the charges<br>
+          <span class="hl">Why it matters:</span> support work does not normally come from a rented server in a country where the support staff are not<br>
+          <span class="hl">Stop:</span> accept support connections only from the vendor's own network<br>
+          <span class="hl">Detect:</span> a maintenance session from a hosting company's address
+        </div>
+        <div class="step-tags"><span class="stag">Leased Server</span><span class="stag">December 19</span><span class="stag">T1583.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🧰 <a class="glossary-link" href="../glossary.html#term-lateral-movement">Lateral Movement</a>: From the Support Portal Into Customers' Systems</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The portal's maintenance tool opened the student information system of customers that had remote support switched on</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">T1199 - Trusted Relationship</a>
+        </div>
+        <p class="step-desc">PowerSource held a tool that let PowerSchool's engineers open a customer's SIS to fix problems. Customers' logs call its sessions "Maintenance Remote Support". The attacker used it as an engineer would. PowerSchool told the Alberta regulator that the user of the tool typed in the web address of a customer's system, and that these addresses were "generated using information available online". The regulator's report adds that each system asked for a sign-in, and that the same stolen login worked there too.</p>
+        <p class="step-desc">That step crossed from one cloud to another. PowerSchool told the regulator that PowerSource ran on AWS and that the systems it hosted for customers ran on Microsoft Azure, and offered this as proof that the two were kept apart. The regulator was not persuaded, because the attacker had moved from one to the other. Customers who ran the system themselves were reached as well. Four of the Alberta education bodies had it on their own servers.</p>
+        <p class="step-desc"><strong>The two sides disagree about the setting that let the tool in.</strong> PowerSchool says maintenance access was on by default only for the first 30 days after installation. After that it switched off, and only the customer could turn it back on. The Alberta regulator notes that the setting was on for every affected body it looked at. It calls PowerSchool's account "highly unlikely" and concludes that the setting was on by default. Some of those bodies said they had never heard of the feature until after the breach.</p>
+        <p class="step-desc">Other chains on this site also run through a vendor's support service. At <a href="okta-support-har.html">Okta</a> in 2023, one stolen login opened a support system whose files held customers' session tokens, and the tokens were then used against customers. At <a href="beyondtrust-us-treasury.html">BeyondTrust</a>, also in late 2024, a stolen API key was used to reset passwords in customers' copies of a remote support product. Here the support tool itself led into each customer's database, with a person's password.</p>
+        <div class="step-code">
+          <span class="hl">Tool:</span> the maintenance access tool in PowerSource, logged as "Maintenance Remote Support"<br>
+          <span class="hl">Reached:</span> SIS copies hosted by PowerSchool, and copies that customers ran themselves<br>
+          <span class="hl">Condition:</span> the customer's maintenance access setting had to be on<br>
+          <span class="hl">Not public:</span> how many customers were opened<br>
+          <span class="hl">Why it worked:</span> one support login was good for every customer whose setting was on, with no approval from the customer<br>
+          <span class="hl">Stop:</span> vendor access that the customer turns on for one ticket and that turns itself off<br>
+          <span class="hl">Detect:</span> one support account opening many customers in a few days. North Dakota's state IT office warned of sessions with the case number <code>10101010</code>
+        </div>
+        <div class="step-tags"><span class="stag">Maintenance Access</span><span class="stag">Always On</span><span class="stag">AWS to Azure</span><span class="stag">T1199</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 Collection and <a class="glossary-link" href="../glossary.html#term-exfiltration">Exfiltration</a>: Two Tables, Customer After Customer</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Between December 19 and 23 the Students and Teachers tables were exported from customers' systems and sent out</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">T1213.006 - Data from Information Repositories: Databases</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1119/" target="_blank" rel="noopener">T1119 - Automated Collection</a>
+        </div>
+        <p class="step-desc">The attacker used a feature that was already there. BleepingComputer reported, from PowerSchool's notice to customers, that an "export data manager" support tool wrote the two tables to CSV files, which were then stolen. CrowdStrike dates the thefts to December 19 to 23, 2024. The Register, citing the Ontario regulator's report, says the attacker automated the theft of the two tables.</p>
+        <p class="step-desc">The charges say the data was transferred to the leased server on or about December 20. How it was transferred is not published. CrowdStrike found no malware and no access to the systems underneath. PowerSchool told the Alberta regulator that there was no evidence of theft from other tables. PowerSchool's computers and servers already ran CrowdStrike's <a class="glossary-link" href="../glossary.html#term-edr">endpoint detection</a> software. In this page's reading there was little for it to catch: a valid login was using a built-in export.</p>
+        <p class="step-desc">What was in the tables depended on what each district had typed in. Names, contact details and dates of birth were common. Some records also had Social Security or social insurance numbers, medical alerts, grades or parents' details. In January 2025 PowerSchool said it expected that more than three quarters of the people involved did not have a Social Security number taken. Menlo Park City School District in California counted 150 fields taken for students and 97 for staff, and said it did not use all of them.</p>
+        <p class="step-desc">PowerSchool and the Alberta schools describe the data differently. PowerSchool says the two tables had no fields for health numbers, custody agreements or income. Education bodies told the regulator that such details were among the data. One of them counted 105,884 student records, out of 593,517, with something in the medical alert field.</p>
+        <p class="step-desc">Some of it should have been gone. One Alberta school division had left PowerSchool in 2021. In July 2022 it asked for its data to be purged and was told that its system had been shut down. On January 7, 2025 it could still sign in. PowerSchool told the regulator that it had not removed all the data of some former customers, and blamed "unintentional implementation gaps".</p>
+        <div class="step-code">
+          <span class="hl">Dates:</span> December 19 to 23, 2024, per CrowdStrike. Transfer on or about December 20, per the charges<br>
+          <span class="hl">Taken:</span> the Students and Teachers tables, as CSV files<br>
+          <span class="hl">Malware:</span> none found<br>
+          <span class="hl">Not public:</span> how the files were transferred, and how many customers were hit<br>
+          <span class="hl">Why it worked:</span> a support role could export whole tables, and nothing stopped it from doing so again at the next customer<br>
+          <span class="hl">Customers can check:</span> look in <code>ps-log-audit</code> for maintenance user <code>200A0</code>, then match the times with the mass-data export logs. The US charges say the contractor's ID ended in 00A0<br>
+          <span class="hl">Also look for:</span> sessions with the case number <code>audit</code>. North Dakota said these were PowerSchool collecting logs afterwards from customers that had been hit, so finding one means your system was most likely opened too<br>
+          <span class="hl">Stop:</span> support roles that can look and fix but not export, and no old records left to take<br>
+          <span class="hl">Detect:</span> a full export of a student or staff table during a support session
+        </div>
+        <div class="step-tags"><span class="stag">Export Data Manager</span><span class="stag">CSV</span><span class="stag">No Malware</span><span class="stag">T1213.006</span><span class="stag">T1119</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💰 Impact: A Ransom Demand, and a Payment</div>
+    <div class="kc-step step-r">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On December 28, 2024 PowerSchool received a demand for 30 Bitcoin, and it paid a ransom to keep the data from being published</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 - Financial Theft</a>
+        </div>
+        <p class="step-desc">The demand threatened to leak the data worldwide unless PowerSchool sent 30 Bitcoin, about $2.85 million at the time, according to the charges. The note is also how PowerSchool found out. It told the Alberta regulator that a ransom note arrived on December 28 and set off its response. NBC News, which obtained CrowdStrike's interim report, wrote that the company did not know of the theft until the hacker got in touch. CrowdStrike's last sign of the attacker is a login to the maintenance tool on the same day.</p>
+        <p class="step-desc">Nothing was encrypted, and PowerSchool said this was not a <a class="glossary-link" href="../glossary.html#term-ransomware">ransomware</a> attack. It was <a class="glossary-link" href="../glossary.html#term-data-extortion">data extortion</a>: pay, or the data gets out. PowerSchool brought in CyberSteward, a firm that negotiates with attackers. It told customers privately in January 2025 that it had paid and had received "reasonable assurances" that the data was deleted. It had been shown a video of the deletion. It confirmed the payment publicly in May 2025.</p>
+        <p class="step-desc"><strong>How much it paid is not public.</strong> The $2.85 million is what was asked for. Customers were told on January 7, 2025, ten days after the note. The Alberta regulator said this broke the 72-hour promise in contracts it had read. PowerSchool denies any breach of contract, and says it needed the time to confirm which customers' data had been taken.</p>
+        <div class="step-code">
+          <span class="hl">Demand received:</span> December 28, 2024<br>
+          <span class="hl">Asked for:</span> 30 Bitcoin, about $2.85 million at the time<br>
+          <span class="hl">Paid:</span> yes. The amount is not published<br>
+          <span class="hl">Proof of deletion:</span> a video<br>
+          <span class="hl">Encrypted:</span> nothing<br>
+          <span class="hl">Why it worked:</span> the data was already out, so a backup could not help<br>
+          <span class="hl">Detect:</span> this was the alarm. The alerts in steps 03, 05 and 06 would have come earlier
+        </div>
+        <div class="step-tags"><span class="stag">Data Extortion</span><span class="stag">Ransom Paid</span><span class="stag">Nothing Encrypted</span><span class="stag">T1657</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔁 Impact: The Same Data, a Second Demand</div>
+    <div class="kc-step step-g">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In May 2025 school districts were extorted one by one with data that PowerSchool had paid to have deleted</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 - Financial Theft</a>
+        </div>
+        <p class="step-desc">On May 7, 2025 PowerSchool said that "multiple school district customers" had been contacted by someone trying to extort them. It said samples of the data matched what was stolen in December, and that it did not believe this was a new break-in. The Toronto District School Board told parents it had learned "that the data was not destroyed". The Peel and Calgary school boards warned families too. North Carolina's education department said that it and 20 local school agencies had been emailed, and that the emails asked for Bitcoin.</p>
+        <p class="step-desc">North Carolina had passed on PowerSchool's assurance in January that the data was "contained and destroyed". In May its chief information officer said the data "is not destroyed, and it is out there".</p>
+        <p class="step-desc"><strong>Who sent these demands has not been published.</strong> North Carolina said PowerSchool had signs that it was the same person as in December but could not verify it. CyberScoop wrote that it might or might not be the same. The person who pleaded guilty in June 2025 was charged over the use of the contractor's login on September 4. The charges also say that this person moved data to the leased server in December. They do not say who sent the December demand, and they say nothing about the May demands.</p>
+        <p class="step-desc">PowerSchool said in the same statement that there had always been a risk "that the bad actors would not delete the data they stole". <a href="change-healthcare-alphv.html">Change Healthcare</a> ended the same way in 2024: a portal with no MFA, a ransom paid, and a second extortion attempt with the same data. There, ransomware had also stopped the company's systems.</p>
+        <div class="step-code">
+          <span class="hl">Confirmed by PowerSchool:</span> May 7, 2025, 130 days after the first demand, by this page's count<br>
+          <span class="hl">Contacted:</span> school boards in Canada and districts in North Carolina, among others<br>
+          <span class="hl">Sender:</span> not public<br>
+          <span class="hl">Why it worked:</span> at least one copy outlived the payment<br>
+          <span class="hl">Stop:</span> nothing a district does now can recall a copy. Holding fewer records beforehand makes the next copy smaller<br>
+          <span class="hl">Prepare:</span> plan for a second demand even when a vendor says the data is gone
+        </div>
+        <div class="step-tags"><span class="stag">Second Extortion</span><span class="stag">School Districts</span><span class="stag">Sender Not Public</span><span class="stag">T1657</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🧮 Note: How Many People Were Affected</h3>
+      <p>The largest totals lead back to the attacker. BleepingComputer reported on January 22, 2025 that the extortion demand claimed 62.4 million students, 9.5 million teachers and 6,505 school districts. The US charges speak of "more than 60 million students and 10 million teachers", but that is their account of what the demand threatened to leak. They do not give it as the government's own count. PowerSchool declined to confirm the attacker's figure when TechCrunch asked in March 2025. Its own number is lower. A report it filed with the Texas attorney general in May 2025, attached to the state's lawsuit, gives 48,469,371 as the "Total Number of Individuals Affected". The form does not say who is counted in that total.</p>
+      <p>Counts for single places come from better sources. The Alberta regulator says over 700,000 people there, and lists 33 schools and school authorities. The Ontario regulator counted about 3.86 million people, according to a law firm's summary. PowerSchool itself reported 790,362 Texans in January 2025 and 881,249 in May, as the state's lawsuit cites its filings. North Carolina found that every public school unit there that had ever used PowerSchool was hit, and that about 312,000 staff records and 910 student records included Social Security numbers.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>⚖️ Note: Who Was Convicted, and What the Plea Covers</h3>
+      <p>On May 20, 2025 federal prosecutors in Massachusetts charged a college student, then 19, who pleaded guilty in June. On October 14, 2025 the court set a sentence of four years in prison, three years of supervised release, a $25,000 fine and more than $14 million in restitution. Prosecutors put PowerSchool's losses above $14 million, including the ransom and identity protection for victims. This page does not name the person.</p>
+      <p>The charges call the company "Victim 2". The Ontario regulator, as summarized by a law firm, and several news organizations identify it as PowerSchool, and PowerSchool thanked prosecutors after the sentencing. The PowerSchool counts are for getting in without permission and for using the contractor's identity. The two extortion counts concern a different company, a telecommunications firm. The charges describe the December 28 demand without saying who sent it. The 74, quoting prosecutors' sentencing papers, reports that they hold the same person responsible for it.</p>
+      <p>One of the May 2025 emails to North Carolina claimed to come from the group ShinyHunters, and a US civil complaint blames that group for the December theft. Neither claim has been proven, and a researcher at the security firm Cyble told The 74 that the firm had found no evidence for it.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🏛️ Note: What the Regulators Found, and What PowerSchool Changed</h3>
+      <p>Privacy regulators in Alberta and Ontario published their findings in November 2025. Both blamed gaps at PowerSchool, and both also held the schools responsible for weak contracts, for not checking on the vendor, and for not limiting remote access to the times it was needed. North Carolina's education department had told its schools in January 2025 that, according to PowerSchool, nothing they could have done would have prevented the breach.</p>
+      <p>PowerSchool says it shut off the stolen login, reset the passwords of all employees and contractors, and put PowerSource behind a company <a class="glossary-link" href="../glossary.html#term-vpn">VPN</a> that needs <a class="glossary-link" href="../glossary.html#term-sso">single sign-on</a> and MFA. By its own account to the Alberta regulator it has since moved maintenance access to a platform on Azure that uses <a class="glossary-link" href="../glossary.html#term-entra-id">Microsoft Entra</a>. It removed the "always on" option, capped access at 30 days with the length set by the customer, added three levels of internal approval, and sends alerts from the access logs to its security team. On December 10, 2026 Canada's Privacy Commissioner said PowerSchool had met the commitments it made in July 2025.</p>
+      <p>Lawsuits continue. Texas sued PowerSchool in September 2025. Cases brought by people and school districts in the US have been combined in one federal court in California, and in March 2026 the judge let many of the claims go forward. By December 2026 no trial date or settlement had been reported. The defendants deny the claims.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Put MFA on every support tool that leads to customer data (step 02).</strong> The Alberta and Ontario regulators both list its absence among the causes. With a second factor, the stolen password would not have opened PowerSource by itself. It would not help against a session stolen after sign-in, as at <a href="circleci-session-theft.html">CircleCI</a>. List the portals that contractors use, and try each one with a password alone.</div>
+        <div class="def-item"><strong>If you are the customer, turn vendor access on for a ticket and off again afterwards (step 05).</strong> The two regulators recommend this jointly. By PowerSchool's account the tool could open only systems where the setting was on, so a district that had it off on December 19 would have been out of reach by this route. Ask each software vendor in writing whether its staff can get into your system without asking, where the switch is, and what it is set to today.</div>
+        <div class="def-item"><strong>If you are the vendor, do not let one support login open every customer (step 05).</strong> Grant access to one customer at a time, for a short period, with a second person's approval. This is <a class="glossary-link" href="../glossary.html#term-jit">just-in-time access</a>. PowerSchool has since added approvals and time limits. They would not have protected the contractor's password, but it would have opened far less.</div>
+        <div class="def-item"><strong>Alert on a support account that visits many customers or exports whole tables (steps 05 and 06).</strong> The export ran over several days in December with no alarm that any source mentions. Two simple rules, suggested by this page and not by any source, fit this attack: a support account opening more customers in a day than a person could help, and a full export of a student or staff table during a support session. Customers can write the second rule for their own logs.</div>
+        <div class="def-item"><strong>Keep sign-in and access logs long enough to look back (step 03).</strong> The Ontario regulator tied the missed September activity partly to short log retention, and CrowdStrike could not say what had happened in the SIS because its logs did not reach that far. Longer logs would not have blocked the login. They would have given someone a chance to find the September theft, and would have shown which data was opened.</div>
+        <div class="def-item"><strong>Put support tools in scope for audits and penetration tests (step 02).</strong> The SOC 2 audit and the penetration test that the Alberta regulator reviewed both left PowerSource out, so neither could report that it had no second factor. When a vendor sends you an audit report, read the list of systems it covers and ask about the tools its support staff use.</div>
+        <div class="def-item"><strong>Delete old records, and check that a former vendor did (step 06).</strong> Newfoundland and Labrador's student records went back to 1995, and The Register reports that some in Ontario went back to the 1960s. Set a date after which records go. When you leave a vendor, get written proof of deletion, then try to sign in to the old system yourself.</div>
+        <div class="def-item"><strong>Do not count on a payment to make stolen data disappear (steps 07 and 08).</strong> PowerSchool received a video and assurances, and the data was used again about four months later. Warn the people affected as if the data is still out there, and keep credit monitoring and support in place.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://oipc.ab.ca/wp-content/uploads/2025/11/FINAL-Investigation-Report-Regarding-PowerSchool-Breach-FOIP2025-IR-02_for-distribution.pdf" target="_blank" rel="noopener">Office of the Information and Privacy Commissioner of Alberta: Investigation Report F2025-IR-02 (November 17, 2025)</a>
+        <a class="src-link" href="https://oipc.ab.ca/ontario-and-alberta-privacy-commissioners-release-investigation-findings-into-powerschool-breach-affecting-school-boards-and-other-educational-bodies/" target="_blank" rel="noopener">Ontario and Alberta privacy commissioners: joint release on their findings (November 18, 2025)</a>
+        <a class="src-link" href="https://www.justice.gov/usao-ma/media/1400921/dl" target="_blank" rel="noopener">US Attorney, District of Massachusetts: federal charges, case 4:25-cr-40015 (May 20, 2025). PowerSchool is "Victim 2"</a>
+        <a class="src-link" href="https://www.priv.gc.ca/en/opc-news/news-and-announcements/2025/let_powerschool_20250715/" target="_blank" rel="noopener">PowerSchool: letter of commitment to the Privacy Commissioner of Canada (July 2025)</a>
+        <a class="src-link" href="https://www.priv.gc.ca/en/opc-news/news-and-announcements/2026/nr-c_261210/" target="_blank" rel="noopener">Privacy Commissioner of Canada: PowerSchool has met its commitments (December 10, 2026)</a>
+        <a class="src-link" href="https://www.gov.nl.ca/releases/2026/oipc/0512n01/" target="_blank" rel="noopener">Newfoundland and Labrador privacy commissioner: release on Report P-2026-001 (May 12, 2026)</a>
+        <a class="src-link" href="https://content.govdelivery.com/accounts/NCSBE/bulletins/3cf9d88" target="_blank" rel="noopener">North Carolina Department of Public Instruction: bulletin to schools (January 29, 2025)</a>
+        <a class="src-link" href="https://www.edutech.nd.gov/services/powerschool/powerschool-incident-faqs" target="_blank" rel="noopener">North Dakota EduTech: PowerSchool incident questions and answers (January 2025)</a>
+        <a class="src-link" href="https://district.mpcsd.org/departments/technology-home/powerschool-data-breach-faq" target="_blank" rel="noopener">Menlo Park City School District: PowerSchool data breach questions and answers (2025)</a>
+        <a class="src-link" href="https://www.texasattorneygeneral.gov/sites/default/files/images/press/PowerSchool%20Petition.pdf" target="_blank" rel="noopener">State of Texas v. PowerSchool: petition (September 2025). Allegations</a>
+        <a class="src-link" href="https://www.stblaw.com/docs/default-source/related-link-pdfs/bain-cap_order-track-1.pdf" target="_blank" rel="noopener">US District Court, Southern District of California: order in the combined lawsuits, MDL 3149 (March 18, 2026)</a>
+        <a class="src-link" href="https://openclassactions.com/lawsuits/data-breaches/powerschool-data-breach-class-action-lawsuit.php" target="_blank" rel="noopener">Open Class Actions: status of the combined PowerSchool lawsuits (December 1, 2026)</a>
+        <a class="src-link" href="https://hicksmorley.com/2025/11/20/final-report-released-on-powerschool-cyberattack/" target="_blank" rel="noopener">Hicks Morley: summary of the Ontario regulator's report (November 20, 2025)</a>
+        <a class="src-link" href="https://www.theregister.com/2025/11/20/powerschool_breach_reports/" target="_blank" rel="noopener">The Register: report on the two regulators' findings (November 20, 2025)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/powerschool-hack-exposes-student-teacher-data-from-k-12-districts/" target="_blank" rel="noopener">BleepingComputer: PowerSchool hack exposes student, teacher data from K-12 districts (January 7, 2025)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/powerschool-hacker-claims-they-stole-data-of-62-million-students/" target="_blank" rel="noopener">BleepingComputer: PowerSchool hacker claims they stole data of 62 million students (January 22, 2025)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/powerschool-hacker-now-extorting-individual-school-districts/" target="_blank" rel="noopener">BleepingComputer: PowerSchool hacker now extorting individual school districts (May 7, 2025)</a>
+        <a class="src-link" href="https://www.securityweek.com/powerschool-portal-compromised-months-before-massive-data-breach/" target="_blank" rel="noopener">SecurityWeek: report on CrowdStrike's findings (March 12, 2025)</a>
+        <a class="src-link" href="https://www.cyberscoop.com/powerschool-customers-hit-by-downstream-extortion-threats/" target="_blank" rel="noopener">CyberScoop: PowerSchool customers hit by downstream extortion threats (May 7, 2025)</a>
+        <a class="src-link" href="https://techcrunch.com/2025/03/10/what-powerschool-isnt-saying-about-its-massive-student-data-breach/" target="_blank" rel="noopener">TechCrunch: what PowerSchool won't say about its data breach (March 10, 2025)</a>
+        <a class="src-link" href="https://www.nbcnews.com/news/amp/rcna189029" target="_blank" rel="noopener">NBC News: report on CrowdStrike's interim findings (January 31, 2025)</a>
+        <a class="src-link" href="https://www.centripetal.ai/alerts/security-bulletin-powerschool-k-12-data-breach" target="_blank" rel="noopener">Centripetal: security bulletin with the log checks for customers (January 2025)</a>
+        <a class="src-link" href="https://www.cbc.ca/lite/story/1.7529277" target="_blank" rel="noopener">CBC News: school boards receive ransom demands (May 8, 2025)</a>
+        <a class="src-link" href="https://www.ednc.org/nc-schools-targeted-for-extortion-again-months-after-powerschool-data-breach/" target="_blank" rel="noopener">EdNC: North Carolina schools targeted for extortion again (May 2025)</a>
+        <a class="src-link" href="https://www.the74million.org/article/the-massachusetts-teen-who-held-powerschool-ransom-was-a-sophisticated-cybercriminal-prosecutors-say/" target="_blank" rel="noopener">The 74: report on prosecutors' sentencing papers (October 2025)</a>
+        <a class="src-link" href="https://www.the74million.org/article/powerschool-hacker-thankful-i-got-caught-sentenced-to-4-years-in-prison/" target="_blank" rel="noopener">The 74: report on the sentencing (October 14, 2025)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1133/" target="_blank" rel="noopener">MITRE T1133</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">MITRE T1213.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1583/003/" target="_blank" rel="noopener">MITRE T1583.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">MITRE T1199</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1119/" target="_blank" rel="noopener">MITRE T1119</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">MITRE T1657</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../saas-security.html">SaaS security (SSPM)</a>
+    <a class="src-link" href="../iam.html">IAM, MFA &amp; cloud identity</a>
+    <a class="src-link" href="../grc.html">GRC &amp; vendor risk</a>
+    <a class="src-link" href="../data-security.html">Cloud data security</a>
+    <a class="src-link" href="../cloud-logging.html">Logging &amp; telemetry</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="codefinger-s3.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="cyberhaven-chrome-extension.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
