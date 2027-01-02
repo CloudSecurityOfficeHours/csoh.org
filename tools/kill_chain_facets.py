@@ -194,6 +194,7 @@ CHAINS: dict[str, Chain] = {
     "peach-sandstorm-azure": Chain(("azure", "software"), "iran", "Peach Sandstorm", "an Iranian nation-state group, per Microsoft"),
     "retool-2023": Chain(("saas",), "none"),
     "scattered-spider-mgm": Chain(("saas", "azure", "software"), "crime", "Scattered Spider with ALPHV / BlackCat"),
+    "evil-minio": Chain(("software", "aws"), "none"),
     "sourcegraph-admin-token": Chain(("saas", "cicd", "ai"), "none"),
     "sugarcrm-aws": Chain(("aws", "software"), "none"),
     "jumpcloud-supply-chain": Chain(("saas",), "north-korea", "UNC4899", "per Mandiant, which says it likely corresponds to TraderTraitor; CrowdStrike names Labyrinth Chollima"),
