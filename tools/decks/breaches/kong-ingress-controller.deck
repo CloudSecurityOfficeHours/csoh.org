@@ -1,0 +1,640 @@
+title: Kong Ingress Controller 2024
+page: breaches/kong-ingress-controller.html
+as-of: 2027-01-01
+promise: Kong fixed a hole in its build pipeline but missed some old branches. Four weeks after the warning, an attacker used one, took a GitHub token and put a cryptominer behind Kong's own version 3.4.0 tag.
+
+== At a glance: December 2024
+layout: stats
+stat: 202 | downloads of the bad image | Kong's count; downloads are not victims
+stat: 22 | hours from theft to use, roughly | Kong's figure, between the two pull requests
+stat: 9 | days on Docker Hub, roughly | csoh.org's count from Kong's dates
+stat: One | company supplies most of the record | Kong, in an advisory and a post-mortem
+The attacker has not been named by any source read for the page. Kong has not said how many clusters ran the image.
+notes:
+Kong Ingress Controller, KIC for short, is open source software that routes traffic into a Kubernetes cluster. Kubernetes runs programs in containers across a group of machines, and that group is a cluster.
+
+The short version: Kong had been warned about a weakness in its build pipeline and had fixed the branches it was working on. An old, unused branch still had it. On December 23, 2024 an attacker opened a pull request against that branch and took a GitHub token from the pipeline. They came back later, used the token, and replaced the 3.4.0 image on Docker Hub with one that also mined the Monero cryptocurrency.
+
+Take the tiles in turn. The first counts downloads. One user can download an image many times, and a download may never be run. So do not say that 202 organizations were hit.
+
+The second is the time between the pull request that stole the token and the one that used it.
+
+The third runs from December 24, 2024 to January 2, 2025. Users noticed the problem before Kong did.
+
+The fourth tile applies to every slide that follows. Most of what is known is Kong's own account.
+
+== From a partial fix to a bad image
+layout: timeline
+event: August 28, 2024 | Kong moves one workflow to a trigger that can reach secrets
+event: November 25 | A researcher warns Kong, which then fixes its active branches
+event: December 23 | First pull request; a GitHub token is stolen
+event: December 24 | Token used; bad image pushed to Docker Hub
+event: December 29 | A user reports high CPU use
+event: January 2, 2025 | Kong confirms it and takes the image down
+Mainly from Kong's account; not to scale. Kong's advisory dates the bad image December 23, and its timeline gives December 24 (UTC).
+notes:
+The markers are evenly spaced, and the gaps between them are not to scale.
+
+The first two dates are the setup. In August Kong changed how one workflow was started, so that approved outside contributors could run the full tests. On November 25 a researcher who stayed anonymous told Kong the change could be abused. Kong replaced every secret in the repository and moved the workflow back to the safer trigger. The fix on the main branch was merged on November 29.
+
+Then come two days of attack, December 23 and 24, and five days of quiet. The first public report came on December 29, as a question about CPU use.
+
+One date has two versions. Kong's advisory says the bad image appeared on December 23, and so does one line of its post-mortem. The post-mortem's own timeline puts the push after the second attack, on December 24. A user's reading of Docker Hub's page also gave December 24. A US time zone would explain the gap, though Kong does not say so. This deck uses December 24, in UTC.
+
+== Most of the record is Kong's own account
+layout: table
+row: Source | What the page takes from it
+row: Kong: advisory, January 7, 2025 | Affected tags, the bad digest, what to do
+row: Kong: post-mortem, January 14, 2025 | The sequence, rebuilt from GitHub's audit log
+row: The public issue on GitHub | What users saw, and Kong's first replies
+row: ARMO, January 15, 2025 | What the image did when ARMO ran it
+row: Kong's public repository | csoh.org's own reading, which Kong has not confirmed
+Not public: how the token was read, which workflow pushed the image, who was affected, and how much was mined.
+notes:
+Look at where the facts come from before the chain itself.
+
+Kong investigated its own incident and published two documents. The advisory is short and practical. The post-mortem gives the sequence. Kong had GitHub's audit log, which outsiders do not have, so the steps inside the pipeline are known almost entirely from Kong.
+
+Users supplied the first evidence. Their reports are on a public issue in Kong's repository. ARMO, a security company, ran the image afterwards and described how the miner started.
+
+The last row needs care. Kong's repository is public, so the csoh.org page matched some of its records to Kong's story. Those parts are marked as csoh.org's reading each time they come up in this deck. Kong has not confirmed them.
+
+The list at the bottom is worth reading aloud. When somebody asks one of those questions, the answer is that it has not been published.
+
+== Two triggers, and why one of them is risky
+layout: compare
+col: The pull_request trigger | Runs tests on a stranger's fork | That run gets no access to the project's secrets
+col: The pull_request_target trigger | Runs with the project's own trust | Secrets included | In 2024, GitHub used the targeted branch's copy
+Each branch carries its own copy of the workflow. In 2024 the person opening the pull request picked the branch, so fixing main did not protect an old one. GitHub changed this in December 2025.
+notes:
+This is the setup, and the rest of the chain depends on it.
+
+GitHub Actions runs a project's automated jobs. The instructions are in workflow files kept in the repository. A fork is a stranger's own copy of the project, and a pull request is a proposal to merge a change.
+
+With the pull_request trigger, a pull request from a fork gets no access to the project's secrets. With pull_request_target it runs with the project's own trust. Kong switched one workflow to the second in August 2024, and added a check on who was asking. The same day it told that check to trust Dependabot, GitHub's own bot for updating dependencies.
+
+In November Kong moved back to the safer trigger on its main branch, and on all branches it says were under active development. It missed some old unused ones.
+
+At the time, GitHub used the copy of the workflow on whichever branch the pull request was aimed at. So an attacker could aim at an old branch and get the old rules.
+
+Say "at the time". GitHub changed this in December 2025, and a later slide covers that.
+
+== The kill chain on one slide
+layout: flow
+step: 01 | Initial Access | Old branch targeted | T1677
+step: 02 | Execution | Cacheract downloaded | T1105
+step: 03 | Credential Access | GitHub token taken | T1528
+step: 04 | Lateral Movement | Protected workflows run | T1550.001
+step: 05 | Supply Chain | Bad image, real tags | T1195.002
+step: 06 | Stealth | Workflow logs deleted | T1070
+step: 07 | Impact | Clusters mine Monero | T1496.001
+Arrows follow Kong's account. Users' clusters come in only at step 07.
+notes:
+Here are the page's seven steps, each with its phase and one of its MITRE ATT&CK techniques. The mapping is the page's.
+
+Steps 01 to 04 happen on GitHub. Step 05 is where the attack reaches Docker Hub, the public site where Kong publishes its images. Step 06 is the attacker deleting records. Step 07 is the only step that takes place on users' machines.
+
+Steps 01 to 03 belong to the first pull request. Step 04 starts about 22 hours later, with a second one. What joins the two is the token.
+
+Some steps carry more techniques than the box shows. Step 04 also carries T1677, because it is a second poisoned pipeline. Step 07 has four, and its own slide or its notes list them.
+
+Point out step 03. Everything before it gets the attacker to one credential. Everything in 04 and 06 uses that credential, by Kong's account.
+
+For step 05, Kong believes the image came out of a build pipeline that the attacker briefly controlled. It has not said which workflow pushed it.
+
+== A fork's code ran under Dependabot's name
+layout: stage
+stage: 01
+phase: Initial Access
+technique: T1677 | Poisoned Pipeline Execution
+fact: When | December 23, 3:09 AM UTC, per Kong's audit log
+fact: Aimed at | an old branch still using pull_request_target
+fact: Failed check | trusted the account that set off the run
+fact: Stop | fix every branch; delete unused ones
+The check asked who set off the run, not who wrote the code. Kong calls this Dependabot actor confusion, and has not said how the bot was prompted.
+notes:
+Kong's GitHub audit log puts the pull request at 3:09 AM UTC on December 23. It came from a fork, and it was aimed at an old branch that November's fix had not reached.
+
+There was still a check on that branch. It asked which account had set off the run, and it let Dependabot through. The next slide takes that check apart.
+
+Kong calls the method a Dependabot actor confusion attack. It links to an article by the security firm Synacktiv, published in August 2024, which describes the usual method. Kong has not said how this attacker prompted the bot. So teach the method as the published one, and do not present it as the recorded detail of this attack.
+
+Kong gives no pull request number and no branch name. The csoh.org page found one pull request that fits Kong's time, and does not link it because it still carries the attacker's addresses. A later slide sets out that reading.
+
+The page's detection advice is to look for a pull request from a fork aimed at a branch with no recent work. Look also for a Dependabot commit on a fork's pull request that carries a script change.
+
+== What the check on the old branch could not see
+layout: compare
+col: What Kong's check read | The account that set off the run | If it was dependabot[bot], the run continued
+col: What that does not say | Who wrote the code | Whether the branch is in your own repository
+col: The published method | A change planted in a fork | Dependabot updates on top | It is prompted to push again
+Synacktiv published it in August 2024. Kong has not said how this attacker did it.
+notes:
+This is the weakness in step 01.
+
+Kong's permission check read a value called github.triggering_actor. It names the account that set off this workflow run. It says nothing about who wrote the code that is about to run. If Dependabot can be made to push the last commit, a stranger's code runs under the bot's name.
+
+The third column is the usual way to do that, as Synacktiv described it. The attacker plants a change in their own fork and lets Dependabot add an update on top. They open the pull request from that branch, then comment on the fork to make Dependabot push again.
+
+BoostSecurity later wrote that this exact pattern was used against Kong, and it cites Kong's post. Kong links to Synacktiv's article when it names the technique, and has not said how the bot was prompted. Keep those as two statements.
+
+Ask the group which bots are on an allowlist in their own pipelines, and what exactly the list compares.
+
+== Kong's pipeline fetched the attacker's tool
+layout: stage
+stage: 02
+phase: Execution
+technique: T1105 | Ingress Tool Transfer
+fact: Downloaded | Cacheract, from the pull request author's Gist, Kong says
+fact: Ran on | the GitHub Actions runner working for Kong's repository
+fact: Why it worked | a fork's code ran within reach of secrets
+fact: Stop | test forks' code only in jobs that hold no secrets
+Cacheract is a published research tool. No source read for the page connects its author to this attack.
+notes:
+Kong says a commit in the pull request caused its own pipeline to download a tool called Cacheract. It came from a Gist, a small file-sharing page on GitHub, that belonged to the same user who opened the pull request. The runner is the machine that carries out a pipeline's jobs.
+
+Cacheract shows what can go wrong in GitHub Actions. It had been published only a day or two before, and its author asks that it be used only for ethical research and teaching. Nothing read for the page connects the author to this attack.
+
+Kong does not name the job that ran the download. The csoh.org page has a reading of the public repository that suggests a likely route, and the next slide gives it.
+
+The stop line is the page's. Lint and test a stranger's code under pull_request, where there are no secrets to take. Linting means checking code for formatting and simple mistakes.
+
+To detect this, look for a lint or test job that downloads from a host it has never used before.
+
+== What csoh.org reads in Kong's public repository
+layout: table
+row: Step | What Kong says | csoh.org's reading, not confirmed by Kong
+row: 01 | Dependabot actor confusion, on an old branch | A signed Dependabot commit sits on another account's script change
+row: 02 | A commit caused the download; job not named | A line added to a script that the lint job runs
+row: 04 | A second, similar attack about 22 hours later | A second pull request's commit is dated 00:56 UTC on December 24
+The middle column can be repeated as Kong's account. The last column should always carry csoh.org's name.
+notes:
+Use this slide to keep two kinds of evidence apart.
+
+The middle column is from Kong. The right column is the csoh.org page matching public records in the repository to Kong's story. The records exist and anyone can read them. That they belong to this attack is the page's reading.
+
+For step 01, one pull request fits Kong's time. Its last commit, made at 03:10:48 UTC, is a signed Dependabot commit directly on top of another account's change to a build script. The old branch appears to be left over from a pull request Kong closed on November 13, 2024.
+
+For step 02, the change added a line to a script called verify-tidy.sh. The line fetched a second script from a Gist, ran it and hid its output. On the old branch, the lint job ran the pull request's version of that script. So a job meant to check formatting would have run the attacker's line.
+
+For step 04, the second pull request is built on the main branch as it stood then, and adds a download line to the same script.
+
+== What ATT&CK calls poisoned pipeline execution
+layout: background
+source: MITRE ATT&CK T1677 | https://attack.mitre.org/techniques/T1677/
+Poisoned pipeline execution injects malicious code into a CI/CD build process. ATT&CK describes three forms: editing the pipeline's configuration file, editing files it uses, such as scripts, and opening a pull request from a fork.
+notes:
+Background, from MITRE ATT&CK, in general terms.
+
+CI/CD pipelines build, test and deploy code automatically. ATT&CK describes poisoned pipeline execution as manipulating those processes by injecting malicious code into the build process.
+
+It names several mechanisms. In direct pipeline execution, the adversary modifies the CI configuration file itself. In indirect pipeline execution, the code goes into files the configuration references, such as makefiles, scripts, unit tests and linters. In public pipeline execution, an adversary without access to the repository opens a malicious pull request from a fork that triggers part of the pipeline.
+
+ATT&CK says that by poisoning a pipeline an adversary may be able to gain credentials, move to other hosts, or ship malicious components further down the pipeline, which it ties to supply chain compromise.
+
+The kill chain page maps steps 01 and 04 to this technique. It does not say which of ATT&CK's forms applies, so leave that as a question for the group.
+
+== One shared GitHub token left the pipeline
+layout: stage
+stage: 03
+phase: Credential Access
+technique: T1528 | Steal Application Access Token
+fact: Taken | an access token many automated jobs shared, Kong says
+fact: It could | start other workflows; create and delete pull requests
+fact: Not public | how it was read, its exact scopes, other secrets
+fact: Stop | no shared tokens in jobs a pull request can start
+Kong had replaced its secrets in November, but a branch that could leak them remained.
+notes:
+Kong says the attacker now had a way to reach secrets belonging to the main repository. One of them was a GitHub personal access token used by a number of KIC's automated processes. A token like that usually works from anywhere until it expires or someone revokes it.
+
+Look at the line at the bottom. Kong did replace all of the repository's secrets after the November warning, so by its account this should have been a new token. Replacing a secret did not help while a branch that could leak it was still there.
+
+Now the gap. Kong does not say how the token was read out of the job. By csoh.org's reading of the public repository, no job in that workflow file asks for a personal access token by name, so the files do not explain it either.
+
+The write-up published with Cacheract describes reading the memory of the runner's worker process, where a job's secrets sit in the clear. That is how the tool works in general. The page does not claim it happened here, and neither should you.
+
+For detection, look for an automation token used from an address or client that is not your pipeline.
+
+== The stolen token started protected workflows
+layout: stage
+stage: 04
+phase: Lateral Movement
+technique: T1550.001 | Application Access Token
+technique: T1677 | Poisoned Pipeline Execution
+fact: When | December 24 (UTC), about 22 hours later
+fact: Aimed at | a branch where the bot trick should have failed
+fact: Not public | which workflow was started, and how
+fact: Stop | a person approves any job that can publish
+By Kong's account, a token from an unfixed branch opened workflows on a safer one.
+notes:
+Kong says it confirmed this step from the GitHub audit log.
+
+Kong describes a second, similar attack. This one was aimed at a branch where the Dependabot trick should no longer have worked. The attacker did not need the trick any more, because the stolen token could start protected workflows.
+
+This is the point of the whole chain. On this branch November's fix should have been enough. A credential taken through one unfixed branch got the attacker past it.
+
+Kong has not published which workflow was started or how the token started it. Its list of later fixes includes ending the reuse of build caches in deployment workflows. That does not show that a cache was poisoned here. No source read for the page says one was.
+
+The stop line means a token alone should not be able to start a job that publishes.
+
+To detect this, look for a workflow started by an automation account with no matching change, merge or schedule behind it.
+
+== Three tags pointed to the attacker's build
+layout: stage
+stage: 05
+phase: Supply Chain
+technique: T1195.002 | Compromise Software Supply Chain
+fact: Tags moved | 3.4.0, 3.4 and latest, on Docker Hub
+fact: Route | a build pipeline the attacker briefly controlled, Kong believes
+fact: Not public | which workflow pushed the image
+fact: Stop | lock version tags; a person approves each push
+Name and version stayed the same. Kong says it has no evidence that any other image was affected.
+notes:
+Kong says the push to its Docker Hub repository, kong/kubernetes-ingress-controller, came shortly after the second attack. The genuine 3.4.0 had been out since December 18. A tag is a label that can be moved. So anyone who pulled one of those three names after the push received the attacker's build, and nothing about the name or the version had changed.
+
+Kong believes the miner went in through a build pipeline that was briefly under the attacker's control. It does not think a Docker Hub token leaked. Both are Kong's belief, and it says so. Kong also found that rebuilding the same version did not reproduce the miner, which fits an altered build and unaltered source code.
+
+Its advisory says it has no evidence that any other image was affected. Its post-mortem adds that its commercial products are built by different processes.
+
+The full digest of the bad image is on the kill chain page. It begins sha256:a00659df. A digest is the image's fingerprint, and the next slide explains it.
+
+To detect this, compare the digest behind each published tag with the one your release run produced, and alert when they differ.
+
+== What a tag is, and what a digest is
+layout: background
+source: csoh.org glossary, Pinning | https://csoh.org/glossary.html#term-pinning
+credit: Also from the glossary's entry on Image (csoh.org)
+A tag is a label the publisher can point at new contents. A digest is a hash of the contents themselves. Pinning means naming the digest: if the contents are tampered with, the hash no longer matches.
+notes:
+Background, from the csoh.org glossary, in general terms.
+
+An image is the static template a container is launched from. It can be addressed by digest.
+
+The glossary describes pinning as referring to a dependency by an identifier that cannot change, such as a content hash, and not by a label that can move, such as a version tag or a branch. An image tag resolves to whatever the publisher has pointed it at right now. A digest names exact bytes, and the publisher cannot quietly redefine it.
+
+If something upstream is tampered with, the hash no longer matches. The build then fails, and does not silently ship the new bytes.
+
+There is a cost. A person, or a tool such as Dependabot, has to move each pin to take a new version. The glossary says that friction is the feature, because a changed upstream label does not reach you until the pin moves. A pin also covers only what it names.
+
+Also from the csoh.org glossary: https://csoh.org/glossary.html#term-image
+
+== Workflow logs deleted, audit log intact
+layout: stage
+stage: 06
+phase: Stealth
+technique: T1070 | Indicator Removal
+fact: Deleted | a number of workflow logs; Kong does not say which
+fact: Survived | GitHub's audit log, a separate record
+fact: Why it worked | the everyday token could delete them too
+fact: Stop | copy logs out of the pipeline's reach
+Kong says it rebuilt this sequence from the audit log, which survived.
+notes:
+After the push, the attacker used the same token to delete logs of workflow runs. Those logs would have shown what each job did, line by line. Anyone with write access to a GitHub repository can delete them, and so can a token with the matching permission.
+
+The audit log is a separate record. Kong says it captured everything the token did.
+
+The two logs answer different questions. An audit log records actions: a workflow started, a pull request created, a log deleted. It does not record what happened inside a job, and some of the gaps in this deck are about exactly that.
+
+Be careful not to blame every gap on the deletion. Others, such as which workflow was started, Kong has simply not published.
+
+Deleting workflow logs should be rare. The page says it should be rare enough to page someone, meaning to call the person on duty.
+
+Ask who in your organization can delete a build log today, and whether anyone would know.
+
+== Clusters that pulled the image mined Monero
+layout: stage
+stage: 07
+phase: Impact
+technique: T1204.003 | User Execution: Malicious Image
+technique: T1496.001 | Resource Hijacking: Compute Hijacking
+fact: Payload | XMRig miner only, per Kong and its outside firm
+fact: Hidden by | encoding in the controller (Kong); running from memory (ARMO)
+fact: Not public | clusters affected, customers' names, amount mined
+fact: Stop | pin images by digest
+Kong counts 202 downloads. That is a number of downloads, not of victims.
+notes:
+Using someone else's computers to mine cryptocurrency is called cryptojacking. XMRig mines Monero.
+
+One user, running a home lab with almost no traffic, saw a controller pod take two full CPU cores after an upgrade. A second user saw the same on two of five copies. Kong watched the image look up names under supportxmr[.]com, a Monero mining pool. The brackets are there so that nobody clicks it.
+
+The miner was hard to see on disk. Kong's detection rules look for it in encoded form inside the controller's main program. ARMO ran the image and saw it start the miner straight from memory. The page also maps T1620, Reflective Code Loading, and T1027.013, Encrypted/Encoded File.
+
+The image announced itself as well. At startup it wrote "Kong does not care about security" to its log.
+
+Kong and an outside forensics firm concluded that XMRig was the only malicious code in the image. Kong says it contacted the affected customers it knew of. It has not named any.
+
+== Some users could have received it without changing anything
+layout: compare
+col: Kong's Helm chart, 2.46.0 | Asked for the tag 3.4 | Did not name a fixed build
+col: csoh.org's inference | A pod that started on a new machine after December 24 | It could have pulled the attacker's image
+col: A digest instead | Names exact contents | A moved tag has no effect
+The chart's setting is public. No source read reports that anyone received the image this way; csoh.org infers that it could have happened.
+notes:
+This slide is for people who say they did not upgrade anything that week.
+
+A Helm chart is a package for installing software on Kubernetes. Kong's own chart, in version 2.46.0, asked for the tag 3.4 and not for a fixed build.
+
+The middle column is the csoh.org page's inference from that setting. Kubernetes starts pods on whatever machine has room. If a pod started on a new machine after December 24, that machine had no copy of the image yet and would fetch whatever 3.4 pointed to. The user would not have changed anything.
+
+No source read for the page says how many people received the image this way, or whether anybody did. So say "could".
+
+The opposite also matters for cleaning up. Kubernetes normally reuses an image a machine already has when the tag is not latest. So Kong's corrected tag may not have replaced a stored bad copy. A later slide comes back to that.
+
+Ask the group to look at one chart they use and read which tag it asks for.
+
+== Users found it, and Kong answered in public
+layout: timeline
+event: December 29, 13:26 UTC | First public report: a question about high CPU use
+event: January 2 | Users post the log line and the changed image; Kong acts
+event: January 3 | Kong says 3.4.0 held unauthorized code
+event: January 7 | Advisory published
+event: January 10 | Detection rules published
+event: January 14 | Post-mortem published
+December 2024 to January 2025; not to scale. On January 2 Kong deleted the 3.4.0 tag and released 3.4.1.
+notes:
+The first report came five days after the push, and it looked like a performance question. On January 2 one user posted the strange log line. Another wrote that the image on Docker Hub had been replaced with one carrying a miner. They pointed out that it had last been updated on December 24, although 3.4 was released on December 18.
+
+That day Kong reproduced the behavior in a lab. It revoked every Docker Hub token that could push to its public repositories, and paused its automated releases. It deleted the 3.4.0 tag, released 3.4.1, and moved 3.4 and latest to the clean build. It replaced the secrets tied to the GitHub repository and checked its audit logs for other altered images.
+
+Kong also listed longer-term changes, some made and some still planned at that time. They include read-only workflow permissions by default, a check that no other public repository had a reachable pull_request_target workflow, a person between build and deployment, a waiting period that tests builds before release, and short-lived federated credentials in place of stored tokens.
+
+== Two points where the accounts differ
+layout: table
+row: Question | One version | The other version
+row: Which token was stolen? | A Docker Hub token, ARMO and The Stack wrote | A GitHub token; no Docker Hub token, Kong believes
+row: When did the bad image go up? | December 23: Kong's advisory and one post-mortem line | December 24: Kong's timeline and a user's reading
+The page follows Kong on the token, because Kong had the audit logs, and uses December 24 in UTC.
+notes:
+People who search for this incident will find both versions, so it helps to know why.
+
+ARMO and The Stack both wrote that a Docker Hub token was stolen. The Stack's story ran the day before Kong's post-mortem. Kong's account is different. The stolen token was a GitHub token, and Kong believes no Docker Hub token leaked. Keep the word "believes", because it is Kong's own.
+
+The difference changes what you would do about it. If a registry token leaks, you replace it. If a build pipeline can be taken over, replacing the registry token does not fix the cause. Kong did revoke its Docker Hub push tokens anyway.
+
+On the date, the advisory says December 23, and so does one line of the post-mortem. The timeline in the same post-mortem says December 24, and a user reading Docker Hub's page saw that date too. A US time zone would explain the gap. Kong does not say so.
+
+== Three other chains that share a piece of this one
+layout: table
+row: Chain | What it shares, and where it differs
+row: Ultralytics | Same GitHub trigger, also XMRig; commands hidden in a branch name, Python package
+row: Nx | Same trigger and a stolen GitHub token; the prize was npm publishing
+row: tj-actions/changed-files | Stolen access token and moved tags; code ran in other projects' pipelines
+These are the page's comparisons of method. It found no source that ties the Ultralytics and Kong attackers together.
+notes:
+The page sets Kong beside three other kill chains on csoh.org.
+
+Ultralytics was hit earlier the same month, through the same GitHub trigger, and it too ended in XMRig. There the attacker's commands were hidden in a branch name and the result was a bad Python package. It is tempting to say the same people did both. No source read for the page ties the two attackers together.
+
+Nx has a similar shape. A pull_request_target job gives up a GitHub token, and the token opens a more trusted workflow. There the way in was commands in a pull request's title, and the prize was a token for publishing npm packages.
+
+The third, tj-actions/changed-files, also turned on a stolen access token and moved tags. Those tags belonged to a GitHub Action, so the bad code ran in other projects' pipelines and not in their clusters.
+
+If the group has time for only one more, take Nx. It has the same two halves: a risky trigger, then a token that opens something more trusted.
+
+== Eight defenses against seven steps
+layout: matrix
+columns: 01 | 02 | 03 | 04 | 05 | 06 | 07
+row: Fix every branch | 01
+row: Keep strangers' code from secrets | 02
+row: Do not trust a bot's name | 01
+row: Small, short-lived tokens | 04 | 06
+row: A person before the registry | 05
+row: Check published images, lock tags | 05
+row: Pin by digest, limit outbound traffic | 05 | 07
+row: If you pulled it: find the bad digest | 05 | 07
+A mark means a defense touches the step, not that it stops it. The published-images mark is this deck's. The last row is clean-up. None covers 03.
+notes:
+These are the page's eight defenses, in its order and shortened. The page names step numbers for seven of them, and those marks follow the page. For checking published images and locking tags it names none. Step 05's own stop and detect lines give that advice, so this deck marks 05.
+
+Fixing every branch and not trusting a bot's name both touch step 01. Either could have turned the first pull request away.
+
+Keeping a stranger's code out of jobs that hold secrets touches step 02. The page says it leaves that step with nothing worth stealing.
+
+Small, short-lived tokens limit steps 04 and 06, where the one stored token started protected workflows and deleted logs. The page adds a limit: this does not stop code in step 02 from using whatever the job does hold while it runs.
+
+The next two rows protect the publisher's end of step 05. The row after that is for people who run other people's images.
+
+The last row is for afterwards. The bad digest is listed at step 05, and the log message at step 07.
+
+Column 03 is empty. The step has its own stop line, which is to keep shared, long-lived tokens out of any job that a pull request can start.
+
+== Three fixes for the workflows themselves
+layout: compare
+col: Every branch: step 01 | Apply the fix to each remote branch | Search for the ones you missed | Delete branches nobody uses
+col: A stranger's code: step 02 | Build and test it under pull_request | Hand only results to a trusted workflow
+col: A bot's name: step 01 | It tells you who set off the run | Also check the branch is in your repository
+The attacker's branch was in a fork, so the third check would have turned it away.
+notes:
+Three defenses for the part of the chain that happened on GitHub.
+
+Kong had the right fix more than three weeks before the attack, and one old branch undid it. So when you fix a workflow, fix every branch, and then search for the ones you missed. The page gives a git command that lists every remote branch whose workflow files still mention pull_request_target. GitHub has since closed this particular route, and a later slide says how. The habit still matters for other triggers and other build systems.
+
+The second is GitHub Security Lab's advice. Build and test pull requests under pull_request, which gives a fork no secrets, and pass only the results to a second workflow that is trusted.
+
+The third is about allowlists. If a workflow must treat Dependabot differently, also check that the pull request's branch lives in your own repository. The page's example compares github.event.pull_request.head.repo.full_name with github.repository. Look for the same mistake with any other bot you have put on a list.
+
+== Three ways to limit what a stolen token can do
+layout: compare
+col: Small tokens: 04, 06 | Use the token GitHub issues per job | Read-only by default | Add single permissions where needed
+col: A person: step 05 | Keep the registry credential behind a required reviewer | Never let an automation account review
+col: An outside check: step 05 | Record each release's digest | Compare it with the registry | Lock version tags
+Kong's release workflow named an environment, by csoh.org's reading. Whether it asked for approval is not public.
+notes:
+One stored token here served many jobs, started protected workflows and deleted logs. Use the token GitHub issues for each job, set it to read-only by default, and add single permissions where a job needs them. Deleting a run's logs needs write access to Actions, by GitHub's documentation as read on January 1, 2027. A lint or test job rarely needs that.
+
+For the second, store the registry credential in a GitHub environment that requires a reviewer. A job then cannot read it until someone approves. A push on Christmas Eve that nobody asked for should be refused.
+
+Be careful with the line at the bottom. By csoh.org's reading of the public repository, Kong's release workflow already named an environment for its Docker push. Whether it asked for approval, and whether the attacker's push went through it, is not public. So do not say that Kong had no such control.
+
+For the third, the 3.4.0 tag changed six days after release. That is easy to spot if anything is looking. Tags that are meant to move, such as 3.4 and latest, cannot be locked and still need the comparison.
+
+== GitHub's later changes, and Docker Hub today
+layout: table
+row: Change | What it does
+row: GitHub, December 8, 2025 | Takes pull_request_target workflows only from the default branch
+row: GitHub, June 18, 2026 | Version 7 of actions/checkout refuses common forms of this mistake
+row: GitHub, December 2, 2026 | Blocks pull_request_target by default in public repositories
+row: Docker Hub, as read January 1, 2027 | Can make chosen tags immutable; still marked beta
+None of GitHub's three existed in 2024. The page does not say when Docker Hub's feature arrived.
+notes:
+This slide helps when somebody asks whether the same attack would work today.
+
+The first change shuts the route at step 01. Since December 8, 2025 GitHub takes these workflows only from the default branch, so an old branch's copy no longer counts. The announcement is dated November 7, 2025.
+
+The second and third are safety nets for step 02. Version 7 of actions/checkout, the step that fetches the code, refuses common forms of this mistake. Since December 2, 2026 GitHub blocks the trigger by default in public repositories.
+
+The fourth is about step 05. Docker Hub can make chosen tags immutable, which means they cannot be moved. Docker still marks the feature as beta. The page says it would have protected 3.4.0. It does not help with tags that are meant to move.
+
+The defaults changed. The underlying mistakes, running a stranger's code near secrets and trusting a bot's name, can still be made in other triggers and other build systems.
+
+== If you run other people's images
+layout: compare
+col: Before the next one | Pin images by digest | Test a new image before adopting it | Block outbound traffic the controller does not need
+col: If you pulled this one | Look for the bad digest, not the tag | Remove it from clusters and internal registries | Run 3.4.1 or a clean digest
+The window: 3.4.0, 3.4 or latest, pulled between December 22, 2024 and January 3, 2025. Clean-up steps: Kong's advisory.
+notes:
+The left column is for the future. A digest names exact contents, so moving a tag has no effect on you. Anyone already pinned to the genuine 3.4.0 digest was untouched by step 05. Pinning does not help if the bad image is the one you pinned, so test a new image before you adopt it. Blocking outbound traffic that a controller does not need would also have cut the miner off from its pool.
+
+The right column is for anyone who pulled one of those three tags in the window. Look for the digest, because the tag now points somewhere else. Kong's advisory lists the clean digests, and the kill chain page gives the bad one in full.
+
+Kubernetes normally reuses an image a machine already has when the tag is not latest. So Kong's corrected tag may not have replaced a stored bad copy. Internal registries can hold one too.
+
+Search old logs for the startup message in step 07.
+
+Kong and its outside firm found only a miner. No source read for the page tells users to replace their clusters' secrets.
+
+== Hunting: what each step leaves behind
+layout: table
+row: Step | Look for
+row: 01 | A fork's pull request aimed at a branch with no recent work
+row: 02 | A lint or test job downloading from a new host
+row: 03, 04 | An automation token or account acting outside your pipeline or schedule
+row: 05 | A published tag whose digest differs from your release run's
+row: 06 | Any deletion of workflow logs
+row: 07 | A controller pod using unexplained CPU or looking up a mining pool
+These are the page's suggestions. In the real case, users' reports of high CPU use came first.
+notes:
+These are the page's detection lines, shortened. Project maintainers can look for 01 to 06. People who run the image can look for 07, and that split is this deck's.
+
+For step 01, look also for a Dependabot commit on a fork's pull request that carries a script change. Dependabot updates dependencies, so a script change beside its commit deserves a look.
+
+Steps 03 and 04 share a row. For 03, the sign is an automation token used from an address or client that is not your pipeline. For 04, it is a workflow started by an automation account with no matching change, merge or schedule.
+
+Step 05 needs something to compare. Record the digest each release produces, then check what the registry serves.
+
+Step 07 is the one that worked in public. The names looked up were pool.supportxmr[.]com and pool-fr.supportxmr[.]com. Kong also published detection rules for the altered controller and the miner.
+
+If you have time to build one of these, a maintainer could start with step 05. It does not depend on knowing how the attacker got in.
+
+== Check your own environment
+layout: checklist
+check: Do any old branches still carry a workflow you have since fixed?
+check: Can a stranger's pull request run code in a job with secrets?
+check: Which bots does your pipeline trust by name alone?
+check: Which one token could start, publish and delete?
+check: Would a push to your registry wait for a person?
+check: Who would notice if a published tag changed overnight?
+check: Are the images you run pinned by digest?
+notes:
+These turn the page's defenses into questions about your own projects. The first six suit anyone who publishes software. The last is for anyone who runs it.
+
+For the first, the page gives a git command that searches the workflow files on every remote branch. Run it, or something like it, for your own build system. The point is to search, because people forget old branches.
+
+For the second, check the trigger first, then what the job checks out and runs.
+
+For the third, read the condition itself. Does it compare a name, or does it check where the code came from?
+
+For the fourth, list what your most shared automation token can do. In this case one token could start workflows, create and delete pull requests, and delete logs.
+
+For the fifth, an automation account as the reviewer does not count.
+
+For the sixth, ask who would get the alert, and on which day of the year. This push happened on December 24.
+
+For the last, start with anything that handles all incoming traffic.
+
+== You fixed the workflow on main. Are you done?
+layout: question
+A researcher reports a hole in one of your build workflows. By evening you have fixed the main branch and replaced every secret.
+
+What would you check before you close the report?
+notes:
+The company in this scene is invented, and the situation is close to Kong's in November 2024.
+
+Give the group a few minutes. Most people will say to check the other workflows. That is a good answer, so ask how they would find them.
+
+If nobody mentions branches, ask where the workflow file is stored. Then ask how many copies of it exist.
+
+If someone says the new secrets make it safe, ask what happens if the hole is still open somewhere. Kong had replaced its secrets too, and by its account the token that was stolen should have been a new one.
+
+Another useful question is who else should be told. The person who found the hole may know about forms of it that you have not thought of.
+
+Avoid turning this into a judgement of Kong. It acted on the report, fixed its active branches and replaced its secrets. One kind of branch was missed, and the page's advice is about how to catch that.
+
+The answer slide follows.
+
+== Not until every branch has been searched
+layout: answer
+- Search every remote branch for the old workflow, and fix or delete each one.
+- Look in other repositories for the same pattern.
+- Once every copy is closed, replace any secret that an open branch could have leaked.
+notes:
+The first point is the page's first defense. Each branch carries its own copy of the workflow files. In 2024 the person opening a pull request could choose which copy ran, by choosing the branch. GitHub now takes pull_request_target workflows only from the default branch. Other triggers and other build systems may still behave differently, so search anyway.
+
+The second comes from Kong's own list of changes. It checked, or planned to check, that no other public repository had a reachable pull_request_target workflow.
+
+The third follows from step 03. Replacing a secret while a leak is still open only gives the next person a fresh one. So the order is: close every copy of the hole first, then replace the secrets.
+
+Close by asking who in the room could list all the branches in their busiest repository. Then ask how many of those branches have had no commit this year, and what would be lost by deleting them.
+
+== The bad tag is gone. Are your clusters clean?
+layout: question
+A vendor says one of its images was altered for nine days, and has moved the tag to a clean build.
+
+Your clusters use that tag. How would you tell whether you ran the bad one?
+notes:
+This scene is invented, and it follows what Kong's users faced in January 2025.
+
+Ask the group to be specific about where they would look. Some will say they would restart the pods so that the clean image is pulled. Ask whether that is what would happen. Kubernetes normally reuses an image that a machine already has when the tag is not latest.
+
+Then ask what they would search for. If the answer is the version number, remind them that the version number never changed.
+
+If someone wants to replace every secret in the cluster at once, ask what they know about the payload. In the real case Kong and an outside firm found only a miner, and no source read for the page tells users to replace their clusters' secrets. On the first day, though, nobody outside knew that. It is a fair thing to argue about.
+
+The answer slide gives what the page says.
+
+== Look for the digest, because the tag has moved
+layout: answer
+- Search clusters and internal registries for the bad digest.
+- Remove it, then run a known good digest.
+- Check old logs and DNS lookups for signs that the miner ran.
+notes:
+The first point is the page's advice. The second is in Kong's advisory and in Hackread's coverage, as the page reports it: remove the bad image from clusters and from internal registries, then run 3.4.1 or one of the clean digests in the advisory.
+
+Searching by tag would miss it. A machine that stored the bad copy may still be using it under a tag that now points to the clean build elsewhere.
+
+The third point comes from step 07. The image wrote "Kong does not care about security" to its log at startup, and it looked up names under a mining pool. Either would show that the image ran, and not only that it was downloaded. High CPU use with little traffic is another sign.
+
+Close with the longer fix. If the deployment had named a digest, the moved tag would have changed nothing. Ask the group which image in their own clusters they would pin first, and who would keep that pin up to date.
+
+== Primary sources
+layout: links
+link: Kong: post-mortem, January 14, 2025 | https://konghq.com/blog/product-releases/december-2024-unauthorized-kong-ingress-controller-3-4-0-build
+link: Kong: security advisory, January 7, 2025 | https://github.com/Kong/kubernetes-ingress-controller/security/advisories/GHSA-58mg-ww7q-xw3p
+link: The public issue where users reported it | https://github.com/Kong/kubernetes-ingress-controller/issues/6907
+link: Kong: the November fix on the main branch | https://github.com/Kong/kubernetes-ingress-controller/pull/6743
+link: Synacktiv: GitHub Actions exploitation, Dependabot, August 6, 2024 | https://www.synacktiv.com/publications/github-actions-exploitation-dependabot
+link: ARMO: analysis of the image, January 15, 2025 | https://www.armosec.io/blog/kong-ingress-controller-cryptojacking/
+link: GitHub Security Lab: preventing pwn requests | https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/
+link: Docker Docs: immutable tags on Docker Hub | https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/
+notes:
+These are eight of the sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which links them all.
+
+The first two are Kong's own account, and they carry most of the chain. The issue is where users described what they saw, and where Kong first confirmed it.
+
+The pull request is the November fix, as it went onto the main branch. Synacktiv's article describes the published method behind step 01. ARMO's analysis covers how the miner started. It also says that a Docker Hub token was stolen, which Kong does not believe.
+
+The last two are behind the defenses.
+
+Left off here for space, and linked on the page: BoostSecurity's article, Kong's workflow files and Helm chart, Kong's detection rules, GitHub's three announcements, the Kubernetes documentation on images, and the coverage by Hackread and The Stack.
+
+The background slides name their own sources: MITRE ATT&CK and the csoh.org glossary.
+
+== Related kill chains and defense topics
+layout: links
+link: Ultralytics | breaches/ultralytics-cache-poisoning.html
+link: Nx | breaches/nx-s1ngularity.html
+link: tj-actions/changed-files | breaches/tj-actions-changed-files.html
+link: GitHub Actions security | github-actions.html
+link: CI/CD security | ci-cd.html
+link: Software supply chain security | software-supply-chain.html
+link: Container security | containers.html
+link: Kubernetes security | kubernetes.html
+The three chains are comparisons of method. The page does not connect the attackers.
+notes:
+The page links three other kill chains on csoh.org. Ultralytics goes with step 01, for the same GitHub trigger. Nx goes with steps 03 and 04, for a token that opened a more trusted workflow. The third, tj-actions/changed-files, goes with step 05, for tags that were moved.
+
+The topic pages cover the ground underneath. GitHub Actions security and CI/CD security go with the first four steps. Software supply chain security goes with step 05. Container and Kubernetes security go with step 07. The page also links non-human identity, which covers tokens like the one stolen here, and is left off for space.
+
+Read the kill chain page itself before you present. It leaves these open: how the attacker prompted Dependabot, how the token was read, which workflow was started, which workflow pushed the image, who was affected and how much was mined.
+
+If you have time for one follow-up, take the first question on the checklist and search your old branches.
