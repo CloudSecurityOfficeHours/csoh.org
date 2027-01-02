@@ -1,0 +1,237 @@
+title: Kong Ingress Controller 2024
+page: breaches/beginner/kong-ingress-controller.html
+as-of: 2027-01-01
+promise: An attacker swapped a Kong program on a public download site for one that secretly earned digital coins on other people's machines.
+
+== At a glance
+layout: stats
+stat: 202 | downloads of the bad version, by Kong's count | Kong has not said how many systems ran it.
+stat: About 22 hours | between the attack that stole a token and the one that used it | By Kong's account. A token is a secret that works like a password.
+stat: About nine days | on Docker Hub, a public download site | Our count from Kong's dates: December 24, 2024 to January 2, 2025.
+stat: Not named | who did it | No account we found names the attacker.
+Kong is a software company. The program, Kong Ingress Controller, directs incoming traffic for groups of machines.
+notes:
+Here is the story in four tiles. Kong is a software company. One of its programs, Kong Ingress Controller, directs incoming traffic for groups of machines. An attacker replaced that program on Docker Hub, a public download site. Kong counts 202 downloads of the bad version. It has not said how many systems ran it. By Kong's account, about 22 hours passed between the attack that stole a token and the one that used it. A token is a long secret string that a program shows in place of a password. The bad version was on Docker Hub for about nine days, from December 24, 2024 to January 2, 2025. That is our own count, made from Kong's dates. The last tile is who did it. No account we found names the attacker.
+
+== What happened
+layout: text
+In December 2024 an attacker swapped Kong's program on Docker Hub. The new one also mined cryptocurrency, using people's machines to earn digital coins. Kong says the way in was old code that missed a security fix. Users noticed first.
+notes:
+In December 2024 an attacker replaced a program called Kong Ingress Controller on Docker Hub, a public download site. The replacement also mined cryptocurrency. That means it used the machines it ran on to earn digital coins. The way in was an old, unused copy of Kong's code that had missed a security fix. By Kong's account, the attacker stole a secret token through it. The attacker came back about 22 hours later to use the token. Users noticed before Kong did, and the bad version was online for about nine days. One thing to keep in mind as we go: nearly everything known about how the attack was done comes from Kong itself.
+
+== Ideas to know first
+layout: ideas
+idea: Repository and branch | A repository is where a project keeps its code. Its branches are separate versions of the code, kept side by side.
+idea: Pull request | A suggested change to a project's code. A stranger can send one, and it can start the project's automatic tests.
+idea: Build pipeline | Automatic jobs that test code and turn it into a finished program. Some jobs need secrets. Short name: CI/CD.
+notes:
+Six ideas carry this story. Here are the first three. Skim them now, and come back when a step uses one. A repository is where a project keeps its code and the history of every change. It can hold several branches, which are separate versions of the code kept side by side. Kong's repository is on GitHub, where anyone can read it. This story starts with an old branch that nobody was using. A pull request is a suggested change to a project's code. A stranger can copy a public project, change the copy, and ask for that change to be accepted. The copy is called a fork. Opening a pull request can also start the project's automatic tests. This attack began with one. A build pipeline is a set of automatic jobs that test a project's code and turn it into a finished program. Some of the jobs need secrets, such as passwords, to do their work. Kong ran its pipeline on GitHub Actions, GitHub's own service for this.
+
+== More ideas to know first
+layout: ideas
+idea: Access token | A long secret string that a program shows in place of a password. It works for whoever holds it.
+idea: Container image | A program packed up with everything it needs to run. Users download images from a registry, such as Docker Hub.
+idea: Kubernetes cluster | Machines that work together to run many packed programs. Kong Ingress Controller sends each incoming request to the right one.
+notes:
+Here are the other three ideas. An access token is a long secret string that a program shows in place of a password. It works for whoever holds it. The one stolen here let Kong's automatic jobs do things on GitHub. A container image is a program packed up with everything it needs to run. Images are published on a site called a registry, and users download them from there. Kong published its images on a registry called Docker Hub. A Kubernetes cluster is a group of machines that work together to run many packed programs. Kubernetes is the software that manages them. Ingress means traffic coming in. Kong Ingress Controller stands at the entrance of a cluster. It sends each incoming request to the right program inside.
+
+== The whole attack on one map
+layout: figure
+figure: pl-map-title
+caption: none
+Follow the numbers. Everything in the dashed box belongs to Kong, on GitHub or Docker Hub. This is the route Kong describes.
+notes:
+This map shows the whole attack. Follow the numbers. Everything inside the dashed box belongs to Kong, on GitHub or on Docker Hub. The attacker starts outside it, where anyone may suggest a change to the code. At the end, users' clusters download the bad image. They are outside the box too. The route drawn here is the one Kong describes.
+
+== The route, number by number
+layout: route
+point: The attacker's pull request to an old branch looks like the work of a trusted bot, which is a program.
+point: Kong's build pipeline runs the change and downloads a tool for the attacker.
+point: A token that several of Kong's automatic jobs share ends up with the attacker.
+point: About 22 hours later, the attacker uses the token to start jobs that strangers should not start.
+point: A bad image goes out to Kong's Docker Hub page. Kong believes it came through one of its pipelines.
+point: The attacker uses the same token to delete some of the logs.
+point: Users' clusters download the image by its usual name and run it.
+This is the route as Kong describes it.
+notes:
+Here is the route in words, one number at a time. One. The attacker sends a pull request to an old branch that missed a security fix. It looks like the work of a trusted bot, which is a program with an account of its own. Two. Kong's build pipeline runs the change and downloads a tool for the attacker. Three. A token that several of Kong's automatic jobs share ends up with the attacker. Four. About 22 hours later, the attacker uses the token to start other pipeline jobs, ones that strangers should not be able to start. Five. A bad image goes out to Kong's own page on Docker Hub. Kong believes it came through one of its pipelines. Six. The attacker uses the same token to delete some of the logs. Seven. Users' clusters download the image by its usual name and run it. The next slides take the story in seven steps. Each step ends with the name the technical version uses, with its code from MITRE ATT&CK. That is a public catalogue of attacker techniques that security teams use as a shared vocabulary.
+
+== The attacker made a change look like a trusted bot's work
+layout: step
+stage: 01
+phase: A Forgotten Way In
+Kong's fix had missed some old branches. Kong says the attacker used one. Its check trusted the name Dependabot, GitHub's own bot. Kong has not said how the attacker got the bot to act.
+picture: Anyone may send a design change by cart to a doorbell factory's test room. One forgotten side door opens if the factory's robot pushes. Nobody asks who loaded the cart.
+why: Kong had the right fix, but it did not reach every branch. The check trusted a name, and the name did not say who had written the code.
+word: Initial access | The step where an attacker first gets a foothold in someone else's system.
+notes:
+GitHub can test a stranger's pull request in two ways. The safer way keeps the project's secrets out of reach. The riskier way runs the test with the project's own trust, secrets included. In August 2024 Kong moved one set of tests to the riskier way, with a check on who was asking. The check trusted Dependabot. That is GitHub's own bot, a program with its own account, and it updates the outside code a project uses. On November 25 a researcher, who stayed anonymous, told Kong this could be abused. Kong replaced every secret in the repository. It went back to the safer way on its main branch and on every branch it says it was working on. It missed some old unused ones. At that time, whoever opened a pull request chose the branch, so a stranger could pick one. Kong says the attacker used one on December 23, 2024, with a pull request from a fork. The check asked which account had set off the test, and not who wrote the code. Kong has not said how the attacker got the bot to act, or which branch it was. In the picture, the old branch is the side door and Dependabot is the robot. On the technical page this step is Initial Access. T1677 Poisoned Pipeline Execution
+
+== The same check, two pull requests
+layout: compare
+col: What the check expected | Dependabot sends its own update. | Kong's check sees the name Dependabot and says yes. | The bot's update is tested in a pipeline with secrets.
+col: What the attacker sent | The attacker makes Dependabot look responsible. | Kong's check sees the name Dependabot and says yes. | A stranger's code runs close to Kong's secrets.
+notes:
+This slide puts two pull requests side by side. On the left is what the check expected. Dependabot sends its own update. Kong's check sees the name Dependabot and says yes. The bot's update is tested in a pipeline that has secrets. On the right is what the attacker sent. The attacker makes Dependabot look responsible. If a bot can be made to add the last change to a stranger's code, the test runs under the bot's name. Kong's check sees the same name and says yes again. This time a stranger's code runs close to Kong's secrets. The check gives the same answer in both columns.
+
+== The change made Kong's pipeline download a tool for the attacker
+layout: step
+stage: 02
+phase: Running the Attacker's Tool
+Kong says the pull request made its pipeline download Cacheract, a published research tool. Kong does not say which job did it. No account we found connects the tool's author to the attack.
+picture: An instruction sheet came in on the cart, and the test room follows it. The sheet says to fetch a tool from the attacker's own locker.
+why: The pipeline ran a stranger's code in a place where that code could reach the project's secrets.
+word: Runner | The machine that carries out a pipeline's jobs. It holds a job's secrets while the job runs.
+word: PPE (poisoned pipeline execution) | Getting a pipeline to run an attacker's commands by changing something that it runs.
+notes:
+Kong says a change in the pull request made its pipeline download a tool called Cacheract. The tool came from a small file-sharing page on GitHub. That page belonged to the same user who opened the pull request. Cacheract is a published research tool that shows what can go wrong in GitHub Actions. No account we found connects its author to the attack. Kong does not say which job downloaded it. Our own reading of Kong's public code points to a likely one: a job that checks how the code is laid out. That job runs a script, a small program for routine work. The pull request had added one line to the script, and the line fetched and ran a second script. Kong has not confirmed this part. Why did it work? The pipeline ran a stranger's code in a place where that code could reach the project's secrets. Getting a pipeline to do this is called poisoned pipeline execution, or PPE. On the technical page this step is Execution. T1105 Ingress Tool Transfer
+
+== The attacker took a token that several automatic jobs shared
+layout: step
+stage: 03
+phase: Stealing the Token
+Kong says this GitHub token could start other jobs. Kong had replaced its secrets in November, but an old branch could still leak a new one. Kong has not said how the token was read.
+picture: In the test room hangs a pass that several robots share. The attacker copies it. The factory had changed its passes weeks before, but the side door still led there.
+why: One token did the work of many jobs, and it kept working after the test it was taken from had ended.
+word: Credential access | The step of an attack where passwords, keys or tokens are stolen.
+word: Credential rotation | Replacing a password or token with a new one and cancelling the old one, so that any stolen copy stops working.
+notes:
+Kong says the attacker could now reach secrets that belonged to the main project. One of them was a GitHub access token that several automatic jobs used. It could start other jobs, and it could create and delete pull requests. A token like that usually works from anywhere until it expires or someone cancels it. Kong had replaced all of its secrets in November, so by its account this should have been a new token. Replacing it did not help while an old branch could still leak it. Kong has not said how the token was read, which other secrets were taken, or exactly what the token was allowed to do. In the picture, the token is a pass that hangs in the test room. Several of the factory's robots share it, and the attacker copies it. On the technical page this step is Credential Access. T1528 Steal Application Access Token
+
+== About 22 hours later the token started protected jobs
+layout: step
+stage: 04
+phase: Coming Back With the Token
+Kong says the attacker came back on December 24, to a branch where the Dependabot trick should have failed. The stolen token could start jobs closed to strangers. Kong has not published which, or how.
+picture: The next day a second cart goes to a repaired door. The robot trick should fail there. The copied pass still starts machines that visitors may not touch.
+why: The token was a real one, and a token works for whoever holds it. Repairing the branch did not stop someone who could start the jobs another way.
+word: Lateral movement | Using one foothold to reach other parts of a system. Here, a token taken from a test opened more trusted jobs.
+notes:
+On December 24 the attacker came back with a second, similar attack. This one was aimed at a branch where the Dependabot trick should no longer have worked. The attacker did not need the trick any more. The stolen token could start protected jobs, the ones a stranger is not supposed to be able to start. Kong confirmed this from GitHub's own records. It has not published which jobs were started, or how the token started them. Our own reading of Kong's public code shows a second pull request at about that time, built on the main branch. What part it played is not public either. In the picture, the copied pass still starts machines that visitors are not allowed to touch, though the factory has not said how. Using one foothold to reach other parts of a system is called lateral movement. On the technical page this step is Lateral Movement. T1550.001 Use Alternate Authentication Material: Application Access Token. T1677 Poisoned Pipeline Execution
+
+== A bad image went onto Docker Hub under Kong's real version names
+layout: step
+stage: 05
+phase: Swapping the Real Image
+Three tags now pointed to it: 3.4.0, 3.4 and latest. A tag is a label that can be moved between images. Kong believes the mining program went in through a pipeline the attacker briefly controlled.
+picture: Boxes with something extra inside are now on the shop shelf. They carry the factory's real label and version number. The label gives no hint that anything has changed.
+why: The tags could be moved, so a new image could take over an old name. The name did not say what was inside.
+word: Supply-chain attack | Reaching people through software they already trust, by tampering with how it is made or delivered.
+word: Pinning | Asking for an image by its digest, a fingerprint of its exact contents, so that a moved tag changes nothing.
+notes:
+Shortly afterwards, an image that Kong had not approved was pushed to its own Docker Hub page. Three tags now pointed to it: 3.4.0, 3.4 and latest. The real 3.4.0 had been out since December 18. Anyone who asked for one of those names after the push got the attacker's image. Kong's report puts this on December 24. Its earlier security notice says December 23. Kong believes the mining program went in while one of its pipelines was briefly under the attacker's control. It states this as a belief, and it has not said which job sent the image out. Some news coverage said that a Docker Hub token was stolen. Kong says the stolen token was a GitHub one, and it does not think a Docker Hub token leaked. Kong also says it has no evidence that any other image was affected. Anyone pinned to the real 3.4.0 was untouched by this step. In the picture, the shop shelf is Docker Hub. On the technical page this step is Supply Chain. T1195.002 Compromise Software Supply Chain
+
+== The attacker used the same token to erase some records
+layout: step
+stage: 06
+phase: Deleting the Logs
+The attacker deleted some logs of what the jobs did. Kong does not say which. GitHub's separate audit log survived, and Kong used it to work out the order of events.
+picture: The attacker tears pages out of the machines' work diaries, because the copied pass opens that cupboard too. The camera at the gate keeps a recording of its own.
+why: A token meant for everyday automatic work could also erase the record of that work.
+word: Build log | The record a pipeline job writes as it runs.
+word: Audit log | A record of who did what in an account, and when.
+word: Least privilege | Giving a person or a program only the access its job needs.
+notes:
+After the push, the attacker deleted a number of logs from the pipeline. These logs would have shown what each job did, line by line. Kong does not say which ones were deleted. GitHub keeps a separate audit log, and that one survived. Kong says it captured everything the token did, and Kong used it to work out the order of events. An audit log does not record what happens inside a job, which explains some of the gaps in this story. Other gaps are there because Kong has not published the answer. In the picture, the work diaries are the job logs, and the camera at the gate is the audit log. The factory uses the recording to see where the pass was used. Least privilege means giving a person or a program only the access its job needs. This token could do far more than one job needs. On the technical page this step is Stealth. T1070 Indicator Removal
+
+== Clusters that ran the image mined cryptocurrency for someone else
+layout: step
+stage: 07
+phase: Mining on Users' Machines
+The image also ran XMRig, which mines a cryptocurrency called Monero. One user saw it take two full processor cores, the parts that do a computer's work. How many clusters ran it is not public.
+picture: Customers take the box home and plug it in. A small hidden machine runs on their electricity and earns money for somebody else. The power it uses gives it away.
+why: The image came from Kong's real page under its real name, so users had no reason to doubt it.
+word: Cryptojacking | Secretly using other people's computers to mine cryptocurrency for yourself.
+word: Obfuscation | Disguising code so that people and simple scanners cannot easily tell what it does.
+notes:
+Clusters that ran the bad image also ran XMRig, a program that mines a cryptocurrency called Monero. One user with a small home setup and almost no traffic saw it take up two full processor cores. Some users may have received the image without choosing it. Kong's own installer asked for the tag 3.4, so a newly started copy could have picked up the bad image. This is our inference from its settings. The miner was hard to spot among the files. Kong's own detection rules look for it in encoded form, rewritten so that it does not look like a program. The security company ARMO ran the image and saw the miner start straight from memory, not from a file on disk. Kong and an outside firm of investigators concluded that the miner was the only malicious code in the image. How many clusters ran the image, and how much was mined, is not public. On the technical page this step is Impact. T1204.003 User Execution: Malicious Image. T1496.001 Resource Hijacking: Compute Hijacking. T1620 Reflective Code Loading. T1027.013 Obfuscated Files or Information: Encrypted/Encoded File
+
+== How long the bad image was online
+layout: compare
+col: The image | Dec 18: the real 3.4.0 comes out. | Dec 24: the bad image replaces it. | Jan 2: Kong takes it down.
+col: What users said | Dec 24 to 29: there is no public report. | Dec 29: a user asks about high processor use. | Jan 2: a user writes that the replacement image carried a miner.
+Kong's report gives December 24 for the swap. Its earlier notice says December 23.
+notes:
+Here is how long the bad image was online. On the left is the image. The real 3.4.0 comes out on December 18. The bad image replaces it on December 24, by Kong's report. Kong's earlier security notice says December 23. On the right is what users said. For five days there is no public report. The first one comes on December 29, 2024, as a question about high processor use. On January 2, 2025 a user writes that the image had been replaced with one that carried a miner. That day Kong deleted the 3.4.0 tag and released a clean 3.4.1. It also cancelled the Docker Hub tokens that could push to its public pages. Kong counts 202 downloads, which is not the same as 202 victims.
+
+== Words to know
+layout: words
+word: Repository and branch | Where a project keeps its code, and the separate versions of that code kept side by side.
+word: Pull request | A suggested change to a project's code.
+word: Build pipeline | Automatic jobs that test a project's code and turn it into a finished program.
+word: Access token | A long secret string that a program shows in place of a password.
+word: Container image | A program packed up with everything it needs to run.
+word: Kubernetes cluster | A group of machines that work together to run many packed programs.
+word: Runner | The machine that carries out a pipeline's jobs.
+word: PPE (poisoned pipeline execution) | Getting a pipeline to run an attacker's commands by changing something that it runs.
+notes:
+These are the words and ideas this deck used, in the order it introduced them. The first six are the ideas from the start of the deck. The last two come from the step where Kong's pipeline downloaded the attacker's tool. Come back to this slide whenever a word is unclear. Three names for steps of an attack are left out here, because each one is explained on its own step slide. They are initial access, credential access and lateral movement.
+
+== More words to know
+layout: words
+word: Credential rotation | Replacing a password or token with a new one and cancelling the old one.
+word: Supply-chain attack | Reaching people through software they already trust, by tampering with how it is made or delivered.
+word: Pinning | Asking for an image by its digest, a fingerprint of its exact contents.
+word: Build log | The record a pipeline job writes as it runs.
+word: Audit log | A record of who did what in an account, and when.
+word: Least privilege | Giving a person or a program only the access its job needs.
+word: Cryptojacking | Secretly using other people's computers to mine cryptocurrency for yourself.
+word: Obfuscation | Disguising code so that people and simple scanners cannot easily tell what it does.
+notes:
+Here are the rest of the new words, in the order the steps used them. Credential rotation means that any stolen copy of the old password or token stops working. Pinning means that a moved tag changes nothing for you. A build log holds each command a job ran, its output and any errors. In this story the audit log was kept apart from the logs the attacker deleted.
+
+== How this could have been stopped
+layout: defenses
+defense: Step 1 | Fix every branch, then search for the ones you missed. | Kong had the right fix more than three weeks before the attack, and one old branch undid it. Delete branches that nobody uses.
+defense: Step 1 | Do not take a bot's name as proof that code is safe. | The name says who set off the test. Also check that the change comes from your own repository.
+defense: Step 2 | Never run a stranger's code in a job that can reach secrets. | Test it in a job that holds no secrets. Pass only the results on to a trusted job.
+notes:
+Each defense blocks, limits or catches a step of the attack, and the step number says which. For step one, fix every branch, then search for the ones you missed. Kong had the right fix more than three weeks before the attack, and one old branch undid it. Delete branches that nobody uses. GitHub closed this particular route in December 2025, but the habit still matters for other build systems. Also for step one, do not take a bot's name as proof that code is safe. The name says who set off the test, and not who wrote the code. Check too that the change comes from your own repository. The attacker's came from a fork, a stranger's copy, so that check would have turned it away. For step two, never run a stranger's code in a job that can reach secrets. Test it in a job that holds no secrets, and pass only the results on to a trusted job. The attacker's tool would then have found nothing worth stealing.
+
+== More ways this could have been stopped
+layout: defenses
+defense: Steps 4 and 6 | Give each job its own small token that soon stops working. | A token that can do one thing, for a short time, limits what a thief can do with it.
+defense: Step 5 | Make a person approve every release. | Keep the secret that publishes images locked until someone says yes. Whether Kong's process asked for approval then is not public.
+defense: Steps 5 and 7 | Ask for images by digest, and watch what they do. | If you ask for exact contents, a moved tag changes nothing. Test a new image before you start using it.
+notes:
+Three more defenses. For steps four and six, give each job its own small token that soon stops working. The stolen token served many jobs, started protected ones and deleted logs. A token that can do one thing, for a short time, limits what a thief can do with it. For step five, make a person approve every release. Keep the secret that publishes images locked until someone says yes. A release on Christmas Eve that nobody asked for should then be refused. Whether Kong's process asked for approval at the time is not public. For steps five and seven, ask for images by digest, and watch what they do. If you ask for exact contents, a moved tag changes nothing for you. Test a new image before you start using it. Blocking outgoing traffic that the software does not need would also have cut the miner off from its mining pool. A mining pool is an outside service that miners connect to.
+
+== Talk it over
+layout: question
+Kong had replaced its secrets in November. Why could the attacker still steal a token?
+
+Kong's check saw the name Dependabot. What did that name not say?
+
+Why did users have no reason to doubt the bad image?
+notes:
+Here are three questions to talk over. Everything you need to answer them is on the slides you have already seen. For the first, look back at steps one and three. For the second, look at step one. For the third, look at steps five and seven. Take a few minutes before we look at the answers.
+
+== Answers
+layout: answer
+Kong's fix had missed some old branches. One could still leak a new token.
+
+It did not say who had written the code.
+
+It came from Kong's real page, under Kong's real version names.
+notes:
+First answer. Kong had the right fix, but it did not reach every branch. Replacing the token did not help while an old branch could still leak the new one. Second answer. The check asked which account had set off the test, and not who wrote the code. Here the name was Dependabot, so the test was allowed to run. Third answer. The image came from Kong's real page under its real name. The tags could be moved, so a new image could take over an old name. People asked for the image by name, and the name did not say what was inside. Anyone who had asked for the real 3.4.0 by its digest, the fingerprint of its exact contents, was untouched by the swap.
+
+== Want the detail?
+layout: links
+The technical version covers the same seven steps. It adds the published method for tricking the bot, the fingerprint of the bad image and what to check if you downloaded it. It has its own slide deck.
+link: The technical version | https://csoh.org/breaches/kong-ingress-controller.html
+notes:
+If you want to go deeper, there is a technical version of this story on csoh.org. It covers the same seven steps with the details this deck leaves out. It has the published method for tricking the bot, and the GitHub setting and the script involved. It has the fingerprint of the bad image, Kong's longer-term changes, and what to check if you downloaded it. It also has its own technical slide deck. The technical version gives each step a code from MITRE ATT&CK, a public catalogue of attacker techniques that security teams use as a shared vocabulary.
+
+== Sources
+layout: links
+link: Kong: report on the unauthorized 3.4.0 build, January 14, 2025 | https://konghq.com/blog/product-releases/december-2024-unauthorized-kong-ingress-controller-3-4-0-build
+link: Kong: security advisory, January 7, 2025 | https://github.com/Kong/kubernetes-ingress-controller/security/advisories/GHSA-58mg-ww7q-xw3p
+link: Issue 6907: users report high processor (CPU) use, with Kong's replies | https://github.com/Kong/kubernetes-ingress-controller/issues/6907
+link: Kong: the August 2024 change that made the check trust Dependabot | https://github.com/Kong/kubernetes-ingress-controller/pull/6467
+link: Kong: the November fix on the main branch | https://github.com/Kong/kubernetes-ingress-controller/pull/6743
+link: Kong: detection rules for the miner, January 10, 2025 | https://github.com/Yara-Rules/rules/pull/448
+link: ARMO: analysis of the running image, January 15, 2025 | https://www.armosec.io/blog/kong-ingress-controller-cryptojacking/
+link: Every source for this story | https://csoh.org/breaches/beginner/kong-ingress-controller.html
+notes:
+These are the sources this story relies on most. The first is Kong's own report of January 14, 2025, and the second is its earlier security notice. Most of what is known about how the attack was done comes from Kong. The third is the public page where users first asked about high processor use, with Kong's replies. CPU is another name for the processor. The next two are changes to Kong's code: the one that made the check trust Dependabot, and the November fix on the main branch. Then come Kong's detection rules for the miner. ARMO is a security company that ran the image and wrote up what it saw. The last link leads to the beginner version of this story online, which lists every source.
