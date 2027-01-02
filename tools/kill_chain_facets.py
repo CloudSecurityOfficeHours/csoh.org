@@ -164,7 +164,7 @@ CHAINS: dict[str, Chain] = {
     "beyondtrust-us-treasury": Chain(("aws", "saas"), "china", "A China state-sponsored actor", "per the US Treasury, whose letter names no group; Bloomberg reported that it was the group known as Silk Typhoon"),
     "solana-web3js": Chain(("packages",), "none"),
     "ultralytics-cache-poisoning": Chain(("cicd", "packages"), "none"),
-    "internet-archive": Chain(("saas", "cicd", "web"), "none", "", "the attacker spoke to a reporter and has not been identified"),
+    "internet-archive": Chain(("saas", "cicd", "web"), "none", "", "the attacker reached a reporter through an intermediary and has not been identified"),
     "salt-typhoon": Chain(("software",), "china", "Salt Typhoon", "per the US government; China denies it"),
     "shinyhunters-s3-extortion": Chain(("aws",), "crime", "ShinyHunters", "per Unit 42, which calls the group Bling Libra and states no confidence level"),
     "env-file-extortion-aws": Chain(("aws",), "none"),

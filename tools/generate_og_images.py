@@ -1049,7 +1049,7 @@ PAGES = [
      "PowerSchool 2024 Kill Chain",
      "A support contractor's stolen password, on a portal with no MFA, led into school districts' student databases. A ransom was paid, and the data was used again.",
      "Breach Kill Chain"),
-    ("breaches/dropbox-sign.html", "Dropbox Sign 2024 Kill Chain", "Dropbox says an intruder with a compromised token accessed customer data", "Breach Kill Chain"),
+    ("breaches/dropbox-sign.html", "Dropbox Sign 2024 Kill Chain", "Dropbox says an intruder with a compromised token accessed customer data.", "Breach Kill Chain"),
 
     # ── Portfolio projects ──────────────────────────────────────────────────
     ("portfolio/aws-org-scps.html",

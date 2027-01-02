@@ -666,8 +666,8 @@ All <!--count:breaches-->114<!--/count--> reconstructions, one row each. Key Tec
 | [LLMjacking](https://csoh.org/breaches/llmjacking.html) | 2024 | AWS Bedrock | T1190, T1552, T1526, T1496.004 |
 | [DMM Bitcoin / Ginco](https://csoh.org/breaches/dmm-bitcoin-ginco.html) | 2024 | Crypto Wallet Service / Kubernetes | T1566.003, T1539, T1550.004, T1565.002 |
 | [S3 Extortion Signed ShinyHunters](https://csoh.org/breaches/shinyhunters-s3-extortion.html) | 2024 | AWS S3 | T1552.001, T1078.004, T1485, T1657 |
-| [Salt Typhoon Telecom Intrusions](https://csoh.org/breaches/salt-typhoon.html) | 2024 | Telecom network devices (composite; no cloud account) | T1078, T1190, T1602.002, T1110.002, T1040, T1048.003, T1136.001, T1098.004, T1556, T1686.002, T1610, T1021.004, T1199, T1090.003, T1572, T1685.006 |
-| [Internet Archive](https://csoh.org/breaches/internet-archive.html) | 2024 | SaaS / Source Control | T1552.001, T1550.001, T1213.006, T1491.002, T1213.004 |
+| [Salt Typhoon Telecom Intrusions](https://csoh.org/breaches/salt-typhoon.html) | 2024 | Telecom network devices (composite; no cloud account) | T1078, T1602.002, T1199, T1685.006 |
+| [Internet Archive](https://csoh.org/breaches/internet-archive.html) | 2024 | SaaS / Source Control | T1552.001, T1550.001, T1213.006, T1491.002 |
 | [Solana web3.js](https://csoh.org/breaches/solana-web3js.html) | 2024 | npm | T1566.002, T1111, T1195.001, T1657 |
 | [Kong Ingress Controller](https://csoh.org/breaches/kong-ingress-controller.html) | 2024 | GitHub Actions / Docker Hub | T1677, T1528, T1550.001, T1195.002 |
 | [PowerSchool](https://csoh.org/breaches/powerschool.html) | 2024 | SaaS / Education | T1078.004, T1199, T1213.006, T1657 |
