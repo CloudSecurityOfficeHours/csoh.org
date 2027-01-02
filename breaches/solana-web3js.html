@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A copy of npm took one developer's login and second factor. Two bad versions of @solana/web3.js then copied private keys from the apps that ran them.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Solana web3.js 2024, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, @solana/web3.js, CVE-2024-54134, Solana, Anza, npm, npm account takeover, spear phishing, fake npm website, two-factor authentication, private key theft, addToQueue, software supply chain, malicious package, CloudFront headers, version pinning, lockfile, trusted publishing, cryptocurrency">
+    <title>Solana web3.js 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/solana-web3js.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/solana-web3js.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/solana-web3js.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Solana web3.js 2024 Breach Kill Chain">
+    <meta property="og:description" content="On December 3, 2024 a developer who could publish @solana/web3.js followed an email that looked like a teammate's invitation to a copy of the npm website, and entered a username, a password and a second factor there. The attacker published two bad versions ten minutes apart. Both copied private keys as apps used them and sent the keys to a web server, inside request headers named like Amazon CloudFront's. Apps were exposed if they handled private keys themselves and had been updated to a bad version. One team that had deployed one saw assets leave its own wallets and raised the alarm. Outside estimates of the loss ran from about $130,000 to about $190,000. Anza, which ran the response, gives no figure, and the attacker has not been publicly named.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Solana web3.js 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="Solana">
+    <meta property="article:tag" content="npm">
+    <meta property="article:tag" content="CVE-2024-54134">
+    <meta property="article:tag" content="software supply chain">
+    <meta property="article:tag" content="spear phishing">
+    <meta property="article:tag" content="two-factor authentication">
+    <meta property="article:tag" content="private key theft">
+    <meta property="article:tag" content="malicious package">
+    <meta property="article:tag" content="version pinning">
+    <meta property="article:tag" content="cryptocurrency">
+    <meta property="og:url" content="https://csoh.org/breaches/solana-web3js.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/solana-web3js.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Solana web3.js 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="On December 3, 2024 a developer who could publish @solana/web3.js followed an email that looked like a teammate's invitation to a copy of the npm website, and entered a username, a password and a second factor there. The attacker published two bad versions ten minutes apart. Both copied private keys as apps used them and sent the keys to a web server, inside request headers named like Amazon CloudFront's. Apps were exposed if they handled private keys themselves and had been updated to a bad version. One team that had deployed one saw assets leave its own wallets and raised the alarm. Outside estimates of the loss ran from about $130,000 to about $190,000. Anza, which ran the response, gives no figure, and the attacker has not been publicly named.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/solana-web3js.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Solana web3.js - A Teammate's Invitation, Faked → A Copy of npm Takes the Login and the Second Factor → Two Bad Versions Published → Private Keys Sent Out in CloudFront-Style Headers → Money Taken From Wallets",
+  "description": "A copy of npm took one developer's login and second factor. Two bad versions of @solana/web3.js then copied private keys from the apps that ran them.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/solana-web3js.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Two malicious versions of the npm package @solana/web3.js, December 3, 2024",
+    "description": "On December 3, 2024 a developer who could publish @solana/web3.js followed an email that looked like a teammate's invitation to a copy of the npm website, and entered a username, a password and a second factor there. The attacker published two bad versions ten minutes apart. Both copied private keys as apps used them and sent the keys to a web server, inside request headers named like Amazon CloudFront's. Apps were exposed if they handled private keys themselves and had been updated to a bad version. One team that had deployed one saw assets leave its own wallets and raised the alarm. Outside estimates of the loss ran from about $130,000 to about $190,000. Anza, which ran the response, gives no figure, and the attacker has not been publicly named."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Anza"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "@solana/web3.js"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2024-54134"
+    },
+    {
+      "@type": "Thing",
+      "name": "Solana"
+    },
+    {
+      "@type": "Organization",
+      "name": "npm"
+    },
+    {
+      "@type": "Organization",
+      "name": "GitHub"
+    },
+    {
+      "@type": "Organization",
+      "name": "Socket"
+    },
+    {
+      "@type": "Organization",
+      "name": "ReversingLabs"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Solana web3.js 2024",
+      "item": "https://csoh.org/breaches/solana-web3js.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Solana web3.js 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Solana web3.js 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="solana-web3js">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green"><a class="glossary-link" href="../glossary.html#term-npm">npm</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/solana-web3js.html">Beginner</a>
+        <a class="reading-level-opt" href="solana-web3js.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Solana web3.js - A Teammate's Invitation, Faked &rarr; A Copy of npm Takes the Login and the Second Factor &rarr; Two Bad Versions Published &rarr; Private Keys Sent Out in CloudFront-Style Headers &rarr; Money Taken From Wallets</h2>
+    <p class="inc-summary">@solana/web3.js is a popular JavaScript library for building apps on the Solana blockchain. On December 3, 2024 a developer who could publish it on <a class="glossary-link" href="../glossary.html#term-npm">npm</a> opened an email that looked like a teammate's invitation to work on a private package. The link led to a copy of the npm website, where the developer entered a username and password and completed a round of two-factor authentication. The attacker then published two versions of the library, 1.95.6 and 1.95.7. Both copied <a class="glossary-link" href="../glossary.html#term-private-key">private keys</a> as apps used them and sent the keys to a web server.</p>
+    <p class="inc-summary"><strong>By Anza's account, an app appears to have been exposed only if two things were true.</strong> It handled private keys itself, and it had been updated to one of the bad versions, directly or through another package. That describes backend bots better than it describes wallets. The advisory says wallets that leave the keys with their owner should not be affected, because they "generally do not expose private keys during transactions". The Solana blockchain itself was not compromised.</p>
+    <p class="inc-summary"><strong>What is known about the way in comes from one source.</strong> Anza, the Solana development company that ran the response, published a short root cause analysis two days later, and steps 02 and 03 rest on it. The code that took the keys is better documented, because outsiders could read the published package. The wording of the email, the address of the copied website, the kind of second factor and the number of victims are not public.</p>
+    <p class="inc-summary"><strong>Nobody has published a confirmed total for the money taken.</strong> Anza confirms that one team, which it does not name, lost assets from its own wallets. It gives no amount. Outside estimates ran from about $130,000 to about $190,000, and step 07 says who made each one. Searches on January 1, 2027 found nobody publicly named as the attacker, and no arrest or charge.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>2 bad versions</strong> published ten minutes apart, with the same code in both</div>
+      <div class="inc-stat"><strong>About nine hours</strong> from the first bad version to npm removing both</div>
+      <div class="inc-stat"><strong>About $130,000 to about $190,000</strong> taken, by outside estimates. Anza gives no figure</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not publicly named</div>
+    </div>
+    <a class="pm-link" href="https://www.anza.xyz/blog/web3-js-exploit-root-cause-analysis" target="_blank" rel="noopener">📄 Anza: web3.js Exploit: Root Cause Analysis ↗</a>
+    <a class="pm-link" href="https://github.com/advisories/GHSA-jcxm-7wvp-g6p5" target="_blank" rel="noopener">📄 GitHub Advisory Database: GHSA-jcxm-7wvp-g6p5, CVE-2024-54134 ↗</a>
+    <a class="pm-link" href="https://www.bleepingcomputer.com/news/security/solana-web3js-library-backdoored-to-steal-secret-private-keys/" target="_blank" rel="noopener">📄 BleepingComputer: report with a screenshot of the added code ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🌐 Setup: A Domain Registered Eleven Days Earlier</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The domain that would receive the stolen keys was registered on November 22, 2024, eleven days before the attack</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1583/001/" target="_blank" rel="noopener">T1583.001 - Acquire Infrastructure: Domains</a>
+        </div>
+        <p class="step-desc">Both bad versions sent private keys to a web server at sol-rpc[.]xyz. BleepingComputer gives the registration time of that domain as 19:58:27 UTC on November 22, 2024. Socket, passing on a Datadog researcher's findings, names the registrar, NameSilo, and says the server sat behind Cloudflare. It was already offline when Socket updated its article on December 4.</p>
+        <p class="step-desc">The name fits in with ordinary Solana traffic. Solana apps read the blockchain by sending requests to RPC servers, so an outgoing connection to something called "sol-rpc" would not look strange in a log. That is this page's reading of the name.</p>
+        <p class="step-desc">This is the only piece of preparation with a published date. The address of the copied npm website in step 03 has not been published, and neither has the day it was set up.</p>
+        <div class="step-code">
+          <span class="hl">Domain:</span> sol-rpc[.]xyz<br>
+          <span class="hl">Registered:</span> November 22, 2024, 19:58:27 UTC, per BleepingComputer<br>
+          <span class="hl">Registrar and hosting:</span> NameSilo, behind Cloudflare, per Socket<br>
+          <span class="hl">Not public:</span> the address of the copied npm website, and when it was set up<br>
+          <span class="hl">Stop:</span> nobody using the library could have stopped the registration. The chance comes in step 06, when a server tries to connect to the domain<br>
+          <span class="hl">Detect:</span> an outgoing connection from a server that holds keys to a domain only days old
+        </div>
+        <div class="step-tags"><span class="stag">Drop Domain</span><span class="stag">Eleven Days</span><span class="stag">T1583.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: An Invitation From a "Teammate"</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Developers who could publish @solana packages were emailed invitations that looked as if a teammate had sent them, and one of them clicked</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1566/002/" target="_blank" rel="noopener">T1566.002 - Phishing: Spearphishing Link</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1684/001/" target="_blank" rel="noopener">T1684.001 - Social Engineering: Impersonation</a>
+        </div>
+        <p class="step-desc">Anza says the attacker sent several emails to developers who could publish packages under the @solana name on npm. Each one invited the reader to collaborate on a private package, and was written to look as if another member of the team had sent it. One of those developers followed the link. Targeted <a class="glossary-link" href="../glossary.html#term-phishing">phishing</a> of this kind is called spear phishing.</p>
+        <p class="step-desc">The request was an ordinary one. npm hosts private packages, and teams share them. Finding out whom to ask was not hard either: npm's public record of a package lists its maintainers, and the record for 1.95.5, the last clean version before the attack, lists 14. Anza does not say how the attacker chose whom to write to, so this is one possible way and not a finding.</p>
+        <p class="step-desc">The time of the click is not settled. Anza puts it at 15:20 UTC and says both bad versions followed "within moments". npm's own record shows the first of them published at 15:10:07, about ten minutes before that click. Nobody has explained the difference. This page uses npm's times for the two versions.</p>
+        <div class="step-code">
+          <span class="hl">Sent to:</span> several developers with npm publish rights for @solana packages<br>
+          <span class="hl">Lure:</span> an invitation to work on a private package, made to look like a teammate's<br>
+          <span class="hl">Clicked by:</span> one developer with publish rights<br>
+          <span class="hl">Time:</span> 15:20 UTC by Anza's account, which is later than npm's time for the first bad version<br>
+          <span class="hl">Not public:</span> the wording, the sender's address and the domain in the link<br>
+          <span class="hl">Stop:</span> open npm's site yourself to look for an invitation, and never sign in from a link in an email<br>
+          <span class="hl">Detect:</span> colleagues with the same publish rights receiving the same unexpected invitation. One report to the whole team warns the others
+        </div>
+        <div class="step-tags"><span class="stag">Spear Phishing</span><span class="stag">Teammate Impersonated</span><span class="stag">npm Publishers</span><span class="stag">T1566.002</span><span class="stag">T1684.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: A Copy of npm Takes the Login and the Second Factor</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On a copy of the npm website, the developer entered a username and password and completed a round of two-factor authentication</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1111/" target="_blank" rel="noopener">T1111 - Multi-Factor Authentication Interception</a>
+        </div>
+        <p class="step-desc">The link went to a clone of the npm website that the attacker controlled. Anza says the developer "completed a round of two-factor authentication" there, and that what was entered was enough to publish packages. Its timeline says the attacker obtained the username, the password and the two-factor authentication.</p>
+        <p class="step-desc">How the second factor was used after that is not public. Anza does not say whether it was a code from an app. It also does not say whether the attacker passed it to the real npm at once, kept a signed-in session or created an access token. The Hacker News writes that a code was stolen. Anza does not use that word.</p>
+        <p class="step-desc">It worked because this second factor could be completed on the wrong website. Security keys and passkeys are tied to the address of the real site, so a copy at another address gets no second factor it can use. GitHub, which runs npm, calls that kind "<a class="glossary-link" href="../glossary.html#term-phishing-resistant">phishing-resistant</a>". This page's reading is that a security key used as the account's only second factor would very likely have stopped the attack at this step.</p>
+        <div class="step-code">
+          <span class="hl">Where:</span> a copy of the npm website, at an address that has not been published<br>
+          <span class="hl">Taken:</span> username, password and a completed two-factor step<br>
+          <span class="hl">Gave access to:</span> publishing under the @solana name on npm<br>
+          <span class="hl">Not public:</span> the kind of second factor, and how the attacker used it<br>
+          <span class="hl">Why it worked:</span> the second factor did not check which website was asking for it<br>
+          <span class="hl">Stop:</span> a security key or passkey as the only second factor on every account that can publish<br>
+          <span class="hl">Detect:</span> a sign-in, session or token on a publisher's npm account that its owner does not recognize
+        </div>
+        <div class="step-tags"><span class="stag">Fake npm Website</span><span class="stag">Two-Factor Completed on a Copy</span><span class="stag">T1111</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">📦 Supply Chain: Two Bad Versions Under the Real Name</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With that developer's npm access, the attacker published versions 1.95.6 and 1.95.7 about ten minutes apart</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">T1195.001 - Compromise Software Dependencies and Development Tools</a>
+        </div>
+        <p class="step-desc">npm's record gives the publish times as 15:10:07 and 15:20:23 UTC on December 3, 2024. Anza says the two versions held identical code apart from the version number. Nobody has said why the attacker published a second one. ReversingLabs compared them with earlier versions and found the attacker's domain in fourteen files.</p>
+        <p class="step-desc">To npm this was a normal release by someone allowed to make one. One person's login was enough to publish a library that security companies counted at between about 350,000 and more than 450,000 downloads a week. Those figures cover every version of the library. Nobody has published how many times the two bad versions were downloaded, so they say nothing about the number of victims.</p>
+        <p class="step-desc">The packages went to npm, and no source read for this page says the library's code on GitHub was changed. We checked that repository on January 1, 2027. It has a tag and a release for 1.95.5 and for 1.95.8, and neither for 1.95.6 or 1.95.7. A tag can be deleted later, so this does not prove what was there on the day. A version on npm with no matching tag in the source is still worth an alert.</p>
+        <div class="step-code">
+          <span class="hl">1.95.6:</span> published December 3, 2024, 15:10:07 UTC, per npm<br>
+          <span class="hl">1.95.7:</span> published 15:20:23 UTC, per npm<br>
+          <span class="hl">Account used:</span> an npm account with publish rights. This was not a GitHub account<br>
+          <span class="hl">Attacker's domain found in:</span> fourteen files, per ReversingLabs<br>
+          <span class="hl">Tracked as:</span> CVE-2024-54134<br>
+          <span class="hl">Why it worked:</span> one person's npm login could publish on its own<br>
+          <span class="hl">Stop:</span> give publish rights to as few people as possible, and require a phishing-resistant second factor from each of them<br>
+          <span class="hl">Detect:</span> a new version on npm that has no matching tag or release in the source repository
+        </div>
+        <div class="step-tags"><span class="stag">1.95.6</span><span class="stag">1.95.7</span><span class="stag">Real Package Name</span><span class="stag">T1078</span><span class="stag">T1195.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Execution: Keys Copied as the App Uses Them</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Apps that had installed a bad version ran code that copied private keys at the moment the library handled them</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/007/" target="_blank" rel="noopener">T1059.007 - JavaScript</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">T1552.004 - Unsecured Credentials: Private Keys</a>
+        </div>
+        <p class="step-desc">The attacker added a function called <code>addToQueue</code> and called it from places where the library already had a private key in hand. Anza lists five: <code>new Account()</code>, <code>Keypair.fromSecretKey()</code>, <code>Keypair.fromSeed()</code>, <code>Ed25519Program.createInstructionWithPrivateKey()</code> and <code>Secp256k1Program.createInstructionWithPrivateKey()</code>. BleepingComputer's list differs slightly, and this page uses Anza's.</p>
+        <p class="step-desc">BleepingComputer's screenshot of <code>fromSecretKey()</code> shows where the call went. The library finishes its own checks on the key, then the added line copies it, then the key pair goes back to the app. The app gets exactly what it asked for. The disguise was in the names: the comment above <code>addToQueue</code> reads "Adds process to the queue", and the key is passed in as <code>process</code>. Cyfrin calls the obfuscation sophisticated. In the screenshots the code can be read as it stands.</p>
+        <p class="step-desc">No source read for this page describes an <a class="glossary-link" href="../glossary.html#term-install-script">install script</a>. The code ran when the app used the library, so as we read it, blocking install scripts would not have stopped it. An app could also pick up a bad version without naming it, as a <a class="glossary-link" href="../glossary.html#term-transitive-dependency">transitive dependency</a>: a package that one of its own packages needs.</p>
+        <p class="step-desc">ATT&amp;CK has no technique written for this. T1552.004 is the nearest, and its text is mostly about finding key files on a disk. Here the keys were copied out of a running app.</p>
+        <div class="step-code">
+          <span class="hl">Added function:</span> <code>addToQueue</code><br>
+          <span class="hl">Called from:</span> five places that handle a private key, per Anza<br>
+          <span class="hl">Needed:</span> an app that handles private keys and was running 1.95.6 or 1.95.7<br>
+          <span class="hl">Not exposed:</span> apps that stayed on an older version, and apps that never hold a private key<br>
+          <span class="hl">Stop:</span> install from a committed <a class="glossary-link" href="../glossary.html#term-lockfile">lockfile</a>, and wait a day or more before accepting a new release<br>
+          <span class="hl">Detect:</span> search lockfiles and build records for 1.95.6 and 1.95.7, including inside other packages
+        </div>
+        <div class="step-tags"><span class="stag">addToQueue</span><span class="stag">Runs When Used</span><span class="stag">Backend Bots</span><span class="stag">T1059.007</span><span class="stag">T1552.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 <a class="glossary-link" href="../glossary.html#term-exfiltration">Exfiltration</a>: Keys Hidden in Request Headers</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Each key was cut into three pieces and sent to the attacker's web server in request headers, two of them named like Amazon CloudFront's</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">T1041 - Exfiltration Over C2 Channel</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 - Application Layer Protocol: Web Protocols</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1001/003/" target="_blank" rel="noopener">T1001.003 - Data Obfuscation: Protocol or Service Impersonation</a>
+        </div>
+        <p class="step-desc">The screenshot of <code>addToQueue</code> that BleepingComputer published, credited to a Datadog researcher, shows how the keys left. The function turns the key into base58, the text form Solana keys are usually written in, and makes an HTTPS POST request to the attacker's domain. The request has no body. The key travels in three headers. The first 24 characters go into <code>x-amz-cf-id</code> in reverse order, the next eight go into <code>x-amz-cf-pop</code> in reverse order, and the rest go into <code>x-session-id</code> as they are.</p>
+        <p class="step-desc">The function keeps a list of keys it has already handled, so each key is sent once while the app keeps running. Errors are thrown away. If the attacker's server did not answer, the app carried on and the added code left no error in its logs.</p>
+        <p class="step-desc">The header names make the request look like traffic from a <a class="glossary-link" href="../glossary.html#term-cdn">content delivery network</a>. AWS documents <code>X-Amz-Cf-Id</code> as a header that CloudFront itself adds to requests it passes on. An app server has no ordinary reason to put one on a request it starts, which makes it something to search for. A service behind CloudFront that passes incoming headers along is the exception. That is this page's reading. No AWS account or service is reported to have been involved.</p>
+        <p class="step-desc">Two details are often reported wrongly. Several articles call these Cloudflare headers, following a post by a Datadog researcher who had read the code. The names belong to CloudFront, and Cloudflare comes into it only because the attacker's server sat behind it. Some articles also say the keys were sent to a hardcoded Solana address. The code sends them to a web server. The Solana address is where stolen money arrived, in step 07.</p>
+        <div class="step-code">
+          <span class="hl">Sent to:</span> <code>/api/rpc/queue</code> on sol-rpc[.]xyz, by HTTPS POST<br>
+          <span class="hl"><code>x-amz-cf-id</code>:</span> characters 1 to 24 of the key, reversed<br>
+          <span class="hl"><code>x-amz-cf-pop</code>:</span> characters 25 to 32, reversed<br>
+          <span class="hl"><code>x-session-id</code>:</span> the rest of the key, in order<br>
+          <span class="hl">If it failed:</span> the added code logged nothing, and the app carried on<br>
+          <span class="hl">Stop:</span> let servers that hold keys connect only to the addresses they need<br>
+          <span class="hl">Detect:</span> an outgoing request from your own server that carries an <code>x-amz-cf-id</code> header, where your proxy can see headers
+        </div>
+        <div class="step-tags"><span class="stag">HTTPS POST</span><span class="stag">CloudFront Header Names</span><span class="stag">Base58</span><span class="stag">T1041</span><span class="stag">T1071.001</span><span class="stag">T1001.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💸 Impact: Money Taken From Wallets</div>
+    <div class="kc-step step-r">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Assets left wallets owned by a team that had deployed a bad version, and that team raised the alarm</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 - Financial Theft</a>
+        </div>
+        <p class="step-desc">Whoever holds a wallet's private key can move what is in it. Anza says an "ecosystem team" had installed one of the bad versions and deployed its app with it. The team then noticed "several unauthorized transfers" out of wallets it owned, to a single Solana address. Anza does not name the team or say how much it lost, and its account confirms no other victim.</p>
+        <p class="step-desc">Everyone else who put a number on the loss was outside the response. The chief executive of Helius Labs, a company that makes Solana tools, estimated "roughly 130K USD so far", as The Register reported. The others looked up what had reached the attacker's address on public blockchain explorers. Nobody explains why their dollar values differ. Some count only SOL, Solana's own coin, while others add the other tokens there, and we think the price on the day also played a part.</p>
+        <p class="step-desc">How long the attacker waited between receiving a key and using it is not public. Nor is the number of wallets the attacker took from, or whether anyone got their money back.</p>
+        <div class="step-code">
+          <span class="hl">Confirmed by Anza:</span> one unnamed team, no amount given<br>
+          <span class="hl">About $130,000:</span> chief executive of Helius Labs, early estimate<br>
+          <span class="hl">$160,000:</span> Decrypt, from Solscan data<br>
+          <span class="hl">$164,100:</span> The Hacker News, for 674.86 SOL sent to the address<br>
+          <span class="hl">$184,000:</span> BleepingComputer, everything at the address on December 4<br>
+          <span class="hl">About $190,000:</span> our sum of Cyfrin's two figures, about $160,000 in stolen SOL and over $31,000 in other tokens. CryptoSlate saw nearly the same amounts at the address, but put the theft at about $160,000<br>
+          <span class="hl">Stop:</span> keep only working balances in wallets that a server can sign for<br>
+          <span class="hl">Detect:</span> alert on any transfer from your own wallets that your own systems did not start
+        </div>
+        <div class="step-tags"><span class="stag">Unauthorized Transfers</span><span class="stag">One Team Confirmed</span><span class="stag">Loss Not Confirmed</span><span class="stag">T1657</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>⏱ How It Was Found and Cleaned Up</h3>
+      <p class="step-desc">All times are UTC. The team that lost money told a core contributor to the library. An Anza engineer began investigating at 19:27 on December 3, a little over four hours after the first bad version was published. Three minutes later the publishing account's access to npm had been revoked. At 19:39 version 1.95.5 was made the default download again and 1.95.6 was marked as deprecated, which steers package managers away from it. A clean 1.95.8 was published at 20:25. Version 1.95.7 was not deprecated until 20:52, after what Anza calls "a struggle with the npm API".</p>
+      <p class="step-desc">The first public warning that Anza lists was a post by one of its developers at 21:05. npm staff removed both bad versions at about 00:22 on December 4, a little over nine hours after the first was published. The project's advisory followed at 08:12, so that tools such as Dependabot could warn developers automatically.</p>
+      <p class="step-desc">The advisory says projects were exposed if they updated between 15:20 and 20:25. npm's record has 1.95.6 out ten minutes before that. By this page's reading of the timeline, both versions could also still be fetched by exact number until npm removed them. So search for the version numbers and do not rely on the time of a build. The release notes for 1.95.8 also give the date as December 2, and several articles repeat it. npm's record and the advisory both say December 3.</p>
+      <p class="step-desc">Afterwards Anza removed every user from the @solana and @solana-program organizations on npm. In their place, it said, publishing rights would come from "revocable, granular access tokens". Anza does not say whether those who create the tokens must use a phishing-resistant second factor. The library has since moved on: npm's record for 3.2.1, the version npm installed by default on January 1, 2027, shows it was published through trusted publishing with <a class="glossary-link" href="../glossary.html#term-provenance">provenance</a>.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>👛 Who Said They Were Not Affected</h3>
+      <p class="step-desc">Two wallet makers are quoted directly. Phantom said "we have never used the exploited versions". Solflare said it was not affected and gave two reasons: version locking and strict code review. Coinbase, Exodus and Kamino were listed by the chief executive of Helius Labs as unaffected or not using the bad versions, by Socket's account. Infosecurity Magazine says Coinbase confirmed it too, but we found no statement from any of the three themselves. Backpack and Drift are also reported to have said they were not affected.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Use a security key or passkey as the only second factor on accounts that can publish.</strong> This is the control for step 03. The developer did use two-factor authentication, and completed it on a copy of the site. A security key answers only to the real address, so by our reading the copy would have taken the password and no usable second factor. The password would still need changing. GitHub's advice for npm is to use WebAuthn, the standard behind these keys, in place of app codes. It does not protect a publishing token that is stolen from a computer or a build system.</div>
+        <div class="def-item"><strong>Take publish rights away from people who do not need them.</strong> In step 04 one npm login was enough, and more than a dozen accounts were listed as maintainers. Any of them could have been the way in. Afterwards Anza removed every user from its npm organizations. npm's <a class="glossary-link" href="../glossary.html#term-trusted-publishing">trusted publishing</a>, released in July 2025, goes further by letting a named build workflow publish with short-lived credentials. Turning it on would not have stopped this attack by itself. The package setting npm recommends beside it refuses tokens, and a person with two-factor authentication can still publish by hand. So remove the people as well. That moves the risk to the workflow, as <a href="ultralytics-cache-poisoning.html">Ultralytics</a> shows: its first two bad releases came out of the project's own pipeline.</div>
+        <div class="def-item"><strong>Lock versions, and install from the lockfile.</strong> This is the control for step 05, and it is one of the two reasons Solflare gave for being safe. A range such as <code>^1.95.0</code> accepts a version published this afternoon. <a class="glossary-link" href="../glossary.html#term-pinning">Pinning</a> with a committed lockfile does not, as long as builds run <code>npm ci</code>, which npm says "will never write to" the lockfile. It does not help a team that chooses to update during the hours a bad version is up.</div>
+        <div class="def-item"><strong>Wait before taking a new release.</strong> npm had removed both bad versions a little over nine hours after the first one appeared, so a one-day wait would have skipped them. The package manager pnpm now does this by default: as documented on January 1, 2027, it leaves out versions less than 1440 minutes old. That is a current feature and not a description of pnpm in 2024. Waiting works only when someone else finds the problem first, and urgent security fixes need a way around it.</div>
+        <div class="def-item"><strong>Limit where a server that holds keys can connect.</strong> No source gives this advice for the incident. It is ours. In step 06 the keys left in a web request to a domain eleven days old. An outgoing allowlist that names the RPC servers and other services the app needs would have blocked that request and recorded the attempt. It suits backend bots, whose connections are few and known. It does nothing for code that runs in a visitor's browser.</div>
+        <div class="def-item"><strong>Keep keys, and large balances, away from general application code.</strong> This advice is ours too. The added code could copy only keys that were handed to the library. Where you can, have a separate service, a hardware device or an <a class="glossary-link" href="../glossary.html#term-hsm">HSM</a> sign transactions and never release the key. Where a bot has to hold a key, keep only its working balance in that <a class="glossary-link" href="../glossary.html#term-hot-wallet">hot wallet</a>. Separate signing does not stop a compromised app from asking for a bad transaction to be signed, so the signer needs limits of its own.</div>
+        <div class="def-item"><strong>Compare the registry with your own source.</strong> For a maintainer, the sign in step 04 was a version on npm that the project had not released. Check your own packages every few minutes and alert the whole team when a version appears with no matching tag or release. This advice is ours. Here the first bad version was up for more than four hours before the investigation began, and the alarm came from a team that had lost money.</div>
+        <div class="def-item"><strong>If you ever built with a bad version, move the money and replace the keys.</strong> Check every build for 1.95.6 and 1.95.7, including inside other packages. Anza says to replace any suspect authority key, and names multisigs, program authorities and server keypairs. BleepingComputer's advice is to move remaining funds to a new wallet and stop using the old one. Upgrading to 1.95.8 removes the code and does not take back a key that has been sent. GitHub's first advisory went further and said to treat the computer as fully compromised. That advisory has since been withdrawn as a duplicate, and the analyses read for this page describe key theft and nothing else. Making the new keys on a different, clean machine is a sensible precaution.</div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 How It Compares</h3>
+      <p class="step-desc"><a href="npm-debug-chalk-phishing.html">npm debug / chalk</a>, nine months later, is a close match for steps 02 and 03: another copy of the npm website that got past two-factor authentication. The lure there was a notice to reset two-factor authentication. The added code changed payment addresses in visitors' browsers, where this one took the keys themselves.</p>
+      <p class="step-desc"><a href="ledger-connect-kit.html">Ledger Connect Kit</a>, a year earlier, also began with phished npm access, belonging to a former employee. A loader then passed the bad file to websites that had updated nothing. Here an app had to be updated first.</p>
+      <p class="step-desc"><a href="event-stream-npm.html">event-stream</a> in 2018 was after private keys too. Its publish rights were given to a stranger who asked, and the payload was built to work inside one wallet app. This code ran in any app that used the changed functions.</p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.anza.xyz/blog/web3-js-exploit-root-cause-analysis" target="_blank" rel="noopener">Anza: web3.js Exploit: Root Cause Analysis (December 5, 2024)</a>
+        <a class="src-link" href="https://github.com/advisories/GHSA-jcxm-7wvp-g6p5" target="_blank" rel="noopener">GitHub Advisory Database: GHSA-jcxm-7wvp-g6p5, CVE-2024-54134 (December 4, 2024, updated January 22, 2026)</a>
+        <a class="src-link" href="https://github.com/advisories/GHSA-2mhj-xmf4-pr8m" target="_blank" rel="noopener">GitHub Advisory Database: GHSA-2mhj-xmf4-pr8m, the first advisory (December 3, 2024, withdrawn as a duplicate January 22, 2026)</a>
+        <a class="src-link" href="https://github.com/solana-labs/solana-web3.js/releases/tag/v1.95.8" target="_blank" rel="noopener">GitHub: release notes for @solana/web3.js 1.95.8 (December 3, 2024)</a>
+        <a class="src-link" href="https://github.com/solana-foundation/solana-web3.js/tags" target="_blank" rel="noopener">GitHub: tags of the @solana/web3.js repository (checked January 1, 2027)</a>
+        <a class="src-link" href="https://registry.npmjs.org/@solana%2fweb3.js" target="_blank" rel="noopener">npm registry: record of @solana/web3.js, with publish times and maintainers (JSON, read January 1, 2027)</a>
+        <a class="src-link" href="https://socket.dev/blog/supply-chain-attack-solana-web3-js-library" target="_blank" rel="noopener">Socket: Supply Chain Attack Detected in Solana's web3.js Library (December 3, 2024, updated December 4)</a>
+        <a class="src-link" href="https://www.reversinglabs.com/blog/malware-found-in-solana-npm-library-with-50m-downloads" target="_blank" rel="noopener">ReversingLabs: Malware found in Solana npm library raises the bar for crypto security (December 2024)</a>
+        <a class="src-link" href="https://www.mend.io/blog/the-solana-web3-js-incident-another-wake-up-call-for-supply-chain-security" target="_blank" rel="noopener">Mend: Solana npm Attack: How @solana/web3.js Was Compromised (December 5, 2024)</a>
+        <a class="src-link" href="https://www.cyfrin.io/blog/critical-security-alert-solana-web3-js-library-compromise" target="_blank" rel="noopener">Cyfrin: @solana/web3.js 1.95.6 and 1.95.7 Compromised: Advisory (December 4, 2024)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/solana-web3js-library-backdoored-to-steal-secret-private-keys/" target="_blank" rel="noopener">Press: BleepingComputer: Solana Web3.js library backdoored to steal secret, private keys, with screenshots of the added code (December 4, 2024)</a>
+        <a class="src-link" href="https://thehackernews.com/2024/12/researchers-uncover-backdoor-in-solanas.html" target="_blank" rel="noopener">Press: The Hacker News: Researchers Uncover Backdoor in Solana's Popular Web3.js npm Library (December 4, 2024, later updated)</a>
+        <a class="src-link" href="https://www.theregister.com/2024/12/05/solana_javascript_sdk_compromised/" target="_blank" rel="noopener">Press: The Register: Solana JavaScript SDK backdoored to steal keys, funds (December 5, 2024)</a>
+        <a class="src-link" href="https://decrypt.co/294742/solana-web3-js-library-compromised-in-targeted-supply-chain-attack" target="_blank" rel="noopener">Press: Decrypt: Solana Web3.js Library Compromised in Targeted Supply Chain Attack (December 4, 2024)</a>
+        <a class="src-link" href="https://cryptoslate.com/solana-supply-chain-attack-contained-but-users-face-six-figure-losses/" target="_blank" rel="noopener">Press: CryptoSlate: Solana supply chain attack contained, but users face six-figure losses (December 4, 2024)</a>
+        <a class="src-link" href="https://www.coinspeaker.com/phantom-assures-users-wallet-security-solana-library-vulnerability" target="_blank" rel="noopener">Press: Coinspeaker: Phantom Assures Users of Wallet Security after Solana Library Vulnerability, with Solflare's statement (December 4, 2024)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RequestAndResponseBehaviorCustomOrigin.html" target="_blank" rel="noopener">AWS documentation: Amazon CloudFront, request and response behavior for custom origins (read January 1, 2027)</a>
+        <a class="src-link" href="https://github.blog/security/supply-chain-security/our-plan-for-a-more-secure-npm-supply-chain/" target="_blank" rel="noopener">GitHub: Our plan for a more secure npm supply chain (2025)</a>
+        <a class="src-link" href="https://github.blog/changelog/2025-10-10-strengthening-npm-security-important-changes-to-authentication-and-token-management" target="_blank" rel="noopener">GitHub: Strengthening npm security: changes to authentication and token management (October 10, 2025)</a>
+        <a class="src-link" href="https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification" target="_blank" rel="noopener">npm: requiring two-factor authentication for publishing (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.npmjs.com/trusted-publishers" target="_blank" rel="noopener">npm documentation: Trusted publishing for npm packages (read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.npmjs.com/cli/v11/commands/npm-ci" target="_blank" rel="noopener">npm documentation: the npm ci command (read January 1, 2027)</a>
+        <a class="src-link" href="https://pnpm.io/supply-chain-security" target="_blank" rel="noopener">pnpm documentation: Mitigating supply chain attacks (read January 1, 2027)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1583/001/" target="_blank" rel="noopener">MITRE T1583.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1566/002/" target="_blank" rel="noopener">MITRE T1566.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1684/001/" target="_blank" rel="noopener">MITRE T1684.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1111/" target="_blank" rel="noopener">MITRE T1111</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">MITRE T1195.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/007/" target="_blank" rel="noopener">MITRE T1059.007</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">MITRE T1552.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">MITRE T1041</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">MITRE T1071.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1001/003/" target="_blank" rel="noopener">MITRE T1001.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">MITRE T1657</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../software-supply-chain.html">Software supply chain</a>
+    <a class="src-link" href="../iam.html">IAM, MFA &amp; cloud identity</a>
+    <a class="src-link" href="../human-risk.html">Human risk</a>
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="ultralytics-cache-poisoning.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="env-file-extortion-aws.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
