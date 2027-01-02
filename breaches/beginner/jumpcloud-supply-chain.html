@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A plain-language account of how one tricked JumpCloud engineer led to malware being sent to a few customers' devices through JumpCloud's own tool.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="JumpCloud 2023, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, JumpCloud, device management, supply chain attack, spear phishing, container orchestration, static credentials, macOS malware, UNC4899, North Korea, API key rotation, commands framework, data injection, JumpCloud agent, FULLHOUSE.DOORED, STRATOFEAR, TIEDYE, Labyrinth Chollima, TraderTraitor, Mandiant, CrowdStrike, SentinelOne, macOS keychain, SaaS directory">
+    <title>JumpCloud 2023 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/jumpcloud-supply-chain.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/jumpcloud-supply-chain.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/jumpcloud-supply-chain.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="JumpCloud 2023 Breach Explained for Beginners">
+    <meta property="og:description" content="A plain-language account of how one tricked JumpCloud engineer led to malware being sent to a few customers' devices through JumpCloud's own tool.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="JumpCloud 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="JumpCloud">
+    <meta property="article:tag" content="device management">
+    <meta property="article:tag" content="supply chain attack">
+    <meta property="article:tag" content="spear phishing">
+    <meta property="article:tag" content="container orchestration">
+    <meta property="article:tag" content="static credentials">
+    <meta property="article:tag" content="macOS malware">
+    <meta property="article:tag" content="UNC4899">
+    <meta property="article:tag" content="North Korea">
+    <meta property="article:tag" content="API key rotation">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/jumpcloud-supply-chain.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/jumpcloud-supply-chain.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="JumpCloud 2023 Breach Explained for Beginners">
+    <meta name="twitter:description" content="A plain-language account of how one tricked JumpCloud engineer led to malware being sent to a few customers' devices through JumpCloud's own tool.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/jumpcloud-supply-chain.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "JumpCloud 2023: Tricked Engineer → Timed Computer Jobs → False Commands → Malware on Customers' Devices",
+      "description": "A plain-language account of how one tricked JumpCloud engineer led to malware being sent to a few customers' devices through JumpCloud's own tool.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2027-01-01",
+      "dateModified": "2027-01-01",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/jumpcloud-supply-chain.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/jumpcloud-supply-chain.html",
+      "about": {
+        "@type": "Event",
+        "name": "North Korean intrusion at JumpCloud and malware sent to customers' devices through its commands framework, June 2023",
+        "startDate": "2023-06-20",
+        "description": "On June 20, 2023 an attacker spear-phished a JumpCloud software engineer, who downloaded malicious code to a company device. On June 22 the attacker moved to other JumpCloud systems and launched workloads set to run later in its container orchestration system. JumpCloud's tools alerted on June 23 and the account was shut off. On June 27 JumpCloud noticed that a workload had started, and the same day records injected into the database behind JumpCloud's commands framework told customers' devices to download malware. JumpCloud counts fewer than 10 devices at fewer than 5 organizations. Mandiant, investigating at one of them, found a Ruby script run by the JumpCloud agent and three macOS backdoors. JumpCloud found the customer impact on July 5, reset all admin API keys and disclosed the attack on July 12. JumpCloud, CrowdStrike, Mandiant and SentinelOne attribute it to North Korea. No source read for this page reports a theft of funds."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "JumpCloud 2023",
+          "item": "https://csoh.org/breaches/jumpcloud-supply-chain.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/jumpcloud-supply-chain.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../whats-new.html">What's New</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../jumpcloud-supply-chain.html">JumpCloud 2023</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>JumpCloud 2023: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="jumpcloud-supply-chain-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">June 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue">Device Management SaaS</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="jumpcloud-supply-chain.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../jumpcloud-supply-chain.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">JumpCloud: Tricked Engineer → Timed Computer Jobs → False Commands → Malware on Customers' Devices</h2>
+    <p class="inc-summary">JumpCloud manages other companies' computers over the internet, through a small program on each computer that runs the commands JumpCloud sends. So whoever can make JumpCloud send a command can reach its customers' machines. On June 20, 2023 an attacker tricked one JumpCloud engineer and got into its systems. There the attacker set up jobs, which are tasks that a computer runs by itself, to start later. JumpCloud shut off the engineer's account on June 23. Even so, on June 27 false commands told a few customers' devices to download malware, which is software written to do harm. JumpCloud found out on July 5 that customers had been affected.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Fewer than 10 devices</strong> at fewer than 5 customer organizations were sent the false commands, by JumpCloud's count</div>
+      <div class="inc-stat"><strong>Over a week</strong> from the false commands on June 27 to JumpCloud finding that customers were affected, by our count</div>
+      <div class="inc-stat"><strong>No change to JumpCloud's own software,</strong> the company says. The attacker changed data</div>
+      <div class="inc-stat"><strong>Who did it:</strong> JumpCloud and the security companies CrowdStrike, Mandiant and SentinelOne each name North Korea. They use different names for the group</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took eight. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☁️</span>Cloud service</p>
+        <p class="primer-def">Software that a company uses over the internet and does not run itself. JumpCloud sells one. It holds a customer's list of user accounts, signs its people in and manages their computers.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-saas">SaaS</a> (software as a service)</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧰</span>Remote management and its agent</p>
+        <p class="primer-def">A way to look after many computers from one place. A small program called an agent is installed on each computer, and it carries out the commands that the service sends. The customer's administrators, the people who run its computers, normally choose the commands. JumpCloud keeps them in a database, which is an organized store of records.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-rmm">RMM</a> (remote monitoring and management)</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎣</span>Phishing</p>
+        <p class="primer-def">A message that tricks someone into doing something unsafe, such as opening a harmful file. Spear phishing is the kind aimed at a chosen person. Here the person was an engineer at JumpCloud.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-phishing">phishing</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Credentials</p>
+        <p class="primer-def">The secrets that prove to a computer who you are, such as a password or a key. A static credential works until someone changes it, so a stolen copy is as good as the original. JumpCloud's developers could reach some of these.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a>. The kind that expires soon is called <a class="glossary-link" href="../../glossary.html#term-ephemeral-credentials">ephemeral</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>Containers and the scheduler</p>
+        <p class="primer-def">A server is a computer that does work for other computers. A container is a program packed with what it needs, so that it can run on many servers. A job is a task that a computer runs by itself, such as making a copy of files every night. JumpCloud used software that starts containers and runs jobs at set times. This page calls it the scheduler.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-container">container</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🚪</span>Backdoor</p>
+        <p class="primer-def">A hidden program that lets an attacker control a computer from far away and come back later. The attacker put backdoors on computers at a JumpCloud customer.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-backdoor">backdoor</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They match Steps 1 to 6 below. Steps 7 and 8 are not drawn, because they cover how the attacker hid and how JumpCloud responded. Everything inside the dashed box belongs to JumpCloud, and the attacker and the customers are outside it. The attacker first reaches the customers through JumpCloud (arrow 4). The backdoor that arrives that way opens a second route, arrows 5 and 6.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the JumpCloud attack</title>
+        <desc id="pl-map-desc">An attacker on the internet tricks a JumpCloud engineer, whose work device opens the way to JumpCloud's scheduler. Jobs set up there lead, by our reading, to false records in JumpCloud's database of commands. Those commands go out to fewer than 10 customer devices. The attacker then adds backdoors on devices at one customer and goes after saved passwords there.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Inside JumpCloud</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Work device</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">a JumpCloud engineer's</text>
+
+        <rect class="pl-n" x="372" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Scheduler</text>
+        <text class="pl-t pl-t--soft" x="452" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">runs jobs at set times</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="338" width="160" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Commands</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">database of orders</text>
+
+        <rect class="pl-n pl-n--data" x="12" y="338" width="144" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Customers</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">fewer than 10 devices</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 106 L227 106" marker-end="url(#pl-ah)"/>
+          <path d="M392 106 L452 106 L452 201" marker-end="url(#pl-ah)"/>
+          <path d="M452 270 L452 372 L397 372" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L161 372" marker-end="url(#pl-ah)"/>
+          <path d="M60 138 L60 333" marker-end="url(#pl-ah)"/>
+          <path d="M110 338 L110 143" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="110.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="452" cy="160" r="11" fill="#dc2626"/><text class="pl-badge-n" x="452" y="164.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="452" cy="318" r="11" fill="#dc2626"/><text class="pl-badge-n" x="452" y="322.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="197" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="376.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="60" cy="236" r="11" fill="#dc2626"/><text class="pl-badge-n" x="60" y="240.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="110" cy="236" r="11" fill="#dc2626"/><text class="pl-badge-n" x="110" y="240.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>An engineer at JumpCloud is tricked and downloads malicious code to a work device.</li>
+          <li>The attacker uses the engineer's access to reach other systems, and sets jobs to run later in the scheduler.</li>
+          <li>False records appear in the database of commands. Our reading is that one of those jobs led to them. JumpCloud does not explain how.</li>
+          <li>The commands go out to customers' devices. At one customer, JumpCloud's agent runs a script, a short list of instructions, that fetches a backdoor.</li>
+          <li>The attacker adds more backdoors at that customer, with names that look like ordinary software.</li>
+          <li>The attacker goes after saved passwords. The arrow points back because a Mandiant consultant says credentials were gathered in at least one case.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">🎣 Step 1: Fooling One Engineer</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On June 20, 2023 a JumpCloud engineer was tricked into downloading malicious code</div>
+        </div>
+        <p class="step-desc">JumpCloud says one of its software engineers was spear-phished and downloaded malicious code to a work device. That gave the attacker a developer's access to JumpCloud's systems. JumpCloud's report also mentions an active phishing campaign against its engineering and development staff, so this engineer was not the only target. The company says it checked all its staff's devices and found no evidence that anyone else had been caught.</p>
+        <p class="step-desc">What the message said, how it arrived and what the file was have not been published.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>JumpCloud is like a company that looks after office buildings for many clients. In each building it keeps a caretaker, who stands for the agent and carries out the work orders that head office sends. Someone fools one worker at head office and ends up with that worker's staff pass.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>One person's device carried access to systems that serve customers. The attacker needed to fool only that one person to get in.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets into a system. Here it was the engineer's work device.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group carrying out an attack.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1566/" target="_blank" rel="noopener">T1566 Phishing</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1204/002/" target="_blank" rel="noopener">T1204.002 User Execution: Malicious File</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">⏲️ Step 2: Jobs Set for Later</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On June 22 the attacker reached more of JumpCloud's systems and set jobs to run later</div>
+        </div>
+        <p class="step-desc">Two days later the attacker moved from the engineer's device to other JumpCloud systems. One was the scheduler, which starts JumpCloud's containers and runs its jobs. There the attacker launched jobs that were set to run at a later date. JumpCloud says its developers could reach static credentials that their work required, and it calls this "a factor in this incident". It does not say which credentials were used or what they opened.</p>
+        <p class="step-desc">On June 23 JumpCloud's security tools raised an alert about the engineer's account. The company shut off the account's access and changed the credentials it knew were affected. That dealt with the account. A job that is already scheduled belongs to the scheduler, and it can start without its creator being signed in.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>With the staff pass, the intruder gets into head office's planning room and writes tasks in the diary for a later date. Head office learns about the pass and cancels it. Cancelling a pass does not cross tasks out of the diary.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Developers could reach credentials that do not expire, and the attacker's access was good enough to start jobs in the scheduler. Shutting off an account does not by itself cancel the jobs it created.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>going from the first system an attacker gets into to others nearby.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>any way an attacker keeps a hold on a system after the first way in is closed. A job set for later is one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Execution and Persistence</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 Valid Accounts</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1053/007/" target="_blank" rel="noopener">T1053.007 Scheduled Task/Job: Container Orchestration Job</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🗄️ Step 3: False Commands</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On June 27 false records in JumpCloud's database told customers' devices to download malware</div>
+        </div>
+        <p class="step-desc">On June 27 JumpCloud noticed that a job had started in the scheduler, started with a developer's access. It saw no sign then that customers were affected. It paused the release of new code, changed credentials, rebuilt systems, brought in outside investigators and contacted law enforcement.</p>
+        <p class="step-desc">Customers were affected that same day, and JumpCloud found that out on July 5. False records had been added to the database behind its commands tool. They told fewer than 10 devices at fewer than 5 organizations to download malware. JumpCloud says more than 200,000 organizations rely on its service, so very few were chosen.</p>
+        <p class="step-desc">By our reading, the job that JumpCloud noticed was one of those set up on June 22, and it led to the false records. JumpCloud does not say so directly, or explain the link. If that is right, shutting off the account on June 23 did not stop the attack. JumpCloud says it checked and that none of its own code or released software was altered. The product stayed as JumpCloud had built it, and false records told it what to do.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">A real command and a false one</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A real command</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Customer's administrator</li>
+                <li class="trick-msg">"Run this on our computers"</li>
+                <li class="trick-node">JumpCloud's database</li>
+                <li class="trick-msg">the command is sent out</li>
+                <li class="trick-node">Agent on the computer</li>
+                <li class="trick-end">The agent does what the customer asked.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The false command</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker</li>
+                <li class="trick-msg">false records are added (how is not public)</li>
+                <li class="trick-node">JumpCloud's database</li>
+                <li class="trick-msg">the command is sent out</li>
+                <li class="trick-node">Agent on the computer</li>
+                <li class="trick-end">The agent does what the attacker asked.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>False work orders turn up in head office's order book, for a handful of chosen buildings. No client asked for them. They go out to the caretakers with the rest.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Our reading is that the service sent out whatever its database held, whether or not a customer had asked for it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-incident-response">Incident response</a>:</dt> <dd>the work of finding out what an attacker did, stopping it and repairing the damage. JumpCloud brought in the security company CrowdStrike to help.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>The Turn to Customers</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1565/001/" target="_blank" rel="noopener">T1565.001 Data Manipulation: Stored Data Manipulation</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🤝 Step 4: The Agent Obeys</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At one customer, JumpCloud's agent ran a script that downloaded a backdoor and started it</div>
+        </div>
+        <p class="step-desc">From here the detail comes from Mandiant, a security company that investigated at one affected customer. It describes that customer only as a US software company. The attacker went after four Macs there, which are Apple computers. On June 27 the JumpCloud agent ran a script, a short list of instructions for a computer. It downloaded two files from a web address and started the first one, a backdoor. Mandiant could not find the second file on the machines.</p>
+        <p class="step-desc">The agent did what it is installed to do, which is run the scripts that JumpCloud sends. No account we found describes a mistake on the customer's side. What ran at the other affected customers has not been published.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A work order reaches the caretaker in one building: collect two parcels, bring them in and open the first. That first parcel is the backdoor. The order comes from head office, as work orders always do, so the caretaker does it.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The agent trusts the service, and the customer trusts the agent. The customer had installed it on purpose, to run commands like this one.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-supply-chain">Supply-chain attack</a>:</dt> <dd>reaching a target through a company or product it relies on. Here JumpCloud was the way to its customers.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Execution</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">T1199 Trusted Relationship</a> <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1072/" target="_blank" rel="noopener">T1072 Software Deployment Tools</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">T1059 Command and Scripting Interpreter</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 Ingress Tool Transfer</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🎭 Step 5: Hiding Behind Familiar Names</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Within 24 hours of getting in, the attacker added more backdoors, under names that looked like well-known software</div>
+        </div>
+        <p class="step-desc">Mandiant found three backdoors at this customer. The malware carried names that looked like software from Docker, Zoom, Google and Microsoft. The first was the one the script had started. It could run commands, move files and slip its own code into other programs. The second got itself onto the list of programs that a Mac starts by itself when it is switched on. The third could run commands and start more malware. Mandiant thinks the first one probably installed it.</p>
+        <p class="step-desc">The attacker deleted earlier files, including the first backdoor, but a copy was still on a machine. From that copy Mandiant recognized which backdoor it was, with moderate confidence. The malware protection that Apple builds into every Mac still had records of the malware. On several of the machines, those records named the JumpCloud agent as the program that had started it. Mandiant noted that the part keeping those records did not appear to be set to block anything.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>More parcels arrive, with labels that look like those of well-known firms. One goes onto the list of things to switch on every morning. The first parcel is thrown away, but the building's log still shows that the caretaker brought it in.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A familiar name makes a program easy to overlook. Anyone can give a program any name, so the name proves nothing about who made it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-endpoint-protection">Endpoint protection</a>:</dt> <dd>security software on a computer that looks for harmful programs and can block them.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-code-signing">Code signing</a>:</dt> <dd>a digital seal on a program that shows which company made it. Checking the seal tells more than reading the name.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Persistence and Stealth</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">T1036.005 Masquerading: Match Legitimate Resource Name or Location</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1543/004/" target="_blank" rel="noopener">T1543.004 Create or Modify System Process: Launch Daemon</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1070/004/" target="_blank" rel="noopener">T1070.004 Indicator Removal: File Deletion</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/013/" target="_blank" rel="noopener">T1027.013 Obfuscated Files or Information: Encrypted/Encoded File</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 Application Layer Protocol: Web Protocols</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 6: Going for Saved Passwords</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker went after saved passwords, and information about executives and security staff</div>
+        </div>
+        <p class="step-desc">A Mac keeps saved passwords and other secrets in a store called the keychain. Mandiant says the attacker targeted keychains, and information tied to executives and the customer's own security teams. Its article does not say how the keychains were opened or which credentials were in them.</p>
+        <p class="step-desc">A Mandiant consultant told the news site Dark Reading that the attacker did gather credentials in at least one case. The consultant said the campaign was mainly meant to prepare "future intrusions". The news agency Reuters, citing two people familiar with the matter, reported that the targeted customers were cryptocurrency companies, which deal in digital money. JumpCloud's own posts do not give their industry. No account we found reports money stolen through this break-in, or says what the credentials were used for.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The intruder can now act inside the building, and goes for the key cabinet and for notes about who runs the company and who guards it. In at least one case the intruder gets hold of keys. Nobody has said in public which doors those keys open.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>How the keychains were opened is not public. A keychain holds many secrets in one place on the computer, which makes it worth going after once an attacker is on that computer.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-reconnaissance">Reconnaissance</a>:</dt> <dd>gathering information about a target. Here it seems to have been for later attacks, going by what Mandiant says.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/001/" target="_blank" rel="noopener">T1555.001 Credentials from Password Stores: Keychain</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🛰️ Step 7: Hiding, and Slipping Up</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker hid behind a chain of servers, but slips pointed to North Korea, Mandiant says</div>
+        </div>
+        <p class="step-desc">Mandiant describes a chain of relays, which are servers that pass traffic along so that its source is hard to see. The last link was a commercial VPN, most often ExpressVPN, which passes its users' traffic through its own servers. The chain did not always hold. Mandiant saw the attacker connect straight to one of the attacker's own relays from internet addresses that Mandiant places in Pyongyang, the capital of North Korea. It also saw a login from one of the attacker's servers to an address in Pyongyang. Mandiant says its evidence supports that login being a slip, because the connection was short. Both connections were between machines the attacker used, and neither is described as a direct connection to a victim.</p>
+        <p class="step-desc">JumpCloud, CrowdStrike, Mandiant and SentinelOne each name North Korea, but use different names for the group. Mandiant's name is UNC4899, and it says with high confidence that this is part of North Korea's Reconnaissance General Bureau, a spy agency. CrowdStrike's is Labyrinth Chollima, according to Reuters. The names do not match one to one, so we do not treat them as one group. No account we found reports criminal charges for this attack.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The intruder sends letters through a chain of post offices, so each one shows only the last postmark. Then one letter goes straight from home to one of the intruder's own post offices, and its postmark gives the city away.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Each relay hides the one before it, and many ordinary customers share the same VPN service. It worked only in part, because the attacker did not use the whole chain every time.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-c2">Command and control</a>:</dt> <dd>the channel an attacker uses to send orders to the computers they have broken into. Often shortened to C2.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-vpn">VPN (virtual private network)</a>:</dt> <dd>here, a commercial service that passes your traffic through its own servers, so a website sees its address and not yours. Companies also use VPNs to let staff reach private systems.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Command and Control</strong>. <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1090/003/" target="_blank" rel="noopener">T1090.003 Proxy: Multi-hop Proxy</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔍 Step 8: Finding It and Cleaning Up</div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">JumpCloud found the false commands on July 5, reset the secret keys of every customer's administrators and told the public on July 12</div>
+        </div>
+        <p class="step-desc">On July 5 JumpCloud found unusual activity in its commands tool. This was its first evidence that customers had been affected, and it contacted them. That same day it began to cancel the API keys of every customer's administrators. These are secret codes that one program shows to use another. This was a precaution. JumpCloud says it found no sign that the keys had been exposed.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">From the trick to the announcement, in 2023</p>
+          <ol class="days" role="list">
+            <li><strong>Jun 20</strong><span>An engineer is tricked</span></li>
+            <li><strong>Jun 27</strong><span>False commands reach customers</span></li>
+            <li class="days-gap"><strong>Over a week</strong><span>JumpCloud does not know that customers were hit</span></li>
+            <li><strong>Jul 5</strong><span>JumpCloud finds the false commands</span></li>
+            <li><strong>Jul 12</strong><span>JumpCloud tells the public about the attack</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">The public saw the key reset first. The notice to customers spoke of an "ongoing incident" and did not say what had happened. On July 12 JumpCloud announced an attack by a group working for a government, and published signs of it that others could look for. It gave its counts and named North Korea on July 20. Its full report came out on September 7.</p>
+        <p class="step-desc">After checking its whole database, JumpCloud says it has "extremely high confidence" that it knows every device affected. It also says that more than one person must now approve access to data that could affect customers' devices. These are the company's own statements, and we found no outside check of them.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Head office finds entries in the order book that look wrong, and calls the buildings they were sent to. To be safe, it cancels the codes that every client uses to place orders. Then it goes through the whole book, and from now on nobody can reach the book alone.</p>
+        <p class="plain-why"><span class="plain-label">Why it was caught</span>The commands tool showed unusual activity, and something odd in JumpCloud's database records led it to the false commands.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-api-key">API key</a>:</dt> <dd>a secret code for using an <a class="glossary-link" href="../../glossary.html#term-api">API</a>, the entrance a service gives to programs. Customers' own tools used these keys to work with JumpCloud.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ioc">Indicator of compromise</a>:</dt> <dd>a trace, such as a file or an internet address, that shows a known attacker has been on a system.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery and Response</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Protect the devices of people who can change the systems customers rely on.</strong> One engineer's work device led to commands on customers' devices. Give nobody permanent access to those systems from an everyday computer. Ask for a device the company controls, a second person's approval and a time limit for each session.</div>
+        <div class="def-item"><span class="def-step">Steps 2 and 3</span><strong>When you shut off an account, look for what it left running.</strong> JumpCloud shut off the account on June 23, and on June 27 it noticed a job that had been run with developer access. List every job and key the account created, and remove the ones nobody can explain.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Use credentials that expire.</strong> JumpCloud names developers' access to static credentials as a factor. If credentials are handed out for one task and expire soon, a stolen copy stops working soon too.</div>
+        <div class="def-item"><span class="def-step">Steps 2 and 3</span><strong>Let only the company's own release system start jobs on the servers customers rely on.</strong> New jobs should arrive through the automatic system that releases code. Refuse any job that comes another way, and raise an alert each time one is refused.</div>
+        <div class="def-item"><span class="def-step">Steps 3 and 4</span><strong>Tie every command to the customer who asked for it.</strong> The customer's administrator can sign each command with a digital seal, and the agent can check the seal before it runs anything. Then a false record in the database is not enough to make a computer act.</div>
+        <div class="def-item"><span class="def-step">Steps 4 and 5</span><strong>As a customer, watch what your management agent starts.</strong> On several of the Macs, the records named the JumpCloud agent as the program that had started the malware. Let the agent run, and keep scanning and recording every program it launches.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same eight steps with the details this page leaves out: the names of the malware and its files, the clock times, the different dates JumpCloud gave in its July post and its September report, how this attack compares with others, the alerts that would show each step, and its own technical slide deck.</p>
+      <p><a href="../jumpcloud-supply-chain.html">Read the technical kill chain for JumpCloud 2023</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://jumpcloud.com/blog/security-update-june-20-incident-details-and-remediation" target="_blank" rel="noopener">JumpCloud: [Security Update] June 20 Incident Details and Remediation (September 7, 2023)</a>
+        <a class="src-link" href="https://jumpcloud.com/blog/security-update-incident-details" target="_blank" rel="noopener">JumpCloud: [Security Update] Incident Details (July 12, 2023, updated July 20 and September 20)</a>
+        <a class="src-link" href="https://jumpcloud.com/support/july-2023-iocs" target="_blank" rel="noopener">JumpCloud: July 2023 Incident Indicators of Compromise (updated August 3, 2023)</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/north-korea-supply-chain" target="_blank" rel="noopener">Mandiant: North Korea Leverages SaaS Provider in a Targeted Supply Chain Attack (July 24, 2023)</a>
+        <a class="src-link" href="https://github.blog/security/vulnerability-research/security-alert-social-engineering-campaign-targets-technology-industry-employees/" target="_blank" rel="noopener">GitHub: Security alert: social engineering campaign targets technology industry employees (July 18, 2023; does not mention JumpCloud)</a>
+        <a class="src-link" href="https://jumpcloud.com/support/get-started-commands" target="_blank" rel="noopener">JumpCloud: Get Started: Commands (help page as it reads today, not in 2023)</a>
+        <a class="src-link" href="https://uk.finance.yahoo.com/news/exclusive-n-korea-hackers-breached-100901760.html" target="_blank" rel="noopener">Press: Reuters, carried by Yahoo Finance: North Korea hackers breached US IT company in bid to steal crypto (July 20, 2023)</a>
+        <a class="src-link" href="https://www.darkreading.com/cyberattacks-data-breaches/north-korean-attackers-targeted-crypto-companies-in-jumpcloud-breach" target="_blank" rel="noopener">Press: Dark Reading: North Korean Attackers Targeted Crypto Companies in JumpCloud Breach (July 20, 2023)</a>
+        <a class="src-link" href="https://techcrunch.com/2023/07/20/north-korea-backed-hackers-breached-jumpcloud-to-target-cryptocurrency-clients" target="_blank" rel="noopener">Press: TechCrunch: North Korea-backed hackers breached JumpCloud to target cryptocurrency clients (July 20, 2023)</a>
+        <a class="src-link" href="https://thehackernews.com/2023/07/north-korean-state-sponsored-hackers.html" target="_blank" rel="noopener">Press: The Hacker News: North Korean State-Sponsored Hackers Suspected in JumpCloud Supply Chain Attack (July 2023), for SentinelOne's findings</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/jumpcloud-resets-admin-api-keys-amid-ongoing-incident/" target="_blank" rel="noopener">Press: BleepingComputer: JumpCloud resets admin API keys amid 'ongoing incident' (July 6, 2023)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1566/" target="_blank" rel="noopener">MITRE T1566</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1204/002/" target="_blank" rel="noopener">MITRE T1204.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1053/007/" target="_blank" rel="noopener">MITRE T1053.007</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1565/001/" target="_blank" rel="noopener">MITRE T1565.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1199/" target="_blank" rel="noopener">MITRE T1199</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1072/" target="_blank" rel="noopener">MITRE T1072</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/" target="_blank" rel="noopener">MITRE T1059</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">MITRE T1036.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1543/004/" target="_blank" rel="noopener">MITRE T1543.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1070/004/" target="_blank" rel="noopener">MITRE T1070.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1027/013/" target="_blank" rel="noopener">MITRE T1027.013</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">MITRE T1071.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/001/" target="_blank" rel="noopener">MITRE T1555.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1090/003/" target="_blank" rel="noopener">MITRE T1090.003</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../jumpcloud-supply-chain.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+        <li><a href="../../accessibility.html">Accessibility</a></li>
+        <li><a href="../../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
