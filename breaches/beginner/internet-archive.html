@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Plain-language version: how data of about 31 million Internet Archive accounts was copied in 2024, and its support desk was opened days after that was public.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Internet Archive 2024, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, Internet Archive, Wayback Machine, GitLab, access token, exposed .git folder, source code, secret rotation, Zendesk, support tickets, bcrypt, Have I Been Pwned, website defacement, government ID, credential rotation, nonprofit, digital library">
+    <title>Internet Archive 2024 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/internet-archive.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/internet-archive.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/internet-archive.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Internet Archive 2024 Breach Explained for Beginners">
+    <meta property="og:description" content="Plain-language version: how data of about 31 million Internet Archive accounts was copied in 2024, and its support desk was opened days after that was public.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Internet Archive 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="Internet Archive">
+    <meta property="article:tag" content="GitLab">
+    <meta property="article:tag" content="access token">
+    <meta property="article:tag" content="exposed .git folder">
+    <meta property="article:tag" content="source code">
+    <meta property="article:tag" content="secret rotation">
+    <meta property="article:tag" content="Zendesk">
+    <meta property="article:tag" content="support tickets">
+    <meta property="article:tag" content="bcrypt">
+    <meta property="article:tag" content="Have I Been Pwned">
+    <meta property="article:tag" content="website defacement">
+    <meta property="article:tag" content="government ID">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/internet-archive.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/internet-archive.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Internet Archive 2024 Breach Explained for Beginners">
+    <meta name="twitter:description" content="Plain-language version: how data of about 31 million Internet Archive accounts was copied in 2024, and its support desk was opened days after that was public.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/internet-archive.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Internet Archive 2024: Exposed Token, the Claimed Way In → Account Data Copied → Website Script Altered → Support Desk Opened",
+      "description": "Plain-language version: how data of about 31 million Internet Archive accounts was copied in 2024, and its support desk was opened days after that was public.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2027-01-01",
+      "dateModified": "2027-01-01",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/internet-archive.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/internet-archive.html",
+      "about": {
+        "@type": "Event",
+        "name": "Theft of the Internet Archive's user database and intrusion into its Zendesk account, September and October 2024",
+        "description": "In September 2024 a database of about 31 million Internet Archive accounts was copied: email addresses, screen names and bcrypt password hashes. On October 9 an altered script on archive.org announced it. Between October 17 and 20 an intruder got into the Archive's Zendesk account, which Zendesk puts down to unsecured authentication tokens, and replied to old support tickets. The Archive later told some people that their government ID information was involved. The attacker says the first breach began with a GitLab token left readable on a development server. A reporter confirmed the exposure, and no public statement from the Archive found for this page describes it. The attacker has not been identified."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Internet Archive 2024",
+          "item": "https://csoh.org/breaches/internet-archive.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/internet-archive.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../whats-new.html">What's New</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../internet-archive.html">Internet Archive 2024</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Internet Archive 2024: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="internet-archive-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">September-October 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue"><a class="glossary-link" href="../../glossary.html#term-saas">SaaS</a> / Source Control</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="internet-archive.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../internet-archive.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Internet Archive: Exposed Token, the Claimed Way In → Account Data Copied → Website Script Altered → Support Desk Opened</h2>
+    <p class="inc-summary">In September 2024 someone copied the user database of the Internet Archive, the nonprofit digital library behind the Wayback Machine. It held email addresses, screen names and scrambled passwords for about 31 million accounts. The public learned of it on October 9, when an altered script on the Archive's own website showed an alert, and by October 17 an intruder was in its support desk too. How it all began rests on the attacker's word: they told a reporter that the way in was an access token, a kind of password for programs, left where anyone could read it.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>About 31 million</strong> accounts in the copied database</div>
+      <div class="inc-stat"><strong>647 days</strong> when anyone could read a file with login secrets in it, by a scanning service's record</div>
+      <div class="inc-stat"><strong>8 days</strong> from the public learning of the breach to an intruder getting into the support desk</div>
+      <div class="inc-stat"><strong>Who did it:</strong> not identified</div>
+    </div>
+    <p class="u-mt-075" data-beginner-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1ZA7k0y1F3Vhdmt1qKzz_R-ywrMm2-q_W_FUG3jG_XRQ/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/beginner/internet-archive-beginner-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1ZA7k0y1F3Vhdmt1qKzz_R-ywrMm2-q_W_FUG3jG_XRQ/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took six. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎟️</span>Access token</p>
+        <p class="primer-def">A secret string of characters that a program shows in place of a password. Anyone who holds a copy can use it until it expires or someone cancels it. In this story one token is said to open the Archive's code, and another its support desk.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-access-token">access token</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🗂️</span>Code repository</p>
+        <p class="primer-def">A store of the source code behind a website or an app, with every past version. Keeping code this way is called source control. Source code is the written instructions that the site or app runs on. Git is the program that keeps track of the versions, and GitLab is the product where the Archive kept its repositories.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-code-repository">code repository</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Secrets in code</p>
+        <p class="primer-def">Sometimes a secret is written straight into the code: a password, a token or a key, which is another string that proves who a program is. A copy of the code is then a copy of the secret too. The attacker says the Archive's code held the login for its database, and that a token for its support desk was among the secrets in its GitLab.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-hardcoded-secret">hardcoded secret</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🧂</span>Scrambled password</p>
+        <p class="primer-def">A careful site does not store your password itself. It stores a hash, a scrambled form that cannot be turned back into the password. A thief can still guess passwords, scramble each guess and compare. The Archive's copied database held hashes.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-password-hash">password hash</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☁️</span>Rented software</p>
+        <p class="primer-def">Software that another company runs, and that you use over the internet. It is often called SaaS, short for software as a service. Your account there has its own logins and tokens. The Archive's support desk ran on a service called Zendesk.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-saas">SaaS</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔄</span>Replacing keys</p>
+        <p class="primer-def">Making a new password, key or token and cancelling the old one, so that stolen copies stop working. After a theft, each secret the thief may have seen needs this. Whether the Archive had done it in time is the big open question of this story.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-credential-rotation">credential rotation</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. The dashed box holds the Archive's own systems and the support desk it rents. The attacker starts outside it. Arrows 2, 3 and 5 run from a place where a secret was kept to the place it opened. Those links are only the attacker's account, and so is arrow 1, though a reporter confirmed that the token was exposed. The copied database, the altered website and the opened support desk are confirmed.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Internet Archive attack</title>
+        <desc id="pl-map-desc">By the attacker's account, a token in an exposed file opens the Archive's GitLab, where its source code is kept, and a login in the code opens its user database. The database is copied, and the attacker changes a script on archive.org to tell visitors. Later an intruder gets into the Archive's support desk, which runs on Zendesk. The intruder says a token exposed in GitLab opened it. Then replies go out to people who had once written in.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">What the Archive runs or rents</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">not identified</text>
+
+        <rect class="pl-n pl-n--key" x="222" y="74" width="130" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Exposed file</text>
+        <text class="pl-t pl-t--soft" x="287" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">a token inside</text>
+
+        <rect class="pl-n pl-n--key" x="400" y="74" width="130" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">GitLab</text>
+        <text class="pl-t pl-t--soft" x="465" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">code and secrets</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="206" width="160" height="64" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">User database</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">about 31M accounts</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">archive.org</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">the public website</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="470" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Support desk</text>
+        <text class="pl-t pl-t--soft" x="312" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">run by Zendesk</text>
+
+        <rect class="pl-n" x="12" y="470" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">People</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">who once wrote in</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 106 L217 106" marker-end="url(#pl-ah)"/>
+          <path d="M352 106 L395 106" marker-end="url(#pl-ah)"/>
+          <path d="M440 138 L440 238 L397 238" marker-end="url(#pl-ah)"/>
+          <path d="M84 138 L84 372 L227 372" marker-end="url(#pl-ah)"/>
+          <path d="M500 138 L500 504 L397 504" marker-end="url(#pl-ah)"/>
+          <path d="M232 504 L161 504" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="186" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="186" y="110.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="369" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="369" y="110.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="440" cy="188" r="11" fill="#dc2626"/><text class="pl-badge-n" x="440" y="192.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="150" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="150" y="376.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="500" cy="320" r="11" fill="#dc2626"/><text class="pl-badge-n" x="500" y="324.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="191" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="508.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker says they found a token in a file that anyone could read on one of the Archive's servers (Step 1).</li>
+          <li>The attacker says the token opened the Archive's GitLab, which held its source code and more secrets (Step 2).</li>
+          <li>The user database is copied. By the attacker's account, the login for it was in the code (Step 3).</li>
+          <li>A script on archive.org is changed, and visitors see an alert about the theft (Step 4).</li>
+          <li>Eight days after that alert, an intruder gets into the support desk. The intruder says a token exposed in GitLab opened it. BleepingComputer, a news site, treats this as the same person (Step 5).</li>
+          <li>People who had once written to the support desk get replies from the intruder (Step 6).</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-cred">🔑 Step 1: A File Left Open</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A file with an access token in it could be read by anyone on one of the Archive's servers, from at least December 2022</div>
+        </div>
+        <p class="step-desc">A website is sometimes put on a server by copying a whole repository into the folder that the public can see. A hidden folder named .git comes along with the copy. One file inside records where the code came from, and that record can include an access token in plain text. Unless the server is told to refuse the folder, anyone can ask for the file.</p>
+        <p class="step-desc">The Archive had such a file on a development server, a machine used for building and testing. The news site BleepingComputer printed a scanning service's record of it. The record says the file held credentials and was open to the public. It was seen from December 29, 2022 to October 6, 2024.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">One file, open for 647 days</p>
+          <ol class="days" role="list">
+            <li><strong>Dec 29, 2022</strong><span>A scanning service first sees the file</span></li>
+            <li class="days-gap"><strong>647 days</strong><span>The file can be read, and the token in it changes more than once</span></li>
+            <li><strong>Oct 6, 2024</strong><span>The service last sees the file</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">BleepingComputer confirmed that the token was exposed. It was the attacker who told the site that this file was the way in, and we found no public confirmation of that. Nobody has published how the file came to be there, when the attacker found it, or what the token was allowed to reach.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Think of a museum with a plans office that only staff may enter. The code for its door is written on a note in a side window, where anyone in the street can read it. The museum changes the code more than once, and it seems each new code goes on the same note.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The server handed out a file it should have refused, and the file held a token. BleepingComputer says the token was changed more than once, without saying how each new one reached the file. A new token does not help while the place it is written stays public.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a>:</dt> <dd>the secret values that prove to a computer who you are, such as a password, a token or a key.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where someone gets hold of passwords, keys or tokens.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 Step 2: Copying the Code</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker says the token let them copy the Archive's source code</div>
+        </div>
+        <p class="step-desc">Only the attacker says this, through BleepingComputer. The Archive has not said in public whether its code was copied. GitLab accepts a token in place of a password, so whoever holds one can copy any repository it is allowed to read. That is how this step would have worked. Security people call gathering data like this collection.</p>
+        <p class="step-desc">One later event fits the claim. The attacker said that a token for the support desk was among the secrets in the Archive's GitLab, and in October someone did get into the support desk. That makes the story easier to believe, but it does not prove it.</p>
+        <p class="step-desc">The attacker also claimed to have taken 7TB (terabytes) of data in all, more than most laptops can hold, and would not give BleepingComputer a sample. So this page does not treat that as a fact. Which repositories were copied, how many, and when are not public.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Someone says they read the note in the window, used the code on the plans office and copied the papers inside. The museum has not said whether that happened. A lock with a code cannot tell who is pressing the buttons.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>By the attacker's account, the token opened the code. GitLab checks that a token is valid and does not know who is holding it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. This one reached a reporter through a go-between and has not been named.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving a person or a program only the access its job needs. Nobody has said how much this token could open.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Collection</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 Use Alternate Authentication Material: Application Access Token</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">T1213.003 Data from Information Repositories: Code Repositories</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">🗄 Step 3: Copying the User Database</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A database of about 31 million accounts was copied, likely on September 28, 2024</div>
+        </div>
+        <p class="step-desc">This theft is confirmed. The Archive says so, and so does Have I Been Pwned, a free service that tells people when their address turns up in a breach. The service's founder was sent the database on September 30 and checked it with people who were in it. The newest entry was dated September 28, which BleepingComputer gives as the likely date of the theft.</p>
+        <p class="step-desc">Have I Been Pwned counted 31,081,179 email addresses. The file also held screen names and password hashes. The kind of hash used here makes each guess slow, but short, common or reused passwords can still be found. So people had good reason to change theirs.</p>
+        <p class="step-desc">How the attacker reached the database is, once more, only their own account. They told BleepingComputer that the source code held the credentials for it. If so, this was an ordinary login with real details. Copying data out like this is called exfiltration, and how it was done here is not public.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The person says the papers from the plans office included the code to the records room. What the museum confirms is that its list of members was copied. Each member's secret word is on the list, but only in scrambled form.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>If the attacker's account is right, the login for the database was written in the source code. Anyone with a copy of the code then had the login too.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Collection</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 Valid Accounts</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">T1213.006 Data from Information Repositories: Databases</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Step 4: A Message to Visitors</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On October 9, 2024 an altered script made archive.org show visitors an alert about the breach</div>
+        </div>
+        <p class="step-desc">A script is a small program that a web page loads and the visitor's browser runs. On October 9, one that archive.org used had been changed. It showed an alert that mocked the Archive's security and told people to look themselves up on Have I Been Pwned. That evening the Archive's founder confirmed the altered script and the theft of user data.</p>
+        <p class="step-desc">Only the attacker has described how the script was changed. They told BleepingComputer that the access in the earlier steps also let them modify the site. Copying code and changing a live website are different kinds of access, and how one led to the other is not public. The altered script could also have read what people typed into the site, but no account we found says it did.</p>
+        <p class="step-desc">The Archive switched the script off, took the site down and brought it back in stages. The Wayback Machine, its collection of old web pages, returned on October 13, and archive.org came back in read-only form on October 21.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Someone changes the sign at the museum's front door. Now it tells every visitor that the list of members has been copied. The museum takes the sign down, closes, and opens again one part at a time.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A script runs in the browser of everyone who opens the page, so one altered file spoke to all of them. How the attacker got the power to change it is known only from the attacker.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ddos">DDoS</a>:</dt> <dd>short for distributed denial of service: flooding a site with traffic until it cannot respond. Such attacks hit the Archive in the same weeks, but BleepingComputer reports that a different group was behind them.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1491/002/" target="_blank" rel="noopener">T1491.002 Defacement: External Defacement</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">🎫 Step 5: Into the Support Desk</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With the breach already public, an intruder got into the Archive's support desk at Zendesk</div>
+        </div>
+        <p class="step-desc">The support desk is where people write to the Archive for help, and each request is kept as a ticket. An intruder had access to it from October 17, 2024 until October 20, when the Archive noticed and ended it. The Archive confirms the access and the dates. Zendesk says the Archive "did not secure its authentication tokens", and that it saw no sign of a fault on its own side.</p>
+        <p class="step-desc">The intruder gave a fuller story in messages sent from the support desk. They said the Archive had known about the breach for two weeks and had still not replaced many of the keys exposed in its GitLab. One of those, they said, was a Zendesk token. No public statement we found says whether the exposed tokens were replaced, or when.</p>
+        <p class="step-desc">Have I Been Pwned's founder says the data went to the Archive on October 6, and the Archive confirmed it on October 7, two days before the public knew. BleepingComputer says it also tried several times to warn the Archive that its source code had been stolen, and got no answer. It does not say when it first tried. BleepingComputer treats this intruder and the person who took the database as the same.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">After the first theft</p>
+          <ol class="days" role="list">
+            <li><strong>Oct 7</strong><span>The Archive confirms the stolen data, says Have I Been Pwned's founder</span></li>
+            <li><strong>Oct 9</strong><span>The public learns of the breach</span></li>
+            <li class="days-gap"><strong>8 days</strong><span>No public word on whether the exposed tokens were replaced</span></li>
+            <li><strong>Oct 17</strong><span>An intruder is in the support desk</span></li>
+            <li><strong>Oct 20</strong><span>The Archive notices and ends it</span></li>
+          </ol>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The museum's letters are answered at a desk it rents in a mailroom across town. The desk has an entry code of its own. An intruder gets in, and the mailroom says the museum did not keep its codes safe. The intruder's letters say the desk's code was among the things kept in the plans office, and that many of the exposed codes had not been replaced.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A stolen token keeps working until it expires or someone cancels it. If the intruder's account is right, the Archive had not yet replaced every secret that was exposed in its GitLab.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-incident-response">Incident response</a>:</dt> <dd>the work of stopping an attack, finding out what it reached and repairing the damage. When code has been copied, that includes replacing every secret written in it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Second Intrusion</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 Use Alternate Authentication Material: Application Access Token</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1213/004/" target="_blank" rel="noopener">T1213.004 Data from Information Repositories: Customer Relationship Management Software</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">📨 Step 6: Old Tickets Answered</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">People who had once written to the support desk got replies from the intruder, and some were later told that their ID information was involved</div>
+        </div>
+        <p class="step-desc">The replies went out on the weekend of October 19 and 20, and the Archive confirms them. The sources disagree about how many people got one, so this page gives no number. BleepingComputer looked at the emails and found that they passed the three checks that mail systems use to spot a forged sender. They passed because nothing was forged: the mail came from the Archive's real Zendesk account.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two replies, the same checks</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal reply</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Support staff</li>
+                <li class="trick-msg">answer a ticket</li>
+                <li class="trick-node">The Archive's Zendesk account</li>
+                <li class="trick-msg">sends the email</li>
+                <li class="trick-node">Checks for a forged sender</li>
+                <li class="trick-end">The email passes. It really came from the Archive's account.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The intruder's reply</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Intruder</li>
+                <li class="trick-msg">answers an old ticket</li>
+                <li class="trick-node">The Archive's Zendesk account</li>
+                <li class="trick-msg">sends the email</li>
+                <li class="trick-node">Checks for a forged sender</li>
+                <li class="trick-end">The email passes too, for the same reason.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">A reply to a real old ticket would have made a convincing phishing message. No account we found says that it was used for one.</p>
+        <p class="step-desc">The ID information is the lasting harm. One person told BleepingComputer that they had been required to upload identification to get a page removed from the Wayback Machine. On January 6, 2025 the Archive wrote to affected people that their name and government ID information, such as a driver's license or passport, was involved. It also sent a breach notification to Maryland's attorney general, the state's chief legal officer. That letter is less certain than the ones to the people themselves: it says the information "may have included" ID. It counts four people in Maryland, and we found no total.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>At the rented desk in the mailroom, the intruder answers old letters on the museum's own paper. The envelopes look right because they are the real ones. One of the people who wrote in says they had been required to send a copy of their ID.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-phishing">Phishing</a>:</dt> <dd>a message that pretends to be from someone you trust, to get you to hand over a secret or open something harmful.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pii">PII</a>:</dt> <dd>short for personally identifiable information: data that points to one person, such as a name with a passport number.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-breach-notification">Breach notification</a>:</dt> <dd>telling the people affected by a breach, and the officials the law names, what happened to their data.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. It has no ATT&amp;CK code, because the message quoted in the press openly came from the intruder, so it was not a case of pretending to be the Archive. Step 5 already covers the reading of tickets.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Have every web server refuse the .git folder, then test it from outside.</strong> Ask each of your sites for the file, development and forgotten ones included. If one of them returns it, treat that as an incident. This closes the door the attacker described, but it does nothing about a token that leaks some other way.</div>
+        <div class="def-item"><span class="def-step">Step 2</span><strong>Give each token access to one repository, and make it expire.</strong> A narrow token limits how much code a thief can copy. An end date would not have been enough here, because the public file seems to have carried each new token.</div>
+        <div class="def-item"><span class="def-step">Steps 3 and 5</span><strong>Keep passwords and tokens out of source code.</strong> Store them in a <a class="glossary-link" href="../../glossary.html#term-secrets-manager">secrets manager</a>, a locked store that programs ask when they need one. Search old versions of the code too, because a key deleted last year is still in them. Code can still be stolen, but it then opens less.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Check the scripts your site serves.</strong> Compare each script, as visitors receive it, with the copy you published. Raise an alert when the two differ.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>When code is copied, cancel every secret in it.</strong> Search the copied code for secrets, list what each one opens, and work through the list, outside services included. If the attacker's account is right, this would have made the stolen Zendesk token useless. It cannot bring back data already taken.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Delete ID documents once the request is closed.</strong> Then an intruder in the support desk finds no ID to take. This is our own advice, and no source gives it.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same six steps with the details this page leaves out: the general form of the line that leaks a token, what to watch for at each step, where the sources disagree, what the Archive says it did afterwards, three related attacks, and its own technical slide deck.</p>
+      <p><a href="../internet-archive.html">Read the technical kill chain for Internet Archive 2024</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://oag.maryland.gov/resources-info/SBN%20Documents/2025/ITU-376124.pdf" target="_blank" rel="noopener">Internet Archive: notice to the Maryland Attorney General about its customer service platform, with a sample letter (January 6, 2025; PDF)</a>
+        <a class="src-link" href="https://blog.archive.org/2024/10/18/internet-archive-services-update-2024-10-17/" target="_blank" rel="noopener">Internet Archive: Services Update 2024-10-17 (October 18, 2024)</a>
+        <a class="src-link" href="https://blog.archive.org/2024/10/21/internet-archive-services-update-2024-10-21/" target="_blank" rel="noopener">Internet Archive: Services Update 2024-10-21 (October 21, 2024)</a>
+        <a class="src-link" href="https://blog.archive.org/2024/11/14/learning-from-cyberattacks/" target="_blank" rel="noopener">Internet Archive: Learning from Cyberattacks (November 14, 2024)</a>
+        <a class="src-link" href="https://threadreaderapp.com/thread/1844183111514603812.html" target="_blank" rel="noopener">Internet Archive's founder: posts confirming the breach and the defacement (October 9 and 10, 2024; copy by Thread Reader)</a>
+        <a class="src-link" href="https://haveibeenpwned.com/Breach/InternetArchive" target="_blank" rel="noopener">Have I Been Pwned: Internet Archive breach entry (added October 9, 2024)</a>
+        <a class="src-link" href="https://threadreaderapp.com/thread/1844136762727448644.html" target="_blank" rel="noopener">Have I Been Pwned's founder: posts with the disclosure timeline (October 9, 2024; copy by Thread Reader)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/internet-archive-hacked-data-breach-impacts-31-million-users/" target="_blank" rel="noopener">Press: BleepingComputer: Internet Archive hacked, data breach impacts 31 million users (October 9, 2024)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/internet-archive-breached-again-through-stolen-access-tokens/" target="_blank" rel="noopener">Press: BleepingComputer: Internet Archive breached again through stolen access tokens, with the attacker's account (October 20, 2024)</a>
+        <a class="src-link" href="https://www.theverge.com/2024/10/9/24266419/internet-archive-ddos-attack-pop-up-message" target="_blank" rel="noopener">Press: The Verge: report on the alert shown on archive.org (October 9, 2024)</a>
+        <a class="src-link" href="https://www.govinfosecurity.com/internet-archive-data-breach-exposes-31-million-accounts-a-26498" target="_blank" rel="noopener">Press: GovInfoSecurity: report with the exact count of email addresses (October 10, 2024)</a>
+        <a class="src-link" href="https://therecord.media/internet-archive-alleged-zendesk-account-breach" target="_blank" rel="noopener">Press: The Record: Internet Archive hacker claims to still have access (October 2024)</a>
+        <a class="src-link" href="https://therecord.media/zendesk-helped-internet-archive-secure-system-after-hacker-breached-emails" target="_blank" rel="noopener">Press: The Record: Zendesk helped Internet Archive secure account (October 2024)</a>
+        <a class="src-link" href="https://www.darkreading.com/cyberattacks-data-breaches/internet-archive-pummeled-round-2-breach" target="_blank" rel="noopener">Press: Dark Reading: report on the second breach, with Zendesk's statement (October 2024)</a>
+        <a class="src-link" href="https://www.infosecurity-magazine.com/news/internet-archive-secures-zendesk/" target="_blank" rel="noopener">Press: Infosecurity Magazine: Internet Archive Secures Zendesk Account, with GitLab's comment (October 23, 2024)</a>
+        <a class="src-link" href="https://www.cbc.ca/radio/asithappens/internet-archive-hack-1.7359959" target="_blank" rel="noopener">Press: CBC Radio: interview with the Archive's founder (October 23, 2024)</a>
+        <a class="src-link" href="https://www.sfchronicle.com/sf/article/internet-archive-hack-19851974.php" target="_blank" rel="noopener">Press: San Francisco Chronicle: interview with the Archive's founder (October 24, 2024)</a>
+        <a class="src-link" href="https://docs.gitlab.com/security/tokens/" target="_blank" rel="noopener">GitLab documentation: token overview (live page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.gitlab.com/user/profile/personal_access_tokens/" target="_blank" rel="noopener">GitLab documentation: personal access tokens (live page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.gitlab.com/user/compliance/audit_event_types/" target="_blank" rel="noopener">GitLab documentation: audit event types (live page, read January 1, 2027)</a>
+        <a class="src-link" href="https://developer.zendesk.com/api-reference/introduction/security-and-auth/" target="_blank" rel="noopener">Zendesk documentation: security and authentication (live page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret" target="_blank" rel="noopener">GitHub documentation: remediating a leaked secret (live page, read January 1, 2027)</a>
+        <a class="src-link" href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP: Secrets Management Cheat Sheet (live page, read January 1, 2027)</a>
+        <a class="src-link" href="https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Subresource_Integrity" target="_blank" rel="noopener">MDN: Subresource Integrity (live page, read January 1, 2027)</a>
+        <a class="src-link" href="https://www.sysdig.com/blog/emeraldwhale" target="_blank" rel="noopener">Sysdig: EMERALDWHALE, a separate campaign against exposed Git configuration files (October 30, 2024)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">MITRE T1550.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/003/" target="_blank" rel="noopener">MITRE T1213.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/006/" target="_blank" rel="noopener">MITRE T1213.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1491/002/" target="_blank" rel="noopener">MITRE T1491.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1213/004/" target="_blank" rel="noopener">MITRE T1213.004</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../internet-archive.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+        <li><a href="../../accessibility.html">Accessibility</a></li>
+        <li><a href="../../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

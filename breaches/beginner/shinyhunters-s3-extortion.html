@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="An AWS key in a public file let an attacker search one organization's storage, delete some of it and ask for bitcoin. The plain-language version.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="ShinyHunters S3 extortion, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, AWS, Amazon S3, exposed access key, AmazonS3FullAccess, S3 Browser, WinSCP, DeleteBucket, CloudTrail data events, data extortion, ShinyHunters, Bling Libra, Unit 42, IAM user, long-lived credentials, ListBuckets, CreateBucket, S3 server access logging, Object Lock, least privilege, Palo Alto Networks">
+    <title>S3 Extortion Signed ShinyHunters 2024 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/shinyhunters-s3-extortion.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/shinyhunters-s3-extortion.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/shinyhunters-s3-extortion.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="S3 Extortion Signed ShinyHunters 2024 Breach Explained for Beginners">
+    <meta property="og:description" content="An AWS key in a public file let an attacker search one organization's storage, delete some of it and ask for bitcoin. The plain-language version.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="S3 Extortion Signed ShinyHunters 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="AWS">
+    <meta property="article:tag" content="Amazon S3">
+    <meta property="article:tag" content="exposed access key">
+    <meta property="article:tag" content="AmazonS3FullAccess">
+    <meta property="article:tag" content="S3 Browser">
+    <meta property="article:tag" content="WinSCP">
+    <meta property="article:tag" content="DeleteBucket">
+    <meta property="article:tag" content="CloudTrail data events">
+    <meta property="article:tag" content="data extortion">
+    <meta property="article:tag" content="ShinyHunters">
+    <meta property="article:tag" content="Bling Libra">
+    <meta property="article:tag" content="Unit 42">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/shinyhunters-s3-extortion.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/shinyhunters-s3-extortion.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="S3 Extortion Signed ShinyHunters 2024 Breach Explained for Beginners">
+    <meta name="twitter:description" content="An AWS key in a public file let an attacker search one organization's storage, delete some of it and ask for bitcoin. The plain-language version.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/shinyhunters-s3-extortion.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "S3 Extortion Signed ShinyHunters 2024: Key in Public File → First Look Around → Buckets Deleted → Email Asks for Bitcoin",
+      "description": "An AWS key in a public file let an attacker search one organization's storage, delete some of it and ask for bitcoin. The plain-language version.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2027-01-01",
+      "dateModified": "2027-01-01",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/shinyhunters-s3-extortion.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/shinyhunters-s3-extortion.html",
+      "about": {
+        "@type": "Event",
+        "name": "Extortion of one organization after S3 buckets in its AWS account were deleted, reported by Unit 42 in August 2024",
+        "description": "In one incident response case described by Unit 42 on August 23, 2024, an attacker used an IAM user's access key, taken from a file exposed on the internet, to list and open S3 buckets in one organization's AWS account. After almost a month the attacker returned, deleted a handful of buckets, and created new buckets with \"shinycorp\" in their names. An email signed ShinyHunters then claimed that data had been taken and asked for bitcoin. The key's rights were limited to S3, and Unit 42 says the breach did not reach past the S3 buckets. Object-level logging was off, so no log could show whether files were copied. Unit 42 attributes the attack to Bling Libra, its name for ShinyHunters. The victim, the dates, the number of buckets, the amount demanded and whether anyone paid are not public."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "S3 Extortion Signed ShinyHunters 2024",
+          "item": "https://csoh.org/breaches/shinyhunters-s3-extortion.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/shinyhunters-s3-extortion.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../whats-new.html">What's New</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../shinyhunters-s3-extortion.html">S3 Extortion Signed ShinyHunters 2024</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>S3 Extortion Signed ShinyHunters 2024: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="shinyhunters-s3-extortion-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported August 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS S3</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="shinyhunters-s3-extortion.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../shinyhunters-s3-extortion.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">S3 Extortion Signed ShinyHunters: Key in Public File → First Look Around → Buckets Deleted → Email Asks for Bitcoin</h2>
+    <p class="inc-summary">Somebody took a working key to an organization's Amazon cloud storage in a file that anyone on the internet could read. They used it to look through the storage. Almost a month later they came back, deleted some of it and made new, mocking storage spaces. An email signed ShinyHunters, the name of a group known for stealing data, then said the data had been copied, and asked for bitcoin. Nobody has published proof that files were copied, and the logs that would show it had not been turned on. All of this comes from one report, by the security company Palo Alto Networks.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Almost a month</strong> between the first look around and the visit that deleted storage</div>
+      <div class="inc-stat"><strong>No record of files:</strong> nothing logged files being read, copied or deleted</div>
+      <div class="inc-stat"><strong>Who was hit:</strong> one organization. Its name, sector and country are not public</div>
+      <div class="inc-stat"><strong>Who did it:</strong> the group called ShinyHunters, according to the report, which does not say how sure it is</div>
+    </div>
+    <p class="u-mt-075" data-beginner-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1O5msKOZ_1EIzop812m2jh2gSEHog-i6cN6GeZcCSV-c/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/beginner/shinyhunters-s3-extortion-beginner-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1O5msKOZ_1EIzop812m2jh2gSEHog-i6cN6GeZcCSV-c/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took seven. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪣</span>Bucket</p>
+        <p class="primer-def">A named container for files in cloud storage, which is space rented over the internet. This organization rented from Amazon Web Services (AWS). Its buckets are what the attacker looked through, and some of them are what the attacker deleted.</p>
+        <p class="primer-aka">AWS's storage service is <a class="glossary-link" href="../../glossary.html#term-s3">S3</a>. Glossary: <a class="glossary-link" href="../../glossary.html#term-bucket">bucket</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>Access key</p>
+        <p class="primer-def">A pair of codes, one of them secret, that a program uses to prove itself to AWS, the way a person uses a username and password. This kind works until somebody turns it off. The attack began with one that had been left in a public file.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-aws-access-key">AWS access key</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📋</span>Permissions</p>
+        <p class="primer-def">The list of what each person or program may do in a cloud account. A stolen key can do whatever its owner is allowed to do, and no more. The owner of this key could do anything at all with storage, and had no say over who else could use the account.</p>
+        <p class="primer-aka">The system that holds these lists is <a class="glossary-link" href="../../glossary.html#term-iam">IAM</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📒</span>Activity log</p>
+        <p class="primer-def">The record AWS keeps of what is done in an account. By default it notes when a bucket is opened, made or deleted. It does not note what happens to the files inside unless the customer turns that on, and this customer had not.</p>
+        <p class="primer-aka">On AWS the log is called <a class="glossary-link" href="../../glossary.html#term-cloudtrail">CloudTrail</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">✉️</span>Data extortion</p>
+        <p class="primer-def">Telling a victim that their data has been copied, and asking for money to keep it private or destroy it. Nothing has to be locked for this to work. Here the demand came by email.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-data-extortion">data extortion</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔎</span>Threat report</p>
+        <p class="primer-def">What a security company publishes about an attack it has studied. This story rests on a single one, by Unit 42, the research and response team at Palo Alto Networks. It came out on August 23, 2024. Nothing from the victim, AWS or the police was found to check it against.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-threat-intelligence">threat intelligence</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They count six moves, and the list says which of the seven steps each one belongs to. Everything inside the dashed box belongs to the organization that was attacked. The attacker stays outside it and sends requests in. The dashed arrow is a request that was refused. The arrow from Buckets to Activity log is AWS taking notes, not a move by the attacker.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the S3 extortion attack signed ShinyHunters</title>
+        <desc id="pl-map-desc">An attacker on the internet takes a working key from a public file. With it, the attacker asks the organization's AWS account for its list of users and is refused, then lists and opens its buckets. The activity log notes the buckets and not the files. Almost a month later the attacker returns, deletes buckets, creates new ones with mocking names, and an email asks for bitcoin.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">The organization</text>
+
+        <rect class="pl-n pl-n--key" x="12" y="74" width="144" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Public file</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">holds a working key</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">List of users</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">people and programs</text>
+
+        <rect class="pl-n pl-n--data" x="222" y="206" width="130" height="64" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Buckets</text>
+        <text class="pl-t pl-t--soft" x="287" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">hold the files</text>
+
+        <rect class="pl-n" x="400" y="206" width="130" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Activity log</text>
+        <text class="pl-t pl-t--soft" x="465" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">buckets, not files</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">New buckets</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">with mocking names</text>
+
+        <rect class="pl-n" x="232" y="470" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Email</text>
+        <text class="pl-t pl-t--soft" x="312" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">asks for bitcoin</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 138 L84 201" marker-end="url(#pl-ah)"/>
+          <path d="M124 206 L124 172 L312 172 L312 143" stroke-dasharray="6 5" marker-end="url(#pl-ah)"/>
+          <path d="M156 224 L217 224" marker-end="url(#pl-ah)"/>
+          <path d="M352 238 L395 238" marker-end="url(#pl-ah)"/>
+          <path d="M156 252 L217 252" marker-end="url(#pl-ah)"/>
+          <path d="M116 270 L116 372 L227 372" marker-end="url(#pl-ah)"/>
+          <path d="M52 270 L52 504 L227 504" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="84" cy="168" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="172.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="190" cy="172" r="11" fill="#dc2626"/><text class="pl-badge-n" x="190" y="176.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="182" cy="224" r="11" fill="#dc2626"/><text class="pl-badge-n" x="182" y="228.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="368" cy="238" r="11" fill="#dc2626"/><text class="pl-badge-n" x="368" y="242.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="182" cy="252" r="11" fill="#dc2626"/><text class="pl-badge-n" x="182" y="256.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="172" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="172" y="376.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="172" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="172" y="508.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker takes a working key from a file that anyone could read. (Step 1)</li>
+          <li>The attacker asks the account for its list of users. AWS refuses, because this key has no permission for that. (Step 2)</li>
+          <li>The attacker asks for the list of buckets, gets it, and opens them. The activity log notes the visits to buckets. It keeps no record of the files. (Steps 2 and 3)</li>
+          <li>Almost a month later the attacker returns, apparently with the same key, and deletes some of the buckets. (Steps 4 and 5)</li>
+          <li>A small program creates new buckets with mocking names. (Step 6)</li>
+          <li>An email signed ShinyHunters says the data was copied, and asks for bitcoin. (Step 7)</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-cred">🔑 Step 1: Taking an Exposed Key</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker took a storage key from a file that anyone could read</div>
+        </div>
+        <p class="step-desc">A file holding a mix of credentials, the secret values that prove identity, was exposed on the internet. Unit 42 says the attacker took one AWS access key from it, along with "a handful of other exposed credentials". It does not say what the others opened.</p>
+        <p class="step-desc">The report's text says the file was exposed on the internet, and one of its diagrams says it was on GitLab, a website where programmers store their code. Nobody has published whose file it was, how long it was readable or how the attacker found it.</p>
+        <p class="step-desc">The key's owner had been given full access to storage. That covers every bucket in the account and every action on it.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Permissions: what most programs need, and what this key had</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What most programs that use storage need</p>
+              <ul class="perm-list" role="list">
+                <li>Read and write files in the buckets they work with</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What this key could also do</p>
+              <ul class="perm-list" role="list">
+                <li>List every bucket in the account</li>
+                <li>Create buckets, and delete whole ones</li>
+                <li>Rewrite the rules meant to protect them</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A business rents units at a self-storage site. One of its pass cards is lying in a public place. The card opens every unit the business rents, and it has no end date. A stranger makes a copy of it. Here the storage site is AWS, the units are the buckets and the card is the key.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Anyone could read the file, and the key in it had no expiry date. It was also allowed to do everything in storage, so one leaked key put every bucket at risk.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a>:</dt> <dd>whatever proves identity to a system: a password for a person, a key for a program.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each person or program only the permissions its job needs. Unit 42 calls this case an example of not doing that.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 2: Trying the Key</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker asked for a list of users and was refused, then asked for the buckets and got them</div>
+        </div>
+        <p class="step-desc">With Amazon's command line tool, a program that takes typed commands, the attacker tested what the key could do. First they asked for the names of the account's users. AWS refused, because this key had no rights over users. Then they asked for the names of the buckets, and AWS sent the list.</p>
+        <p class="step-desc">The activity log recorded both requests, the refused one included. A key meant for storage has little reason to ask who the users are, so that refusal was a warning. It came before any reported damage.</p>
+        <p class="step-desc">Having no rights over anything but storage did hold the attacker in. Unit 42 says the breach had no impact beyond the buckets. Full control of storage was still enough to destroy data.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The stranger takes the copied card to the front desk and asks who else holds one. The desk says no. So the stranger asks for a list of the business's units, and the desk prints it. Both questions go into the desk's logbook, which stands for the activity log.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>AWS accepts any request made with a valid key, and cannot tell a thief from the owner. This key's permissions covered the list of buckets.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets into someone else's system.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a> <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1087/004/" target="_blank" rel="noopener">T1087.004 Account Discovery: Cloud Account</a> <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 Cloud Infrastructure Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Step 3: Looking Around</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker opened one bucket after another, and the log kept only part of it</div>
+        </div>
+        <p class="step-desc">The attacker used S3 Browser, an ordinary desktop program that shows cloud storage as folders and files. They went from bucket to bucket.</p>
+        <p class="step-desc">Unit 42 tried the same program in an account of its own, to learn what it does. One click on a bucket sends three requests to AWS. This organization's log kept two of them. The missing one asks for the list of files in the bucket.</p>
+        <p class="step-desc">Even a quick preview of a file downloads a temporary copy of it, and that was not recorded here either. So the log shows that buckets were opened. It cannot show whether a single file was read.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The stranger walks along the units and rolls up one door after another. The logbook notes each door. It has no column for what the stranger looked at inside.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The key's permissions covered every bucket in the account, so no bucket was closed to it. Stricter permissions would have opened some buckets to the attacker and no others.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-user-agent">User agent</a>:</dt> <dd>the name a program gives for itself with each request. Here it said S3 Browser, which is how the log shows the tool.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 Cloud Infrastructure Discovery</a> <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1619/" target="_blank" rel="noopener">T1619 Cloud Storage Object Discovery</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🚪 Step 4: Coming Back</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Almost a month later the attacker returned, apparently with the same key</div>
+        </div>
+        <p class="step-desc">Unit 42 gives no reason for the wait, and does not say whether anyone had noticed the first visit. The report describes no other way in, so the key was apparently the same one.</p>
+        <p class="step-desc">This time the tool was WinSCP, a program for moving files that can also open cloud storage. It asked AWS for the list of buckets, and AWS sent it again.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two visits, and no published dates</p>
+          <ol class="days" role="list">
+            <li><strong>First visit</strong><span>The attacker looks around</span></li>
+            <li class="days-gap"><strong>Almost a month</strong><span>Not public: whether anyone noticed</span></li>
+            <li><strong>Second visit</strong><span>Buckets are deleted</span></li>
+            <li><strong>After that</strong><span>An email asks for bitcoin</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">The gap was time in which a fix was possible. AWS keeps this kind of log entry for 90 days by default, so by this page's count the signs from the first visit were still there when the buckets went. If it was the same key, turning it off in that month would have closed this route. It would not have undone any copying that had already happened.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The stranger walks back in, it seems with the same copied card. It has not been cancelled. The desk prints the list of units again.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The same key was apparently still switched on, and this kind of key does not run out.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dwell-time">Dwell time</a>:</dt> <dd>how long an attacker has access before the victim finds out. Nobody has published it for this case.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing a key with a new one and turning off the old one, so that any stolen copy stops working.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Return</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Step 5: Deleting the Buckets</div>
+    <div class="kc-step step-r">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker deleted buckets, and whatever was inside had to go first</div>
+        </div>
+        <p class="step-desc">The log shows buckets being deleted. How many is unclear. Unit 42 writes "a handful of buckets" in one place, mentions all of them in another, and says "a selection" in its diagrams.</p>
+        <p class="step-desc">AWS refuses to delete a bucket that still has files in it. So each of these was either empty already or was emptied first, and this account kept no record of files being deleted. That is what this page concludes from how AWS works. Unit 42 does not spell it out.</p>
+        <p class="step-desc">AWS says a deleted bucket cannot be restored. Nobody has published what the buckets held, or whether the organization had copies elsewhere.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The desk will close a unit for good only once it is empty. The stranger has a handful of units closed. The logbook says "unit closed" and nothing about the contents. If there was anything inside, it had to go first.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The key's full access to storage includes deleting files, along with any older copies AWS has kept of them, and deleting whole buckets.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-immutable-backup">Immutable backup</a>:</dt> <dd>a copy of data that nobody can change or delete until a set date, even with a powerful key.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1485/" target="_blank" rel="noopener">T1485 Data Destruction</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🎭 Step 6: Leaving a Taunt</div>
+    <div class="kc-step step-b">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A small program created new buckets with "shinycorp" in their names</div>
+        </div>
+        <p class="step-desc">After the deletions the attacker ran a script, a small program that repeats a task. It created a series of new buckets. Each name was an address for getting in touch, one that begins with "shinycorp", with a number after it that went up each time. This page leaves out the rest of the address.</p>
+        <p class="step-desc">In one sentence Unit 42 says the script "attempted" this. In a later one it says all the buckets were created within ten minutes. It sees no motive except to mock the organization, and mentions nothing being stored in them.</p>
+        <p class="step-desc">The new buckets did no reported harm. Their names are part of the public evidence for who did this, but anyone holding the key could have picked them.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The stranger then opens a row of new units. On every door they put the same mocking name and the next number. Nothing is reported to be inside.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Full access to storage includes creating buckets. Most programs that read and write files never need to do that.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-api">API</a>:</dt> <dd>the set of requests that a service accepts from programs. The script used one to create bucket after bucket.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ioc">IOC</a> (indicator of compromise):</dt> <dd>a clue that points to a break-in, such as an address or a name seen in other attacks.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1491/001/" target="_blank" rel="noopener">T1491.001 Defacement: Internal Defacement</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/009/" target="_blank" rel="noopener">T1059.009 Command and Scripting Interpreter: Cloud API</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💰 Step 7: Asking for Money</div>
+    <div class="kc-step step-c">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">An email said the data had been copied, and asked for bitcoin</div>
+        </div>
+        <p class="step-desc">The email was signed ShinyHunters. It claimed the data had been copied out and asked to be paid in bitcoin, a digital currency. It gave 72 hours to make contact and then one week to pay. It said the group used to sell or publish what it stole and had moved to extortion for more profit. It promised to destroy the data after payment, and did not offer to give anything back.</p>
+        <p class="step-desc">Whether data was copied is not settled. That is the attacker's claim. Unit 42 says the email "provided proof of data access" but does not describe the proof, and says no log existed that could show the copying. The amount asked for, whether anyone paid and whether any data was leaked are not public.</p>
+        <p class="step-desc">Who did it rests on Unit 42's word. It names the group, and does not say how sure it is. The evidence it gives in public is the signature, a contact address and the bucket names, and the attacker supplied all three. A signature shows who wants the credit. It does not show who held the key.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A letter arrives: "We copied your papers. Pay us and we will destroy the copies." The business checks the logbook. It lists the doors that were opened and the units that were closed. It says nothing about papers.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Whether it did work is not public. The claim had force because no record of file activity was being kept, so the organization could not say which files had been read.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls. Here it is claimed and not shown.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. Unit 42's own name for this one is Bling Libra.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-ransomware">Ransomware</a>:</dt> <dd>an attack that usually locks a victim's files until they pay. The report describes no locking here.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 Financial Theft</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Steps 1 and 4</span><strong>Stop giving programs keys that last forever.</strong> AWS recommends an <a class="glossary-link" href="../../glossary.html#term-iam-role">IAM role</a>: a set of permissions that a program borrows for a short time, using temporary keys. Temporary keys copied from a file would have expired long before the second visit. They could still have been used on the first.</div>
+        <div class="def-item"><span class="def-step">Steps 2, 3, 5 and 6</span><strong>Give each key only the permissions its job needs.</strong> Name the buckets and the actions. A key limited to named buckets opens those and no others. A key that could not create or delete buckets would have been refused in steps 5 and 6. The files its program works with would still have been at risk, because reading and deleting them is part of that job.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Ban the deletion of buckets in a place the key cannot reach.</strong> A company can put its AWS accounts in one group and set rules over all of them. Such a rule, called a <a class="glossary-link" href="../../glossary.html#term-scp">service control policy</a>, can refuse the request whatever the key's own permissions say. That saves the bucket. Saving the files takes the next defense.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Lock the important files, or keep a copy where this key does not work.</strong> AWS can lock a file so that even the account's most powerful user cannot erase it for a set time. A bucket holding locked files cannot be emptied, so it cannot be deleted. Neither measure stops a file from being copied.</div>
+        <div class="def-item"><span class="def-step">Steps 2 to 6</span><strong>Set alerts for the quiet signs, and turn off a key nobody can explain.</strong> Four signs were in the log here: a refused request for users, an unfamiliar storage program, buckets deleted, and a burst of new ones. The first two came before any damage. When a key turns up in public, turn it off and then read back through what it did.</div>
+        <div class="def-item"><span class="def-step">Step 7</span><strong>Decide which buckets matter most, and log what happens to their files now.</strong> File logging does not work backwards, so it has to be on before an attack. It would not have stopped this one. It would have given the organization a record to test the email against.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same seven steps with the details this page leaves out: the name of every request in the log, which entries the storage program made by itself, how this case compares with others under the same name, the exact settings behind each defense, and its own technical slide deck.</p>
+      <p><a href="../shinyhunters-s3-extortion.html">Read the technical kill chain for S3 Extortion Signed ShinyHunters 2024</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/shinyhunters-ransomware-extortion/" target="_blank" rel="noopener">Unit 42, Palo Alto Networks: Bling Libra's Tactical Evolution: The Threat Actor Group Behind ShinyHunters Ransomware (August 23, 2024; updated August 29, 2024)</a>
+        <a class="src-link" href="https://www.darkreading.com/threat-intelligence/threat-group-bling-libra-extortion-cloud-attacks" target="_blank" rel="noopener">Press: Dark Reading: Threat Group 'Bling Libra' Pivots to Extortion for Cloud Attacks (August 27, 2024; a report on Unit 42's post)</a>
+        <a class="src-link" href="https://www.anvilogic.com/threat-reports/bling-libra-aws-s3-extortion" target="_blank" rel="noopener">Anvilogic: Bling Libra Strikes AWS (September 5, 2024; a summary of Unit 42's report)</a>
+        <a class="src-link" href="https://www.justice.gov/opa/pr/two-members-shinyhunters-hacking-group-and-founders-breachforums-indicted" target="_blank" rel="noopener">US Department of Justice: announcement of the ShinyHunters indictment (December 21, 2026; allegations, not about this case)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonS3FullAccess.html" target="_blank" rel="noopener">AWS: the AmazonS3FullAccess managed policy (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/securing_access-keys.html" target="_blank" rel="noopener">AWS: Secure access keys (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListBuckets.html" target="_blank" rel="noopener">AWS: ListBuckets, and the permission it needs (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html" target="_blank" rel="noopener">AWS: Amazon S3 CloudTrail events (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html" target="_blank" rel="noopener">AWS: Working with CloudTrail event history (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/logging-with-S3.html" target="_blank" rel="noopener">AWS: Logging options for Amazon S3 (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteBucket.html" target="_blank" rel="noopener">AWS: DeleteBucket, which needs an empty bucket (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/delete-bucket.html" target="_blank" rel="noopener">AWS: Deleting a general purpose bucket (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html" target="_blank" rel="noopener">AWS: S3 Object Lock (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/storage/how-to-manage-retention-periods-in-bulk-using-amazon-s3-batch-operations/" target="_blank" rel="noopener">AWS Storage Blog: on compliance mode, neither the locked object nor its bucket can be deleted (May 20, 2020)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/MultiFactorAuthenticationDelete.html" target="_blank" rel="noopener">AWS: Configuring MFA delete (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html" target="_blank" rel="noopener">AWS: condition keys, on requiring a second factor and long-term keys (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/aws/introducing-resource-control-policies-rcps-a-new-authorization-policy/" target="_blank" rel="noopener">AWS News Blog: resource control policies introduced (November 13, 2024)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/cli/latest/reference/sts/get-session-token.html" target="_blank" rel="noopener">AWS: get-session-token, and how long its credentials last (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/gpbucketnamespaces.html" target="_blank" rel="noopener">AWS: namespaces for general purpose buckets (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html" target="_blank" rel="noopener">AWS: S3 server access logging (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/s3-protection.html" target="_blank" rel="noopener">AWS: GuardDuty S3 Protection (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-s3.html" target="_blank" rel="noopener">AWS: GuardDuty S3 Protection finding types (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/security/anatomy-of-a-ransomware-event-targeting-data-in-amazon-s3/" target="_blank" rel="noopener">AWS Security Blog: The anatomy of ransomware event targeting data residing in Amazon S3 (February 6, 2023; general guidance, not about this case)</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/security/what-to-do-if-you-inadvertently-expose-an-aws-access-key/" target="_blank" rel="noopener">AWS Security Blog: What to Do If You Inadvertently Expose an AWS Access Key (May 1, 2014; general guidance)</a>
+        <a class="src-link" href="https://repost.aws/knowledge-center/potential-account-compromise" target="_blank" rel="noopener">AWS re:Post: What can I do if I notice unauthorized activity in my AWS account? (general guidance)</a>
+        <a class="src-link" href="https://www.elastic.co/docs/reference/security/prebuilt-rules/rules/integrations/aws/exfiltration_s3_uncommon_client_user_agent" target="_blank" rel="noopener">Elastic: detection rule for S3 Browser and Cyberduck (read January 1, 2027)</a>
+        <a class="src-link" href="https://attack.mitre.org/groups/G1057/" target="_blank" rel="noopener">MITRE ATT&amp;CK: ShinyHunters, group G1057, which cites Unit 42's report</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1087/004/" target="_blank" rel="noopener">MITRE T1087.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">MITRE T1580</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1619/" target="_blank" rel="noopener">MITRE T1619</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1485/" target="_blank" rel="noopener">MITRE T1485</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1491/001/" target="_blank" rel="noopener">MITRE T1491.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/009/" target="_blank" rel="noopener">MITRE T1059.009</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">MITRE T1657</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../shinyhunters-s3-extortion.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+        <li><a href="../../accessibility.html">Accessibility</a></li>
+        <li><a href="../../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
