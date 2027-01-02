@@ -110,7 +110,8 @@ python3 tools/generate_preview.py --self-test-take
 python3 tools/generate_preview.py --self-test-browser
 ```
 
-All exit 1 when a case fails or when what they need (Pillow, Playwright) is
+The housekeeping workflow runs the first and the last before it captures a
+preview. All exit 1 when a case fails or when what they need (Pillow, Playwright) is
 missing, so a run that tested nothing is not read as a pass.
 
 ## How the filename is derived
@@ -184,7 +185,7 @@ You need:
 - Pillow, for every capture method
 - Playwright and its Chromium build, for the screenshot method
 
-The workflow pins the Pillow version in its "Install Pillow" step and the Playwright version in "Generate missing previews". Use the same versions if you want output that matches CI.
+The workflow pins the Pillow version in its "Install Pillow" step and the Playwright version in "Install the capture browser". Use the same versions if you want output that matches CI.
 
 ```bash
 pip install playwright Pillow

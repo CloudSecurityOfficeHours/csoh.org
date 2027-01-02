@@ -26,6 +26,11 @@ BRANCH = "site-edits"
 # conflicts with main within hours, and can revert what the pipeline wrote.
 PIPELINE_FILES = frozenset({"search-index.json", "meetings-search-index.json", "news.html", "feed.xml"})
 
+# Data files that hold a copy of text on the pages. A fixer rewrites one when
+# that text changes, and the checks on GitHub fail a pull request that changes
+# the text without the file.
+DATA_FILES = frozenset({"glossary-usage.json", "kill-chains.json"})
+
 # GitHub skips every workflow when a commit message holds one of these, and a
 # squash merge copies the pull request body into the commit message on main.
 SKIP_MARKERS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]", re.I)
@@ -156,7 +161,7 @@ class Repo:
             elif path == "sitemap.xml":
                 if any(REMOVED_LASTMOD.match(ln) for ln in self._try("diff", "HEAD", "-U0", "--", path).stdout.splitlines()):
                     problems.append("sitemap.xml lost a <lastmod> date. Those dates are set on main after a merge.")
-            elif not is_page(path):
+            elif not is_page(path) and path not in DATA_FILES:
                 problems.append(f"{path} is not a page of the site, so the editor should not have changed it.")
             elif any(STAMP_LINE.match(ln) for ln in self._try("diff", "HEAD", "-U0", "--", path).stdout.splitlines()):
                 problems.append(f"{path} has a changed ?v= or integrity= stamp. The deploy re-stamps those.")

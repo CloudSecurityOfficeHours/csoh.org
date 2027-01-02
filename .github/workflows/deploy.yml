@@ -159,7 +159,9 @@ on:
       # sync_recap_videos.py stamps each recorded session's link and
       # VideoObject onto its recap, through update_presentations_schema.py's
       # card extractor; jsonld_safe.py is the module both write JSON-LD
-      # through; sync_next_session.py stamps the session date; and
+      # through; sync_next_session.py stamps the session date;
+      # sync_news_archive.py copies headlines into the news archive, reading
+      # the news cards through update_news.py; and
       # build_meetings_search_index.py writes the recap search index. Edit
       # any one alone and the output changes with no .html in the commit, so
       # without these the change would sit in main until some unrelated push
@@ -168,6 +170,8 @@ on:
       # redundant deploy of identical bytes.
       - 'tools/sync_recap_videos.py'
       - 'tools/sync_next_session.py'
+      - 'tools/sync_news_archive.py'
+      - 'update_news.py'
       - 'tools/update_presentations_schema.py'
       - 'tools/jsonld_safe.py'
       - 'tools/build_meetings_search_index.py'
@@ -445,6 +449,9 @@ jobs:
       # and makes dist/ self-consistent regardless of who won the race.
       # Housekeeping still commits its copies, for repo tidiness.
       #
+      # NOTE: like the SRI step above, this feeds AWS and Azure only.
+      # publish-gcp runs its own copy. If you change one, change the other.
+      #
       # NOT run here, deliberately:
       #   - update_sitemap.py reads each file's last commit date from `git log`
       #     for its <lastmod>. This checkout is shallow (no fetch-depth), so
@@ -464,6 +471,12 @@ jobs:
           # Reads the same presentations.html cards, not the block the line
           # above writes, so the order of these two is not load-bearing.
           python3 tools/sync_recap_videos.py
+          # The cloud headlines on news.html, added to news-archive.html. Every
+          # headline comes from an outside feed, so a failure here is a warning
+          # and not a stopped deploy. The script writes nothing when it fails,
+          # and the committed archive is published as it is.
+          python3 tools/sync_news_archive.py \
+            || echo "::warning::sync_news_archive.py failed; publishing the committed news archive."
 
       # Run the staging script, which copies only the public files into a fresh
       # dist/ directory (see tools/stage_site.sh). dist/ is exactly what gets
@@ -936,6 +949,25 @@ jobs:
           if ! echo "$out" | grep -q "Modified 0 of"; then
             echo "::notice::The committed HTML named an older copy of a shared asset; this build re-stamped the SRI hashes for the GCP image. Expected after a pull request that changes an asset."
           fi
+
+      # The same derived files as the step of this name in the build job, which
+      # says what they are and what is left out. This job builds from the raw
+      # checkout, so without it the GCP origin would serve an older recap search
+      # index and news archive than AWS and Azure until housekeeping's commit
+      # was carried by a later deploy.
+      #
+      # Skipped on a promotion, like every build step in this job. deploy-qa.yml
+      # has no such step, so a promoted image holds the committed copies.
+      - name: Regenerate derived files (belt and braces)
+        if: steps.registry.outputs.exists == 'false'
+        run: |
+          set -euo pipefail
+          python3 tools/build_meetings_search_index.py
+          python3 tools/update_presentations_schema.py
+          python3 tools/sync_recap_videos.py
+          # A warning and not a stop, for the reason given in the build job.
+          python3 tools/sync_news_archive.py \
+            || echo "::warning::sync_news_archive.py failed; publishing the committed news archive."
 
       # Build the Docker image locally on the runner from the repo's Dockerfile.
       # `docker build` reads the Dockerfile in the build context (the trailing

@@ -51,6 +51,7 @@ Usage:
     python3 tools/check_docs_consistency.py --fix            # apply
     python3 tools/check_docs_consistency.py --report r.md    # markdown report
     python3 tools/check_docs_consistency.py --report -       # print it
+    python3 tools/check_docs_consistency.py --self-test      # planted cases for the January 1 rule
 
 Exit code: 0 when no FIXABLE finding remains; 1 from --check when any does.
 """
@@ -59,9 +60,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import functools
 import json
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -82,7 +87,8 @@ DOC_GLOBS = ("*.md", "tools/*.md", "docs/*.md")
 # date of the incident it describes (docs/EDITORIAL_STANDARDS.md section 5).
 # For the breach series that is the date the page was first committed
 # (`git log --follow --diff-filter=A`); the incident date belongs in the page
-# text. A January 1 datePublished is a page where nobody filled the template in.
+# text. A January 1 datePublished is a page where nobody filled the template in,
+# unless the page really was first committed that day.
 
 # ---------------------------------------------------------------- known exceptions
 #
@@ -117,12 +123,6 @@ COUNT_EXCEPTIONS = {
     # recap count. The card is replaced on the next news run; the exception
     # stays so the same vendor name is not "fixed" if it comes back.
     ("news.html", "42"): "Unit 42 recaps its Insights blogs, not a CSOH meeting-recap count",
-}
-
-# Pages whose datePublished really is a January 1, keyed with the date so a
-# different January 1 on the same page is still reported.
-PLACEHOLDER_DATE_EXCEPTIONS = {
-    ("breach-kill-chain-data.html", "2027-01-01"): "first committed on 1 January 2027",
 }
 
 # Where the deliberately unlinkable glossary headwords are recorded (the
@@ -321,11 +321,35 @@ def page_date_published(text: str) -> str | None:
     return None
 
 
+@functools.lru_cache(maxsize=None)
+def first_commit_days(repo: Path) -> dict[str, str]:
+    """The day each page was first committed, keyed by its path in `repo`.
+
+    Empty when git cannot say. A shallow clone is such a case: it shows every
+    file as added by its oldest commit, a plausible wrong answer.
+    """
+    def git(*args: str) -> str:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else ""
+
+    if git("rev-parse", "--is-shallow-repository").strip() != "false":
+        return {}
+    days: dict[str, str] = {}
+    day = ""
+    for line in git("-c", "core.quotePath=false", "log", "--diff-filter=A", "--no-renames",
+                    "--date=short", "--format=@%ad", "--name-only", "--", "*.html").splitlines():
+        if line.startswith("@"):
+            day = line[1:]
+        elif line:
+            days[line] = day    # newest first, so the oldest commit is the one that stays
+    return days
+
+
 def check_placeholder_dates(path: Path, text: str) -> list[Finding]:
     """January 1 datePublished: the template nobody filled in.
 
-    REPORT only. The right value is the page's first-commit date (see the note
-    above). Its last-commit date is no use: site-wide SRI and chrome sweeps
+    REPORT only, and not at all for a page first committed on that January 1.
+    The right value is the page's first-commit date (see the note above). Its last-commit date is no use: site-wide SRI and chrome sweeps
     touch every file, so every page shares it.
 
     Reads the page-level JSON-LD date, not the first datePublished in the
@@ -335,7 +359,7 @@ def check_placeholder_dates(path: Path, text: str) -> list[Finding]:
     dp = page_date_published(text)
     if not dp or not dp.endswith("-01-01"):
         return []
-    if (rel(path), dp) in PLACEHOLDER_DATE_EXCEPTIONS:
+    if first_commit_days(REPO).get(rel(path)) == dp:
         return []
     return [Finding(
         "date-placeholder", rel(path),
@@ -764,6 +788,56 @@ def render_report(findings: list[Finding]) -> str:
     return "\n".join(out)
 
 
+def self_test() -> int:
+    """Planted cases for the January 1 rule, in a throwaway repository. Writes nothing here."""
+    global REPO
+    page = '<script type="application/ld+json">{"@type": "Article", "datePublished": "%s"}</script>'
+    failures: list[str] = []
+    real = REPO
+    with tempfile.TemporaryDirectory() as tmp:
+        full, shallow = Path(tmp) / "full", Path(tmp) / "shallow"
+        full.mkdir()
+
+        def git(*args: str, day: str = "2027-03-03") -> None:
+            when = f"{day}T12:00:00-08:00"
+            env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when,
+                   "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+                           cwd=full, env=env, check=True, capture_output=True)
+
+        def flagged(root: Path, name: str, day: str) -> bool:
+            global REPO
+            REPO = root
+            try:
+                return bool(check_placeholder_dates(root / name, page % day))
+            finally:
+                REPO = real
+
+        git("init", "-q", "-b", "main")
+        for name, day in (("new-year.html", "2027-01-01"), ("template.html", "2027-02-10"), ("last.html", "2027-01-01")):
+            (full / name).write_text(page % "2027-01-01", encoding="utf-8")
+            git("add", name, day=day)
+            git("commit", "-q", "-m", name, day=day)
+        git("clone", "-q", "--depth", "1", full.as_uri(), str(shallow))
+
+        for root, name, day, want, what in (
+            (full, "new-year.html", "2027-01-01", False, "a page first committed that January 1 is reported"),
+            (full, "template.html", "2027-01-01", True, "a page first committed on another day is not reported"),
+            (full, "new-year.html", "2026-01-01", True, "a January 1 of another year is not reported"),
+            (full, "not-committed.html", "2027-01-01", True, "a page git does not know is not reported"),
+            (full, "template.html", "2027-02-10", False, "an ordinary date is reported"),
+            # A shallow clone shows every file as added by its oldest commit.
+            (shallow, "template.html", "2027-01-01", True, "a shallow clone's made-up dates are believed"),
+        ):
+            if flagged(root, name, day) != want:
+                failures.append(what)
+    for f in failures:
+        print(f"SELF-TEST FAILED: {f}", file=sys.stderr)
+    if not failures:
+        print("self-test OK")
+    return 1 if failures else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="Mechanical documentation consistency checks. Never deletes.")
@@ -772,9 +846,13 @@ def main() -> int:
                       help="report and exit 1 if any FIXABLE finding remains (CI gate)")
     mode.add_argument("--fix", action="store_true",
                       help="apply every mechanical fix in place")
+    mode.add_argument("--self-test", action="store_true",
+                      help="run the planted cases and exit; changes nothing")
     ap.add_argument("--report", metavar="FILE",
                     help="write a markdown report (use - for stdout)")
     args = ap.parse_args()
+    if args.self_test:
+        return self_test()
 
     findings, edits = collect(apply=args.fix)
     fixable = [f for f in findings if f.fixable]

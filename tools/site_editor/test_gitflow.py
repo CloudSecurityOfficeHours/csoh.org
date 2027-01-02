@@ -152,6 +152,26 @@ def test_hygiene_refuses_removed_sitemap_date_and_other_files():
     assert 'sitemap.xml' in probs and 'style.css' in probs and 'tools/template.html' in probs
 
 
+def test_push_carries_the_data_files_a_fixer_rewrote():
+    t = tmp()
+    work, env = make_site(t)
+    repo = Repo(work, env)
+    edit(work, 'about.html', 'About us', 'About the group')
+    for name in ('glossary-usage.json', 'kill-chains.json'):
+        edit(work, name, '{}', '{"x": 1}')
+    assert repo.hygiene_problems() == []
+    repo.push()
+    assert git(work, 'diff', '--name-only', 'origin/main', 'origin/site-edits').split() == \
+        ['about.html', 'glossary-usage.json', 'kill-chains.json']
+
+
+def test_hygiene_still_refuses_other_json():
+    work, env = make_site(tmp())
+    repo = Repo(work, env)
+    edit(work, 'manifest.json', '{}', '{"x": 1}')
+    assert 'manifest.json' in ' '.join(repo.hygiene_problems())
+
+
 def test_pr_body_neutralises_skip_markers():
     t = tmp()
     work, env = make_site(t)

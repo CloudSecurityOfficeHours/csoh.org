@@ -380,14 +380,15 @@ scripts both enabled and disabled**. Enumerate sections by what the page
 contains, not by the class you suspect, or the broken one is simply absent from
 the output.
 
-Cloudflare does not currently inject its bot-detection script into our HTML. If
-it starts again, `script-src 'self'` will block it. Check across several
-requests:
+Cloudflare can add its own inline bot-detection script to our HTML at the edge.
+`script-src 'self'` blocks it, so it never runs. While it is on, a page view
+logs a CSP error in the console that our code did not cause. Turning it off is
+a dashboard toggle for Shawn. To see whether it is on, check several requests:
 
 ```sh
 for i in 1 2 3 4 5 6; do
   curl -s "https://csoh.org/?cb=$RANDOM" | grep -c 'cdn-cgi/challenge-platform'
-done   # want six zeros
+done   # all zeros: off. any 1: on
 ```
 
 ### No `style="..."` attributes either
@@ -525,7 +526,7 @@ never hand-edit the output.
 | Lists on breach-kill-chain-index.html (between `chain-index-*` markers) and the "Kill chains on this topic" block on the topic pages | `tools/sync_kill_chain_index.py`, from the tables in `tools/kill_chain_facets.py`: add a line there with every new kill chain, topic page, lab or how-to | `--check` in `validate-html.yml` |
 | `kill-chains.json`, every kill chain as data for download, and the sample step and example queries on breach-kill-chain-data.html (between `kill-chain-sample` and `kill-chain-example:<name>` markers) | `tools/build_kill_chain_json.py`, after any edit to a breach page, a timeline card's date or industries, `tools/kill_chain_facets.py`, or a deck `--stamp`. `kill-chains.schema.json` is written by hand: a new field goes in the schema, the builder and the field tables on breach-kill-chain-data.html together. An example query is edited in `EXAMPLES` in the tool, with its output in `example_output()`; the self-test runs the real command and compares the two. A breach page with text in a place `tools/kill_chain_page.py` does not read is refused: put the text in a part it reads, or teach it the new part | `--check` in `validate-html.yml`, which also compares the field tables with the schema |
 | List on whats-new.html, the short list on index.html, and `whats-new.xml` | `tools/sync_whats_new.py`, from each page's publication date; a change that is not a page goes in its `NOTES`. Run it after adding any page | `--check` in `validate-html.yml` |
-| Headlines on news-archive.html | `tools/sync_news_archive.py`, from news.html | none: `site-update-deploy.yml` runs it |
+| Headlines on news-archive.html | `tools/sync_news_archive.py`, from news.html | none: `site-update-deploy.yml` and both builds in `deploy.yml` run it |
 | Breach timeline `ItemList`, and the prev/next pager and sitemap entry of every technical page in breaches/ (the tool does not read breaches/beginner/, so a beginner page's sitemap entry is added by hand) | `tools/register_kill_chain.py --fix`, from the card order on breach-timeline.html | `--check` in `validate-html.yml`, which also wants each chain's OG image, README row and breach-lessons list |
 | Upcoming-session cards on calendar.html | `tools/sync_calendar.py`, from the public Google Calendar feed | none: it goes stale with time, so `update-calendar.yml` runs it every 6 hours and opens a PR |
 | Dark-mode mirror block | `tools/sync_dark_branch.py` | `--check` in Lint |

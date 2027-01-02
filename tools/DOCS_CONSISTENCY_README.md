@@ -88,8 +88,9 @@ the date the page was first committed (`git log --follow --diff-filter=A`), not
 the incident date, which belongs in the page text. A January 1 value is flagged
 as a template nobody filled in. The check reads the page-level JSON-LD
 `datePublished`, not a nested item such as a news article on `news.html`. A
-page that really was first committed on a January 1 is not flagged once it is
-listed, with that date, in `PLACEHOLDER_DATE_EXCEPTIONS`.
+page that git shows was first committed on that January 1 is not flagged. In a
+shallow clone git cannot tell, so the page is flagged there. `--self-test` runs
+the planted cases for this rule.
 
 **`N+` is a floor, and count claims are reported rather than fixed.** "300+
 glossary terms" with 317 live is true. A number in prose carries context a regex
