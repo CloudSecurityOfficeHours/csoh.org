@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Security Joes says attackers had an engineer install a vulnerable MinIO version, then swapped in a backdoored copy that started commands as root.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Evil MinIO 2023, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, MinIO, evil_minio, object storage, CVE-2023-28432, CVE-2023-28434, mc admin update, backdoored binary, environment variables, admin credentials, self-hosted S3, EC2, root, downloader script, Security Joes, signed updates, process monitoring">
+    <title>Evil MinIO 2023 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/evil-minio.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/evil-minio.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/evil-minio.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Evil MinIO 2023 Breach Kill Chain">
+    <meta property="og:description" content="On September 4, 2023 Security Joes described an attack on a self-hosted MinIO object storage server. It says attackers convinced a DevOps engineer to update MinIO to a vulnerable version. By its account the admin password could then be read with one request, and MinIO's own update command replaced the program with a backdoored copy known as Evil MinIO. That copy started shell commands as root, and a downloader script requested a network scanner. Security Joes says its automations prevented the execution. No source reports data taken or movement to another machine. The victim, the attackers, the date and the way the engineer was convinced have not been published.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Evil MinIO 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="MinIO">
+    <meta property="article:tag" content="evil_minio">
+    <meta property="article:tag" content="object storage">
+    <meta property="article:tag" content="CVE-2023-28432">
+    <meta property="article:tag" content="CVE-2023-28434">
+    <meta property="article:tag" content="mc admin update">
+    <meta property="article:tag" content="backdoored binary">
+    <meta property="article:tag" content="environment variables">
+    <meta property="article:tag" content="admin credentials">
+    <meta property="og:url" content="https://csoh.org/breaches/evil-minio.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/evil-minio.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Evil MinIO 2023 Breach Kill Chain">
+    <meta name="twitter:description" content="On September 4, 2023 Security Joes described an attack on a self-hosted MinIO object storage server. It says attackers convinced a DevOps engineer to update MinIO to a vulnerable version. By its account the admin password could then be read with one request, and MinIO's own update command replaced the program with a backdoored copy known as Evil MinIO. That copy started shell commands as root, and a downloader script requested a network scanner. Security Joes says its automations prevented the execution. No source reports data taken or movement to another machine. The victim, the attackers, the date and the way the engineer was convinced have not been published.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/evil-minio.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Evil MinIO - Engineer Convinced to Install a Vulnerable Version → One Request Can Return the Admin Password → Update Command Said to Fetch a Backdoored Copy → Commands Started as Root → Downloader Requests a Network Scanner",
+  "description": "Security Joes says attackers had an engineer install a vulnerable MinIO version, then swapped in a backdoored copy that started commands as root.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/evil-minio.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Attack on a self-hosted MinIO object storage server with a backdoored MinIO program, reported September 2023",
+    "description": "On September 4, 2023 Security Joes described an attack on a self-hosted MinIO object storage server. It says attackers convinced a DevOps engineer to update MinIO to a vulnerable version. By its account the admin password could then be read with one request, and MinIO's own update command replaced the program with a backdoored copy known as Evil MinIO. That copy started shell commands as root, and a downloader script requested a network scanner. Security Joes says its automations prevented the execution. No source reports data taken or movement to another machine. The victim, the attackers, the date and the way the engineer was convinced have not been published."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Security Joes"
+    },
+    {
+      "@type": "Organization",
+      "name": "MinIO"
+    },
+    {
+      "@type": "Thing",
+      "name": "MinIO object storage server"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2023-28432"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2023-28434"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Evil MinIO 2023",
+      "item": "https://csoh.org/breaches/evil-minio.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Evil MinIO 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Evil MinIO 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="evil-minio">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported September 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">MinIO Object Storage</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/evil-minio.html">Beginner</a>
+        <a class="reading-level-opt" href="evil-minio.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Evil MinIO - Engineer Convinced to Install a Vulnerable Version &rarr; One Request Can Return the Admin Password &rarr; Update Command Said to Fetch a Backdoored Copy &rarr; Commands Started as Root &rarr; Downloader Requests a Network Scanner</h2>
+    <p class="inc-summary">MinIO is object storage software that an organization runs for itself, as an alternative to a service such as Amazon S3. On September 4, 2023 Security Joes, an <a class="glossary-link" href="../glossary.html#term-incident-response">incident response</a> company, described an attack on one MinIO server. By its account, attackers convinced a DevOps engineer at the victim to update MinIO to a version with known flaws. The genuine program was then replaced by a copy with a backdoor in it, known as Evil MinIO. That copy started shell commands as root, because the engineer had started MinIO as root. A downloader script followed and asked for a network scanner.</p>
+    <p class="inc-summary"><strong>One investigator is the source for the whole attack.</strong> MinIO's own post confirms the two flaws and sends readers to Security Joes' analysis. The other material read for this page retells the report or documents the software. Steps 02 and 03 below are the weaker ones. The report describes them as the way this backdoored version gets onto a server, and shows no log of either from this victim, although it took the backdoored program itself from the infected host. Steps 04 and 05 rest on activity that Security Joes saw.</p>
+    <p class="inc-summary"><strong>The backdoor got in, and Security Joes says its automations prevented the execution.</strong> Its own diagram still shows commands that MinIO had started, and it does not say which of them finished. No source reports data taken or movement to another machine.</p>
+    <p class="inc-summary"><strong>Much of the story has not been published.</strong> The gaps include the victim's name and sector, the date of the attack, how the engineer was convinced, and who the attackers are.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>1</strong> incident, by Security Joes' account. The victim is not named</div>
+      <div class="inc-stat"><strong>1 request</strong> can return the admin password of a vulnerable server</div>
+      <div class="inc-stat"><strong>Over 5 months</strong> between the flaws becoming known and the report of this attack, by MinIO's count</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not named. Security Joes found no link to the author of the public backdoor</div>
+    </div>
+    <a class="pm-link" href="https://www.securityjoes.com/blog/new-attack-vector-in-the-cloud-attackers-caught-exploiting-object-storage-services-imported" target="_blank" rel="noopener">📄 Security Joes: attackers caught exploiting object storage services ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-priv">👷 Social Engineering: An Engineer Installs a Vulnerable Version</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Attackers convinced a DevOps engineer at the victim to update MinIO to a vulnerable version, Security Joes says</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1684/" target="_blank" rel="noopener">T1684 - Social Engineering</a>
+        </div>
+        <p class="step-desc">MinIO stores files as objects in <a class="glossary-link" href="../glossary.html#term-bucket">buckets</a> and answers the same <a class="glossary-link" href="../glossary.html#term-api">API</a> calls as Amazon <a class="glossary-link" href="../glossary.html#term-s3">S3</a>. An organization installs and runs it on machines of its own. The report's table of ATT&amp;CK techniques places this one on an AWS <a class="glossary-link" href="../glossary.html#term-ec2">EC2</a> instance. It gives no other AWS detail.</p>
+        <p class="step-desc">Both flaws in this chain had been fixed in a release dated March 20, 2023. Whatever the engineer installed was older than that. The report does not name the version.</p>
+        <p class="step-desc">How the attackers reached the engineer, what they said and when have not been published. BleepingComputer calls it <a class="glossary-link" href="../glossary.html#term-social-engineering">social engineering</a> and a downgrade to an earlier version. Security Joes uses the word update, and this page does the same. The technique is the general one for social engineering, because nothing published shows which sub-technique would fit.</p>
+        <div class="step-code">
+          <span class="hl">Target:</span> a MinIO server that the victim ran itself<br>
+          <span class="hl">Vulnerable versions:</span> everything before RELEASE.2023-03-20T20-16-18Z, by Security Joes' account. NVD starts the password flaw at RELEASE.2019-12-17T23-16-33Z<br>
+          <span class="hl">Where it ran:</span> an AWS EC2 instance, per the report's technique table<br>
+          <span class="hl">Why it worked:</span> a version with published flaws could be put on a live server<br>
+          <span class="hl">Not public:</span> the date, the channel, the story the engineer was told, and the version installed<br>
+          <span class="hl">Stop:</span> an install process that refuses MinIO versions older than the fixed release, whoever asks<br>
+          <span class="hl">Detect:</span> an inventory check that reports any MinIO server running a version older than the fixed release
+        </div>
+        <div class="step-tags"><span class="stag">MinIO</span><span class="stag">DevOps Engineer</span><span class="stag">Method Not Published</span><span class="stag">T1684</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">🔑 <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: One Request Returns the Admin Password</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker obtained the admin credentials with one request to the vulnerable server, by Security Joes' account</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">T1552 - Unsecured Credentials</a>
+        </div>
+        <p class="step-desc">The flaw is <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2023-28432. The servers in a MinIO cluster check that they are all configured alike, and they use an internal address for it, <code>/minio/bootstrap/v1/verify</code>. In the vulnerable versions that address answered a POST request from anybody. It sent back the server's <a class="glossary-link" href="../glossary.html#term-environment-variable">environment variables</a> whose names begin with <code>MINIO_</code>, apart from four the code left out. <code>MINIO_ROOT_PASSWORD</code> and <code>MINIO_SECRET_KEY</code> were not among the four, so they came back as plain text.</p>
+        <p class="step-desc">MinIO is set up with its admin <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> in those variables, so a single request was enough to become the administrator. In the fixed release the address asks for proof that the request comes from another server in the cluster. It also leaves the passwords out and sends the other values only as hashes.</p>
+        <p class="step-desc">MinIO says the flaw affects distributed deployments, where several servers work as one. The report speaks of "the cluster" but does not describe its layout.</p>
+        <p class="step-desc">From here to the end of step 03 the report explains in general terms how the backdoored version "is introduced onto the targeted systems". It shows no log of the request or of the update from this victim. Elsewhere the flaw was already in use. GreyNoise reported attacks with it on March 24, 2023, and CISA put it on its <a class="glossary-link" href="../glossary.html#term-cisa-kev">list of exploited vulnerabilities</a> on April 21.</p>
+        <div class="step-code">
+          <span class="hl">Flaw:</span> CVE-2023-28432, rated 7.5 (high) by NVD<br>
+          <span class="hl">Request:</span> POST to <code>/minio/bootstrap/v1/verify</code><br>
+          <span class="hl">Returned:</span> the admin password and secret key, in plain text<br>
+          <span class="hl">Why it worked:</span> an address meant for other servers in the cluster did not check who was asking<br>
+          <span class="hl">Not public:</span> any log of this request, and how the server could be reached<br>
+          <span class="hl">Stop:</span> the fixed release, and network rules that let only known systems reach MinIO<br>
+          <span class="hl">Detect:</span> a request to the verify address from a machine that is not part of the cluster
+        </div>
+        <div class="step-tags"><span class="stag">CVE-2023-28432</span><span class="stag">Environment Variables</span><span class="stag">Admin Credentials</span><span class="stag">T1190</span><span class="stag">T1552</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔁 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: MinIO Updates Itself to a Backdoored Copy</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">With the admin credentials, the attacker told MinIO to update itself from an address the attacker controlled, by Security Joes' account</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1554/" target="_blank" rel="noopener">T1554 - Compromise Host Software Binary</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+        </div>
+        <p class="step-desc">MinIO has a command line client, <code>mc</code>. An administrator can save a server's address and credentials in it with <code>mc alias set</code>, and can tell that server to replace its own program with <code>mc admin update</code>. The update command could be given a different address to download from. MinIO's documentation, as The Hacker News quoted it in 2023, offered this for deployments with no internet access that use a private mirror. The report says the attacker points it at a server of their own.</p>
+        <p class="step-desc">MinIO had little to check the download against. In the code before the fix, the checksum came from the same address as the file, so whoever ran that address controlled both. A <a class="glossary-link" href="../glossary.html#term-code-signing">signature</a> was checked only if the operator had set a variable named <code>MINIO_UPDATE_MINISIGN_PUBKEY</code>, and it was empty by default. A change merged on March 20, 2023 made MinIO check every update against its own official key unless told otherwise. It went into the same fixed release, and MinIO's two advisories do not mention it.</p>
+        <p class="step-desc">The program that Security Joes took from the infected host looked like ordinary MinIO. Its added code was the same as the code in a public GitHub project called evil_minio, which The Hacker News dates to early April 2023. The project came with a guide. Security Joes says it has no reason to believe that the project's author was behind the attack. No source reports that MinIO the company was breached or that its own releases were altered.</p>
+        <p class="step-desc">Antivirus scanners were little help. Security Joes wrote that the file still had no detections a month after it was first reported. The scan in its screenshot was itself a month old, so the picture does not show whether that had changed. Deepwatch counted one detection on September 5, 2023.</p>
+        <div class="step-code">
+          <span class="hl">Commands:</span> <code>mc alias set</code>, then <code>mc admin update</code> with another download address<br>
+          <span class="hl">Replaced:</span> the MinIO server program<br>
+          <span class="hl">Why it worked:</span> the file and its checksum came from the same place, and no signature was required<br>
+          <span class="hl">Not public:</span> any log of this update, and the address used for it<br>
+          <span class="hl">Stop:</span> the fixed release, which requires MinIO's signature by default, or <code>MINIO_UPDATE=off</code><br>
+          <span class="hl">Detect:</span> the hash of the running program differs from the hash of the published release
+        </div>
+        <div class="step-tags"><span class="stag">mc admin update</span><span class="stag">evil_minio</span><span class="stag">Unsigned Update</span><span class="stag">T1554</span><span class="stag">T1078</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">💻 Execution: Commands as Root Through a Web Address</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The backdoored MinIO started shell commands as root on the victim's server</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">T1059.004 - Command and Scripting Interpreter: Unix Shell</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">T1082 - System Information Discovery</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">T1033 - System Owner/User Discovery</a>
+        </div>
+        <p class="step-desc">This is where the published evidence from the victim begins. Security Joes saw MinIO, a storage server, starting Bash commands and trying to download Python scripts. Its diagram of the activity shows MinIO starting <code>free -m</code>, which reports memory, then <code>whoami</code> twice, a command that makes a directory, and one that runs a script named <code>h</code>. A sixth shell has no command beside it.</p>
+        <p class="step-desc">The <a class="glossary-link" href="../glossary.html#term-backdoor">backdoor</a> is small. A new file, <code>cmd/x.go</code>, holds a function that runs whatever text it is given as a system command. A handler added to MinIO's web code looks at every request for a parameter named <code>alive</code> and passes its value to that function. Any path on the server works, and the report mentions no password. Security Joes ran the captured program in its lab, sent it a command that way and got the output back. The project's author says MinIO otherwise works as normal.</p>
+        <p class="step-desc">The commands ran as root because the engineer had started MinIO as root. Security Joes calls that inadequate security practice. The report also points out that this is not a usual <a class="glossary-link" href="../glossary.html#term-web-shell">web shell</a>, because no extra script is left on the disk to be found. So this step does not carry the web shell technique.</p>
+        <p class="step-desc">Our own note, which is not in the report: a program on an EC2 instance can usually ask the <a class="glossary-link" href="../glossary.html#term-imds">metadata service</a> for the credentials of any <a class="glossary-link" href="../glossary.html#term-iam-role">IAM role</a> attached to the machine. Nothing published says that a role was attached here, or that anybody asked.</p>
+        <div class="step-code">
+          <span class="hl">Trigger:</span> a web request with <code>?alive=</code> and a command, on any path<br>
+          <span class="hl">Added code:</span> <code>getOutputDirectly</code> in <code>cmd/x.go</code>, and <code>xHandler</code>, called from <code>cmd/routers.go</code><br>
+          <span class="hl">Started by MinIO:</span> <code>free -m</code>, <code>whoami</code> twice, <code>mkdir tmp</code>, and a script named <code>h</code><br>
+          <span class="hl">Ran as:</span> root<br>
+          <span class="hl">Why it worked:</span> the backdoor asked for no login, and MinIO had been started as root<br>
+          <span class="hl">Not public:</span> which commands finished, and when they ran<br>
+          <span class="hl">Stop:</span> run MinIO under an ordinary account with no rights beyond its data<br>
+          <span class="hl">Detect:</span> the MinIO process starting a shell, which storage software has little reason to do
+        </div>
+        <div class="step-tags"><span class="stag">Backdoor</span><span class="stag">Root</span><span class="stag">Process Tree</span><span class="stag">T1059.004</span><span class="stag">T1082</span><span class="stag">T1033</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📡 <a class="glossary-link" href="../glossary.html#term-c2">Command and Control</a>: A Downloader Asks for a Scanner, and Automations Step In</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A downloader script ran and requested a network scanner, and Security Joes says its automations prevented the execution</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 - Application Layer Protocol: Web Protocols</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1016/" target="_blank" rel="noopener">T1016 - System Network Configuration Discovery</a>
+        </div>
+        <p class="step-desc">The script <code>h</code> is a downloader. The report prints part of its code. It asks the attacker's server for a script, runs it, saves the output in a file named <code>tempres</code>, sends that output back and deletes the file. Then it repeats.</p>
+        <p class="step-desc">In the diagram, <code>h</code> starts six things: a <code>curl</code> request for <code>scan.py</code>, which is the one marked with a warning sign, a <code>curl</code> request to an address ending in <code>/post</code>, <code>ifconfig</code>, <code>sleep 60</code>, and two commands that read and delete <code>tempres</code>. That fits one full round of fetch, run and report. This is our reading of the diagram beside the code. The report does not confirm that any output reached the attacker.</p>
+        <p class="step-desc">The report also describes what this actor does in general. A first script collects users, memory, disk use and scheduled jobs, and the attacker's server uses the result to decide whether the machine is worth more effort. If it is, a second script looks for other hosts and open ports, using <code>scan.py</code> where Python is available. On this server the published evidence shows the request for <code>scan.py</code> and no scan. No source says that the scanner ran, so this step has no technique for network scanning. A US health department briefing from 2024 labels the request an attempt.</p>
+        <p class="step-desc">Security Joes says that custom automations built by its managed detection and response (MDR) team "prevented the execution", and that its incident response team and members of its red team investigated. The report does not describe the automations any further: not what set them off, and not how soon they acted. The backdoor was already in place by then and had started commands as root. No source reports data taken or movement to another machine.</p>
+        <div class="step-code">
+          <span class="hl">Requested:</span> <code>scan.py</code>, a network scanner written in Python<br>
+          <span class="hl">Channel:</span> web requests with <code>curl</code> to the attacker's server<br>
+          <span class="hl">Why it worked:</span> the server was able to fetch the first script from the attacker's address, since <code>h</code> was running<br>
+          <span class="hl">Found by:</span> Security Joes' monitoring, by its own account<br>
+          <span class="hl">Not public:</span> what the automations reacted to, the time they took, and whether any output reached the attacker<br>
+          <span class="hl">Stop:</span> outbound rules that let the storage server reach only the addresses it needs<br>
+          <span class="hl">Detect:</span> <code>curl</code> or <code>wget</code> started by MinIO or by a script it launched
+        </div>
+        <div class="step-tags"><span class="stag">Downloader</span><span class="stag">scan.py</span><span class="stag">MDR Automations</span><span class="stag">T1105</span><span class="stag">T1071.001</span><span class="stag">T1016</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🧩 Note: The Second Flaw, CVE-2023-28434</h3>
+      <p class="step-desc">Security Joes names two flaws as the way the genuine program was replaced. Its own numbered procedure uses only the password request and the update command, and it never says where the second flaw came in. This page does not guess.</p>
+      <p class="step-desc">CVE-2023-28434 lets somebody who already has broad credentials write an object into any bucket, including the ones MinIO keeps for itself. It works through the part of MinIO that handles uploads from web forms, and it needs the web console to be switched on. NVD rates it 8.8 (high). CISA added it to its list of exploited vulnerabilities on September 19, 2023, 15 days after the report.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🧰 Note: Tools Found on the Attacker's Server, Not on This Victim</h3>
+      <p class="step-desc">Security Joes also looked through the attacker's own server. It found a Windows script that creates an administrator account and opens Remote Desktop, a script that checks which machines on a network answer, and a one-line PHP web shell. The report says such tools could be used in other environments. It does not say that any of them reached this victim, whose server was running Linux shell commands.</p>
+      <p class="step-desc">A comment in Russian in the network script "can shed some light about the origin of the threat actor", the report says. A comment is not attribution, and the report names no country and no group.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🕰️ Note: The Dates, and How Many Servers Were Exposed</h3>
+      <p class="step-desc">The fixed release went out in the first hour of March 21, 2023, UTC. The report followed on September 4. The date of the attack itself has not been published.</p>
+      <p class="step-desc">Security Joes says it met only one incident. A search on Shodan, which lists systems that can be reached from the internet, gave it over 50,000 installations identified as MinIO, and at least 20,000 of them showed a version that was not vulnerable. Some coverage counted all the others as vulnerable, but Security Joes did not. MinIO's flaw in step 02 also needs a distributed deployment. MinIO wrote of attacks on "clusters", in the plural, and gave no number.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 How It Compares</h3>
+      <p class="step-desc">In <a href="jumpcloud-supply-chain.html">JumpCloud</a>, also in 2023, a management feature became a way to run the attacker's code. There the attacker was inside the vendor and reached its customers' devices. Here no source reports a breach of the vendor, and the feature belonged to the victim's own server.</p>
+      <p class="step-desc">In <a href="3cx-x-trader.html">3CX / X_TRADER</a> the backdoored program came from the vendor's own build and carried a valid signature, so checking the signature did not help. Here the copy came from somewhere else, and a required signature check would have refused it.</p>
+      <p class="step-desc">The <a href="sugarcrm-aws.html">SugarCRM cases</a>, reported the month before, also used a flaw in software that customers ran on AWS. Those attackers found AWS keys on the server and went on into the AWS accounts. No source reports that here.</p>
+      <p class="step-desc">In <a href="dmm-bitcoin-ginco.html">DMM Bitcoin / Ginco</a> the attackers also worked through an employee. There the lure is public, a fake hiring test, and the attack ended in a large theft.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Refuse vulnerable versions at install time, whoever asks.</strong> This is the control for step 01. Let MinIO onto servers only through a package source or pipeline that rejects versions older than RELEASE.2023-03-20T20-16-18Z. It does not cover an engineer who can log in to the server and install by hand. If you already run an older version, MinIO and the trainers Les Bell and Associates both say to move to that release or a later one. By this page's reading of the code, the fixed release would have refused both the request in step 02 and the unsigned update in step 03. GitHub shows MinIO's public server repository as archived since April 25, 2026, so check who supplies fixes for the copy you run today.</div>
+        <div class="def-item"><strong>Keep MinIO off the open internet.</strong> Use <a class="glossary-link" href="../glossary.html#term-security-group">security groups</a> or a firewall so that only your applications can reach the storage API and only administrators can reach the console. The report files the entry under public-facing applications but does not say how this server was exposed. If the requests came from the internet, this would have blocked the one in step 02 and the commands in step 04. It does not stop an attacker who is already inside your network.</div>
+        <div class="def-item"><strong>Turn off in-place updates where you replace servers instead.</strong> In the vulnerable version's code, setting <code>MINIO_UPDATE=off</code> makes the server refuse the update command. That would have blocked step 03 as the report describes it, even with a stolen admin password. It does nothing for the password itself, which can still read and change stored data. This comes from the 2023 code, so check it in the version you run.</div>
+        <div class="def-item"><strong>Run storage software under an ordinary account.</strong> The backdoor had the rights of the user who started MinIO. Under an account with <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a>, the commands in step 04 would not have run as root. Before it updates, MinIO's code also checks that it can create a file in the folder that holds its program. An account that could not write to that folder would have made the update in step 03 fail. Protecting the program file alone is not enough. That account can still reach everything MinIO stores.</div>
+        <div class="def-item"><strong>Alert when a storage server starts a shell.</strong> The diagram in the report is this signal: MinIO starting Bash, and a script starting <code>curl</code>. An <a class="glossary-link" href="../glossary.html#term-edr">endpoint detection</a> rule on the parent process catches steps 04 and 05 without knowing the malware, and at most one antivirus engine is reported to have recognized it at the time. Security Joes published file hashes and a <a class="glossary-link" href="../glossary.html#term-yara">YARA</a> rule for the backdoored program. By the time of the alert the backdoor is in place, so pair it with an action such as isolating the machine.</div>
+        <div class="def-item"><strong>Limit where a storage server can connect.</strong> MinIO had to fetch its replacement program in step 03, and the downloader had to reach the attacker's server in step 05. A short list of permitted outbound addresses would have blocked both, unless the attacker used an address on the list. Log the refusals.</div>
+        <div class="def-item"><strong>After an attack like this, rebuild the server and replace every credential it held.</strong> Security Joes' report gives no recovery steps. NIST's incident handling guide says to rebuild a fully compromised system from scratch or restore it from a known good backup, and CISA's response playbook lists rebuilding from clean sources and resetting passwords. Updating MinIO in place would replace the program, but it would not undo other changes made as root, and an admin password read as in step 02 would still work. Our own additions for a cloud server are to look for use of its IAM role from anywhere else in <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a>, and to replace the access keys that applications use for MinIO.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.securityjoes.com/blog/new-attack-vector-in-the-cloud-attackers-caught-exploiting-object-storage-services-imported" target="_blank" rel="noopener">Security Joes: New Attack Vector In The Cloud: Attackers caught exploiting Object Storage Services (September 4, 2023; the only first-hand source)</a>
+        <a class="src-link" href="https://blog.min.io/security-advisory-stackedcves/" target="_blank" rel="noopener">MinIO: Understanding the Attack Vector for CVE-2023-28432 and CVE-2023-28434 (September 2023, updated June 8, 2025)</a>
+        <a class="src-link" href="https://github.com/minio/minio/security/advisories/GHSA-6xvq-wj2x-3h3q" target="_blank" rel="noopener">MinIO advisory: Information Disclosure in Cluster Deployment, CVE-2023-28432</a>
+        <a class="src-link" href="https://github.com/minio/minio/security/advisories/GHSA-2pxw-r47w-4p8c" target="_blank" rel="noopener">MinIO advisory: Privilege Escalation on Linux/MacOS, CVE-2023-28434</a>
+        <a class="src-link" href="https://github.com/minio/minio/releases/tag/RELEASE.2023-03-20T20-16-18Z" target="_blank" rel="noopener">MinIO: the fixed release, RELEASE.2023-03-20T20-16-18Z</a>
+        <a class="src-link" href="https://github.com/minio/minio/pull/16853" target="_blank" rel="noopener">MinIO pull request 16853: the fix for CVE-2023-28432</a>
+        <a class="src-link" href="https://github.com/minio/minio/pull/16849" target="_blank" rel="noopener">MinIO pull request 16849: the fix for CVE-2023-28434</a>
+        <a class="src-link" href="https://github.com/minio/minio/pull/16857" target="_blank" rel="noopener">MinIO pull request 16857: always check updates against the official key (March 20, 2023)</a>
+        <a class="src-link" href="https://github.com/minio/minio/blob/RELEASE.2023-03-13T19-46-17Z/cmd/bootstrap-peer-server.go" target="_blank" rel="noopener">MinIO code before the fix: the verify address</a>
+        <a class="src-link" href="https://github.com/minio/minio/blob/RELEASE.2023-03-13T19-46-17Z/cmd/update.go" target="_blank" rel="noopener">MinIO code before the fix: how an update is checked</a>
+        <a class="src-link" href="https://github.com/minio/selfupdate/blob/v0.6.0/apply.go" target="_blank" rel="noopener">MinIO selfupdate v0.6.0: the folder permission check before an update</a>
+        <a class="src-link" href="https://github.com/minio/minio/blob/RELEASE.2023-03-13T19-46-17Z/cmd/admin-handlers.go" target="_blank" rel="noopener">MinIO code before the fix: the update command and MINIO_UPDATE=off</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2023-28432" target="_blank" rel="noopener">NVD: CVE-2023-28432</a>
+        <a class="src-link" href="https://nvd.nist.gov/vuln/detail/CVE-2023-28434" target="_blank" rel="noopener">NVD: CVE-2023-28434</a>
+        <a class="src-link" href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA: Known Exploited Vulnerabilities Catalog (MinIO entries of April 21 and September 19, 2023)</a>
+        <a class="src-link" href="https://www.greynoise.io/blog/openai-minio-and-why-you-should-always-use-docker-cli-scan-to-keep-your-supply-chain-clean" target="_blank" rel="noopener">GreyNoise: early exploitation of CVE-2023-28432 (March 24, 2023)</a>
+        <a class="src-link" href="https://www.hhs.gov/sites/default/files/cloud-security-hph-tlpclear.pdf" target="_blank" rel="noopener">US Department of Health and Human Services, HC3: Healthcare Cloud Security, slides 16 to 19 (June 2024)</a>
+        <a class="src-link" href="https://www.deepwatch.com/labs/cyber-intel-brief-august-29-september-06-2023/" target="_blank" rel="noopener">Deepwatch: Cyber Intel Brief, August 29 to September 6, 2023</a>
+        <a class="src-link" href="https://www.lesbell.com.au/blog/index.php?blogpage=7" target="_blank" rel="noopener">Les Bell and Associates: Threat Actor Turns Object Store Into Backdoor (September 2023)</a>
+        <a class="src-link" href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-61r2.pdf" target="_blank" rel="noopener">NIST SP 800-61 Revision 2: Computer Security Incident Handling Guide (2012, since replaced by Revision 3)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/2024-08/Federal_Government_Cybersecurity_Incident_and_Vulnerability_Response_Playbooks_508C.pdf" target="_blank" rel="noopener">CISA: Federal Government Cybersecurity Incident and Vulnerability Response Playbooks (November 2021)</a>
+        <a class="src-link" href="https://thehackernews.com/2023/09/hackers-exploit-minio-storage-system.html" target="_blank" rel="noopener">Press: The Hacker News: Hackers Exploit MinIO Storage System Vulnerabilities to Compromise Servers (September 4, 2023)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/hackers-exploit-minio-storage-system-to-breach-corporate-networks/" target="_blank" rel="noopener">Press: BleepingComputer: Hackers exploit MinIO storage system to breach corporate networks (September 4, 2023)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1684/" target="_blank" rel="noopener">MITRE T1684</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">MITRE T1552</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1554/" target="_blank" rel="noopener">MITRE T1554</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">MITRE T1078</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">MITRE T1059.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">MITRE T1082</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1033/" target="_blank" rel="noopener">MITRE T1033</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">MITRE T1071.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1016/" target="_blank" rel="noopener">MITRE T1016</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../data-security.html">Data security</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="scattered-spider-mgm.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="sourcegraph-admin-token.html">Next breach →</a>
+        </nav>
+    </main>
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
