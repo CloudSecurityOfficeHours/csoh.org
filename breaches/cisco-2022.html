@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A Cisco password synced to a personal Google account, then phone calls and MFA prompts, opened Cisco's VPN in 2022. Directory data and a Box folder were taken.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Cisco 2022, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2022, Cisco, Cisco Talos, Google Chrome password sync, personal Google account, browser saved password, vishing, voice phishing, MFA fatigue, push notification, MFA device enrollment, VPN, Citrix, Active Directory, domain controller, NTDS, ntdsutil, Box, initial access broker, UNC2447, Lapsus$, Yanluowang leak site, password reset, phishing-resistant MFA">
+    <title>Cisco 2022 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/cisco-2022.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/cisco-2022.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/cisco-2022.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Cisco 2022 Breach Kill Chain">
+    <meta property="og:description" content="In May 2022 Cisco found an intruder in its corporate network, who had got in with a work password that Chrome had synced to an employee's personal Google account. Callers posing as trusted support organizations phoned the employee over several days until an MFA push prompt was accepted. The attacker enrolled their own MFA devices, logged in to the VPN, and moved through Citrix servers to the domain controllers. Cisco says the contents of one Box folder and employee authentication data from Active Directory were taken, and that no ransomware was deployed. Talos ties the attacker, with moderate to high confidence, to an initial access broker and does not name one. How the Google account was taken over and how the attacker became an administrator have not been made public.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Cisco 2022">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2022">
+    <meta property="article:tag" content="Cisco">
+    <meta property="article:tag" content="Cisco Talos">
+    <meta property="article:tag" content="browser password sync">
+    <meta property="article:tag" content="vishing">
+    <meta property="article:tag" content="MFA fatigue">
+    <meta property="article:tag" content="MFA device enrollment">
+    <meta property="article:tag" content="VPN">
+    <meta property="article:tag" content="Active Directory">
+    <meta property="article:tag" content="Box">
+    <meta property="article:tag" content="initial access broker">
+    <meta property="og:url" content="https://csoh.org/breaches/cisco-2022.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/cisco-2022.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Cisco 2022 Breach Kill Chain">
+    <meta name="twitter:description" content="In May 2022 Cisco found an intruder in its corporate network, who had got in with a work password that Chrome had synced to an employee's personal Google account. Callers posing as trusted support organizations phoned the employee over several days until an MFA push prompt was accepted. The attacker enrolled their own MFA devices, logged in to the VPN, and moved through Citrix servers to the domain controllers. Cisco says the contents of one Box folder and employee authentication data from Active Directory were taken, and that no ransomware was deployed. Talos ties the attacker, with moderate to high confidence, to an initial access broker and does not name one. How the Google account was taken over and how the attacker became an administrator have not been made public.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/cisco-2022.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Cisco - Work Password Synced to a Personal Google Account → Phone Calls and MFA Prompts Until One Is Accepted → Attacker's Own Devices Enrolled for MFA → Citrix Servers, Then Domain Controllers → Box Folder and Active Directory Authentication Data Taken",
+  "description": "A Cisco password synced to a personal Google account, then phone calls and MFA prompts, opened Cisco's VPN in 2022. Directory data and a Box folder were taken.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/cisco-2022.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Intrusion into Cisco's corporate network, May 2022",
+    "description": "In May 2022 Cisco found an intruder in its corporate network, who had got in with a work password that Chrome had synced to an employee's personal Google account. Callers posing as trusted support organizations phoned the employee over several days until an MFA push prompt was accepted. The attacker enrolled their own MFA devices, logged in to the VPN, and moved through Citrix servers to the domain controllers. Cisco says the contents of one Box folder and employee authentication data from Active Directory were taken, and that no ransomware was deployed. Talos ties the attacker, with moderate to high confidence, to an initial access broker and does not name one. How the Google account was taken over and how the attacker became an administrator have not been made public."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Cisco"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cisco Talos"
+    },
+    {
+      "@type": "Organization",
+      "name": "Google"
+    },
+    {
+      "@type": "Organization",
+      "name": "Box"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cyber Safety Review Board"
+    },
+    {
+      "@type": "Organization",
+      "name": "Australian Cyber Security Centre"
+    },
+    {
+      "@type": "Organization",
+      "name": "UNC2447"
+    },
+    {
+      "@type": "Organization",
+      "name": "Lapsus$"
+    },
+    {
+      "@type": "Thing",
+      "name": "Yanluowang ransomware"
+    },
+    {
+      "@type": "Thing",
+      "name": "Active Directory"
+    },
+    {
+      "@type": "Thing",
+      "name": "Multi-factor authentication"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Cisco 2022",
+      "item": "https://csoh.org/breaches/cisco-2022.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Cisco 2022</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Cisco 2022</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="cisco-2022">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">May 2022</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue">Identity / <a class="glossary-link" href="../glossary.html#term-vpn">VPN</a> / Box</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/cisco-2022.html">Beginner</a>
+        <a class="reading-level-opt" href="cisco-2022.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Cisco - Work Password Synced to a Personal Google Account &rarr; Phone Calls and MFA Prompts Until One Is Accepted &rarr; Attacker's Own Devices Enrolled for MFA &rarr; Citrix Servers, Then Domain Controllers &rarr; Box Folder and Active Directory Authentication Data Taken</h2>
+    <p class="inc-summary">On May 24, 2022 Cisco became aware of an intruder in its corporate network. The way in was one employee's personal Google account. The employee had saved their Cisco <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> in the browser with Chrome password syncing turned on, so a copy of the work password sat in an account Cisco did not run. The attacker took over that account, then phoned the employee over several days, posing as support organizations the employee trusted, until the employee accepted a <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> (MFA) prompt the attacker had set off. That opened the company VPN. From there the attacker reached Citrix servers and then the domain controllers that run Cisco's Windows logins.</p>
+    <p class="inc-summary"><strong>Cisco says two things were taken.</strong> One was the contents of a Box folder tied to a compromised employee's account, which Cisco calls not sensitive. The other was "employee authentication data from <a class="glossary-link" href="../glossary.html#term-active-directory">active directory</a>". Some press reports, BleepingComputer's first one among them, name only the Box folder as taken. Cisco says no <a class="glossary-link" href="../glossary.html#term-ransomware">ransomware</a> was deployed and that it found no impact on its products, its customers' sensitive data or its business.</p>
+    <p class="inc-summary"><strong>Almost everything public about what happened inside the network comes from Cisco itself</strong>: a post by its Talos research team and an incident page. This page found no published outside investigation. No AWS, Azure or Google Cloud system appears in either document. The cloud services in this chain are the personal Google account and its password sync, and Box. Cisco does not name the service that sent the MFA prompts.</p>
+    <p class="inc-summary"><strong>Talos describes the attacker and does not name one.</strong> It assesses "with moderate to high confidence" that the attack was the work of an adversary "previously identified as an <a class="glossary-link" href="../glossary.html#term-iab">initial access broker</a>", with ties to a criminal group tracked as UNC2447, to Lapsus$, and to the operators of the Yanluowang ransomware. An access broker breaks into companies and sells the way in. On August 10, 2022 a list of files from the intrusion was published on Yanluowang's <a class="glossary-link" href="../glossary.html#term-leak-site">leak site</a>, and Cisco made the incident public that day. Where the files were published does not settle who broke in.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Several days</strong> of phone calls to one employee before an MFA prompt was accepted</div>
+      <div class="inc-stat"><strong>Two things taken</strong>, by Cisco's account: one Box folder, and employee authentication data from Active Directory</div>
+      <div class="inc-stat"><strong>No ransomware</strong> was observed or deployed, Cisco says</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not named. Talos describes an initial access broker with ties to UNC2447, Lapsus$ and Yanluowang, with moderate to high confidence</div>
+    </div>
+    <a class="pm-link" href="https://blog.talosintelligence.com/recent-cyber-attack/" target="_blank" rel="noopener">📄 Cisco Talos: insights related to the recent cyber attack on Cisco ↗</a>
+    <a class="pm-link" href="https://sec.cloudapps.cisco.com/security/center/resources/corp_network_security_incident" target="_blank" rel="noopener">📄 Cisco: event response, Corporate Network Security Incident ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1FZerC-OcoyOpcBJ8bR9UdrWTp8WhMdW4DcGLebS0iZY/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/breaches/cisco-2022-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1FZerC-OcoyOpcBJ8bR9UdrWTp8WhMdW4DcGLebS0iZY/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <!-- attack-map -->
+  <!-- Copied from beginner/cisco-2022.html by tools/sync_attack_maps.py. Edit the map there and re-run it. -->
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They belong to the map and are not the step numbers. The dashed box is Cisco: one employee and the company network. The attacker starts outside it, beside the employee's personal Google account and a folder on Box, an online file storage service. Arrows 1, 6 and 7 show something being taken, and the others show the attacker's moves. The dashed arrow is a move that failed. Yellow boxes hold login secrets.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Cisco 2022 attack</title>
+        <desc id="pl-map-desc">The attacker takes a work password from an employee's personal Google account, then phones the employee until a login prompt is accepted. The attacker logs in to the VPN and moves through Citrix servers to the domain controllers. Employees' login data goes out to the attacker through the VPN, and the contents of a Box folder are taken too. Later attempts to get back in through the VPN are refused.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside Cisco</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Cisco's staff and network</text>
+
+        <rect class="pl-n pl-n--key" x="12" y="74" width="144" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Google account</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">the employee's own</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">on the internet</text>
+
+        <rect class="pl-n pl-n--data" x="12" y="338" width="144" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Box folder</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">online file storage</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Employee</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">gets calls and prompts</text>
+
+        <rect class="pl-n" x="232" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">VPN</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">door to the network</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Citrix servers</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">run programs for staff</text>
+
+        <rect class="pl-n pl-n--key" x="372" y="470" width="160" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Domain controllers</text>
+        <text class="pl-t pl-t--soft" x="452" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">check staff logins</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M56 138 L56 201" marker-end="url(#pl-ah)"/>
+          <path d="M124 206 L124 172 L181 172 L181 106 L227 106" marker-end="url(#pl-ah)"/>
+          <path d="M156 222 L227 222" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M392 372 L452 372 L452 465" marker-end="url(#pl-ah)"/>
+          <path d="M500 470 L500 238 L397 238" marker-end="url(#pl-ah)"/>
+          <path d="M262 270 L262 302 L124 302 L124 275" marker-end="url(#pl-ah)"/>
+          <path d="M52 338 L52 275" marker-end="url(#pl-ah)"/>
+          <path d="M156 254 L227 254" stroke-dasharray="6 5" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="56" cy="168" r="11" fill="#dc2626"/><text class="pl-badge-n" x="56" y="172.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="181" cy="140" r="11" fill="#dc2626"/><text class="pl-badge-n" x="181" y="144.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="192" cy="222" r="11" fill="#dc2626"/><text class="pl-badge-n" x="192" y="226.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="312" cy="301" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="305.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="452" cy="425" r="11" fill="#dc2626"/><text class="pl-badge-n" x="452" y="429.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="500" cy="340" r="11" fill="#dc2626"/><text class="pl-badge-n" x="500" y="344.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="181" cy="302" r="11" fill="#dc2626"/><text class="pl-badge-n" x="181" y="306.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="52" cy="306" r="11" fill="#dc2626"/><text class="pl-badge-n" x="52" y="310.5" fill="#fff">7</text>
+          <circle class="pl-badge" cx="192" cy="254" r="11" fill="#dc2626"/><text class="pl-badge-n" x="192" y="258.5" fill="#fff">8</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker takes over the employee's Google account and finds a Cisco password in it.</li>
+          <li>Callers phone the employee for several days, and login prompts arrive, until one prompt is accepted.</li>
+          <li>The attacker logs in to the VPN, using devices of their own that they have added to the employee's account.</li>
+          <li>From the VPN they reach many systems, then a series of Citrix servers.</li>
+          <li>From there they reach the domain controllers, which check logins to the network.</li>
+          <li>Employees' login data goes from a domain controller, through the VPN, to the attacker's own computer.</li>
+          <li>The contents of one Box folder are taken too. How the attacker reached it is not public.</li>
+          <li>After Cisco resets its passwords, the attacker guesses at new ones on the VPN. Every try fails, Talos says.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+  <!-- /attack-map -->
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: A Work Password in a Personal Google Account</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker took over an employee's personal Google account and found the employee's Cisco credentials synced into it</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/003/" target="_blank" rel="noopener">T1555.003 - Credentials from Web Browsers</a>
+        </div>
+        <p class="step-desc">Chrome offers to remember a password and, when sync is on, copies it to whichever Google account is signed in to the browser. Talos says this employee had turned password syncing on and "had stored their Cisco credentials in their browser". The account was a personal one. From then on, whoever controlled that Google account held a working Cisco username and password.</p>
+        <p class="step-desc">It worked because the password had left the company's reach. Cisco could set rules for its own login systems. It had no say over how the personal account was protected, and nothing in its own logs would show that account being taken over.</p>
+        <p class="step-desc">Neither Cisco document says how the Google account was compromised, when, or whether it had a second factor of its own. Nor do they say whether the browser was on a work computer or a personal one. Talos published its own technique list with the post. Techniques it does not list, this step's among them, are this page's mapping.</p>
+        <p class="step-desc">Okta names the same browser feature as the most likely way into its <a href="okta-support-har.html">support system breach</a>, sixteen months later by this page's count. There the saved password belonged to a <a class="glossary-link" href="../glossary.html#term-service-account">service account</a>, and the attacker went on to take customers' session tokens out of support files. Here it was a person's login with MFA in front of it, so the attacker had to get past the person too.</p>
+        <div class="step-code">
+          <span class="hl">Credential:</span> one employee's Cisco username and password<br>
+          <span class="hl">Where the copy sat:</span> a personal Google account, through Chrome password sync<br>
+          <span class="hl">How that account was taken over:</span> not public<br>
+          <span class="hl">Why it worked:</span> a work password stored in an account the company does not manage<br>
+          <span class="hl">Stop:</span> turn off password saving, and sign-in with personal profiles, in the browsers the company manages<br>
+          <span class="hl">Detect:</span> the company cannot see the takeover. The first visible sign is the stolen password being used, in step 02
+        </div>
+        <div class="step-tags"><span class="stag">Browser Sync</span><span class="stag">Personal Google Account</span><span class="stag">Saved Password</span><span class="stag">T1555.003</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">📞 <a class="glossary-link" href="../glossary.html#term-social-engineering">Social Engineering</a>: Calls and Push Prompts</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Callers posing as trusted support organizations phoned the employee over several days until an MFA push prompt was accepted</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1566/004/" target="_blank" rel="noopener">T1566.004 - Phishing: Spearphishing Voice</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1684/001/" target="_blank" rel="noopener">T1684.001 - Social Engineering: Impersonation</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1621/" target="_blank" rel="noopener">T1621 - Multi-Factor Authentication Request Generation</a>
+        </div>
+        <p class="step-desc">The password alone was not enough, because the VPN also asked for a second factor. A push prompt is a notification on the employee's phone that asks them to approve a login with a tap. Anyone who has the password can make that notification appear.</p>
+        <p class="step-desc">Talos says the attacker used voice <a class="glossary-link" href="../glossary.html#term-phishing">phishing</a> and <a class="glossary-link" href="../glossary.html#term-mfa-fatigue">MFA fatigue</a>, which means sending prompt after prompt until the person accepts one. The employee reported "multiple calls over several days". The callers spoke English "with various international accents and dialects" and claimed to be from support organizations the employee trusted. In the end, one prompt was accepted.</p>
+        <p class="step-desc">It worked because a tap is all a push prompt asks for. The person has to judge the request by what they already know, and here the callers were the ones supplying the explanation. Talos does not say how many prompts were sent, or whether the calls or the repetition made the difference. It also does not name the service that sent them. Its advice later in the post is about Duo, which Cisco owns.</p>
+        <p class="step-desc">Two other chains from 2022 attack the same moment. At <a href="uber.html">Uber</a>, prompts came with a reported WhatsApp message in place of phone calls, and the attacker then reportedly reached a password vault and cloud administrator access. In the <a href="0ktapus-twilio.html">0ktapus campaign</a>, text messages led staff to a fake login page that passed their one-time codes to the attacker. No fake page is described at Cisco.</p>
+        <div class="step-code">
+          <span class="hl">Channel:</span> phone calls, plus push prompts to the employee's device<br>
+          <span class="hl">Pretext:</span> support organizations the employee trusted<br>
+          <span class="hl">Duration:</span> several days<br>
+          <span class="hl">Result:</span> one accepted prompt, and VPN access as that employee<br>
+          <span class="hl">Not public:</span> the number of prompts, the dates of the calls, and the MFA service<br>
+          <span class="hl">Stop:</span> a sign-in method with nothing to approve, such as a <a class="glossary-link" href="../glossary.html#term-fido2">FIDO2</a> security key or passkey<br>
+          <span class="hl">Detect:</span> denied or unanswered prompts. Each one can mean somebody else has the right password
+        </div>
+        <div class="step-tags"><span class="stag"><a class="glossary-link" href="../glossary.html#term-vishing">Vishing</a></span><span class="stag">MFA Fatigue</span><span class="stag">Impersonated Support</span><span class="stag">T1566.004</span><span class="stag">T1684.001</span><span class="stag">T1621</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: Onto the VPN With the Attacker's Own Devices</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker enrolled a series of new devices for MFA and logged in to the Cisco VPN as the employee</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/005/" target="_blank" rel="noopener">T1098.005 - Account Manipulation: Device Registration</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1133/" target="_blank" rel="noopener">T1133 - External Remote Services</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+        </div>
+        <p class="step-desc">One accepted prompt gets one login. Talos says what came next: the attacker "enrolled a series of new devices for MFA" and logged in to the VPN. With a device of their own registered to the employee's account, the attacker could approve their own prompts and no longer needed the employee.</p>
+        <p class="step-desc">This turned a single mistake on the phone into lasting access. From the VPN's side, each later login had the right password and a registered second factor. Cisco has not said how the new devices were authorized, how many there were, or whether the employee was notified when they were added.</p>
+        <p class="step-desc">Talos's recommendations speak to this step. They call for controls that "limit or block enrollment and access from unmanaged or unknown devices", for checking a computer's security state before it may join the VPN, and for alerts on a brand-new device used from an unrealistic location.</p>
+        <div class="step-code">
+          <span class="hl">Entry point:</span> the Cisco VPN, as the employee<br>
+          <span class="hl">Second factor:</span> devices the attacker registered<br>
+          <span class="hl">Not public:</span> how enrollment was authorized, how many devices, and the date of the first VPN login<br>
+          <span class="hl">Why it worked:</span> this page's reading is that someone holding the employee's login could add another device to it<br>
+          <span class="hl">Stop:</span> allow enrollment only from a managed computer, or after the person proves who they are another way<br>
+          <span class="hl">Detect:</span> a new MFA device followed soon after by a VPN login from a computer not seen before
+        </div>
+        <div class="step-tags"><span class="stag">New MFA Devices</span><span class="stag">Corporate VPN</span><span class="stag">T1098.005</span><span class="stag">T1133</span><span class="stag">T1078</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆️ <a class="glossary-link" href="../glossary.html#term-privilege-escalation">Privilege Escalation</a> and <a class="glossary-link" href="../glossary.html#term-lateral-movement">Lateral Movement</a>: Citrix, Then the Domain Controllers</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker became an administrator, logged in to many systems, and moved through Citrix servers to domain controllers</div>
+          <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1078/002/" target="_blank" rel="noopener">T1078.002 - Valid Accounts: Domain Accounts</a>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1021/001/" target="_blank" rel="noopener">T1021.001 - Remote Services: Remote Desktop Protocol</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1686/" target="_blank" rel="noopener">T1686 - Disable or Modify System Firewall</a>
+        </div>
+        <p class="step-desc">Once on the VPN, the attacker used the employee's account to log on to what Talos calls a large number of systems. They then moved into the Citrix environment, compromised a series of Citrix servers, and "eventually obtained privileged access to domain controllers". A domain controller is a server that checks logins for a Windows network and stores its Active Directory database. An administrator there can act as almost anyone on that network.</p>
+        <p class="step-desc"><strong>How the attacker became an administrator has not been published.</strong> Talos says only that they "escalated to administrative privileges". BleepingComputer reported, from VirusTotal detections, that one file Cisco published a signature for was an exploit for <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2022-24521, a Windows flaw that raises a user's privileges. It also reported Cisco's answer: the attempts to use it were unsuccessful.</p>
+        <p class="step-desc">This activity is what gave the intruder away. Talos says the administrator logins to multiple systems "alerted our Cisco Security <a class="glossary-link" href="../glossary.html#term-incident-response">Incident Response</a> Team (CSIRT)". It does not say which alert fired, or how far the attacker had got by then, so the steps below may have come before it or after it.</p>
+        <p class="step-desc">To move files between machines the attacker often used Citrix and <a class="glossary-link" href="../glossary.html#term-rdp">Remote Desktop Protocol</a> (RDP), and changed the Windows <a class="glossary-link" href="../glossary.html#term-firewall">firewall</a> on some hosts to let RDP in. Typing mistakes in the commands told Talos that a person was working by hand.</p>
+        <div class="step-code">
+          <span class="hl">Path:</span> VPN, then many systems as the employee, then Citrix servers, then domain controllers<br>
+          <span class="hl">Firewall change:</span> netsh advfirewall firewall set rule group=remote desktop new enable=Yes<br>
+          <span class="hl">Tools found:</span> Cobalt Strike, PowerSploit, Mimikatz and Impacket<br>
+          <span class="hl">How administrator rights were gained:</span> not public<br>
+          <span class="hl">Noticed by:</span> Cisco's own response team, from administrator logins to multiple systems<br>
+          <span class="hl">Stop:</span> let an ordinary VPN login reach only the applications that person uses, and accept domain controller logins only from dedicated administration machines<br>
+          <span class="hl">Detect:</span> one account logging on to many machines it has never used
+        </div>
+        <div class="step-tags"><span class="stag">Citrix</span><span class="stag">Domain Controllers</span><span class="stag">RDP</span><span class="stag">Method Not Public</span><span class="stag">T1078.002</span><span class="stag">T1021.001</span><span class="stag">T1686</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🗝 Credential Access: Copying the Active Directory Database</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On the domain controllers the attacker used a built-in Windows tool to copy the database that holds the network's password hashes</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1003/003/" target="_blank" rel="noopener">T1003.003 - OS Credential Dumping: NTDS</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1003/002/" target="_blank" rel="noopener">T1003.002 - OS Credential Dumping: Security Account Manager</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1003/001/" target="_blank" rel="noopener">T1003.001 - OS Credential Dumping: LSASS Memory</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1087/002/" target="_blank" rel="noopener">T1087.002 - Account Discovery: Domain Account</a>
+        </div>
+        <p class="step-desc">Active Directory keeps its accounts in a file called ntds.dit, usually shortened to NTDS. The file holds the password hashes of every user and computer in the domain. Windows locks it while it is in use, and a Microsoft administration tool, ntdsutil, can make a copy anyway. Talos says the attacker "began attempting to dump NTDS" with that tool.</p>
+        <p class="step-desc">They also collected credentials from individual machines. On some hosts they tried to save the parts of the Windows registry that hold local account hashes, and on some they saved the memory of LSASS, the Windows process that handles logins. They ran adfind, which lists what is in Active Directory, and secretsdump, which extracts credentials. Once they had access to credential databases, Talos saw them using machine accounts, the identities that computers themselves log in with, to move around with high privileges.</p>
+        <p class="step-desc">A stolen copy of this file matters after the intruder has gone. The Australian Cyber Security Centre says its unauthorized copying "signifies the complete compromise of an Active Directory domain". Hashes can be cracked offline. One of them, for the krbtgt account, can be used to forge logins as anyone, known as a <a class="glossary-link" href="../glossary.html#term-golden-ticket">golden ticket</a>. Talos does not report that the attacker did that, and Cisco has not said how many accounts were in the data that left.</p>
+        <div class="step-code">
+          <span class="hl">Command published by Talos:</span> powershell ntdsutil.exe 'ac i ntds' 'ifm' 'create full c:\users\public' q q<br>
+          <span class="hl">Also collected:</span> registry copies (system, sam and security) and LSASS memory, on some hosts<br>
+          <span class="hl">Used next:</span> machine accounts, for privileged logins<br>
+          <span class="hl">Not public:</span> how many accounts were in the copied data<br>
+          <span class="hl">Stop:</span> keep domain administrator accounts off ordinary servers and workstations, where their credentials can be picked up<br>
+          <span class="hl">Detect:</span> ntdsutil in PowerShell or process logs on a domain controller, outside planned backup work
+        </div>
+        <div class="step-tags"><span class="stag">NTDS</span><span class="stag">ntdsutil</span><span class="stag">LSASS</span><span class="stag">Machine Accounts</span><span class="stag">T1003.003</span><span class="stag">T1003.002</span><span class="stag">T1003.001</span><span class="stag">T1087.002</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🪝 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a> and Stealth: Several Ways Back In, and the Logs Cleared</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker added a local administrator, a logon screen bypass, remote access tools and a <a class="glossary-link" href="../glossary.html#term-backdoor">backdoor</a>, then deleted traces</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1136/001/" target="_blank" rel="noopener">T1136.001 - Create Account: Local Account</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1546/012/" target="_blank" rel="noopener">T1546.012 - Event Triggered Execution: Image File Execution Options Injection</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1219/" target="_blank" rel="noopener">T1219 - Remote Access Tools</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1071/001/" target="_blank" rel="noopener">T1071.001 - Application Layer Protocol: Web Protocols</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/005/" target="_blank" rel="noopener">T1685.005 - Disable or Modify Tools: Clear Windows Event Logs</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1070/" target="_blank" rel="noopener">T1070 - Indicator Removal</a>
+        </div>
+        <p class="step-desc">Talos describes four ways the attacker tried to keep access, by this page's count. They created a local administrator account named "z", a name Talos had seen this actor use before. They installed TeamViewer and LogMeIn, ordinary remote support products. They dropped a backdoor that asked its server for commands over HTTP, and Talos assesses that the server was set up specifically for this attack.</p>
+        <p class="step-desc">The fourth is the logon screen. Windows lets a user start accessibility tools, such as Narrator and Sticky Keys, before logging in. A registry setting called Image File Execution Options can tell Windows to start a different program in their place. The attacker pointed it at a command prompt, so anyone at the logon screen could open one with full SYSTEM privileges and no password. Talos saw cases where the setting was added and never used, possibly kept for later.</p>
+        <p class="step-desc">Then they cleaned up. They cleared Windows event logs with wevtutil, another built-in tool, and in many cases deleted the account they had made. Clearing a log works only on a machine that holds the only copy. Talos recommends collecting logs centrally for this reason. Two techniques on this page, for clearing event logs and for the firewall change in step 04, carry newer ATT&amp;CK numbers than the ones Talos used in 2022.</p>
+        <div class="step-code">
+          <span class="hl">Account:</span> "z", added to the local Administrators group<br>
+          <span class="hl">Logon screen bypass:</span> HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options, with a Debugger value under narrator.exe or sethc.exe<br>
+          <span class="hl">Remote access tools:</span> TeamViewer and LogMeIn<br>
+          <span class="hl">Backdoor requests:</span> HTTP GET to /bot/cmd.php and /bot/gate.php, repeated every 10 seconds<br>
+          <span class="hl">Log clearing:</span> wevtutil.exe cl [LOGNAME]<br>
+          <span class="hl">Stop:</span> allow remote support tools only from an approved list<br>
+          <span class="hl">Detect:</span> a new local administrator, a Debugger value under either of those two programs, or an event log being cleared
+        </div>
+        <div class="step-tags"><span class="stag">Local Admin</span><span class="stag">Logon Screen Bypass</span><span class="stag">LogMeIn / TeamViewer</span><span class="stag">Logs Cleared</span><span class="stag">T1136.001</span><span class="stag">T1546.012</span><span class="stag">T1219</span><span class="stag">T1071.001</span><span class="stag">T1685.005</span><span class="stag">T1070</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 <a class="glossary-link" href="../glossary.html#term-exfiltration">Exfiltration</a>: One Box Folder and Active Directory Data</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker took the contents of a Box folder and employee authentication data from Active Directory</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 - Data from Cloud Storage</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1048/" target="_blank" rel="noopener">T1048 - Exfiltration Over Alternative Protocol</a>
+        </div>
+        <p class="step-desc">Talos saw attempts to take information out throughout the attack, and confirms two that succeeded. The first was "the contents of a Box folder that was associated with a compromised employee's account". Box is a cloud file storage service. The second was "employee authentication data from active directory". Talos says the Box data "was not sensitive". That phrase covers the Box data only.</p>
+        <p class="step-desc">For the Active Directory copy, the attacker used the file sharing protocol that Windows machines already use. Talos says they worked to move it by <a class="glossary-link" href="../glossary.html#term-server-message-block">Server Message Block</a> (SMB) "from the domain controller to the VPN system under their control". That system had joined the network through the VPN, so by this page's reading the transfer would have looked like one internal machine copying a file from another. How they reached the Box folder is not published.</p>
+        <p class="step-desc">Cisco's incident page says it found no impact to "sensitive customer data or sensitive employee information", nor to its products, its intellectual property or its supply chain. Both of Cisco's statements stand side by side: no impact to sensitive employee information, and employee authentication data taken. Talos says it had found no evidence that the attacker reached critical systems such as those for product development or <a class="glossary-link" href="../glossary.html#term-code-signing">code signing</a>.</p>
+        <p class="step-desc">The people claiming the attack said more. They told BleepingComputer they had taken source code, and sent it a screenshot of an administration console. Cisco replied that it had "no evidence to suggest the actor accessed Cisco product source code". No source read for this page shows otherwise. They also gave figures for how much they took. Cisco has published none, and the claimed figures changed between August and September, so this page leaves them out.</p>
+        <div class="step-code">
+          <span class="hl">Taken, item one:</span> the contents of one Box folder, "not sensitive" per Talos<br>
+          <span class="hl">Taken, item two:</span> employee authentication data from Active Directory<br>
+          <span class="hl">Route for the directory data:</span> SMB (TCP port 445), from a domain controller to the attacker's computer on the VPN<br>
+          <span class="hl">Route for the Box data:</span> not public<br>
+          <span class="hl">Claimed and denied:</span> source code<br>
+          <span class="hl">Stop:</span> block file sharing connections between VPN clients and domain controllers, beyond what Windows logins need<br>
+          <span class="hl">Detect:</span> a large file copied from a domain controller to a VPN address
+        </div>
+        <div class="step-tags"><span class="stag">Box</span><span class="stag">Active Directory Data</span><span class="stag">SMB</span><span class="stag">T1530</span><span class="stag">T1048</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔄 Response: Evicted, Failed Attempts to Return, Then the Leak</div>
+    <div class="kc-step step-r">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Cisco ordered a company-wide password reset and removed the attacker, who tried for weeks to get back in. The stolen files were published in September 2022</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/" target="_blank" rel="noopener">T1078 - Valid Accounts</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1090/003/" target="_blank" rel="noopener">T1090.003 - Proxy: Multi-hop Proxy</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1583/001/" target="_blank" rel="noopener">T1583.001 - Acquire Infrastructure: Domains</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 - Financial Theft</a>
+        </div>
+        <p class="step-desc">Talos says Cisco "implemented a company-wide password reset immediately upon learning of the incident". The attacker was removed, on a date Cisco has not given, and Cisco says no ransomware was deployed. Talos describes what it saw as consistent with "pre-ransomware activity", the work that usually comes before <a class="glossary-link" href="../glossary.html#term-encryption">encryption</a>. It does not say encryption was about to start.</p>
+        <p class="step-desc"><strong>The attacker then bet on how people change passwords.</strong> In the weeks that followed they went after users they believed "would have made single character changes to their previous passwords", and tried those guesses on the VPN. They came first through Tor, which hides where a connection starts, and later from home internet addresses, using accounts compromised earlier. Talos also saw several domains registered that referred to Cisco, and says they were dealt with before they could be used for malicious purposes. It does not say outright who registered them, so the domain technique on this step is this page's reading. Every attempt to return failed, Talos says.</p>
+        <p class="step-desc">The attacker also emailed Cisco executives. Accounts differ on whether that was extortion. Talos says they "did not make any specific threats or extortion demands". A screenshot of one exchange in the same Talos post shows an email dated July 30, 2022 that says "no one will know about the incident and information leakage if you pay us". BleepingComputer wrote that the actor tried to extort Cisco. No sum has been published. The Financial Theft technique on this step stands for that request, because ATT&amp;CK lists extortion under it.</p>
+        <p class="step-desc">On August 10, 2022 the list of files appeared on the leak site, and Cisco and Talos published the same day. That was 78 days after Cisco became aware, by this page's count. On September 11 the files themselves followed. Cisco said they "match what we already identified and disclosed" and that its assessment was unchanged.</p>
+        <p class="step-desc">The stolen credentials came up again in February 2025. SecurityWeek reported that a list of usernames, identifiers and password hashes had been posted on the leak site of a group called Kraken. Cisco told SecurityWeek that the incident "occurred back in May 2022, and we fully addressed it at that time". Stolen hashes can surface years later. What protects a company then is having reset every password at the time.</p>
+        <div class="step-code">
+          <span class="hl">May 24, 2022:</span> Cisco becomes aware. A company-wide password reset follows<br>
+          <span class="hl">Following weeks:</span> repeated attempts to return, through Tor and then home internet addresses. All failed, Cisco says<br>
+          <span class="hl">August 10, 2022:</span> file list published on the leak site. Cisco and Talos make the incident public<br>
+          <span class="hl">September 11, 2022:</span> file contents published. Cisco says they match what it had disclosed<br>
+          <span class="hl">February 2025:</span> a list of hashes is posted on another leak site. Cisco says the incident dates from May 2022<br>
+          <span class="hl">Stop:</span> after a forced reset, refuse a new password that is nearly the same as the old one<br>
+          <span class="hl">Detect:</span> failed VPN logins for many users soon after a reset, above all from Tor or home internet addresses
+        </div>
+        <div class="step-tags"><span class="stag">Password Reset</span><span class="stag">No Ransomware</span><span class="stag">Tor</span><span class="stag">Leak Site</span><span class="stag">T1078</span><span class="stag">T1090.003</span><span class="stag">T1583.001</span><span class="stag">T1657</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Keep work passwords out of personal browser profiles.</strong> Google's administrator guide, as read in January 2027, has settings for managed Chrome that stop users saving new passwords and that control whether they can sign in to the browser. Passwords saved earlier keep working, so clear those out too. After its own breach in 2023, Okta blocked sign-in to Chrome with a personal Google profile on its managed laptops. The Chrome settings, when set for user accounts, follow a managed Google account to any computer, but they do not reach a personal profile on a computer the company does not manage. Give staff a company <a class="glossary-link" href="../glossary.html#term-password-manager">password manager</a> so that the browser is not the easiest place to put a password.</div>
+        <div class="def-item"><strong>Replace tap-to-approve prompts with phishing-resistant sign-in.</strong> The US cybersecurity agency <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a> "strongly encourages all organizations to implement <a class="glossary-link" href="../glossary.html#term-phishing-resistant">phishing-resistant MFA</a>", such as security keys. Until then it recommends number matching, where the person types a number shown on the login screen. That defeats a blind stream of prompts. It is weaker against a phone call, because a caller can read the number out. The US Cyber Safety Review Board, in its report on Lapsus$, also says number matching is still open to phishing.</div>
+        <div class="def-item"><strong>Tell staff how support will contact them, and chase every denied prompt.</strong> Talos says employees need to know the legitimate ways support staff will reach them, and whom to tell about a prompt they did not ask for. CISA adds that the security team should investigate denied prompts, because one can mean the password is already stolen. At Cisco the calls went on for several days, which is time in which one report could have ended the attack.</div>
+        <div class="def-item"><strong>Treat adding an MFA device as a sensitive change.</strong> Allow it only from managed computers, tell the user by a second route, and alert when a new device is followed by a remote login. Talos recommends limiting or blocking enrollment from unknown devices. Duo's documentation, as read in January 2027, has a policy that can block logins from computers the company does not manage, and its default setting blocks none. It describes that policy as a control on access, not on enrolling a device. Both sources are Cisco, so this is one company's advice.</div>
+        <div class="def-item"><strong>Limit what one VPN login can reach.</strong> Talos recommends checking a computer's security state before it joins the VPN, and <a class="glossary-link" href="../glossary.html#term-network-segmentation">network segmentation</a> around high-value systems. An ordinary employee's session should not be able to open connections to Citrix servers it does not use, or to copy files from a domain controller.</div>
+        <div class="def-item"><strong>Log the domain controllers, and keep the logs somewhere else.</strong> The Australian Cyber Security Centre says PowerShell logging records the use of ntdsutil along with its parameters, and that these events should be logged centrally. Talos gives the same advice about central logs, because this attacker cleared the local ones. Alert on ntdsutil, on a cleared event log, and on one account logging in to many machines.</div>
+        <div class="def-item"><strong>If the Active Directory database is copied, reset more than people's passwords.</strong> The Australian guidance calls for resetting every user and computer account and the domain's trust password, and says full recovery may mean building a new domain. The krbtgt account has to be reset twice. Microsoft says to wait 10 hours between the two at the default ticket lifetimes. Cisco has not said whether it reset its computer accounts or krbtgt.</div>
+        <div class="def-item"><strong>After a forced reset, block near copies of the old password.</strong> The attacker expected staff to change one character. Have a password manager generate the new one, and compare new with old at the moment of the change, when the user has typed both. A security key or passkey leaves no password pattern to guess.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://blog.talosintelligence.com/recent-cyber-attack/" target="_blank" rel="noopener">Cisco Talos: Cisco Talos shares insights related to recent cyber attack on Cisco (August 10, 2022, updated twice that day)</a>
+        <a class="src-link" href="https://sec.cloudapps.cisco.com/security/center/resources/corp_network_security_incident" target="_blank" rel="noopener">Cisco: Event Response: Corporate Network Security Incident, version 1.1 (September 11, 2022)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/cisco-hacked-by-yanluowang-ransomware-gang-28gb-allegedly-stolen/" target="_blank" rel="noopener">Press: BleepingComputer: report on the intrusion, with Cisco's replies on the exploit and on source code (August 10, 2022, updated August 14)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/cisco-confirms-yanluowang-ransomware-leaked-stolen-company-data/" target="_blank" rel="noopener">Press: BleepingComputer: report on the publication of the files (September 12, 2022)</a>
+        <a class="src-link" href="https://www.securityweek.com/cisco-says-ransomware-groups-leak-related-to-old-hack/" target="_blank" rel="noopener">Press: SecurityWeek: Cisco Says Ransomware Group's Leak Related to Old Hack (February 12, 2025)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/publications/fact-sheet-implement-number-matching-in-mfa-applications-508c.pdf" target="_blank" rel="noopener">CISA: Implementing Number Matching in MFA Applications (October 2022)</a>
+        <a class="src-link" href="https://www.cisa.gov/sites/default/files/2023-08/CSRB_Lapsus%24_508c.pdf" target="_blank" rel="noopener">US Cyber Safety Review Board: report on the attacks associated with Lapsus$ and related groups (2023)</a>
+        <a class="src-link" href="https://www.cyber.gov.au/publication/detecting-and-mitigating-active-directory-compromises" target="_blank" rel="noopener">Australian Cyber Security Centre: Detecting and mitigating Active Directory compromises</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/forest-recovery-guide/ad-forest-recovery-reset-the-krbtgt-password" target="_blank" rel="noopener">Microsoft: Active Directory Forest Recovery, Reset the krbtgt password</a>
+        <a class="src-link" href="https://support.google.com/chrome/a/answer/2657289" target="_blank" rel="noopener">Google: Chrome Enterprise and Education Help, browser sign-in and password manager settings</a>
+        <a class="src-link" href="https://duo.com/docs/policy" target="_blank" rel="noopener">Duo: policy documentation, Trusted Endpoints</a>
+        <a class="src-link" href="https://sec.okta.com/articles/2023/11/unauthorized-access-oktas-support-case-management-system-root-cause/" target="_blank" rel="noopener">Okta: root cause and remediation of its 2023 support system breach (November 2023)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/003/" target="_blank" rel="noopener">MITRE T1555.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1621/" target="_blank" rel="noopener">MITRE T1621</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/005/" target="_blank" rel="noopener">MITRE T1098.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1003/003/" target="_blank" rel="noopener">MITRE T1003.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1546/012/" target="_blank" rel="noopener">MITRE T1546.012</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../iam.html">IAM, MFA &amp; cloud identity</a>
+    <a class="src-link" href="../human-risk.html">Human risk</a>
+    <a class="src-link" href="../zero-trust.html">Zero trust</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="lastpass.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="0ktapus-twilio.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

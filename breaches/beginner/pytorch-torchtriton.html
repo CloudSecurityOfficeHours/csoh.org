@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="How a look-alike package fooled Python's installer, then sent keys and files out when loaded. The 2022 PyTorch torchtriton attack in plain language.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="PyTorch / torchtriton 2022, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2022, PyTorch, torchtriton, dependency confusion, PyPI, pip, extra-index-url, DNS exfiltration, SSH keys, software supply chain, machine learning">
+    <title>PyTorch / torchtriton 2022 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/pytorch-torchtriton.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/pytorch-torchtriton.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/pytorch-torchtriton.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="PyTorch / torchtriton 2022 Breach Explained for Beginners">
+    <meta property="og:description" content="How a look-alike package fooled Python's installer, then sent keys and files out when loaded. The 2022 PyTorch torchtriton attack in plain language.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="PyTorch / torchtriton 2022">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2022">
+    <meta property="article:tag" content="PyTorch">
+    <meta property="article:tag" content="torchtriton">
+    <meta property="article:tag" content="dependency confusion">
+    <meta property="article:tag" content="PyPI">
+    <meta property="article:tag" content="pip">
+    <meta property="article:tag" content="extra-index-url">
+    <meta property="article:tag" content="DNS exfiltration">
+    <meta property="article:tag" content="SSH keys">
+    <meta property="article:tag" content="software supply chain">
+    <meta property="article:tag" content="machine learning">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/pytorch-torchtriton.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/pytorch-torchtriton.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="PyTorch / torchtriton 2022 Breach Explained for Beginners">
+    <meta name="twitter:description" content="How a look-alike package fooled Python's installer, then sent keys and files out when loaded. The 2022 PyTorch torchtriton attack in plain language.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/pytorch-torchtriton.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "PyTorch / torchtriton 2022: Unclaimed Name → Look-Alike Uploaded → Runs When Loaded → Keys Sent Out",
+      "description": "How a look-alike package fooled Python's installer, then sent keys and files out when loaded. The 2022 PyTorch torchtriton attack in plain language.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2027-01-01",
+      "dateModified": "2027-01-01",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/pytorch-torchtriton.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/pytorch-torchtriton.html",
+      "about": {
+        "@type": "Event",
+        "name": "Dependency confusion attack on PyTorch nightly builds through the torchtriton package on PyPI, December 2022",
+        "description": "In December 2022 someone registered torchtriton on PyPI, a name PyTorch used on its own package index and had never registered on the public one. pip took the public copy when people installed PyTorch's Linux nightly builds. When code imported triton, an added program collected environment variables, SSH keys, Git settings and up to 1,000 home directory files and sent them out inside DNS lookups. PyTorch renamed the dependency and pulled the affected builds. No victim has been named, and the uploader's statement that it was research has not been verified."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "PyTorch / torchtriton 2022",
+          "item": "https://csoh.org/breaches/pytorch-torchtriton.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/pytorch-torchtriton.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../whats-new.html">What's New</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../pytorch-torchtriton.html">PyTorch / torchtriton 2022</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>PyTorch / torchtriton 2022: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="pytorch-torchtriton-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2022</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green"><a class="glossary-link" href="../../glossary.html#term-pypi">PyPI</a></span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="pytorch-torchtriton.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../pytorch-torchtriton.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">PyTorch / torchtriton: Unclaimed Name → Look-Alike Uploaded → Runs When Loaded → Keys Sent Out</h2>
+    <p class="inc-summary">In December 2022 someone uploaded a look-alike of a package, a bundle of ready-made code, that the test versions of PyTorch needed. PyTorch is a free toolkit for building machine learning programs, and these versions ran on Linux, an operating system. PyTorch kept the real package on its own site, and nobody had claimed the name on PyPI, the public library of packages for the programming language Python. Installing the look-alike did nothing harmful, but loading it started a hidden program that read secret keys and files and sent them out. PyTorch says it learned of this on December 30, four days after the upload. No victim has been named, and how many computers ran the program has not been made public.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>December 26, 2022</strong> the day the look-alike went up, by PyPI's own records</div>
+      <div class="inc-stat"><strong>Roughly 2,300 to 2,800</strong> downloads, where most published counts fall. A download is not a victim</div>
+      <div class="inc-stat"><strong>Up to 1,000 files</strong> that the program read from a user's own folder, along with secret keys</div>
+      <div class="inc-stat"><strong>Who did it:</strong> a person who said they claimed the package name called it research. Nobody has verified that, and this page does not name them</div>
+    </div>
+    <p class="u-mt-075" data-beginner-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1ma9osGCMwmClZk6xa8rhRIXpdrs6DTpOhbITbrcacAc/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/beginner/pytorch-torchtriton-beginner-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1ma9osGCMwmClZk6xa8rhRIXpdrs6DTpOhbITbrcacAc/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took eight. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>Package and dependency</p>
+        <p class="primer-def">A package is a bundle of ready-made code that other programs can use. When a program needs a package to work, that package is its dependency. The test versions of PyTorch for Linux depended on a package called torchtriton.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-software-dependency">software dependency</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🗂️</span>Package index</p>
+        <p class="primer-def">A website that stores packages and hands them out by name. PyPI is the public one for Python, and anyone can claim a name there that is not taken. PyTorch also ran an index of its own. pip is the tool that fetches packages from an index and installs them.</p>
+        <p class="primer-aka">Also called a <a class="glossary-link" href="../../glossary.html#term-package-registry">package registry</a>. Glossary: PyPI</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔗</span><a class="glossary-link" href="../../glossary.html#term-supply-chain">Supply-chain attack</a></p>
+        <p class="primer-def">Attacking people through something they already trust and use, so that they bring the harmful code in themselves. Here people asked for PyTorch and a look-alike package came along with it.</p>
+        <p class="primer-aka">Glossary: supply-chain attack</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🏷️</span><a class="glossary-link" href="../../glossary.html#term-environment-variable">Environment variable</a></p>
+        <p class="primer-def">A named setting that a computer keeps ready for the programs it runs. Secret keys are often stored this way, because it is convenient. Any program started there can read them, and the hidden program in this story did.</p>
+        <p class="primer-aka">Glossary: environment variable</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span><a class="glossary-link" href="../../glossary.html#term-ssh">SSH</a> key</p>
+        <p class="primer-def">SSH is a way to sign in to another computer over a network. An SSH key is a secret file that can stand in for a password. Whoever holds a copy may be able to sign in too. The hidden program read the folder where these keys are kept.</p>
+        <p class="primer-aka">Glossary: SSH</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📇</span><a class="glossary-link" href="../../glossary.html#term-dns">DNS</a></p>
+        <p class="primer-def">The address book of the internet. A name on the internet, such as csoh.org, is called a domain. A computer that wants to reach one asks DNS for its address, and that question is called a lookup. The lookup travels to a server, a computer that answers requests, and the domain's owner chooses which server that is. The hidden program used lookups to carry stolen data out.</p>
+        <p class="primer-aka">Glossary: DNS</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They give the order of moves on the map and are not the step numbers below, so each line says which step it belongs to. The dashed box is one computer where someone installed the test version of PyTorch. The uploader starts outside it and never breaks in, because pip fetches the look-alike from inside.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the torchtriton attack on PyTorch users</title>
+        <desc id="pl-map-desc">An uploader puts a look-alike package on PyPI. On a computer where someone installs the test version of PyTorch, pip looks on both PyPI and PyTorch's own index and takes the copy from PyPI. When code loads the look-alike, a hidden program reads keys and files and sends them out to the uploader's domain inside DNS lookups.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">A computer with the test version</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Uploader</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">took the free name</text>
+
+        <rect class="pl-n" x="12" y="206" width="144" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">PyPI</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">public package index</text>
+
+        <rect class="pl-n" x="12" y="338" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">PyTorch's index</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">has the real package</text>
+
+        <rect class="pl-n pl-n--bad" x="232" y="74" width="160" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Look-alike</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">hides a program inside</text>
+
+        <rect class="pl-n" x="232" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">pip</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">fetches packages</text>
+
+        <rect class="pl-n pl-n--key" x="372" y="338" width="160" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="452" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Keys and files</text>
+        <text class="pl-t pl-t--soft" x="452" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">read by the program</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M60 138 L60 201" marker-end="url(#pl-ah)"/>
+          <path d="M232 222 L161 222" marker-end="url(#pl-ah)"/>
+          <path d="M270 270 L270 372 L161 372" marker-end="url(#pl-ah)"/>
+          <path d="M156 250 L227 250" marker-end="url(#pl-ah)"/>
+          <path d="M312 206 L312 143" marker-end="url(#pl-ah)"/>
+          <path d="M392 106 L452 106 L452 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 106 L161 106" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="60" cy="170" r="11" fill="#dc2626"/><text class="pl-badge-n" x="60" y="174.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="197" cy="222" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="226.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="270" cy="316" r="11" fill="#dc2626"/><text class="pl-badge-n" x="270" y="320.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="191" cy="250" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="254.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="312" cy="174" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="178.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="452" cy="222" r="11" fill="#dc2626"/><text class="pl-badge-n" x="452" y="226.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="197" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="110.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The uploader puts a look-alike package on PyPI, under a name nobody had claimed there (Step 2).</li>
+          <li>pip, told to install the test version, looks for the package on PyPI and on PyTorch's own index (Step 3).</li>
+          <li>pip takes the copy from PyPI (Step 3).</li>
+          <li>pip puts the look-alike on the computer. The hidden program has not started yet (Step 3).</li>
+          <li>Other code on the computer, not drawn here, loads the package. That starts the hidden program (Step 4), which reads keys and files (Step 5).</li>
+          <li>The program sends what it read out to the uploader, hidden inside DNS lookups (Step 6).</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔭 Step 1: A Name Nobody Claimed</div>
+    <div class="kc-step step-c">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">PyTorch's test versions needed a package whose name was still free on PyPI</div>
+        </div>
+        <p class="step-desc">PyTorch publishes nightly builds, which are test versions newer than any release. On December 2, 2022 the team changed its scripts so that the nightly builds for Linux and NVIDIA graphics cards needed a package called torchtriton. The scripts asked for one exact version of it.</p>
+        <p class="step-desc">PyTorch kept the package on its own index. That index is public, and so are the scripts, so anyone could have read the name. On PyPI, nobody had claimed it. How the uploader found it has not been published.</p>
+        <p class="step-desc">The weakness was already known. In 2021 a news site reported that a researcher had run code inside more than 35 companies by claiming the names of their private packages in public. The researcher said every organization involved had agreed to have its security tested. PyTorch is not known to have agreed to this one.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>A furniture maker sells a trial desk kit that needs a special lamp. The lamp is stocked only in the maker's own shop, and its name is printed in instructions that anyone can read. At the big public market, no stall has claimed that name.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-pinning">Pinning</a>:</dt> <dd>fixing which copy of a package you accept. The strong form records the file's fingerprint, a short code worked out from its contents. PyTorch's scripts named only an exact version, and step 3 shows why that did not help.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Background</strong>. It has no ATT&amp;CK code, because how the uploader found the name is not public.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🧰 Step 2: Building the Look-Alike</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Someone claimed the name on PyPI and uploaded a working copy with one program added</div>
+        </div>
+        <p class="step-desc">On December 17, 2022 someone claimed the name torchtriton on PyPI by uploading a first version, which did not match the one PyTorch's scripts asked for. On December 21 the domain that later received the stolen data was registered. The look-alike in this story went up on December 26, by PyPI's own records. The security company Aqua says December 25, and PyTorch's later warning covers that day too.</p>
+        <p class="step-desc">Aqua compared the look-alike with the original and found two differences. One was an added program. The other was a few added lines that started the program and hid any error it made.</p>
+        <p class="step-desc">Everything else worked as before, so a user would have seen nothing wrong. Two reports said that no antivirus tool on VirusTotal, a site that checks files with many such tools, flagged the program at the time.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Someone opens a stall at the public market under the lamp's name. They stock a lamp that lights up as it should. In its base they have hidden a small machine.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>PyPI had the name free, so the first person to ask for it got it. The look-alike also did the real package's job, which left users with no reason to suspect it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. This page calls this one the uploader.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Resource Development</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1585/" target="_blank" rel="noopener">T1585 Establish Accounts</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1583/001/" target="_blank" rel="noopener">T1583.001 Acquire Infrastructure: Domains</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1587/001/" target="_blank" rel="noopener">T1587.001 Develop Capabilities: Malware</a> <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1608/001/" target="_blank" rel="noopener">T1608.001 Stage Capabilities: Upload Malware</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">T1036.005 Masquerading: Match Legitimate Resource Name or Location</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ Step 3: pip Picks the Copy</div>
+    <div class="kc-step step-r">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">pip looked in two places and installed the copy from PyPI</div>
+        </div>
+        <p class="step-desc">To get a nightly build, people ran an install command that told pip to search PyTorch's index. The command added that index to the search and left PyPI in it too. Nothing in it said which of the two owned the name torchtriton.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two places that had the same package name</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">What people might expect</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">pip</li>
+                <li class="trick-msg">looks for PyTorch's own package where PyTorch keeps it</li>
+                <li class="trick-node">PyTorch's index</li>
+                <li class="trick-end">The real package is installed.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">What pip did</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">pip</li>
+                <li class="trick-msg">looks in both places and treats them as equals</li>
+                <li class="trick-node trick-node--bad">PyPI, with the look-alike</li>
+                <li class="trick-end">The look-alike is installed.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Why did pip choose the public copy? Both file names carried the same version number, so asking for an exact version did not tell the copies apart. The likely explanation is a label. Linux comes in many versions, and a file's name says which ones it was built for. The copy on PyPI had the more specific label, and pip prefers that. This is our reading of public records, and nobody has confirmed it.</p>
+        <p class="step-desc">How many people got the package has not been published. Most published download counts fall between roughly 2,300 and 2,800. Those are not counts of victims: one person can download many times, automated copying services download too, and the program still had to be started.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The office that bought the kit sends a clerk out with the parts list. The clerk checks the public market as well as the maker's shop. The list gives the lamp's name and model number and never says which shop to use, so either lamp will do. The clerk comes back with the one from the market.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>pip's own manual says no place it searches has priority over another. An extra index is one more place to look, and it does not keep your own package names private to you.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dependency-confusion">Dependency confusion</a>:</dt> <dd>tricking an installer into taking a public package in place of an internal one with the same name.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where harmful code or an attacker first gets in.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">T1195.001 Supply Chain Compromise: Compromise Software Dependencies and Development Tools</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">▶️ Step 4: Loading It Starts It</div>
+    <div class="kc-step step-y">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Installing the package did nothing harmful until some code loaded it</div>
+        </div>
+        <p class="step-desc">Installing put the files on the computer and did not run the hidden program. The program started when some code imported the package, which means loading it so that it can be used. The package is installed as torchtriton and imported under a shorter name, triton. Users of PyTorch's stable releases were not affected.</p>
+        <p class="step-desc">Who would have set it off? PyTorch says that importing triton takes explicit code, meaning that someone has to write the instruction, and is not its default behavior. That instruction did not have to be the user's own. By our reading of PyTorch's own code from that week, people who used one new feature on a computer with an NVIDIA graphics card had the import done for them. No other account we found makes that point. How many people's computers loaded the package is not public.</p>
+        <p class="step-desc">Once running, the program had the same access as the Python code that loaded it. The news site BleepingComputer reported that it could also notice when it was inside a <a class="glossary-link" href="../../glossary.html#term-vm">virtual machine</a>, where researchers often examine suspicious files.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The lamp can sit in its box and nothing happens. The hidden machine starts when someone plugs the lamp in. The lamp lights up as normal, so nobody looks underneath.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Python runs a start-up file inside a package whenever the package is imported. The uploader had added the extra lines to that file, and they kept the program quiet.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt>Virtual machine:</dt> <dd>a computer made of software, running inside a real one. It is a safer place to open a file you do not trust.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Execution</strong>. <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1204/005/" target="_blank" rel="noopener">T1204.005 User Execution: Malicious Library</a> <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/006/" target="_blank" rel="noopener">T1059.006 Command and Scripting Interpreter: Python</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1497/" target="_blank" rel="noopener">T1497 Virtualization/Sandbox Evasion</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 5: Reading Keys and Files</div>
+    <div class="kc-step step-p">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The program read keys, settings and up to 1,000 files</div>
+        </div>
+        <p class="step-desc">PyTorch's advisory, its public warning, lists what was taken. The program read the environment variables, the user name and the computer's name. It read the folder that holds SSH keys, and the settings for Git, a tool that tracks changes to code. It also read the first 1,000 files in the home directory, the folder for a user's own files. The news site BleepingComputer adds the shell history, a record of typed commands. It sent only files smaller than 99,999 bytes.</p>
+        <p class="step-desc">What the stolen keys could open depends on the computer. The security company Sophos points out that environment variables often hold keys for cloud services, and that SSH keys open other servers. Those are things the keys could open, and not things known to have been opened.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The machine in the lamp can see whatever the person at that desk can see. It copies the notes pinned to the wall, the keys in the drawer and the first 1,000 papers in the cabinet, leaving out any that are too thick.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A program can usually read whatever the person running it can read. Keys that sit in files and settings are there for any program to find.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credentials">Credentials</a>:</dt> <dd>the secrets that prove who someone is: a password for a person, a key for a program.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">T1082 System Information Discovery</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">T1552.004 Unsecured Credentials: Private Keys</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/003/" target="_blank" rel="noopener">T1552.003 Unsecured Credentials: Shell History</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1005/" target="_blank" rel="noopener">T1005 Data from Local System</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📤 Step 6: Hidden in DNS Lookups</div>
+    <div class="kc-step step-b">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The data left the computer disguised as ordinary address questions</div>
+        </div>
+        <p class="step-desc">A DNS lookup travels to the server that answers for the domain in the question. The program built names out of stolen data, all under the uploader's domain, and asked for their addresses. A domain's owner chooses its server, so each question carried a piece of the data to a server the uploader had chosen.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two lookups</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">A normal lookup</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Web browser</li>
+                <li class="trick-msg">"What is the address of csoh.org?"</li>
+                <li class="trick-node">DNS server for csoh.org</li>
+                <li class="trick-end">The browser gets an address.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">The program's lookup</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Hidden program</li>
+                <li class="trick-msg">"What is the address of (a scrambled piece of your files), at this domain?"</li>
+                <li class="trick-node trick-node--bad">DNS server for the uploader's domain</li>
+                <li class="trick-end">The question itself has delivered the data.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Sophos took the program apart. It made the data smaller, encrypted it, turned it into letters and digits, and cut it into pieces short enough to fit in a name. The <a class="glossary-link" href="../../glossary.html#term-encryption">encryption</a> was weak in practice, because the key was the same every time and sat inside the program. Sophos warns that anyone who recorded the lookups on their way could decode them.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Picture an office that checks every parcel going out and never looks at the small cards that ask a directory for an address. The machine fills in those cards. The name on each card is really a piece of the copied papers, written in code. The cards go to a directory desk that the uploader picked, so the papers arrive there piece by piece.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Computers need DNS to find anything by name. Sophos notes that networks which filter web traffic strictly sometimes do not filter DNS at all.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls.</dd></div>
+            <div><dt>Encryption:</dt> <dd>scrambling data so that only someone with the right key can read it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Exfiltration</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1048/001/" target="_blank" rel="noopener">T1048.001 Exfiltration Over Alternative Protocol: Exfiltration Over Symmetric Encrypted Non-C2 Protocol</a> <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1030/" target="_blank" rel="noopener">T1030 Data Transfer Size Limits</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/013/" target="_blank" rel="noopener">T1027.013 Obfuscated Files or Information: Encrypted/Encoded File</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🛠 Step 7: PyTorch Pulls the Builds</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">PyTorch renamed the package, claimed the new name and pulled the affected builds</div>
+        </div>
+        <p class="step-desc">PyTorch says it learned of the look-alike at around 16:40 GMT on December 30. It does not say who told it. About an hour later a change was ready for review that gave the package a new name. By that evening an empty package held the new name on PyPI, so that nobody else could claim it.</p>
+        <p class="step-desc">PyTorch removed every nightly build that depended on the old name, and asked PyPI to hand over that name and delete the harmful version. On December 31 it published its warning. It told anyone who had installed the Linux nightly with pip between December 25 and December 30 to uninstall it and the look-alike. PyPI has since removed the old name: on January 1, 2027 it listed no such package.</p>
+        <p class="step-desc">Uninstalling removes the program. Keys it had already sent stay usable until someone changes them, and PyTorch's warning does not mention changing them. Sophos advised new SSH keys. The news site CSO advised changing any credentials that may have been exposed.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">From the upload to the warning</p>
+          <ol class="days" role="list">
+            <li><strong>Dec 26</strong><span>The look-alike goes up</span></li>
+            <li class="days-gap"><strong>4 days</strong><span>The look-alike is on PyPI</span></li>
+            <li><strong>Dec 30</strong><span>PyTorch says it learned of it</span></li>
+            <li><strong>Dec 31</strong><span>PyTorch warns its users</span></li>
+          </ol>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The maker gives its lamp a new name and claims that name at the market the same day. It pulls the kits that used the old name and tells buyers to throw the lamp out. Throwing it out does not change the locks that the copied keys still open.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-incident-response">Incident response</a>:</dt> <dd>the work of stopping an attack, cleaning up and telling the people affected.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-rotation">Credential rotation</a>:</dt> <dd>replacing a key or password with a new one and switching the old one off, so that a stolen copy stops working.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Response</strong>. It has no ATT&amp;CK code, because it is the defenders' side of the story.</p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">❓ Step 8: A Claim Nobody Verified</div>
+    <div class="kc-step step-c">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A person who said they claimed the package name called it research, and nobody has verified that</div>
+        </div>
+        <p class="step-desc">On January 1, 2023 BleepingComputer published a statement from the owner of the domain, who said they had claimed the torchtriton name. They said they meant no harm, wanted to work out which companies were affected, and were wrong to collect so much. They apologized and said all the data had been deleted. They also said they had reported the problem to Facebook, where PyTorch began, on December 29, and to other companies through <a class="glossary-link" href="../../glossary.html#term-bug-bounty">bug bounty</a> programs.</p>
+        <p class="step-desc">All of that is one person's account. PyTorch's warning mentions no report before December 30, and the other companies are not named. A notice on the domain said only details such as the computer's name were sent, while the program took the contents of files and SSH keys.</p>
+        <p class="step-desc">No account we found names a victim, or reports a lost cloud account, a later break-in that used the data, or a criminal charge. For anyone whose computer ran the program, the safe assumption is that their keys were copied and may still exist somewhere.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Someone comes forward and says the lamp was theirs, that it was only a test, and that they burned the copies. Nobody saw the copies burn. Changing the locks is still the safe choice.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt>Bug bounty:</dt> <dd>a program in which a company offers to pay people who report security problems to it.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Aftermath</strong>. It has no ATT&amp;CK code, because it is about what was said afterwards, and nothing in it is a move against a computer.</p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Steps 1 and 2</span><strong>Claim your own package names in public.</strong> An attacker cannot upload under a name that is already yours. PyTorch claimed its new name with an empty package. PyPI's rules call that name squatting, which means holding a name without using it, and allow such a package to be removed. Publishing something real under the name is safer.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Point pip at one index that you control.</strong> Have that index serve your own packages itself and fetch everything else from PyPI. pip then has one place to look, and a public copy of your package's name never reaches it.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Check each file's fingerprint as well as its version.</strong> pip can be told to install only files whose fingerprint you have recorded. The look-alike's file name carried the right version number. If you had recorded the fingerprint of PyTorch's own file, the look-alike's would not have matched.</div>
+        <div class="def-item"><span class="def-step">Steps 4 and 5</span><strong>Try out test versions away from your keys.</strong> Run them in a virtual machine or another closed-off space with no home directory, no SSH keys and no cloud access. A hidden program that starts there finds little worth taking.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Treat DNS as a way out of the network.</strong> Send all lookups through a DNS server you run, block the others and keep a record of the names asked for. No account we found says whether this program asked an outside DNS server directly, so the block might not have stopped it. The record would still have shown the strange lookups.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 7</span><strong>If the program ran, replace every key it could read.</strong> Uninstall the packages first. Then replace SSH keys and any other credentials that were on the computer, so that the stolen copies stop working.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same eight steps with the details this page leaves out: the install command, the names of the two files pip chose between, a test of pip's own sorting code, the exact upload times, how the data was packed into lookups, and its own technical slide deck.</p>
+      <p><a href="../pytorch-torchtriton.html">Read the technical kill chain for PyTorch / torchtriton 2022</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://pytorch.org/blog/compromised-nightly-dependency/" target="_blank" rel="noopener">PyTorch: Compromised PyTorch-nightly dependency chain between December 25th and December 30th, 2022 (December 31, 2022)</a>
+        <a class="src-link" href="https://github.com/pytorch/pytorch/pull/91539" target="_blank" rel="noopener">PyTorch: pull request 91539, Rename torchtriton (December 30, 2022)</a>
+        <a class="src-link" href="https://github.com/pytorch/builder/commit/020b24174" target="_blank" rel="noopener">PyTorch: build script change that made the pip packages depend on torchtriton (December 2, 2022)</a>
+        <a class="src-link" href="https://github.com/pytorch/pytorch.github.io/blob/d3e9132ea0/published_versions.json" target="_blank" rel="noopener">PyTorch: install commands shown on its site (December 15, 2022)</a>
+        <a class="src-link" href="https://github.com/pytorch/builder/commit/6d4caacb" target="_blank" rel="noopener">PyTorch: build script change from torchtriton to pytorch-triton</a>
+        <a class="src-link" href="https://download.pytorch.org/whl/nightly/torchtriton/" target="_blank" rel="noopener">PyTorch: nightly index listing for torchtriton (read January 1, 2027)</a>
+        <a class="src-link" href="https://clickpy.clickhouse.com/dashboard/torchtriton" target="_blank" rel="noopener">ClickPy: public PyPI records for torchtriton, uploads and downloads (queried January 1, 2027)</a>
+        <a class="src-link" href="https://pypi.org/pypi/pytorch-triton/json" target="_blank" rel="noopener">PyPI: record for pytorch-triton, uploaded December 30, 2022</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/pytorch-discloses-malicious-dependency-chain-compromise-over-holidays/" target="_blank" rel="noopener">BleepingComputer: PyTorch discloses malicious dependency chain compromise over holidays (January 1, 2023)</a>
+        <a class="src-link" href="https://www.sophos.com/en-us/blog/pytorch-machine-learning-toolkit-pwned-from-christmas-to-new-year" target="_blank" rel="noopener">Sophos: PyTorch: Machine Learning toolkit pwned from Christmas to New Year (January 1, 2023)</a>
+        <a class="src-link" href="https://medium.com/checkmarx-security/py-torch-a-leading-ml-framework-was-poisoned-with-malicious-dependency-e30f88242964" target="_blank" rel="noopener">Checkmarx: PyTorch, a Leading ML Framework, Was Poisoned with Malicious Dependency (January 1, 2023, updated)</a>
+        <a class="src-link" href="https://www.aquasec.com/blog/pytorch-dependency-confusion-administered-malware/" target="_blank" rel="noopener">Aqua Security: In-depth Analysis of the PyTorch Dependency Confusion Administered Malware (January 4, 2023)</a>
+        <a class="src-link" href="https://www.csoonline.com/article/574273/pytorch-suffers-supply-chain-attack-via-dependency-confusion.html" target="_blank" rel="noopener">CSO: PyTorch suffers supply chain attack via dependency confusion (January 3, 2023)</a>
+        <a class="src-link" href="https://lwn.net/Articles/919588/" target="_blank" rel="noopener">LWN: PyTorch and the PyPI supply chain (January 11, 2023)</a>
+        <a class="src-link" href="https://github.com/100DaysofYARA/2023/pull/3" target="_blank" rel="noopener">100 Days of YARA: detection rule for the torchtriton program (January 2, 2023)</a>
+        <a class="src-link" href="https://pip.pypa.io/en/stable/cli/pip_install/" target="_blank" rel="noopener">pip documentation: pip install, with its warning about --extra-index-url (read January 1, 2027)</a>
+        <a class="src-link" href="https://pip.pypa.io/en/stable/topics/secure-installs/" target="_blank" rel="noopener">pip documentation: Secure installs, hash-checking mode (read January 1, 2027)</a>
+        <a class="src-link" href="https://github.com/pypa/pip/blob/main/src/pip/_internal/index/package_finder.py" target="_blank" rel="noopener">pip source code: how candidate files are sorted</a>
+        <a class="src-link" href="https://raw.githubusercontent.com/pypa/packaging/22.0/packaging/tags.py" target="_blank" rel="noopener">packaging 22.0 source code: the order of Linux platform tags</a>
+        <a class="src-link" href="https://discuss.python.org/t/how-to-handle-security-blocking-pypi-org/22493/29" target="_blank" rel="noopener">Python discussion forum: why version pinning is not enough (January 9, 2023)</a>
+        <a class="src-link" href="https://docs.astral.sh/uv/concepts/indexes/" target="_blank" rel="noopener">uv documentation: Package indexes (read January 1, 2027)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/researcher-hacks-over-35-tech-firms-in-novel-supply-chain-attack/" target="_blank" rel="noopener">BleepingComputer: Researcher hacks over 35 tech firms in novel supply chain attack (2021)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1585/" target="_blank" rel="noopener">MITRE T1585</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1583/001/" target="_blank" rel="noopener">MITRE T1583.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1587/001/" target="_blank" rel="noopener">MITRE T1587.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1608/001/" target="_blank" rel="noopener">MITRE T1608.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">MITRE T1036.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">MITRE T1195.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1204/005/" target="_blank" rel="noopener">MITRE T1204.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/006/" target="_blank" rel="noopener">MITRE T1059.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1497/" target="_blank" rel="noopener">MITRE T1497</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1082/" target="_blank" rel="noopener">MITRE T1082</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/004/" target="_blank" rel="noopener">MITRE T1552.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/003/" target="_blank" rel="noopener">MITRE T1552.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1005/" target="_blank" rel="noopener">MITRE T1005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1048/001/" target="_blank" rel="noopener">MITRE T1048.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1030/" target="_blank" rel="noopener">MITRE T1030</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1027/013/" target="_blank" rel="noopener">MITRE T1027.013</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../pytorch-torchtriton.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+        <li><a href="../../accessibility.html">Accessibility</a></li>
+        <li><a href="../../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
