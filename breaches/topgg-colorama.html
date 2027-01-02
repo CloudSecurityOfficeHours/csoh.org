@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="In February 2024 a compromised contributor account put a link to a fake PyPI file host in Top.gg's Python SDK. The file it served led to a Windows info stealer.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Top.gg 2024, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, Top.gg, topggpy, Python SDK, colorama, pypihosted[.]org, pythanhosted[.]org, PyPI, yocolor, requirements.txt, typosquatting, look-alike domain, GitHub account takeover, stolen session cookies, malicious commit, branch protection, software supply chain, info stealer, Discord, Checkmarx">
+    <title>Top.gg Python SDK 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/topgg-colorama.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/topgg-colorama.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/topgg-colorama.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Top.gg Python SDK 2024 Breach Kill Chain">
+    <meta property="og:description" content="On February 20, 2024 someone using a contributor's GitHub account changed the requirements.txt file of Top.gg's Python SDK. One new line pointed to pypihosted[.]org, a look-alike of PyPI's file host, which served a copy of the colorama package with malware added. Checkmarx says the account was likely taken over with stolen cookies. 25 more commits that changed only spaces and line endings buried the bad one, and it stayed on the main branch for about 13 and a half days. The malware is built to steal browser cookies, logins, wallets and keystrokes on Windows. Nobody has published a count of victims: the widely quoted 170,000 is the size of Top.gg's Discord community.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Top.gg Python SDK 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="Top.gg">
+    <meta property="article:tag" content="PyPI">
+    <meta property="article:tag" content="colorama">
+    <meta property="article:tag" content="software supply chain">
+    <meta property="article:tag" content="look-alike domain">
+    <meta property="article:tag" content="GitHub account takeover">
+    <meta property="article:tag" content="requirements.txt">
+    <meta property="article:tag" content="branch protection">
+    <meta property="article:tag" content="info stealer">
+    <meta property="og:url" content="https://csoh.org/breaches/topgg-colorama.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/topgg-colorama.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Top.gg Python SDK 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="On February 20, 2024 someone using a contributor's GitHub account changed the requirements.txt file of Top.gg's Python SDK. One new line pointed to pypihosted[.]org, a look-alike of PyPI's file host, which served a copy of the colorama package with malware added. Checkmarx says the account was likely taken over with stolen cookies. 25 more commits that changed only spaces and line endings buried the bad one, and it stayed on the main branch for about 13 and a half days. The malware is built to steal browser cookies, logins, wallets and keystrokes on Windows. Nobody has published a count of victims: the widely quoted 170,000 is the size of Top.gg's Discord community.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/topgg-colorama.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Top.gg Python SDK - Fake PyPI File Host Registered → Tampered colorama Linked From Rogue Repositories → Contributor's GitHub Account Used → One Bad Link Under 25 Cover Commits → Malware Runs on Import → Windows Info Stealer",
+  "description": "In February 2024 a compromised contributor account put a link to a fake PyPI file host in Top.gg's Python SDK. The file it served led to a Windows info stealer.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/topgg-colorama.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Malicious dependency link added to Top.gg's Python SDK through a contributor's GitHub account, February 2024",
+    "description": "On February 20, 2024 someone using a contributor's GitHub account changed the requirements.txt file of Top.gg's Python SDK. One new line pointed to pypihosted[.]org, a look-alike of PyPI's file host, which served a copy of the colorama package with malware added. Checkmarx says the account was likely taken over with stolen cookies. 25 more commits that changed only spaces and line endings buried the bad one, and it stayed on the main branch for about 13 and a half days. The malware is built to steal browser cookies, logins, wallets and keystrokes on Windows. Nobody has published a count of victims: the widely quoted 170,000 is the size of Top.gg's Discord community."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Top.gg"
+    },
+    {
+      "@type": "Organization",
+      "name": "Checkmarx"
+    },
+    {
+      "@type": "Organization",
+      "name": "GitHub"
+    },
+    {
+      "@type": "Organization",
+      "name": "Python Package Index"
+    },
+    {
+      "@type": "Organization",
+      "name": "Discord"
+    },
+    {
+      "@type": "Thing",
+      "name": "colorama"
+    },
+    {
+      "@type": "Thing",
+      "name": "yocolor"
+    },
+    {
+      "@type": "Thing",
+      "name": "pip"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Top.gg Python SDK 2024",
+      "item": "https://csoh.org/breaches/topgg-colorama.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Top.gg Python SDK 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Top.gg Python SDK 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="topgg-colorama">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">February 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green"><a class="glossary-link" href="../glossary.html#term-pypi">PyPI</a> / GitHub</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/topgg-colorama.html">Beginner</a>
+        <a class="reading-level-opt" href="topgg-colorama.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Top.gg Python SDK - Fake PyPI File Host Registered &rarr; Tampered colorama Linked From Rogue Repositories &rarr; Contributor's GitHub Account Used &rarr; One Bad Link Under 25 Cover Commits &rarr; Malware Runs on Import &rarr; Windows Info Stealer</h2>
+    <p class="inc-summary">Top.gg is a directory of Discord bots, and it publishes a Python <a class="glossary-link" href="../glossary.html#term-sdk">SDK</a> for the people who write them. On February 20, 2024 someone using a contributor's GitHub account changed that SDK's <code>requirements.txt</code>, the file that lists the packages to install. One of the new lines pointed to <code>files.pypihosted[.]org</code>. PyPI, the public registry for Python packages, serves its files from <code>files.pythonhosted.org</code>. The fake host handed out a copy of colorama, a popular package for coloring terminal text, with malware added. The line stayed on the main branch for about 13 and a half days.</p>
+    <p class="inc-summary"><strong>Nobody has published a count of victims.</strong> Headlines spoke of 170,000 people. That is the size of Top.gg's Discord community, and a co-author of the Checkmarx report that used it told TechTarget the figure was an assumption based on that size. Checkmarx counts several individual developers among the victims of the whole campaign, and SecurityWeek went further and wrote that members of Top.gg's community were compromised. In the sources read for this page, no person or company says they were infected through Top.gg's SDK. That does not show that nobody was.</p>
+    <p class="inc-summary"><strong>How the account was taken is an assessment.</strong> Most of what is public about the malware comes from one company, Checkmarx, which says the account was likely taken over with stolen cookies and publishes no evidence for it. The commits themselves can be checked, because GitHub still shows them. Where this page rests on its own reading of those public records, it says so.</p>
+    <p class="inc-summary"><strong>How this differs from nearby chains.</strong> In <a href="pytorch-torchtriton.html">PyTorch / torchtriton</a> pip chose the wrong copy of a package by itself, while here somebody wrote the wrong address into the project. The <a href="xz-utils-backdoor.html">XZ Utils</a> attacker spent about two years earning commit rights, and this one borrowed a contributor's. In <a href="cyberhaven-chrome-extension.html">Cyberhaven</a> the tampered version was published to users, while Top.gg's releases on PyPI were not changed. <a href="circleci-session-theft.html">CircleCI</a> confirmed that a session cookie was stolen from an engineer's laptop, and here that is only likely.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>About 13 and a half days</strong> with the bad link on the main branch, from GitHub's record of pushes (this page's subtraction)</div>
+      <div class="inc-stat"><strong>1 of 26</strong> commits pushed through the account on February 20 carried the bad link. The other 25 changed only spaces or line endings, by this page's comparison</div>
+      <div class="inc-stat"><strong>Victims:</strong> no count published. Top.gg put the repository at about two unique clones a day</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not identified</div>
+    </div>
+    <a class="pm-link" href="https://checkmarx.com/blog/over-170k-users-affected-by-attack-using-fake-python-infrastructure/" target="_blank" rel="noopener">📄 Checkmarx: report on the campaign ↗</a>
+    <a class="pm-link" href="https://blog.pypi.org/posts/2024-04-10-domain-abuse/" target="_blank" rel="noopener">📄 PyPI: account of the package and the fake domains ↗</a>
+    <a class="pm-link" href="https://github.com/top-gg-community/python-sdk/issues/76" target="_blank" rel="noopener">📄 Top.gg Python SDK: issue 76, with a copy of Top.gg's statement ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🌐 Resource Development: A File Host One Word Away From PyPI's</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In early February 2024 the attacker registered a look-alike of PyPI's file host and put a tampered copy of colorama on it</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1583/001/" target="_blank" rel="noopener">T1583.001 - Acquire Infrastructure: Domains</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1608/001/" target="_blank" rel="noopener">T1608.001 - Stage Capabilities: Upload Malware</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">T1036.005 - Masquerading: Match Legitimate Resource Name or Location</a>
+        </div>
+        <p class="step-desc">When pip installs a package from PyPI, the file comes from <code>files.pythonhosted.org</code>. The registration record that Checkmarx shows has <code>pypihosted[.]org</code> created on February 1, 2024. PyPI's account, which used a domain history service, says February 3. A <a class="glossary-link" href="../glossary.html#term-lookalike-domain">look-alike domain</a> works well here because a PyPI file address is long and full of random characters, and few people read one closely.</p>
+        <p class="step-desc">The fake host served a copy of colorama under the package's real name. One of the links Checkmarx shows matches the genuine address in everything except the host. The code was the real package with one short addition. The real colorama project and PyPI's own file host were not touched.</p>
+        <p class="step-desc">Who registered the domain has not been published.</p>
+        <div class="step-code">
+          <span class="hl">Genuine host:</span> files.pythonhosted.org<br>
+          <span class="hl">Fake host:</span> files.pypihosted[.]org<br>
+          <span class="hl">Registered:</span> February 1, 2024 per the registration record, February 3 per PyPI<br>
+          <span class="hl">Second look-alike:</span> pythanhosted[.]org, registered on March 13, 2024 per Checkmarx and March 15 per PyPI. Checkmarx lists a colorama link on it. PyPI found no record of it on its own site<br>
+          <span class="hl">Why it worked:</span> pip accepts a full web address as a dependency, and does not warn that the address is not PyPI's<br>
+          <span class="hl">Detect:</span> a dependency line, or a download by pip, that names a host you do not expect
+        </div>
+        <div class="step-tags"><span class="stag">Look-Alike Domain</span><span class="stag">Tampered colorama</span><span class="stag">T1583.001</span><span class="stag">T1608.001</span><span class="stag">T1036.005</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: Rogue Repositories and a PyPI Package Point to the Fake Host</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Rogue GitHub repositories, and later a PyPI package called yocolor, sent people to the fake host</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1204/005/" target="_blank" rel="noopener">T1204.005 - User Execution: Malicious Library</a>
+        </div>
+        <p class="step-desc">The attacker set up <a class="glossary-link" href="../glossary.html#term-code-repository">repositories</a> on GitHub that offered things like game account checkers and social media bots. Each had a <code>requirements.txt</code> in which the fake colorama link sat among genuine ones. A screenshot in the Checkmarx report shows one such repository's first commit, dated February 3. It added 52 files at once, so the one wrong line had plenty of company.</p>
+        <p class="step-desc">This route has a first-hand victim. A developer and security researcher installed the code from one of these repositories, saw odd colorama errors in their own scripts, and worked out that they had been infected. They then searched GitHub for the fake host and found it in Top.gg's SDK as well.</p>
+        <p class="step-desc">On March 5, 2024 a package called yocolor appeared on PyPI itself, with code that ran pip against the fake host. Its page linked to the real colorama author's GitHub account to look trustworthy. PyPI removed it on March 6. It came after the change to Top.gg's SDK in step 04, so it did not lead to it. PyPI counted 116 downloads, many of them by mirrors and some possibly by security tools, and says there is no sure way to tell how many people ran it.</p>
+        <div class="step-code">
+          <span class="hl">Lures:</span> rogue GitHub repositories with the fake link in requirements.txt<br>
+          <span class="hl">yocolor 0.4.6:</span> uploaded 01:09 UTC on March 5, 2024, removed 17:16 UTC on March 6<br>
+          <span class="hl">116:</span> all downloads of yocolor while it was live. This is not a count of victims<br>
+          <span class="hl">Earlier packages:</span> Checkmarx lists others from November 2022 and July 2023 that it ties to the same campaign<br>
+          <span class="hl">Stop:</span> read requirements.txt before you install from a repository you do not know, and run it in a throwaway machine<br>
+          <span class="hl">Detect:</span> pip started by another Python program, downloading from a host that is not on your list
+        </div>
+        <div class="step-tags"><span class="stag">Rogue Repositories</span><span class="stag">yocolor</span><span class="stag">T1204.005</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credentials">Credentials</a>: A Contributor's GitHub Account, Likely Through Stolen Cookies</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used the GitHub account of a contributor who could write to Top.gg's SDK repository</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">Top.gg says a contributor's account was compromised. The account holder said the same in public on March 27, 2024. They wrote that they had not made the commits and had not known about the takeover until other people raised it. GitHub told TechTarget that GitHub itself was not compromised.</p>
+        <p class="step-desc">Checkmarx writes that the account "was likely hijacked through stolen cookies". A <a class="glossary-link" href="../glossary.html#term-session-cookie">session cookie</a> is what a browser holds after sign-in, and whoever has a copy is treated as already signed in, with no password or second factor asked for. Checkmarx's next sentence states the theft as fact, but the report shows no evidence for it. The Register calls the method unclear, and CSO says the full path into the account is not known.</p>
+        <p class="step-desc">The malware in step 06 steals browser cookies, so it is tempting to conclude that the contributor had run it. CSO thinks the match is probably no coincidence. SecurityWeek states it as fact and credits Checkmarx, whose report does not say so. Neither Top.gg nor the account holder has confirmed it. Also not public are the date the account was taken and whether it had <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a>. For that reason this step names only the technique that is certain, use of a valid account. If Checkmarx is right, T1550.004, Web Session Cookie, would apply too.</p>
+        <p class="step-desc">Checkmarx adds that the account was also used to star several of the rogue repositories, which made them look more popular.</p>
+        <div class="step-code">
+          <span class="hl">Confirmed:</span> the account was used by someone else, per Top.gg and the account holder<br>
+          <span class="hl">Likely:</span> stolen session cookies, per Checkmarx<br>
+          <span class="hl">Not public:</span> when it was taken, how, and whether it had a second factor<br>
+          <span class="hl">Access it had:</span> write access to the SDK repository<br>
+          <span class="hl">Stop:</span> remove write access from accounts that no longer need it. The repository had not had a commit since November 2021<br>
+          <span class="hl">Detect:</span> a GitHub session you do not recognize, or your account starring and committing to things you did not touch
+        </div>
+        <div class="step-tags"><span class="stag">GitHub Account</span><span class="stag">Cookie Theft Likely</span><span class="stag">Method Not Confirmed</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🙈 Supply Chain: One Bad Link, Then 25 Commits on Top</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">At 01:58 UTC on February 20, 2024 the account added the fake link to requirements.txt, then pushed 25 commits that changed nothing that matters</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">T1195.001 - Compromise Software Dependencies and Development Tools</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1036/" target="_blank" rel="noopener">T1036 - Masquerading</a>
+        </div>
+        <p class="step-desc">GitHub's public record shows the change. The file had held one line, a version range for the aiohttp package. The commit replaced it with five direct links to package files. Four go to PyPI's real host. The third, for colorama, goes to the fake one. The commit's title, "Allow lower versions of aiohttp", is the title of a real commit made to the same project in 2021. The fake link is also the same, character for character, as the one in the rogue repository's commit of February 3, by this page's comparison.</p>
+        <p class="step-desc">Then came 25 more commits, 24 of them within about 11 minutes and the last at 02:41 UTC. Their titles also repeat those of older commits. This page compared what each one changed and found only spaces at the ends of lines and line endings. The effect was to push the one that mattered down the list. A user who found it on February 26 wrote that junk commits had been used to cover it.</p>
+        <p class="step-desc">Every commit went straight to the main branch with no pull request. GitHub marked them all as verified. That label is weaker than it sounds here. GitHub signs commits made through its website, and through one of its APIs, with its own key. <a class="glossary-link" href="../glossary.html#term-commit-signing">The mark</a> shows that the commit came through the account, and says nothing about who was using it.</p>
+        <p class="step-desc">Dates differ between sources. Checkmarx's timeline puts the takeover and the commit on March 4. GitHub's record and The Hacker News give February 20, and this page follows GitHub. Top.gg's notice says February 19, which fits the same commit in US time.</p>
+        <div class="step-code">
+          <span class="hl">Commit:</span> ecb87731286d72c8b8172db9671f74bd42c6c534<br>
+          <span class="hl">Time:</span> 01:58:33 UTC on February 20, 2024<br>
+          <span class="hl">Before:</span> aiohttp&gt;=3.6.0,&lt;3.9.0<br>
+          <span class="hl">After:</span> five links, for aiohttp, base58, colorama, construct and DateTime. Only the colorama link went to the fake host<br>
+          <span class="hl">Cover:</span> 25 commits from 01:59 to 02:41 UTC, with reused titles<br>
+          <span class="hl">Why it worked:</span> one account could change the main branch, and nobody else had to agree<br>
+          <span class="hl">Stop:</span> a pull request and a second person's approval before anything reaches the main branch<br>
+          <span class="hl">Detect:</span> a burst of commits on a quiet repository, or a version range replaced by a web address
+        </div>
+        <div class="step-tags"><span class="stag">requirements.txt</span><span class="stag">Direct Push</span><span class="stag">Cover Commits</span><span class="stag">T1195.001</span><span class="stag">T1036</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Execution: Importing colorama Starts the Download Chain</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The tampered colorama ran one hidden line on import, and each stage fetched the next</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/006/" target="_blank" rel="noopener">T1059.006 - Command and Scripting Interpreter: Python</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/" target="_blank" rel="noopener">T1027 - Obfuscated Files or Information</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1140/" target="_blank" rel="noopener">T1140 - Deobfuscate/Decode Files or Information</a>
+        </div>
+        <p class="step-desc">This step and the next describe what the malware does on a computer that runs it. They come from Checkmarx's analysis and from what the infected researcher published. Neither is a record of a machine infected through Top.gg. The researcher's own posts are not linked here because their addresses carry a personal handle. Issue 76, in the sources, links to them.</p>
+        <p class="step-desc">The added code followed a long run of spaces, so it sat far off the right edge of an editor window. Checkmarx says it was first in the package's tests folder and was later moved, likely so that it would run more reliably. The researcher's error message shows it in colorama's own <code>__init__.py</code>, which Python runs whenever a program imports the package. Many other packages use colorama, so a person could trigger it without ever typing the name.</p>
+        <p class="step-desc">That line downloaded more Python and ran it. The next script installed the libraries it needed and decrypted data stored inside itself. It then fetched another script from a fixed address, and that one fetched the final program and saved it under a random name in a random folder. Names written in Chinese and Japanese characters, compression and misleading variable names made the code slow to read. One late stage, published by the researcher, stops on anything except Windows. The first line has no such check in the published code, so importing the package on a Mac or Linux computer would still have run whatever the server sent back. That last point is this page's reading of the code.</p>
+        <div class="step-code">
+          <span class="hl">Starts on:</span> import colorama, directly or through another package<br>
+          <span class="hl">Hidden by:</span> spaces that push the code off the screen<br>
+          <span class="hl">First download:</span> a file named version, from the fake host per Checkmarx<br>
+          <span class="hl">Runs on:</span> the published final program is for Windows. The first download has no Windows check<br>
+          <span class="hl">Not public:</span> which build of the package Top.gg's link served, and when<br>
+          <span class="hl">Stop:</span> keep your own <a class="glossary-link" href="../glossary.html#term-lockfile">lockfile</a> with a <a class="glossary-link" href="../glossary.html#term-cryptographic-hash">hash</a> for every package, and have pip refuse anything that does not match<br>
+          <span class="hl">Detect:</span> Python making web requests to a new address moments after a package is imported
+        </div>
+        <div class="step-tags"><span class="stag">Runs on Import</span><span class="stag">Hidden by Spaces</span><span class="stag">Several Stages</span><span class="stag">T1059.006</span><span class="stag">T1027</span><span class="stag">T1105</span><span class="stag">T1140</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a> and Theft: What the Final Program Can Take</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The final program restarts with Windows and is built to take browser cookies, logins, Discord tokens, wallets, files and keystrokes</div>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1547/001/" target="_blank" rel="noopener">T1547.001 - Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1555/003/" target="_blank" rel="noopener">T1555.003 - Credentials from Web Browsers</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1539/" target="_blank" rel="noopener">T1539 - Steal Web Session Cookie</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">T1041 - Exfiltration Over C2 Channel</a>
+        </div>
+        <p class="step-desc">The loader writes an entry under the current user's Run key in the Windows registry, so the program starts again at each sign-in. The program itself is an <a class="glossary-link" href="../glossary.html#term-infostealer">infostealer</a>. Checkmarx lists what it looks for: cookies, saved logins, card numbers and history in Opera, Chrome, Brave, Vivaldi, Yandex and Edge; Discord tokens; cryptocurrency wallet files; Telegram sessions; Instagram account details; and files whose names match a list of keywords. It also has a <a class="glossary-link" href="../glossary.html#term-keylogger">keylogger</a>.</p>
+        <p class="step-desc">Stolen data is sent to the attacker's server over HTTP, and the code also has functions to upload files to the sharing services GoFile and Anonfiles. That list is what the code is able to do. What was taken from any one person, and where it ended up, has not been published, and no theft through Top.gg's SDK has been confirmed.</p>
+        <p class="step-desc">For a developer the cookies matter most. A stolen GitHub cookie could hand over another account that can change other people's code, which is the kind of access used in step 03. Whether this malware supplied the cookies used there is not known.</p>
+        <div class="step-code">
+          <span class="hl">Restarts from:</span> HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run<br>
+          <span class="hl">Able to take:</span> browser cookies, logins and cards, Discord tokens, wallets, Telegram sessions, Instagram data, chosen files, keystrokes<br>
+          <span class="hl">Sent by:</span> HTTP to the attacker's server, and uploads to GoFile and Anonfiles<br>
+          <span class="hl">Confirmed thefts through Top.gg:</span> none published<br>
+          <span class="hl">Stop:</span> do not keep wallets or long-lived sessions on the machine where you try out unknown code<br>
+          <span class="hl">Detect:</span> a Run entry that starts python or pythonw with a script in an odd folder
+        </div>
+        <div class="step-tags"><span class="stag">Info Stealer</span><span class="stag">Run Key</span><span class="stag">Keylogger</span><span class="stag">Capability, Not Confirmed Loss</span><span class="stag">T1547.001</span><span class="stag">T1555.003</span><span class="stag">T1539</span><span class="stag">T1041</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Make a second person approve every change to the main branch.</strong> This answers step 04, where one account was enough. Top.gg said in March 2024 that it had begun to require a separate reviewer. On GitHub today, <a class="glossary-link" href="../glossary.html#term-branch-protection">branch protection</a> can require a pull request with an approval. Apply it to administrators as well, because by default GitHub exempts them. A reviewer can still miss one wrong word in a long link, so pair this with the next item.</div>
+        <div class="def-item"><strong>Fail the build when a dependency points to a host you have not approved.</strong> A short script can read <code>requirements.txt</code> and reject any web address whose host is not on your list. The line in step 04 named a host that no Python project has a reason to use. Make the check required before merging, since an optional check does nothing about a direct push.</div>
+        <div class="def-item"><strong>Keep your own list of package hashes.</strong> With <code>pip install --require-hashes</code>, pip stops if a file does not match the hash you recorded. That protects a project that recorded the genuine colorama earlier. It does not help someone who installs from a file the attacker wrote, because the attacker can write a matching hash too. pip also refuses to mix hashes with an install from git, so this setting would have stopped the command Top.gg warned about.</div>
+        <div class="def-item"><strong>Install the published release, not whatever is on the main branch.</strong> The attacker changed the SDK's repository and did not change its releases on PyPI. Its PyPI listing shows no upload between November 2021 and November 2026, and a former maintainer pointed users there on February 26. This is no cure for a bad package on PyPI itself, such as yocolor in step 02.</div>
+        <div class="def-item"><strong>Take write access away when a project goes quiet.</strong> The SDK had gone more than two years without a commit, and a contributor's account could still change it. Review who can push to repositories nobody is working on, and archive the ones that are finished. An alert on new commits to a dormant repository would have had 26 chances to fire on February 20.</div>
+        <div class="def-item"><strong>After an info stealer, end every session as well as changing passwords.</strong> Top.gg advised people at risk to turn on two-factor authentication and change their passwords. Its notice does not mention sessions, and a stolen cookie can go on working until its session ends. GitHub's documentation shows how to revoke web sessions and tells owners of a compromised account to review SSH keys and authorized apps. Microsoft's guide to token theft, written for its own accounts, lists revoking tokens, resetting passwords and cleaning the infected device. Do it from a clean computer, because this malware records what is typed.</div>
+        <div class="def-item"><strong>Turn on two-factor authentication, and know where it stops.</strong> Top.gg said in March 2024 that it now requires it for contributors, and it blocks a stolen password used alone. If Checkmarx is right about cookies, it would not have stopped step 03, because a copied session is past the second factor already.</div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔎 How It Was Found and Cleaned Up</h3>
+      <p class="step-desc">The first public warning came on February 26, 2024, when a user commented on an open issue that the February 20 commit looked like malware and said they had told a maintainer. They suspected two packages that are in fact genuine. Nothing changed in the repository for another seven and a half days, by this page's count.</p>
+      <p class="step-desc">On March 4 at 07:19 UTC the infected researcher from step 02 opened a new issue that named the fake host. The original line was restored at 13:28 UTC the same day, about six hours later. On March 6 the main branch was reset to its state before the attack.</p>
+      <p class="step-desc">Top.gg posted a statement on its Discord server, and a user copied it into the issue on March 25. It says the problem was resolved within 24 hours of Top.gg being made aware, and that the overall scope is believed to be minimal. It lists three changes: two-factor authentication for all contributors, a separate reviewer before the main branch, and a new GitHub organization for community projects. The SDK now lives there.</p>
+      <p class="step-desc">The name servers of the two fake domains were removed on March 18 and April 4, 2024, by PyPI's account. A user had already complained by March 7 that the first was down. On January 1, 2027 neither name was registered, by this page's check, so either could be registered again. Keep both on your block list.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🧪 The Install Command Top.gg Warned About Failed for at Least One User</h3>
+      <p class="step-desc">This is our reading of the public files, and no source we found says it. <strong>It is not a reason to rule yourself out.</strong> Top.gg said that developers who installed the SDK directly from git were potentially affected. On February 24 one user reported that an install from git had stopped with an error. The repository's <code>setup.py</code> explains that error. It copied every line of <code>requirements.txt</code> into the package's own list of dependencies, and a bare web address is not valid there. We repeated the error with a harmless package under three versions of setuptools: 58.0.4 from 2021, 69.2.0 from March 2024 and 84.0.0 from 2026. We did not install the SDK itself, and we cannot say that every install from git failed.</p>
+      <p class="step-desc">Another route did not have that problem. pip accepts web addresses in a requirements file, so <code>pip install -r requirements.txt</code> in a cloned copy would have sent pip to the fake host for colorama. What that host served on a given day has not been published.</p>
+      <p class="step-desc">If you installed or cloned the SDK from git between 01:58 UTC on February 20 and 13:28 UTC on March 4, 2024, treat that computer as at risk, even if you remember an error. Look for the commit in step 04 in your copy, as Top.gg advised. Not finding it does not clear the computer, because the main branch was reset on March 6 and a later copy will not have it. Then follow the advice on info stealers above.</p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://checkmarx.com/blog/over-170k-users-affected-by-attack-using-fake-python-infrastructure/" target="_blank" rel="noopener">Checkmarx: Over 170K Users Affected by Attack Using Fake Python Infrastructure (March 25, 2024)</a>
+        <a class="src-link" href="https://blog.pypi.org/posts/2024-04-10-domain-abuse/" target="_blank" rel="noopener">PyPI: Malware Distribution and Domain Abuse (April 10, 2024)</a>
+        <a class="src-link" href="https://github.com/top-gg-community/python-sdk/issues/76" target="_blank" rel="noopener">Top.gg Python SDK: issue 76, opened March 4, 2024, with a user's copy of Top.gg's statement and the account holder's reply</a>
+        <a class="src-link" href="https://github.com/top-gg-community/python-sdk/issues/75" target="_blank" rel="noopener">Top.gg Python SDK: issue 75, with the failed install (February 24, 2024) and the first public warning (February 26)</a>
+        <a class="src-link" href="https://github.com/top-gg-community/python-sdk/commit/ecb87731286d72c8b8172db9671f74bd42c6c534" target="_blank" rel="noopener">Top.gg Python SDK: the commit that added the fake link (February 20, 2024; shows the fake address, do not install from this version)</a>
+        <a class="src-link" href="https://github.com/top-gg-community/python-sdk/activity" target="_blank" rel="noopener">Top.gg Python SDK: GitHub's record of pushes to the repository</a>
+        <a class="src-link" href="https://github.com/top-gg-community/python-sdk/commit/5b58d4805557dc439576b56b475abb160f4b24be" target="_blank" rel="noopener">Top.gg Python SDK: the clean-up commit that restored the original line (March 4, 2024)</a>
+        <a class="src-link" href="https://github.com/top-gg-community/python-sdk/blob/5b58d4805557dc439576b56b475abb160f4b24be/setup.py" target="_blank" rel="noopener">Top.gg Python SDK: setup.py after the clean-up, which reads requirements.txt the same way it did during the attack</a>
+        <a class="src-link" href="https://pypi.org/pypi/topggpy/json" target="_blank" rel="noopener">PyPI: release files and upload times of topggpy, the SDK's published package</a>
+        <a class="src-link" href="https://www.techtarget.com/cybersecurity/news/366575534/Topgg-supply-chain-attack-highlights-subtle-risks" target="_blank" rel="noopener">Press: TechTarget: Top.gg supply chain attack highlights subtle risks, with statements from GitHub and a Checkmarx author (March 26, 2024)</a>
+        <a class="src-link" href="https://www.csoonline.com/article/2075172/software-supply-chain-attack-impacts-repo-of-large-discord-bot-community.html" target="_blank" rel="noopener">Press: CSO: Software supply chain attack impacts repo of large Discord bot community (March 27, 2024)</a>
+        <a class="src-link" href="https://thehackernews.com/2024/03/hackers-hijack-github-accounts-in.html" target="_blank" rel="noopener">Press: The Hacker News: Hackers Hijack GitHub Accounts in Supply Chain Attack Affecting Top-gg and Others (March 25, 2024)</a>
+        <a class="src-link" href="https://www.theregister.com/2024/03/25/python_package_malware/" target="_blank" rel="noopener">Press: The Register: report on the poisoned Python package (March 25, 2024)</a>
+        <a class="src-link" href="https://www.securityweek.com/top-python-developers-hacked-in-sophisticated-supply-chain-attack/" target="_blank" rel="noopener">Press: SecurityWeek: Top Python Developers Hacked in Sophisticated Supply Chain Attack (March 25, 2024)</a>
+        <a class="src-link" href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches" target="_blank" rel="noopener">GitHub Docs: About protected branches (read January 2027)</a>
+        <a class="src-link" href="https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification" target="_blank" rel="noopener">GitHub Docs: About commit signature verification (read January 2027)</a>
+        <a class="src-link" href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/viewing-and-managing-your-sessions" target="_blank" rel="noopener">GitHub Docs: Viewing and managing your sessions (read January 2027)</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/security/zero-trust/security-operations-playbook-token-theft" target="_blank" rel="noopener">Microsoft: Token theft playbook (read January 2027)</a>
+        <a class="src-link" href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/preventing-unauthorized-access" target="_blank" rel="noopener">GitHub: Preventing unauthorized access (current page, read January 1, 2027)</a>
+        <a class="src-link" href="https://github.blog/changelog/2021-09-13-a-simpler-api-for-authoring-commits/" target="_blank" rel="noopener">GitHub: A simpler API for authoring commits (September 13, 2021)</a>
+        <a class="src-link" href="https://pip.pypa.io/en/stable/topics/secure-installs/" target="_blank" rel="noopener">pip documentation: Secure installs, on hash checking (read January 2027)</a>
+        <a class="src-link" href="https://pip.pypa.io/en/stable/reference/requirements-file-format/" target="_blank" rel="noopener">pip documentation: Requirements File Format (read January 2027)</a>
+        <a class="src-link" href="https://packaging.python.org/en/latest/specifications/dependency-specifiers/" target="_blank" rel="noopener">Python Packaging User Guide: Dependency specifiers (read January 2027)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1583/001/" target="_blank" rel="noopener">MITRE T1583.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1608/001/" target="_blank" rel="noopener">MITRE T1608.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1036/005/" target="_blank" rel="noopener">MITRE T1036.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1204/005/" target="_blank" rel="noopener">MITRE T1204.005</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/001/" target="_blank" rel="noopener">MITRE T1195.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1036/" target="_blank" rel="noopener">MITRE T1036</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1059/006/" target="_blank" rel="noopener">MITRE T1059.006</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1027/" target="_blank" rel="noopener">MITRE T1027</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1140/" target="_blank" rel="noopener">MITRE T1140</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1547/001/" target="_blank" rel="noopener">MITRE T1547.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1555/003/" target="_blank" rel="noopener">MITRE T1555.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1539/" target="_blank" rel="noopener">MITRE T1539</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1041/" target="_blank" rel="noopener">MITRE T1041</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../software-supply-chain.html">Software supply chain</a>
+    <a class="src-link" href="../ci-cd.html">CI/CD security</a>
+    <a class="src-link" href="../iam.html">IAM, MFA &amp; cloud identity</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="change-healthcare-alphv.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="xz-utils-backdoor.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
