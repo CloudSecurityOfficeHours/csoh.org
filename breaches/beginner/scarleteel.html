@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The SCARLETEEL cloud attack explained for beginners: a flawed service led to stolen server keys, copied code and files read from storage. Diagrams, no jargon.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="SCARLETEEL, beginner, explained, Sysdig, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, Kubernetes, IMDSv1, EC2 instance metadata, node IAM role, Lambda environment variables, Lambda code theft, Terraform state, terraform.tfstate, S3, CloudTrail StopLogging, XMRig, cryptojacking, least privilege">
+    <title>SCARLETEEL 2023 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/scarleteel.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/scarleteel.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/scarleteel.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="SCARLETEEL 2023 Breach Explained for Beginners">
+    <meta property="og:description" content="The SCARLETEEL cloud attack explained for beginners: a flawed service led to stolen server keys, copied code and files read from storage. Diagrams, no jargon.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="SCARLETEEL 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="Kubernetes">
+    <meta property="article:tag" content="IMDSv1">
+    <meta property="article:tag" content="IAM role">
+    <meta property="article:tag" content="AWS Lambda">
+    <meta property="article:tag" content="Amazon S3">
+    <meta property="article:tag" content="Terraform state">
+    <meta property="article:tag" content="CloudTrail">
+    <meta property="article:tag" content="cryptojacking">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/scarleteel.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/scarleteel.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="SCARLETEEL 2023 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The SCARLETEEL cloud attack explained for beginners: a flawed service led to stolen server keys, copied code and files read from storage. Diagrams, no jargon.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/scarleteel.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "SCARLETEEL 2023: Flawed Online Service → Server's Keys Taken → Code Copied, Files Read → Second Account Stays Shut",
+      "description": "The SCARLETEEL cloud attack explained for beginners: a flawed service led to stolen server keys, copied code and files read from storage. Diagrams, no jargon.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2027-01-01",
+      "dateModified": "2027-01-01",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/scarleteel.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/scarleteel.html",
+      "about": {
+        "@type": "Event",
+        "name": "SCARLETEEL intrusion into a Sysdig customer's AWS account, reported February 28, 2023",
+        "description": "In a report of February 28, 2023, Sysdig described an intruder who exploited an exposed service in a customer's self-managed Kubernetes cluster on AWS, took the node's role credentials from the instance metadata service, downloaded proprietary Lambda code, found IAM user keys in Lambda settings and read more than 1 TB from S3. A stolen user then stopped some CloudTrail logging. An access key from a Terraform state file was then tried against a second AWS account, where every call but one was refused. The customer, the exploited service and the dates of the intrusion have not been published, and nobody has been publicly identified as the attacker."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "SCARLETEEL 2023",
+          "item": "https://csoh.org/breaches/scarleteel.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/scarleteel.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../whats-new.html">What's New</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../scarleteel.html">SCARLETEEL 2023</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>SCARLETEEL 2023: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="scarleteel-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported February 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS / Kubernetes</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="scarleteel.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../scarleteel.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">SCARLETEEL: Flawed Online Service → Server's Keys Taken → Code Copied, Files Read → Second Account Stays Shut</h2>
+    <p class="inc-summary">In February 2023 the security company Sysdig described a break-in at one of its customers and named it SCARLETEEL. Sysdig's report is the only first-hand account, and it does not name the customer. By that account, the attacker got in through a flawed online service and took the keys of the server underneath it. They copied program code, read more than 1 terabyte (TB) of files, which is about a thousand gigabytes, and stopped some of the audit log, the account's own record of events. The last move failed: a key to a second account was refused almost everything it asked for. Nobody has said in public when the break-in happened or what raised the first alarm, so nobody outside can say how long it went unnoticed.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>More than 1 TB</strong> of files read, Sysdig says. Nobody has published how much was copied out</div>
+      <div class="inc-stat"><strong>2 AWS accounts</strong> reached with stolen keys. In the second, every request but one was refused</div>
+      <div class="inc-stat"><strong>Some of the audit log</strong> stopped. Which parts, and for how long, is not public</div>
+      <div class="inc-stat"><strong>Who did it:</strong> not known. SCARLETEEL is Sysdig's name for the attack, not for a person or a group</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took eight. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Seven ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🌐</span>Cloud account</p>
+        <p class="primer-def">Amazon Web Services (AWS) is a cloud provider: it rents out computers and storage over the internet. A customer's rented space is called an account, and one organization can have several. Two accounts of the same organization appear in this story.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-cloud-provider">cloud provider</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📦</span>Container</p>
+        <p class="primer-def">A way to pack one program together with everything it needs to run. Containers run side by side on a server, which is a computer that does work for others. The attack began in one container, and the server underneath it was rented from AWS.</p>
+        <p class="primer-aka">AWS calls its rented servers <a class="glossary-link" href="../../glossary.html#term-ec2">EC2</a>. Glossary: <a class="glossary-link" href="../../glossary.html#term-container">container</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪪</span>Role and keys</p>
+        <p class="primer-def">A role is an identity in the cloud account, with a list of things it is allowed to do and no password. A server takes on a role for a limited time, and AWS hands it secret keys that expire. Until then, anyone holding those keys can do what the role allows. Here they were the first keys stolen.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-iam-role">IAM role</a>, <a class="glossary-link" href="../../glossary.html#term-credentials">credentials</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔑</span>User and access key</p>
+        <p class="primer-def">A cloud account also has users: named identities, each with its own permissions. A program can act as a user by showing an access key, a secret code that works until someone switches it off. This attacker found several access keys left where they could be read.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-aws-access-key">AWS access key</a>, <a class="glossary-link" href="../../glossary.html#term-iam">IAM</a> (the part of an account that manages users and roles)</p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☎️</span>Metadata service</p>
+        <p class="primer-def">An information desk built into every AWS server. Only software on the server can ask it questions, such as "what are my keys right now?" The older version answers any plain request. The newer version makes the asker fetch a short-lived token, a kind of ticket, and send it back with the question. Its answer can also be limited to one network step, so that it stops at the server and does not reach a container running on it.</p>
+        <p class="primer-aka">Short name: <a class="glossary-link" href="../../glossary.html#term-imds">IMDS</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🪣</span>Bucket</p>
+        <p class="primer-def">A named container for files in cloud storage. It has nothing to do with the containers that run programs. The victim kept many kinds of files in its buckets, and some keys too.</p>
+        <p class="primer-aka">AWS's storage service is <a class="glossary-link" href="../../glossary.html#term-s3">S3</a>. Glossary: <a class="glossary-link" href="../../glossary.html#term-bucket">bucket</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📹</span>Audit log</p>
+        <p class="primer-def">The account's own record of who asked for what, and when. Investigators read it after a break-in to work out what happened. In this story the attacker stopped part of it.</p>
+        <p class="primer-aka">The AWS one is called <a class="glossary-link" href="../../glossary.html#term-cloudtrail">CloudTrail</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They count moves on the map, not the steps below, and each line under the map names its steps. Everything inside the dashed box belongs to the victim, and the attacker starts outside it. Arrows 2 and 3 are a question and its answer. The others show what the attacker reached, not which computer they were using. The yellow boxes gave up keys, and the blue one gave up files and keys.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the SCARLETEEL attack</title>
+        <desc id="pl-map-desc">An attacker on the internet gets into a container. Code in the container asks the metadata service for the server's keys and gets them. The attacker then copies the code of small programs, reads files in buckets and stops part of the audit log. Last, the attacker tries a key found in a bucket on a second account, which refuses almost every request.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">What the victim owns</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">not identified</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Container</text>
+        <text class="pl-t pl-t--soft" x="312" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">runs an open service</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="206" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Metadata service</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">gives out server's keys</text>
+
+        <rect class="pl-n pl-n--key" x="222" y="338" width="130" height="68" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Program code</text>
+        <text class="pl-t pl-t--soft" x="287" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">keys in settings</text>
+
+        <rect class="pl-n pl-n--data" x="400" y="338" width="130" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Buckets</text>
+        <text class="pl-t pl-t--soft" x="465" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">over 1 TB read</text>
+
+        <rect class="pl-n" x="222" y="470" width="130" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Audit log</text>
+        <text class="pl-t pl-t--soft" x="287" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">partly stopped</text>
+
+        <rect class="pl-n" x="400" y="470" width="130" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">2nd account</text>
+        <text class="pl-t pl-t--soft" x="465" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">nearly all refused</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 106 L227 106" marker-end="url(#pl-ah)"/>
+          <path d="M290 138 L290 201" marker-end="url(#pl-ah)"/>
+          <path d="M334 206 L334 143" marker-end="url(#pl-ah)"/>
+          <path d="M100 138 L100 372 L217 372" marker-end="url(#pl-ah)"/>
+          <path d="M132 138 L132 304 L465 304 L465 333" marker-end="url(#pl-ah)"/>
+          <path d="M36 138 L36 504 L217 504" marker-end="url(#pl-ah)"/>
+          <path d="M68 138 L68 438 L465 438 L465 465" stroke-dasharray="6 5" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="188" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="188" y="110.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="290" cy="166" r="11" fill="#dc2626"/><text class="pl-badge-n" x="290" y="170.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="334" cy="178" r="11" fill="#dc2626"/><text class="pl-badge-n" x="334" y="182.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="150" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="150" y="376.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="312" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="308.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="130" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="130" y="508.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="312" cy="438" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="442.5" fill="#fff">7</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker uses a flaw in an online service to run code inside its container (Steps 1 and 2).</li>
+          <li>That code asks the metadata service for the server's keys (Step 3).</li>
+          <li>The metadata service hands them over. With them the attacker cannot create new users, but can read almost everything in the account (Steps 3 to 5).</li>
+          <li>With the server's keys, the attacker copies the code of small programs the victim runs, and finds users' access keys in their settings (Step 5).</li>
+          <li>The attacker lists the buckets and reads more than 1 TB of files, Sysdig says. Which stolen keys did the reading is not public (Step 6).</li>
+          <li>With a user's access key stolen along the way, the attacker stops some of the audit log (Step 7).</li>
+          <li>With a key found in a bucket, the attacker tries the victim's second account. The line is dashed because every request is refused but one, which only says whose key it is (Step 8).</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ Step 1: Getting Into the Container</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used a flaw in an online service to run commands inside its container</div>
+        </div>
+        <p class="step-desc">One of the victim's services was open to the internet and ran in a container on AWS. The attacker used a flaw in it to run commands inside that container. Sysdig's report does not say which service it was, what the flaw was or when this happened. It does not name the customer either.</p>
+        <p class="step-desc">The day after the report came out, Sysdig's director of threat research told a news site, The Stack, a little more. The container had been built from a template with a flaw that was already known. A mistake had also been made when it was set up, and no check had stopped it. The interview does not say what the mistake was.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Think of the AWS account as an office building. One floor, the server, has a public counter, the container. The lock on the counter's side door has a fault that people already know about, and nothing stopped the counter from opening with it. A stranger steps through to the staff side.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A container with a known flaw was put online, and nothing was in place to refuse it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. Nobody has identified this one.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-kubernetes">Kubernetes</a>:</dt> <dd>software that runs many containers across a group of servers. The victim ran its own copy of it on AWS.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-image">Image</a>:</dt> <dd>the template a container is started from. A flaw in the image is in every container made from it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-initial-access">Initial access</a>:</dt> <dd>the step where an attacker first gets into someone else's system.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Initial Access</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 Exploit Public-Facing Application</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⛏️ Step 2: A Miner and a Search</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">One script started making digital money while another hunted for keys</div>
+        </div>
+        <p class="step-desc">The attacker ran two scripts at the same time. A script is a small program that runs a list of commands. One of them started XMRig, a program that earns a digital currency called Monero by keeping a computer busy with calculations. The other searched the container for keys, and the rest of this story grows from it.</p>
+        <p class="step-desc">Sysdig gives two possible reasons for the money-making script and does not choose between them. Making money may have been the plan at first, dropped once the attacker saw what the account held. Or it may have been there to draw attention away from the theft.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Behind the counter, the stranger plugs in a machine that earns them money on the building's electricity. At the same time they go through the drawers looking for passes. Anyone who notices the machine may not think to check the drawers.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Once attackers can run code in a container, they can use its computing power and look for anything else it can reach.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cryptojacking">Cryptojacking</a>:</dt> <dd>using someone else's computers to earn digital currency. The owner pays for the power and the machines.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Execution</strong>. <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1059/004/" target="_blank" rel="noopener">T1059.004 Command and Scripting Interpreter: Unix Shell</a> <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 Resource Hijacking: Compute Hijacking</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 Step 3: Taking the Server's Keys</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The script asked for the keys of the server underneath, and got them</div>
+        </div>
+        <p class="step-desc">The script that was hunting for keys asked the metadata service what keys the server had. The older version of the service was still accepted, so no token was needed. It handed over working keys for the server's role. Nothing was broken to do this, and code in one container could now act as the whole server.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The same question, asked twice</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">What the service is for</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">The server's own software</li>
+                <li class="trick-msg">"What are my keys right now?"</li>
+                <li class="trick-node trick-node--key">Metadata service</li>
+                <li class="trick-msg">needs no token, and answers</li>
+                <li class="trick-node">The server has its keys</li>
+                <li class="trick-end">The server does its job.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">What happened here</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node trick-node--bad">Attacker's script, in a container</li>
+                <li class="trick-msg">"What are my keys right now?"</li>
+                <li class="trick-node trick-node--key">Metadata service</li>
+                <li class="trick-msg">needs no token, and answers</li>
+                <li class="trick-node trick-node--bad">The attacker has the server's keys</li>
+                <li class="trick-end">The attacker can act as the server.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Each floor of the building has a desk, the metadata service, that gives out the floor's own pass. It was put there for staff, and it gives the pass to anyone on the floor who asks. The stranger is standing on the floor, so the desk hands it over.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The older version of the metadata service answers any plain request, and no rule kept containers from reaching it.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the step of an attack where passwords or keys are stolen.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/005/" target="_blank" rel="noopener">T1552.005 Unsecured Credentials: Cloud Instance Metadata API</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🚪 Step 4: Trying to Stay</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker tried to create new users, and AWS refused every time</div>
+        </div>
+        <p class="step-desc">With the server's keys, the attacker tried to create a new user and a new group of users, and to give a group more permissions. They also tried to add new access keys to users who already existed. AWS refused every attempt that the report describes.</p>
+        <p class="step-desc">The report's closing summary says something different: that the attacker did gain a way to stay, using keys found later in the attack. It gives no example. So nobody outside can say whether the attacker really managed it.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The stranger takes the floor's pass to the badge office and asks for a new badge in a new name. The clerk checks what the pass allows and says no, every time. The same pass still gets them a list of the building's file rooms.</p>
+        <p class="plain-why"><span class="plain-label">Why it failed</span>The server's role had no permission to change users or their rights. It could look at almost everything, and here it could change nothing.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-persistence">Persistence</a>:</dt> <dd>setting things up so an attacker can come back, even after the first way in is closed.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-backdoor">Backdoor</a>:</dt> <dd>a hidden way in that the attacker leaves behind. A secret new user would have been one.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Persistence</strong>. <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1136/003/" target="_blank" rel="noopener">T1136.003 Create Account: Cloud Account</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/" target="_blank" rel="noopener">T1098 Account Manipulation</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Step 5: Copying Code, Finding Keys</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker downloaded private code and found other users' keys in its settings</div>
+        </div>
+        <p class="step-desc">The server's role was meant to read one bucket. Its permissions let it read almost everything in the account. So the attacker could list the victim's Lambda functions, which are small programs, and download their code. One held the victim's private software, along with the secrets that software needs to run. Sysdig says there was evidence that the attacker went on to run that software.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">The server's role: what it was meant to do, and what it could do</p>
+          <div class="perm">
+            <div class="perm-col perm-col--need">
+              <p class="perm-title">What the role was meant to do</p>
+              <ul class="perm-list" role="list">
+                <li>Read one bucket</li>
+              </ul>
+            </div>
+            <div class="perm-col perm-col--had">
+              <p class="perm-title">What it could also do</p>
+              <ul class="perm-list" role="list">
+                <li>List every bucket in the account</li>
+                <li>Copy the code of the Lambda functions</li>
+                <li>Read the settings of those functions, access keys included</li>
+              </ul>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">The attacker also read the settings of these functions and found access keys that belong to users of the account. AWS scrambles the settings where it stores them, and shows them in readable form to anyone allowed to see them. The attacker then searched the account again with what they had found.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The floor's pass was meant to open one room, and it opens almost every room in the building. In one of them the stranger copies the instruction sheets for routine jobs. Pinned beside some of the sheets are keys that belong to members of staff.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The role could read far more than its job needed, and keys had been left in settings that it could read.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lambda">Lambda function</a>:</dt> <dd>a small program that AWS runs when it is needed, with no server for the customer to look after. This account used them mainly for its own upkeep.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-environment-variable">Environment variable</a>:</dt> <dd>a named setting handed to a program when it runs. The keys were stored in these.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each person, server or program only the permissions its job needs. This role broke that rule.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">T1526 Cloud Service Discovery</a> <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">T1552 Unsecured Credentials</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 Step 6: Reading the Files</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker read more than 1 TB of files, by Sysdig's account</div>
+        </div>
+        <p class="step-desc">The attacker listed the buckets and went through them for anything sensitive. Sysdig says more than 1 TB was read: customer scripts, troubleshooting tools and log files, the running notes that programs keep of what they do. It says keys for other users were sitting in the buckets too, as readable text.</p>
+        <p class="step-desc">That number needs care. AWS does not record each file that is read unless the customer turns that record on, and here nobody had. So nobody can say which files were opened, and Sysdig does not explain how it got the number. It is best taken as the amount read. Nobody has published how much of it was copied out of AWS, or which stolen keys did the reading.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The stranger goes through the file rooms and reads a great many papers. The cameras show someone asking for the list of rooms. The rooms have no sign-out sheet, so there is no record of which folders were opened or whether any left the building.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The attacker held keys that were allowed to list the buckets and read what was in them. No record of file reads was being kept.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls. Reading a file and carrying it out are different things, and here only the reading has a number.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Collection</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 Cloud Infrastructure Discovery</a> <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1530/" target="_blank" rel="noopener">T1530 Data from Cloud Storage</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🙈 Step 7: Stopping the Record</div>
+    <div class="kc-step step-r">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used a stolen user to stop some of the audit log</div>
+        </div>
+        <p class="step-desc">One of the users whose keys had been stolen had extra permissions, and they included stopping the audit log. Accounts differ on how much was stopped: Sysdig's overview says the log was disabled, its detailed section says some of it was, and a news site, BleepingComputer, called it an attempt. Sysdig's picture of the log fits "some". It shows four requests to stop parts of it, and none was refused.</p>
+        <p class="step-desc">Sysdig says this kept it from recovering further evidence. So the record of the first account is incomplete from here on, and the attacker may have done things that nobody can describe. Sysdig does not say which parts stopped, for how long, or which user was used.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>One of the stolen staff keys opens the camera room. The stranger switches some of the cameras off. Whatever happened in front of those cameras afterwards was not filmed.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>One of the stolen users had extra permissions, and the power to stop the log was among them.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dfir">Digital forensics</a>:</dt> <dd>working out what happened after a break-in from the records left behind. When the records stop, so do many of the answers.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Defense Impairment</strong>. <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1685/002/" target="_blank" rel="noopener">T1685.002 Disable or Modify Tools: Disable or Modify Cloud Log</a> <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🧱 Step 8: The Second Account Stays Shut</div>
+    <div class="kc-step step-g">
+      <div class="step-num">08</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A key for a second AWS account was refused almost everything it asked for</div>
+        </div>
+        <p class="step-desc">Terraform is a tool that builds cloud systems from written instructions. It keeps a state file, a record of what it has built, and that record can include keys. One state file sat in a bucket with a user's access key inside it. The user belonged to a second AWS account of the same organization. That account's audit log shows the attacker using the key, though nobody has said how they found it.</p>
+        <p class="step-desc">There the attacker tried to list the users and to give one of them more rights. AWS refused every request except one. That one only tells a caller which user they are, and AWS allows it for everyone.</p>
+        <p class="step-desc">Afterwards, Sysdig says, the customer removed the stolen access keys, fixed the flawed programs and cut back permissions. Nobody has explained what raised the first alarm.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>In a file room the stranger finds the builders' notebook, the state file, with a key to a second building tucked inside. The key is real, and the front desk there will say whose it is. It opens none of the doors the stranger tries, because its owner's job never called for them.</p>
+        <p class="plain-why"><span class="plain-label">Why it failed</span>The user behind the key could do only what its job needed. The key had leaked as badly as the others, and it opened almost nothing.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-terraform">Terraform</a>:</dt> <dd>a tool that builds and changes cloud systems from files of instructions. Its state file needs guarding as carefully as a key.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-lateral-movement">Lateral movement</a>:</dt> <dd>using what was stolen in one place to get into another. Here it was tried against a second account.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-blast-radius">Blast radius</a>:</dt> <dd>how much damage one stolen key can do. For this key it was close to nothing.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Lateral Movement</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a> <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 Valid Accounts: Cloud Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Keep containers away from the server's keys.</strong> Accept only the newer version of the metadata service, so that a plain request gets no answer. Limit its answer to one network step, so that it stops at the server and does not reach a container. Then give each program a role of its own, so it never needs the server's.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 6</span><strong>Treat permission to read as permission to take secrets.</strong> A role that can read every program and every bucket can read every key left in them. Name the exact buckets and functions a role may read, and a stolen key opens only those.</div>
+        <div class="def-item"><span class="def-step">Steps 5 and 8</span><strong>Keep keys out of settings and state files.</strong> Store them in a <a class="glossary-link" href="../../glossary.html#term-secrets-manager">secrets manager</a>, a locked store that a program asks when it runs. Better still, let the program use its role and have no stored key at all. Newer versions of Terraform can keep some secrets out of the state file. Limit who can read that file either way.</div>
+        <div class="def-item"><span class="def-step">Step 6</span><strong>Turn on the record of file reads for the buckets that matter.</strong> AWS leaves it off by default, and it costs extra. With it on, investigators can say which files were opened. Start with buckets that hold keys, logs, backups and customer data.</div>
+        <div class="def-item"><span class="def-step">Step 7</span><strong>Keep the audit log where the account cannot switch it off.</strong> Send it to a separate account that people in this one cannot change. Let as few users as possible stop a log, and have a person look at every alert that says one has stopped.</div>
+        <div class="def-item"><span class="def-step">Steps 3, 5 and 8</span><strong>Switch off every kind of stolen key.</strong> Access keys have to be switched off one by one, including those found in settings and state files. That does nothing to keys taken from a server, which keep working until they expire. To stop those sooner, cancel the role's sessions, the spells of access that AWS has already handed out. Close the way in first, or the attacker will collect a fresh set.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same eight steps with the details this page leaves out: the requests the attacker made and which ones AWS refused, a clue that keys from at least two servers were used, what was said about who might be behind it, the alerts that would show each step, a separate box on a second case Sysdig reported in July 2023, and its own technical slide deck.</p>
+      <p><a href="../scarleteel.html">Read the technical kill chain for SCARLETEEL 2023</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://sysdig.com/blog/cloud-breach-terraform-data-theft/" target="_blank" rel="noopener">Sysdig: SCARLETEEL: Operation leveraging Terraform, Kubernetes, and AWS for data theft (February 28, 2023)</a>
+        <a class="src-link" href="https://web.archive.org/web/20230301134006/https://sysdig.com/blog/cloud-breach-terraform-data-theft/" target="_blank" rel="noopener">Sysdig: the same report as archived on March 1, 2023, with its command examples</a>
+        <a class="src-link" href="https://sysdig.com/blog/scarleteel-2-0/" target="_blank" rel="noopener">Sysdig: SCARLETEEL 2.0: Fargate, Kubernetes, and Crypto (July 11, 2023)</a>
+        <a class="src-link" href="https://www.thestack.technology/compromised-kubernetes-container-to-hit-aws-account-sysdig-iam-keys-terraform/" target="_blank" rel="noopener">The Stack: Novel cloud attack pivoted from K8s to Lambda, pulled IAM keys from Terraform, with an interview with Sysdig (March 1, 2023)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/scarleteel-hackers-use-advanced-cloud-skills-to-steal-source-code-data/" target="_blank" rel="noopener">BleepingComputer: SCARLETEEL hackers use advanced cloud skills to steal source code, data (February 28, 2023)</a>
+        <a class="src-link" href="https://thehackernews.com/2023/03/cryptojacking-group-teamtnt-suspected.html" target="_blank" rel="noopener">The Hacker News: Cryptojacking Group TeamTNT Suspected of Using Decoy Miner to Conceal Data Exfiltration, with Sysdig's reply (March 16, 2023)</a>
+        <a class="src-link" href="https://www.darkreading.com/vulnerabilities-threats/scarleteel-hackers-worm-into-aws-cloud" target="_blank" rel="noopener">Dark Reading: 'ScarletEel' Hackers Worm Into AWS Cloud, with an interview with Sysdig (July 2023)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management.html" target="_blank" rel="noopener">AWS: EKS best practices, identity and access management</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html" target="_blank" rel="noopener">AWS: GetCallerIdentity</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html" target="_blank" rel="noopener">AWS: Working with Lambda environment variables</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/best-practices-security.html" target="_blank" rel="noopener">AWS: Security best practices in CloudTrail</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html" target="_blank" rel="noopener">AWS: Creating a trail for an organization</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html" target="_blank" rel="noopener">AWS: Logging data events</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html" target="_blank" rel="noopener">AWS: GuardDuty IAM finding types</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html" target="_blank" rel="noopener">AWS: Revoke IAM role temporary security credentials</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html" target="_blank" rel="noopener">AWS: Update access keys</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html" target="_blank" rel="noopener">AWS: IAM identifiers, on case in user names</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html" target="_blank" rel="noopener">AWS: Using server-side encryption with AWS KMS keys in S3</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html" target="_blank" rel="noopener">AWS: IAM roles for service accounts (current)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars-encryption.html" target="_blank" rel="noopener">AWS: Securing Lambda environment variables (current)</a>
+        <a class="src-link" href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data" target="_blank" rel="noopener">HashiCorp: Manage sensitive data in your configuration</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../scarleteel.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+        <li><a href="../../accessibility.html">Accessibility</a></li>
+        <li><a href="../../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
