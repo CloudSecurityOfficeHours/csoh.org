@@ -206,4 +206,4 @@ The page that presents the feeds to visitors is [rss.html](https://csoh.org/rss.
 
 ## About Cloud Security Office Hours
 
-[Cloud Security Office Hours](https://csoh.org) is a free community of cloud security professionals. We meet weekly on Zoom and maintain a collection of <!--count:resources_floor-->920+<!--/count--> curated resources, a news page and the links members share in sessions. Join us at [csoh.org](https://csoh.org).
+[Cloud Security Office Hours](https://csoh.org) is a free community of cloud security professionals. We meet weekly on Zoom and maintain a collection of <!--count:resources_floor-->930+<!--/count--> curated resources, a news page and the links members share in sessions. Join us at [csoh.org](https://csoh.org).

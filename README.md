@@ -240,7 +240,7 @@ Cross-cutting entry points that sit outside the topic menus (everything else liv
 
 | Resource | What it is |
 |---|---|
-| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->920+<!--/count--> tools, labs, CTFs, certifications (its own nav menu, refreshed weekly by `update-resources.yml`) |
+| 🛡️ [Resources Directory](https://csoh.org/resources.html) | <!--count:resources_floor-->930+<!--/count--> tools, labs, CTFs, certifications (its own nav menu, refreshed weekly by `update-resources.yml`) |
 | 🚩 [Cloud CTFs](https://csoh.org/ctfs.html) | Hands-on cloud CTF challenges across AWS, Azure, GCP, Kubernetes, and AI security |
 | ➕ [Add a Resource](https://csoh.org/contribute-resources.html) | Step-by-step guide to adding a resource card, with no coding needed |
 | 🔍 [Site-wide Search](https://csoh.org/search.html) | MiniSearch full-text index across every page, with section-anchor results and synonym expansion |
@@ -452,7 +452,7 @@ The site's own security model as a worked example: the strict CSP and the rest o
 ### 📚 Resources ([`resources.html`](https://csoh.org/resources.html))
 `resources.html` is a hub: a search box that covers every category, and one card per category. The resource cards themselves live on one page per category: [`resources-ctf-challenges.html`](https://csoh.org/resources-ctf-challenges.html), [`resources-labs-training.html`](https://csoh.org/resources-labs-training.html), [`resources-security-tools.html`](https://csoh.org/resources-security-tools.html), [`resources-certifications.html`](https://csoh.org/resources-certifications.html), [`resources-ai-security.html`](https://csoh.org/resources-ai-security.html), [`resources-job-search.html`](https://csoh.org/resources-job-search.html), [`resources-newsletters.html`](https://csoh.org/resources-newsletters.html) and [`resources-github-projects.html`](https://csoh.org/resources-github-projects.html). A new card goes on its category page, never on the hub.
 
-Comprehensive catalog of **<!--count:resources_floor-->920+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
+Comprehensive catalog of **<!--count:resources_floor-->930+<!--/count--> cloud security resources** organized by <!--count:resource_categories-->8<!--/count--> categories:
 
 #### 🎯 CTF Challenges & Vulnerable Environments (<!--count:cat_ctf_floor-->100+<!--/count--> entries)
 - **CloudGoat**: Open-source, AWS vulnerable environments by Rhino Security Labs
@@ -488,7 +488,7 @@ Comprehensive catalog of **<!--count:resources_floor-->920+<!--/count--> cloud s
 - **General Security**: CISSP, CEH, Security+
 - **Bootcamps & Prep Courses**: Pwned Labs Professional Bootcamps
 
-#### 🤖 AI Security & LLM Protection (<!--count:cat_ai_floor-->150+<!--/count--> entries)
+#### 🤖 AI Security & LLM Protection (<!--count:cat_ai_floor-->160+<!--/count--> entries)
 - **AI Security Tools**: NVIDIA Garak, LLM Guard, NeMo Guardrails, Microsoft PyRIT, Promptfoo
 - **AI Security Challenges**: Lakera Gandalf, HackAPrompt, PortSwigger Web LLM Attacks
 - **AI Security Research**: Papers, whitepapers, research resources
