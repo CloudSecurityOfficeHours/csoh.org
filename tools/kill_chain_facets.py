@@ -159,7 +159,7 @@ CHAINS: dict[str, Chain] = {
     "bybit-safe-wallet": Chain(("aws", "web"), "north-korea", "TraderTraitor", "per the FBI; Mandiant tracks it as UNC4899"),
     "codefinger-s3": Chain(("aws",), "crime", "Codefinger"),
     "cyberhaven-chrome-extension": Chain(("packages", "saas"), "none"),
-    "beyondtrust-us-treasury": Chain(("aws", "saas"), "china", "A China state-sponsored actor", "per the US Treasury, whose letter names no group; Bloomberg and the Justice Department use the name Silk Typhoon"),
+    "beyondtrust-us-treasury": Chain(("aws", "saas"), "china", "A China state-sponsored actor", "per the US Treasury, whose letter names no group; Bloomberg reported that it was the group known as Silk Typhoon"),
     "ultralytics-cache-poisoning": Chain(("cicd", "packages"), "none"),
     "env-file-extortion-aws": Chain(("aws",), "none"),
     "polyfill-io": Chain(("web",), "people", "Funnull", "the company that bought the domain; sanctioned by OFAC in May 2025"),

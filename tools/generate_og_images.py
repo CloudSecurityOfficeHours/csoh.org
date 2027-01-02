@@ -1007,7 +1007,7 @@ PAGES = [
      "Breach Kill Chain"),
     ("breaches/beyondtrust-us-treasury.html",
      "BeyondTrust / US Treasury 2024 Kill Chain",
-     "One stolen API key worked in a second AWS account and led through a remote support service to workstations at the US Treasury.",
+     "One stolen API key worked in a second AWS account, the one that ran a remote support service. Treasury says staff workstations were then accessed.",
      "Breach Kill Chain"),
     ("breaches/cyberhaven-chrome-extension.html",
      "Cyberhaven Chrome Extension 2024 Kill Chain",
