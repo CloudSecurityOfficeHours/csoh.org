@@ -66,6 +66,7 @@ PLATFORMS: dict[str, tuple[str, str]] = {
 
 ACTOR_GROUPS: dict[str, tuple[str, str]] = {
     "china": ("Linked to China", ""),
+    "iran": ("Linked to Iran", ""),
     "north-korea": ("Linked to North Korea", ""),
     "russia": ("Linked to Russia", ""),
     "crime": ("Extortion, ransomware and other criminal groups", ""),
@@ -164,12 +165,21 @@ CHAINS: dict[str, Chain] = {
     "change-healthcare-alphv": Chain(("software",), "crime", "ALPHV / BlackCat"),
     "cloudflare-thanksgiving-2023": Chain(("saas",), "none", "", "likely a nation-state, per Cloudflare, which names no country"),
     "midnight-blizzard-microsoft": Chain(("azure",), "russia", "Midnight Blizzard", "APT29, a Russian state actor"),
+    "ledger-connect-kit": Chain(("packages", "web"), "none", "",
+                                "the code was Angel Drainer, a rented drainer; nobody has named who used it"),
     "okta-support-har": Chain(("saas",), "none"),
+    "23andme-credential-stuffing": Chain(("saas",), "none", "", "the regulators found no conclusive evidence that one person or group did it"),
     "microsoft-sas-leak": Chain(("azure",), "research"),
+    "retool-2023": Chain(("saas",), "none"),
     "scattered-spider-mgm": Chain(("saas", "azure", "software"), "crime", "Scattered Spider with ALPHV / BlackCat"),
+    "jumpcloud-supply-chain": Chain(("saas",), "north-korea", "UNC4899", "per Mandiant, which says it likely corresponds to TraderTraitor; CrowdStrike names Labyrinth Chollima"),
     "storm-0558": Chain(("azure",), "china", "Storm-0558", "a Chinese nation-state actor"),
     "moveit-cl0p": Chain(("software",), "crime", "Cl0p"),
+    "mercury-dev-1084-azure": Chain(("azure", "software"), "iran", "DEV-1084 (Storm-1084) with MERCURY (Mango Sandstorm)",
+                                    "a likely partnership, per Microsoft, which links MERCURY to the Iranian government"),
     "3cx-x-trader": Chain(("packages", "cicd"), "north-korea", "UNC4736", "per Mandiant, associated with AppleJeus"),
+    "scarleteel": Chain(("aws", "kubernetes"), "cluster", "SCARLETEEL",
+                        "Sysdig's name for the activity; a suggested TeamTNT link is unproven"),
     "circleci-session-theft": Chain(("cicd", "saas"), "none"),
     "pytorch-torchtriton": Chain(("packages",), "none", "", "someone who said they claimed the package name called it research; the claim is unverified"),
     "dropbox-github-phishing": Chain(("cicd",), "none"),
@@ -220,7 +230,7 @@ TOPICS: dict[str, Topic] = {
     "human-risk.html": Topic("human risk", (
         "1password-github-backend", "binance-tradertraitor-signing-service", "storm-2949-entra-sspr",
         "npm-debug-chalk-phishing", "unc6040-salesforce-vishing", "xz-utils-backdoor", "scattered-spider-mgm",
-        "dropbox-github-phishing", "0ktapus-twilio", "uber", "event-stream-npm", "mitnick-novell")),
+        "ledger-connect-kit", "jumpcloud-supply-chain", "dropbox-github-phishing", "0ktapus-twilio", "uber", "event-stream-npm", "mitnick-novell")),
     "ci-cd.html": Topic("CI/CD security"),
     "software-supply-chain.html": Topic("software supply chain security", (
         "chaindrop-keyv-npm", "litellm-1-107-release-hijack", "litellm-pypi-teampcp", "microsoft-agent-framework-pypi",

@@ -1,6 +1,6 @@
 title: 2023 Cloud Breach Year in Review
 page: cloud-breach-year-in-review-2023.html
-as-of: 2026-12-28
+as-of: 2027-01-01
 promise: In 2023 attackers stopped going after companies and started going after the things companies depend on, where one compromise converts into hundreds.
 
 == One compromise, converted into hundreds
@@ -14,7 +14,7 @@ section: top
 notes:
 2023 is the year attackers stopped going after companies and started going after the things companies depend on. This is infrastructure whose entire purpose is to be trusted by everyone behind it, and which therefore converts one compromise into hundreds.
 
-The review covers nine kill chains. Cl0p turned mass exploitation of a single unauthenticated flaw into a repeatable business model. Okta was compromised again, this time through its own support system. And Mandiant documented the first case it had seen of one software supply chain attack being used to execute another.
+The review covers fifteen kill chains. Cl0p turned mass exploitation of a single unauthenticated flaw into a repeatable business model. Okta was compromised again, this time through its own support system. And Mandiant documented the first case it had seen of one software supply chain attack being used to execute another.
 
 == The year's defining realization is arithmetic
 layout: compare
@@ -58,32 +58,45 @@ section: the-incidents
 row: Incident | When | Root cause
 row: CircleCI | Dec 2022-Jan | Malware stole a live 2FA-backed SSO session cookie from an engineer's laptop
 row: LastPass | Aug-Oct 2022 | A keylogger on a DevOps engineer's home PC reached encrypted S3 vault backups
+row: SCARLETEEL | Reported Feb | A Kubernetes pod used its node's AWS role to read the whole account
+row: MERCURY / DEV-1084 | Feb | An over-privileged sync account and an open admin session led to mass Azure deletion
 row: 3CX / X_TRADER | Mar | A trojanized trading app on a personal PC led to both build environments
-row: MOVEit / Cl0p | May-Jun | Unauthenticated SQL injection zero-day in managed file transfer software
-row: Storm-0558 | to Jun | A stolen MSA signing key, route unknown, forged tokens for government email
 notes:
-These are the first five of the nine chains the review covers, with the root cause of each in one line.
+These are the first five of the fifteen chains the review covers, with the root cause of each in one line.
 
 Two reach back into 2022. LastPass is dated August to October 2022: a keylogger on a DevOps engineer's home PC reached encrypted vault backups in S3. CircleCI is dated December 2022 to January: malware stole a live session cookie from an engineer's laptop.
 
-How the Storm-0558 actor obtained the MSA signing key is not known.
+SCARLETEEL is dated by Sysdig's report in February; the node's role could also read stored keys. In the attack Microsoft attributes to MERCURY and DEV-1084, it is Microsoft's account that an older tool had left the sync account a Global Administrator.
 
 == The incidents that defined 2023, part two
 layout: table
 section: the-incidents
 row: Incident | When | Root cause
+row: MOVEit / Cl0p | May-Jun | Unauthenticated SQL injection zero-day in managed file transfer software
+row: Storm-0558 | to Jun | A stolen MSA signing key, route unknown, forged tokens for government email
 row: Microsoft SAS leak | to Jun | Over-permissioned SAS token in a public repo exposed 38TB for about three years
+row: JumpCloud | Jun-Jul | A spear-phished engineer's access led to commands injected into its device management service
+row: Retool | Aug | One MFA code given to a caller added the attacker's device to Okta
+notes:
+How the Storm-0558 actor obtained the MSA signing key is not known. An over-permissioned Microsoft SAS token in a public repo exposed 38TB for about three years.
+
+JumpCloud's service manages its customers' computers, so commands injected into it ran on some of them. At Retool, the employee's other one-time codes were synced to a Google account that the same Okta login opened.
+
+== The incidents that defined 2023, part three
+layout: table
+section: the-incidents
+row: Incident | When | Root cause
 row: Scattered Spider / MGM | Sep | LinkedIn OSINT fed a help desk vishing call; ALPHV claims Okta super-admin followed
+row: 23andMe | Apr-Sep | Reused passwords opened accounts with no second factor; a sharing feature did the rest
 row: Okta support system | Sep-Oct | A service account synced to a personal Google profile; HAR files held session tokens
 row: Cloudflare Thanksgiving intrusion | Nov | Four Okta-leaked credentials, believed unused, skipped in rotation; two opened its Atlassian server
+row: Ledger Connect Kit | Dec | A phished former employee could still publish to npm, and a CDN spread it
 notes:
-These are the other four. An over-permissioned Microsoft SAS token in a public repo exposed 38TB for about three years.
+These are the last five. At MGM, research on LinkedIn fed a vishing call to the help desk. That Okta super-admin access followed is ALPHV's claim.
 
-At MGM, research on LinkedIn fed a vishing call to the help desk. That Okta super-admin access followed is ALPHV's claim.
+At 23andMe, passwords reused from other websites opened customer accounts, and a feature that shows customers their genetic relatives exposed nearly seven million people.
 
-At Okta, a service account was synced to a personal Google profile, and the HAR files in the support system held session tokens.
-
-The Cloudflare intrusion follows from the Okta one. Four credentials leaked in the Okta compromise were skipped in rotation because they were believed unused, and two of them opened Cloudflare's Atlassian server.
+At Okta, a service account was synced to a personal Google profile, and the HAR files in the support system held session tokens. The Cloudflare intrusion follows from that one: four credentials leaked in the Okta compromise were skipped in rotation because they were believed unused, and two of them opened Cloudflare's Atlassian server.
 
 == Theme 1: why managed file transfer
 layout: list
@@ -162,6 +175,17 @@ Storm-0558 attacked the layer beneath the identity provider: a stolen Microsoft 
 
 Scattered Spider demonstrated that none of that sophistication is necessary when a help desk will reset multi-factor authentication for a caller who sounds convincing.
 
+== One code, one sync server
+layout: compare
+section: identity-provider
+col: Retool, August | A caller posing as IT got one MFA code | It added a device to the employee's Okta account | Okta opened the Google account holding synced codes for the VPN and support tool
+col: MERCURY and DEV-1084 | Took over the server that syncs two directories | Extracted the sync account's password, Microsoft assesses | Used that account to delete Azure resources in bulk
+A one-time code stored behind the same login is no longer a separate factor.
+notes:
+At Retool the call ran the other way round from MGM. A caller posing as IT got one MFA code from an employee and used it to add a device to that employee's Okta account. Okta opened a Google account, and that account held the employee's synced one-time codes for the VPN and the customer support tool.
+
+The bridge between an on-premises directory and a cloud one was a target too. In the attack Microsoft attributes to MERCURY and DEV-1084, the attackers took over the server that syncs the two. Microsoft assesses that they extracted the sync account's password. By its account, an older tool had left that account a Global Administrator.
+
 == Theme 3: more than one link long
 layout: table
 section: cascading
@@ -189,16 +213,30 @@ Vendor risk management as normally practised cannot see a chain like this one, b
 
 The intrusion also established a point that recurs through every later year: code signing establishes authorship, not that the authoring environment was trustworthy. The malicious 3CX build was correctly signed, and so was the trojanized X_TRADER installer before it.
 
+== Two more ways a supplier passes an attack on
+layout: compare
+section: cascading
+col: JumpCloud, June | Phished one of its engineers | Made its management agent download malware | Reached fewer than 10 devices
+col: Ledger, December | Phished a former employee who could still publish to npm | Most sites loaded the newest Connect Kit from a CDN | A wallet drainer reached their visitors
+JumpCloud says no source code or binary release was compromised.
+notes:
+The June attack on JumpCloud showed that a supplier can pass an attack on without shipping a bad release. Attackers Mandiant links to North Korea phished one of its engineers, then injected records that made its management agent download malware on fewer than 10 devices at fewer than 5 customers. JumpCloud says no source code or binary release was compromised.
+
+December added a shorter chain with a wide reach. Connect Kit is a library that links websites to crypto wallets. Most sites loaded its newest version while the page was open, so the drainer reached their visitors with no update on the sites' side. Pinning the package did not help, because the loader it pinned went and fetched the rest.
+
 == Theme 4: sessions, not passwords
 layout: compare
 section: sessions
 col: CircleCI | Malware the deployed antivirus did not detect | Stole a live, 2FA-backed SSO session cookie | Let the actor reach production systems holding customers' environment variables and tokens
 col: Okta HAR files | Tokens customers had voluntarily uploaded | Replayed to hijack live sessions at five organizations
-Two chains turned on stealing proof of authentication rather than credentials.
+col: Ledger | A token tied to a former employee's npm account | Got past the 2FA that Ledger says was enforced
+Three chains turned on stealing proof of authentication rather than credentials.
 notes:
 At CircleCI, malware that the deployed antivirus did not detect stole a live, 2FA-backed SSO session cookie from an engineer's laptop. That let the actor impersonate the engineer remotely and reach production systems holding customers' environment variables and tokens. The advisory that followed told customers to rotate every secret they had stored with CircleCI, and it found most organizations unable to answer what those secrets were.
 
 The Okta HAR files were the same property arriving by a different route: tokens that customers had voluntarily uploaded, replayed to hijack live sessions at five organizations.
+
+At Ledger in December, a token tied to a former employee's npm account got past the two-factor authentication that Ledger says was enforced on it.
 
 == What a stolen session token skips
 layout: list
@@ -210,7 +248,20 @@ A session token is the system's own record that authentication already succeeded
 notes:
 The point generalizes. A session token is the system's own record that authentication already succeeded, including the second factor. Steal it and you inherit that proof without repeating any of it.
 
+Machines have the same weakness. In SCARLETEEL, code in one Kubernetes pod asked the metadata service for its node's temporary AWS credentials and was given them.
+
 "We enforce MFA" and "our sessions cannot be stolen" are unrelated claims, and 2023 is when the industry started having to say so.
+
+== MFA that was open, or only offered
+layout: compare
+section: sessions
+col: MERCURY and DEV-1084 | A Global Administrator had MFA | Attackers used the account through an open remote desktop session
+col: 23andMe | 0.2 percent of customers had turned MFA on | Reused passwords opened 18,222 accounts, by its count
+An open desktop passes on a finished login. An optional second factor leaves the password working alone.
+notes:
+An open desktop has the same property as a stolen session token: in the MERCURY and DEV-1084 attack, a Global Administrator had MFA, and the attackers used the account through an open remote desktop session.
+
+Plain passwords still worked where MFA was only offered. At 23andMe, 0.2 percent of customers had turned it on, and by its count passwords reused from other websites opened 18,222 accounts.
 
 == What this meant for 2024
 layout: table
@@ -219,12 +270,15 @@ row: What carried on | Where it led
 row: Mass exploitation kept working | Cl0p's model ran again with Oracle EBS in 2025
 row: Attackers went around a hardened identity layer | 2025's SaaS-to-SaaS trust chains, with no authentication event to attack
 row: Endpoint compromise stayed the first domino | Snowflake in 2024 and likely Vercel in 2026
+row: A correct password was enough at 23andMe | Snowflake in 2024, whose service did not insist on MFA
 notes:
 Mass exploitation kept working, so it kept happening. Cl0p's model was sound enough to run again with Oracle EBS in 2025, and the class of target, internet-facing enterprise software holding aggregated regulated data, has not become meaningfully smaller.
 
 The identity layer got harder to attack directly, so attackers went around it. Session theft, token replay and consent abuse all sidestep the authentication controls organizations spent 2023 strengthening. That trajectory led straight into 2025's SaaS-to-SaaS trust chains, where there is no authentication event to attack at all.
 
-Endpoint compromise kept being the first domino: LastPass through a home computer, 3CX through a personal PC, CircleCI through an engineer's laptop. In the first two cases an employee's own computer held or reached something inside the organization. The same shape opened Snowflake in 2024 and likely Vercel in 2026.
+Endpoint compromise kept being the first domino: LastPass through a home computer, 3CX through a personal PC, CircleCI through an engineer's laptop, JumpCloud through an engineer's work device. In the first two cases an employee's own computer held or reached something inside the organization. The same shape opened Snowflake in 2024 and likely Vercel in 2026. Snowflake had a second cause that 23andMe had already shown in 2023: a correct password was enough, because the service did not insist on MFA.
+
+Keys kept turning up in places that were not thought of as secret stores. In SCARLETEEL they were in Lambda environment variables and a Terraform state file. The last one opened nothing useful, because the user behind it had narrow permissions.
 
 == Why did Cl0p target managed file transfer software?
 layout: question
