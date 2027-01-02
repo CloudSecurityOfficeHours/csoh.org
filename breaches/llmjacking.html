@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Stolen cloud credentials and a Bedrock request built to fail: the 2024 attack Sysdig named LLMjacking. No bill is reported and no victim is named.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="LLMjacking 2024, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, LLMjacking, Sysdig, Amazon Bedrock, AWS, stolen cloud credentials, Laravel, Ignition, CVE-2021-3129, InvokeModel, ValidationException, max_tokens_to_sample, GetModelInvocationLoggingConfiguration, model invocation logging, CloudTrail, OAI Reverse Proxy, Claude, large language models, AI security, cloud service hijacking, service control policy">
+    <title>LLMjacking 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/llmjacking.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/llmjacking.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/llmjacking.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="LLMjacking 2024 Breach Kill Chain">
+    <meta property="og:description" content="On May 6, 2024 Sysdig described an attack that used stolen cloud credentials to look for AI models, and named it LLMjacking. The credentials came from a server running a Laravel version open to CVE-2021-3129. In AWS the attacker sent Amazon Bedrock a request built to fail, to learn whether the key worked, checked whether prompts were being logged, and a client matching OAI Reverse Proxy tried to use the models. Every account read for this page comes from Sysdig. It names no victim and reports no successful prompt, no bill and no sale. Its figure of more than $46,000 a day is a worst case that it calculated.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="LLMjacking 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="LLMjacking">
+    <meta property="article:tag" content="Sysdig">
+    <meta property="article:tag" content="Amazon Bedrock">
+    <meta property="article:tag" content="stolen cloud credentials">
+    <meta property="article:tag" content="Laravel">
+    <meta property="article:tag" content="CVE-2021-3129">
+    <meta property="article:tag" content="model invocation logging">
+    <meta property="article:tag" content="CloudTrail">
+    <meta property="article:tag" content="OAI Reverse Proxy">
+    <meta property="article:tag" content="AI security">
+    <meta property="og:url" content="https://csoh.org/breaches/llmjacking.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/llmjacking.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="LLMjacking 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="On May 6, 2024 Sysdig described an attack that used stolen cloud credentials to look for AI models, and named it LLMjacking. The credentials came from a server running a Laravel version open to CVE-2021-3129. In AWS the attacker sent Amazon Bedrock a request built to fail, to learn whether the key worked, checked whether prompts were being logged, and a client matching OAI Reverse Proxy tried to use the models. Every account read for this page comes from Sysdig. It names no victim and reports no successful prompt, no bill and no sale. Its figure of more than $46,000 a day is a worst case that it calculated.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/llmjacking.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "LLMjacking - Vulnerable Laravel Server → Cloud Credentials Taken → Script Able to Check Keys for Ten AI Services → Bedrock Request Built to Fail → Prompt Logging Checked → Proxy Client Tries the Models",
+  "description": "Stolen cloud credentials and a Bedrock request built to fail: the 2024 attack Sysdig named LLMjacking. No bill is reported and no victim is named.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/llmjacking.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "LLMjacking attack on cloud-hosted AI models, described by Sysdig in May 2024",
+    "description": "Sysdig reported on May 6, 2024 that cloud credentials taken from a server running a Laravel version vulnerable to CVE-2021-3129 had been used in AWS to look for large language models. The tools behind the requests included a script able to check credentials for ten AI services; Amazon Bedrock is the only one Sysdig shows being called. An InvokeModel request for Claude v2 with max_tokens_to_sample set to -1 returned a ValidationException, which showed that the credentials had access and the model was on. The attacker also read Bedrock's model invocation logging settings, and a client whose user agent matched OAI Reverse Proxy tried to use the models. Sysdig reports no successful prompt, no bill, no sale, no victim and no attacker's name, and does not make clear whose account it was. More than $46,000 a day is a worst case calculated by Sysdig."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Sysdig"
+    },
+    {
+      "@type": "Organization",
+      "name": "Amazon Web Services"
+    },
+    {
+      "@type": "Organization",
+      "name": "Anthropic"
+    },
+    {
+      "@type": "Organization",
+      "name": "Permiso"
+    },
+    {
+      "@type": "Organization",
+      "name": "Ambionics"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "Thing",
+      "name": "Amazon Bedrock"
+    },
+    {
+      "@type": "Thing",
+      "name": "AWS CloudTrail"
+    },
+    {
+      "@type": "Thing",
+      "name": "Laravel"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2021-3129"
+    },
+    {
+      "@type": "Thing",
+      "name": "OAI Reverse Proxy"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "LLMjacking 2024",
+      "item": "https://csoh.org/breaches/llmjacking.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">LLMjacking 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>LLMjacking 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="llmjacking">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported May 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/llmjacking.html">Beginner</a>
+        <a class="reading-level-opt" href="llmjacking.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">LLMjacking - Vulnerable Laravel Server &rarr; Cloud Credentials Taken &rarr; Script Able to Check Keys for Ten AI Services &rarr; Bedrock Request Built to Fail &rarr; Prompt Logging Checked &rarr; Proxy Client Tries the Models</h2>
+    <p class="inc-summary">On May 6, 2024 the security company Sysdig described an attack in which stolen cloud <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> were used to look for AI models. A <a class="glossary-link" href="../glossary.html#term-llm">large language model</a> in the cloud is billed by the amount of text that goes in and comes out, so whoever holds a working key can run up somebody else's bill. These credentials came from a server running a version of Laravel, a web framework, that was open to a known flaw. In AWS the attacker sent Amazon Bedrock a request that was meant to fail, because the kind of failure shows what the key can do. The attacker also looked at whether prompts were being recorded, and a proxy client tried to use the models. Sysdig named this <a class="glossary-link" href="../glossary.html#term-llmjacking">LLMjacking</a>.</p>
+    <p class="inc-summary"><strong>Every account of this attack read for this page comes from Sysdig, which sells cloud security products.</strong> Steps 01 and 02 rest on two or three sentences, with no log entry or screenshot. Sysdig prints no times either. Its diagram puts the steps in this order: the flaw, the credentials, the check, the proxy. Where the logging question in step 05 falls is this page's choice. Other companies have since described the same method in other accounts, and the boxes after the steps keep those cases apart.</p>
+    <p class="inc-summary"><strong>It is not clear whose account this was.</strong> Sysdig names no customer, sector or country, and it does not say that the account was a decoy of its own. One line about logging reads "In our setup, we used both S3 and Cloudwatch", which could mean that Sysdig ran the account. For that reason this page does not say that a company was breached.</p>
+    <p class="inc-summary"><strong>Sysdig reports no successful prompt, no bill and no sale.</strong> Its cost figure, more than $46,000 a day, is a worst case that Sysdig calculated, and nobody is reported to have been charged it. The first box after the steps goes through the sum.</p>
+    <p class="inc-summary"><strong>No AI provider is reported to have been broken into.</strong> No source read for this page says that AWS, Anthropic or any other provider was breached. The attacker came with credentials that worked, and Bedrock treated them as valid.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Ten</strong> AI services the script was able to check. Amazon Bedrock is the only one Sysdig shows being called</div>
+      <div class="inc-stat"><strong>-1</strong> was the answer length asked for in the test request. Bedrock accepts 1 to 1,000,000 for that model, by its own error message</div>
+      <div class="inc-stat"><strong>No charge reported.</strong> The $46,000 a day is a worst case, calculated by Sysdig</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not identified</div>
+    </div>
+    <a class="pm-link" href="https://www.sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack" target="_blank" rel="noopener">📄 Sysdig: the article that named LLMjacking, May 6, 2024 ↗</a>
+    <a class="pm-link" href="https://web.archive.org/web/20240510081802/https://sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack/" target="_blank" rel="noopener">📄 Sysdig: the same article as archived on May 10, 2024 ↗</a>
+    <a class="pm-link" href="https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html" target="_blank" rel="noopener">📄 AWS: which Bedrock calls CloudTrail records ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Laravel Server With a Known Flaw</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The credentials came from a server running a version of Laravel open to CVE-2021-3129, a flaw fixed in November 2020</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+        </div>
+        <p class="step-desc">Laravel is a framework for building web applications in PHP. The flaw, <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2021-3129, is in Ignition, the package that draws Laravel's error pages. In Ignition 2.5.1 and earlier, on a site left in debug mode, a stranger could send web requests that ended in <a class="glossary-link" href="../glossary.html#term-rce">running code on the server</a>. Ambionics, whose researchers found it, reported it on November 16, 2020, and version 2.5.2 fixed it the next day.</p>
+        <p class="step-desc">Sysdig names this flaw and calls vulnerable Laravel servers a popular target. It does not show the exploit, say where the server ran, or describe anything done on it beyond the theft in step 02. The fix was more than three years old when the article came out.</p>
+        <div class="step-code">
+          <span class="hl">Way in:</span> a server running a Laravel version vulnerable to CVE-2021-3129, per Sysdig<br>
+          <span class="hl">Flaw:</span> code execution through Ignition 2.5.1 and earlier when debug mode is on<br>
+          <span class="hl">Fixed:</span> Ignition 2.5.2, November 17, 2020<br>
+          <span class="hl">Why it worked:</span> the server still ran a version with the flaw<br>
+          <span class="hl">Not public:</span> any trace of the exploit, where the server was hosted, and the date of the attack<br>
+          <span class="hl">Stop:</span> update Ignition, and never run a live site in debug mode<br>
+          <span class="hl">Detect:</span> in web server logs, requests that reach Ignition on a live site, where visitors have no reason to use it
+        </div>
+        <div class="step-tags"><span class="stag">Laravel</span><span class="stag">Ignition</span><span class="stag">CVE-2021-3129</span><span class="stag">T1190</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: Cloud Credentials Taken From the Server</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker took cloud credentials from the server and used them to get into AWS</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">T1552 - Unsecured Credentials</a>
+        </div>
+        <p class="step-desc">Sysdig says that the attacker took cloud credentials once it had access, and used them to enter the cloud environment. That is the whole account of this step. The one attacker log entry it prints gives the caller's type as <code>IAMUser</code>, with the key and user names blacked out. Sysdig does not say what kind of key it was.</p>
+        <p class="step-desc">Where the credentials sat on the server is not public. Sysdig's advice includes keeping secrets out of plain text, which hints at a readable file without saying so. In January 2024 CISA and the FBI warned that other attackers search Laravel sites for <code>.env</code>, a settings file that often holds passwords and cloud keys. No source read for this page says that this key was in one, so the step carries the general technique and not the one for files.</p>
+        <div class="step-code">
+          <span class="hl">Taken:</span> cloud credentials, used in AWS<br>
+          <span class="hl">Identity type in the log:</span> <code>IAMUser</code><br>
+          <span class="hl">Why it worked:</span> the server held credentials that worked for whoever had them<br>
+          <span class="hl">Not public:</span> where they were stored, how old they were, and what else they were allowed to do<br>
+          <span class="hl">Stop:</span> give the server a role with temporary credentials, so that no long-lived key is stored on it<br>
+          <span class="hl">Detect:</span> an application's key used from a new network, or by software that the application does not use
+        </div>
+        <div class="step-tags"><span class="stag">Cloud Credentials</span><span class="stag">IAM User</span><span class="stag">Storage Place Not Public</span><span class="stag">T1552</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🧰 Discovery: A Script That Sorts Stolen Keys</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The tools behind the requests included a script able to check credentials for ten AI services</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc">A stolen key does not say what it opens, so somebody has to try it. Sysdig found the tools that were sending the model requests during the attack, and among them a wider script for testing credentials. It covers AI21 Labs, Anthropic, Amazon Bedrock, Azure, ElevenLabs, MakerSuite, Mistral, OpenAI, OpenRouter and Google Cloud's Vertex AI. It finds out what a credential can do and what limits apply, and where it can it also asks about logging. Sysdig says that no real query was run during this checking.</p>
+        <p class="step-desc"><strong>Ten is the number of services the script could check.</strong> Sysdig does not show this attacker reaching ten of them. Bedrock is the only service whose calls appear in the article. A summary box that now sits at the top of Sysdig's page says that the credentials were used to access ten services. The box is not in the copy archived on May 10, 2024, and the article under it still describes a script that checks.</p>
+        <div class="step-code">
+          <span class="hl">Tool:</span> a credential checking script, not named by Sysdig<br>
+          <span class="hl">Looks for:</span> what the credential can do, its quotas, and the logging settings<br>
+          <span class="hl">Shown in use:</span> calls to Amazon Bedrock<br>
+          <span class="hl">Also in the code:</span> a reference to OAI Reverse Proxy, the software in step 06<br>
+          <span class="hl">Why it worked:</span> AWS checks that a key is valid and allowed. It cannot tell who is holding it<br>
+          <span class="hl">Not public:</span> the script itself, and whether any service other than Bedrock was tried with these credentials<br>
+          <span class="hl">Detect:</span> the first Bedrock call ever made by an identity that exists to run a web application
+        </div>
+        <div class="step-tags"><span class="stag">Credential Checker</span><span class="stag">Ten Services Covered</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🎯 Discovery: A Request Built to Fail</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker asked Claude v2 on Bedrock for an answer of -1 tokens, and the error showed that the key worked</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">T1526 - Cloud Service Discovery</a>
+        </div>
+        <p class="step-desc">Amazon Bedrock is the AWS service for running AI models made by several companies. A program calls <code>InvokeModel</code>, names a model and sends its prompt. The attacker made that call for Claude v2, a model from Anthropic, and set <code>max_tokens_to_sample</code> to -1. That setting caps the length of the answer, counted in tokens, which are short pieces of text. An answer cannot be shorter than nothing, so Bedrock refused with a <code>ValidationException</code> and gave the range it would accept.</p>
+        <p class="step-desc"><strong>The type of error was the answer.</strong> Sysdig explains that credentials without access to the model would have got <code>AccessDenied</code>. A complaint about the number meant that the credentials were allowed in and that the model was switched on. The attacker learned this without getting a word out of the model. In May 2024 AWS customers had to request each model before using it, and Sysdig wrote that September that in this attack the models were already available to the account.</p>
+        <p class="step-desc">Sysdig says the calls went only to AWS regions that offered Bedrock. It also names Claude v3 as a target, though the log entry it prints is for v2. How many calls were made, and in how many regions, is not public.</p>
+        <div class="step-code">
+          <span class="hl">Call:</span> <code>InvokeModel</code>, event source <code>bedrock.amazonaws.com</code><br>
+          <span class="hl">Model and region:</span> <code>anthropic.claude-v2</code> in <code>us-east-1</code><br>
+          <span class="hl">Setting:</span> <code>max_tokens_to_sample</code> at -1<br>
+          <span class="hl">Result:</span> <code>ValidationException</code>, with the message <code>max_tokens_to_sample: range: 1..1,000,000</code><br>
+          <span class="hl">Sent by:</span> Boto3, the AWS library for Python, on Windows, by its <a class="glossary-link" href="../glossary.html#term-user-agent">user agent</a><br>
+          <span class="hl">Why it worked:</span> the credentials were allowed to call Bedrock, and the model was on<br>
+          <span class="hl">Stop:</span> a policy that denies Bedrock to this identity, or to the whole account if nobody there uses it<br>
+          <span class="hl">Detect:</span> <code>InvokeModel</code> with <code>ValidationException</code>, which is the rule Sysdig published for Falco
+        </div>
+        <div class="step-tags"><span class="stag">Amazon Bedrock</span><span class="stag">InvokeModel</span><span class="stag">ValidationException</span><span class="stag">T1526</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">👁️ Discovery: Is Anyone Recording the Prompts?</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker asked Bedrock for its logging settings, which show whether prompts are kept</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">T1526 - Cloud Service Discovery</a>
+        </div>
+        <p class="step-desc">Two different logs matter here. <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a> records that a call was made, by whom and from where, and never what the prompt said. The prompts and the answers go to a second log, called model invocation logging, which is off until someone turns it on. It writes to CloudWatch Logs, to S3 storage, or to both.</p>
+        <p class="step-desc">One call, <code>GetModelInvocationLoggingConfiguration</code>, returns that setting. Sysdig says the attacker was interested in it, and prints an example of the response with both destinations turned on. Its explanation is that the attacker wanted to keep its activity from being watched closely. Sysdig does not report that anything was switched off. This step has the same technique as step 04 because ATT&amp;CK counts logging services among the services an attacker looks for.</p>
+        <div class="step-code">
+          <span class="hl">Call:</span> <code>GetModelInvocationLoggingConfiguration</code><br>
+          <span class="hl">Returns:</span> the log group and the S3 bucket that receive prompts and answers<br>
+          <span class="hl">In the response Sysdig prints:</span> both on<br>
+          <span class="hl">Why it worked:</span> the credentials were also allowed to read Bedrock's settings<br>
+          <span class="hl">Stop:</span> an application that only sends prompts has no need to read this setting, so leave the permission out<br>
+          <span class="hl">Detect:</span> this call from any identity that does not manage Bedrock, above all close to an <code>InvokeModel</code> error
+        </div>
+        <div class="step-tags"><span class="stag">Model Invocation Logging</span><span class="stag">CloudWatch Logs</span><span class="stag">S3</span><span class="stag">T1526</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">🔀 Impact, Attempted: A Proxy Client Tries the Models</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A client that identified itself as OAI Reverse Proxy tried to use the models, with no success reported</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/004/" target="_blank" rel="noopener">T1496.004 - Resource Hijacking: Cloud Service Hijacking</a>
+        </div>
+        <p class="step-desc">OAI Reverse Proxy is open-source software that sits between users and AI services. It holds a pool of keys and passes each user's prompt on with one of them, so the users never see a key. Sysdig points out that a thief could use it to manage many stolen accounts at once. During the attack, a client whose user agent matched this software tried to use the models. Sysdig describes an attempt and does not say that a model ever answered.</p>
+        <p class="step-desc"><strong>The plan to sell access is Sysdig's conclusion.</strong> Its introduction says that the attackers meant to sell it to other criminals, and that Sysdig found evidence of a proxy being used to give access to the compromised accounts. It also names another possible motive, getting at training data. Further down, the article says only that a proxy would let attackers sell access if that was what they wanted. It shows no sale, price or customer, and the captions on its two proxy screenshots say there is no evidence that either one is tied to this attack. One press report, by Krebs on Security in October 2024, says that the attackers sold access. Sysdig's article does not say that.</p>
+        <div class="step-code">
+          <span class="hl">Seen:</span> a user agent matching OAI Reverse Proxy, trying to use the models<br>
+          <span class="hl">Technique:</span> T1496.004 names the apparent aim, since only an attempt was seen. MITRE added it in September 2024 and cites Sysdig's article for it<br>
+          <span class="hl">Not in the record:</span> a successful prompt, a bill, a sale, or the proxy's own log entries<br>
+          <span class="hl">Stop:</span> the same policy as in step 04, which refuses the call whatever software sends it<br>
+          <span class="hl">Detect:</span> model calls from a client or a network that your own applications do not use. A user agent is easy to change, so treat it as a hint
+        </div>
+        <div class="step-tags"><span class="stag">OAI Reverse Proxy</span><span class="stag">Attempt Only</span><span class="stag">No Sale Shown</span><span class="stag">T1496.004</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>💸 Note: The $46,000 a Day Is a Worst Case, Calculated by Sysdig</h3>
+      <p class="step-desc">Sysdig's sum is for Claude 2.x. It takes 500,000 tokens a minute, which it gives as the Bedrock limit at the time, and a price of $0.016 per 1,000 tokens, halfway between $0.008 for text going in and $0.024 for text coming out. That is $8 a minute. Run for 24 hours in four regions at once, it comes to $46,080.</p>
+      <p class="step-desc">So the figure needs an attacker at full speed in four regions for a whole day, with nobody noticing. It also needs an account with the full limit, and AWS says today that an account's own limit may be lower than the default, depending on things like its age and payment history. In September 2024 Sysdig put the figure for a newer model, Claude 3 Opus, at more than $100,000 a day. That is an estimate too.</p>
+      <p class="step-desc">Sysdig adds that an attacker who uses up the limit can lock the owner out of its own models. It gives this as a risk and does not report it happening. For a real bill, look at a different case. Permiso told Krebs on Security that the test with its decoy key, described below, ran up $3,500.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 Note: Two Readings That Are This Page's Own</h3>
+      <p class="step-desc"><strong>The key was probably a long-lived one.</strong> The log entry gives the caller's type as <code>IAMUser</code>. That fits an <a class="glossary-link" href="../glossary.html#term-aws-access-key">AWS access key</a>, which keeps working until someone turns it off.</p>
+      <p class="step-desc"><strong>The proxy may have refused the key.</strong> Sysdig and another security company, Permiso, both say that OAI Reverse Proxy avoids AWS keys with prompt logging on. Permiso adds that this is the default setting. In the response Sysdig prints, logging was on. That could be why no successful prompt is reported. In September 2024 Sysdig wrote that it had earlier seen attackers check the logging status and avoid stolen credentials when logging was on. It does not say that this happened here.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 Note: What Was Seen Before and After, in Other Accounts</h3>
+      <p class="step-desc"><strong>Sysdig coined the name, and others had seen the abuse.</strong> Permiso says it first saw malicious use of Bedrock at a client on February 20, 2024. In June it left a key on GitHub on purpose, with prompt logging on. Over two days in August it recorded more than 75,000 successful model calls, almost all of them sexual role play for somebody's chat service. Permiso published this on October 3, 2024.</p>
+      <p class="step-desc"><strong>Other intruders changed the settings.</strong> Lacework Labs, in a report of June 6, 2024 that is now on Fortinet's site and gives no dates for the attack, described an intruder in a customer's account who made a new administrator, switched models on, and called Claude models, some of the calls successfully. One source of that traffic was a proxy whose site gave contact details for buying access. In September 2024 Sysdig reported attackers who switched models on themselves and deleted the prompt logging setting.</p>
+      <p class="step-desc"><strong>AWS has changed two things since.</strong> On October 2, 2024 it added Bedrock calls to the quarantine policy it puts on users whose keys are exposed. In August, Permiso found, that policy had blocked nothing in Bedrock. The version AWS shows on January 1, 2027 lists no <code>bedrock-mantle</code> action. In October 2025 AWS did away with switching on each model by hand, so most models now work on first use if the caller has the right permissions. Sysdig had already said that the switch was not a security control, because attackers could turn models on themselves. Policies have to do that job.</p>
+      <p class="step-desc">Microsoft announced a lawsuit on January 10, 2025 that is a separate case. It alleges that a group used customer credentials found on public websites to get into generative AI services, including Microsoft's, and resold the access. No source read for this page links it to this attack.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔎 Note: Finding a Test Like This in CloudTrail Today</h3>
+      <p class="step-desc"><strong>The record is there without any setup.</strong> <code>InvokeModel</code>, <code>InvokeModelWithResponseStream</code>, <code>Converse</code> and <code>ConverseStream</code> are management events, which CloudTrail records by default. Event history in the console shows the last 90 days, one region at a time. AWS lists these calls as read-only, and Event history opens with a filter that hides read-only events. Clear that filter, or they will not appear.</p>
+      <p class="step-desc"><strong>Sysdig's rule is a start.</strong> It matches <code>bedrock.amazonaws.com</code>, <code>InvokeModel</code> and <code>ValidationException</code>. A developer's typing mistake looks the same. Give it more weight when the identity has never used Bedrock, the address is new, several regions are tried within minutes, or the logging call from step 05 is close by.</p>
+      <p class="step-desc"><strong>It has gaps.</strong> <code>Converse</code> writes its own event name, and a key with no access produces <code>AccessDenied</code>, so cover both. A streaming call leaves a second record of type <code>AwsServiceEvent</code>, so count only <code>AwsApiCall</code>. Newer checkers also send a tiny request that succeeds and raises no error: Google saw AI service keys tested with <code>max_tokens=1</code>, and Datadog found a script that sends the word "ping" and allows four tokens. Look for those by first use, and by very short requests where prompt logging is on. Bedrock also has a second endpoint today, <code>bedrock-mantle</code>. AWS records its model calls as <code>CreateInference</code> from <code>bedrock-mantle.amazonaws.com</code>, so Sysdig's rule never matches them. They are data events, which CloudTrail does not log unless you turn them on.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 How It Compares With Other Chains Here</h3>
+      <p class="step-desc">The <a href="env-file-extortion-aws.html">exposed .env files</a> campaign, reported in August 2024, also begins with a web application that gives up an AWS key. There the key made itself an administrator, and S3 data was deleted for ransom. Here the key was tested, and the thing wanted was access to AI models.</p>
+      <p class="step-desc">In <a href="shadowray.html">ShadowRay</a> attackers ran miners on AI clusters that had no login. That takes over machines. LLMjacking needs none, because it spends money through a metered service. <a href="scarleteel.html">SCARLETEEL</a> is an earlier case from the same vendor, at a customer it does not name. That intruder read data from S3 and stopped some of the audit logging, and neither is reported here.</p>
+      <p class="step-desc"><a href="black-october-ai-platforms.html">Black October</a>, from 2026, shows this abuse at full scale. Two stolen Bedrock keys carried about 2.5 million calls there, and the cost is an estimate too: likely more than $100,000 at list price.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Patch Laravel sites, and turn debug mode off on every live one.</strong> This closes the way in that Sysdig names in step 01. Ignition 2.5.2 or later has the fix, and the flaw needs debug mode. CISA and the FBI also say to keep live Laravel applications out of debug mode. Patching does nothing about a key that has already been taken, so replace any key that a vulnerable server held.</div>
+        <div class="def-item"><strong>Keep long-lived cloud keys off web servers.</strong> In step 02 the server had credentials worth taking. A server in AWS can use an <a class="glossary-link" href="../glossary.html#term-iam-role">IAM role</a>, and one outside AWS can use IAM Roles Anywhere. Both supply <a class="glossary-link" href="../glossary.html#term-ephemeral-credentials">temporary credentials</a>, so no lasting key is stored. An attacker who can run code on the server can still borrow those credentials, and fresh ones for as long as the access lasts, which is why the next control matters too.</div>
+        <div class="def-item"><strong>Deny Bedrock wherever nobody uses it.</strong> A <a class="glossary-link" href="../glossary.html#term-scp">service control policy</a> that denies <code>bedrock:*</code> would have turned the useful error in step 04 into a refusal, and would have refused the proxy in step 06. AWS recommends these policies and IAM policies as the way to control models now that the per-model switch is gone. Today the policy must also deny <code>bedrock-mantle:*</code>, because that endpoint has permissions of its own. Service control policies need AWS Organizations and do not apply to its management account, so use an IAM policy there. Neither helps an account where Bedrock has to stay on.</div>
+        <div class="def-item"><strong>Where Bedrock is used, name who may call it, which models, and in which regions.</strong> Sysdig lists <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a> among the things that could have prevented this attack. An application that never calls a model should not hold <code>bedrock:InvokeModel</code>. Limits on models and regions also shrink the worst-case bill, whose sum assumes four regions. They do not stop a thief who holds the key of the one application that is allowed.</div>
+        <div class="def-item"><strong>Alert on an identity's first call to Bedrock, and on errors from it.</strong> That is the moment steps 03 and 04 become visible, before any spending. The box above lists the event names and the gaps. Include the call in step 05, and send the alert to someone who can turn the key off.</div>
+        <div class="def-item"><strong>Turn on model invocation logging in every region where you use Bedrock, and watch the setting.</strong> Without it you can count the calls and never learn what was asked. AWS says that it does not capture calls made through the <code>bedrock-mantle</code> endpoint, so block that endpoint if you do not use it. By Sysdig's and Permiso's accounts it also puts off one proxy. Do not count on that, because later attackers deleted the setting. GuardDuty now has a finding for this, <code>DefenseEvasion:IAMUser/BedrockLoggingDisabled</code>. The log holds full prompts and answers, so limit who can read it.</div>
+        <div class="def-item"><strong>If a key is being abused, turn it off first, then replace it and search every region.</strong> AWS's usual order is to make a new key, deactivate the old one, and delete it once nothing needs it. In live abuse, a guide by an AWS employee says to contain it at once, because charges add up while you investigate. Temporary credentials made with the key can last up to 36 hours, so AWS says to change the user's permissions as well. Then look through CloudTrail in every region, including the ones you never use, for model calls and for users, keys and roles that you did not create.</div>
+        <div class="def-item"><strong>Set a spending alert as a backstop.</strong> No spending is reported in the six steps here, so an alert would probably have stayed silent through all of them. It is for what comes next. AWS bills some models from other companies through AWS Marketplace, so a budget that watches only the Bedrock line can miss them. Today an AWS AI cost budget, set up from an organization's management account, can also block new Bedrock requests when it reaches its limit.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack" target="_blank" rel="noopener">Sysdig: LLMjacking: Stolen Cloud Credentials Used in New AI Attack (May 6, 2024; the summary box at the top was added later)</a>
+        <a class="src-link" href="https://web.archive.org/web/20240510081802/https://sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack/" target="_blank" rel="noopener">Sysdig: the same article, archived May 10, 2024</a>
+        <a class="src-link" href="https://www.sysdig.com/blog/growing-dangers-of-llmjacking" target="_blank" rel="noopener">Sysdig: The Growing Dangers of LLMjacking: Evolving Tactics and Evading Sanctions (September 18, 2024; later attacks)</a>
+        <a class="src-link" href="https://blog.lexfo.fr/laravel-debug-rce.html" target="_blank" rel="noopener">Ambionics, now on the Lexfo blog: Laravel &lt;= v8.4.2 debug mode: Remote code execution (January 12, 2021)</a>
+        <a class="src-link" href="https://github.com/facade/ignition/releases/tag/2.5.2" target="_blank" rel="noopener">Ignition: release 2.5.2 (November 17, 2020)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-016a" target="_blank" rel="noopener">CISA and FBI: advisory AA24-016A on Androxgh0st malware (January 16, 2024; other attackers)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html" target="_blank" rel="noopener">AWS: Monitor Amazon Bedrock API calls using CloudTrail</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/bedrock/latest/userguide/logging-cloudtrail-mantle.html" target="_blank" rel="noopener">AWS: Monitor bedrock-mantle API calls using CloudTrail</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html" target="_blank" rel="noopener">AWS: Monitor model invocation using CloudWatch Logs and Amazon S3</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_GetModelInvocationLoggingConfiguration.html" target="_blank" rel="noopener">AWS: GetModelInvocationLoggingConfiguration, API reference</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html" target="_blank" rel="noopener">AWS: Request access to models</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/security/simplified-amazon-bedrock-model-access/" target="_blank" rel="noopener">AWS Security Blog: Simplified model access in Amazon Bedrock (October 15, 2025)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas.html" target="_blank" rel="noopener">AWS: Quotas for Amazon Bedrock</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-action-block-bedrock.html" target="_blank" rel="noopener">AWS: Blocking Amazon Bedrock usage with an AI cost budget</a>
+        <a class="src-link" href="https://aws.amazon.com/bedrock/faqs/" target="_blank" rel="noopener">AWS: Amazon Bedrock FAQs (billing through AWS Marketplace)</a>
+        <a class="src-link" href="https://aws-samples.github.io/threat-technique-catalog-for-aws/Techniques/T1496.A007.html" target="_blank" rel="noopener">AWS: Threat Technique Catalog, Cloud Service Hijacking: Bedrock LLM Abuse</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html" target="_blank" rel="noopener">AWS: GuardDuty IAM finding types</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV2.html" target="_blank" rel="noopener">AWS: AWSCompromisedKeyQuarantineV2, the policy for exposed keys</a>
+        <a class="src-link" href="https://repost.aws/knowledge-center/potential-account-compromise" target="_blank" rel="noopener">AWS re:Post: What can I do if I notice unauthorized activity in my AWS account?</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access_disable-perms.html" target="_blank" rel="noopener">AWS: Disabling permissions for temporary security credentials</a>
+        <a class="src-link" href="https://builder.aws.com/content/3LvcGZrAs5DvzXCo4dY4RYpY5Xp/llmjacking-how-to-keep-stolen-credentials-off-your-amazon-bedrock-bill" target="_blank" rel="noopener">AWS Builder Center: LLMjacking: how to keep stolen credentials off your Amazon Bedrock bill (November 10, 2026; an AWS employee's own views)</a>
+        <a class="src-link" href="https://permiso.io/blog/exploiting-hosted-models" target="_blank" rel="noopener">Permiso: When AI Gets Hijacked: Exploiting Hosted Models for Dark Roleplaying (October 3, 2024; a separate case)</a>
+        <a class="src-link" href="https://krebsonsecurity.com/2024/10/a-single-cloud-compromise-can-feed-an-army-of-ai-sex-bots/" target="_blank" rel="noopener">Press: Krebs on Security, on Permiso's test and its bill, and on this attack (October 3, 2024)</a>
+        <a class="src-link" href="https://www.fortinet.com/resources/articles/detecting-ai-resource-hijacking-with-composite-alerts" target="_blank" rel="noopener">Fortinet: Detecting AI Resource-Hijacking With Composite Alerts (first published by Lacework Labs, June 6, 2024; a separate case)</a>
+        <a class="src-link" href="https://securitylabs.datadoghq.com/articles/beyond-valid-credentials-how-exposed-aws-keys-are-tested-for-amazon-bedrock-access/" target="_blank" rel="noopener">Datadog Security Labs: How exposed AWS keys are tested for Amazon Bedrock access (October 6, 2026; later tools)</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/llmjacking-monetizing-compromised-cloud-models" target="_blank" rel="noopener">Google: The Rise of LLMJacking (November 2, 2026; later cases)</a>
+        <a class="src-link" href="https://blogs.microsoft.com/on-the-issues/2025/01/10/taking-legal-action-to-protect-the-public-from-abusive-ai-generated-content/" target="_blank" rel="noopener">Microsoft: Taking legal action to protect the public from abusive AI-generated content (January 10, 2025; a separate case)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/" target="_blank" rel="noopener">MITRE T1552</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1526/" target="_blank" rel="noopener">MITRE T1526</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1496/004/" target="_blank" rel="noopener">MITRE T1496.004</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../ai-ml-security.html">AI/ML security</a>
+    <a class="src-link" href="../aws-security.html">AWS security</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../cloud-logging.html">Cloud logging</a>
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="snowflake-unc5537.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="mitre-nerve-ivanti.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
