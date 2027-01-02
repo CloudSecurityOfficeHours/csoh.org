@@ -630,11 +630,11 @@ All <!--count:breaches-->93<!--/count--> reconstructions, one row each. Key Tech
 | [0ktapus / Twilio](https://csoh.org/breaches/0ktapus-twilio.html) | 2022 | Okta / SaaS | T1566.003, T1684.001, T1111, T1199 |
 | [Okta / LAPSUS$](https://csoh.org/breaches/okta-lapsus-sitel.html) | 2022 | Okta | T1199, T1078, T1213 |
 | [Heroku / npm OAuth Tokens](https://csoh.org/breaches/heroku-npm-oauth.html) | 2022 | Heroku / GitHub / AWS | T1199, T1552.001, T1078.004, T1213.006, T1528, T1550.001, T1213.003, T1530 |
-| [LAPSUS$ Campaign](https://csoh.org/breaches/lapsus-dev-0537.html) | 2022 | Azure / AWS / SaaS | T1078, T1539, T1593.003, T1550.004, T1621, T1684.001, T1098.005, T1087.002, T1213.002, T1552.008, T1068, T1003.006, T1213.003, T1136.003, T1098.003, T1114.003, T1531, T1578.002, T1578.003, T1485 |
-| [Cisco](https://csoh.org/breaches/cisco-2022.html) | 2022 | Google account / VPN / Active Directory / Box | T1555.003, T1566.004, T1621, T1098.005, T1133, T1003.003, T1530 |
-| [Medibank](https://csoh.org/breaches/medibank.html) | 2022 | Identity / VPN | T1555.003, T1078, T1133, T1059, T1213.001, T1213.006, T1657 |
-| [Dropbox GitHub Phishing](https://csoh.org/breaches/dropbox-github-phishing.html) | 2022 | GitHub | T1566.002, T1684.001, T1111, T1078.004, T1213.003, T1552.001 |
-| [PyTorch / torchtriton](https://csoh.org/breaches/pytorch-torchtriton.html) | 2022 | PyPI | T1585, T1583.001, T1587.001, T1608.001, T1036.005, T1195.001, T1204.005, T1059.006, T1497, T1082, T1552.001, T1552.004, T1552.003, T1005, T1048.001, T1030, T1027.013 |
+| [LAPSUS$ Campaign](https://csoh.org/breaches/lapsus-dev-0537.html) | 2022 | Azure / AWS / SaaS | T1078, T1550.004, T1136.003, T1485 |
+| [Cisco](https://csoh.org/breaches/cisco-2022.html) | 2022 | Google account / VPN / Active Directory / Box | T1555.003, T1621, T1098.005, T1003.003 |
+| [Medibank](https://csoh.org/breaches/medibank.html) | 2022 | Identity / VPN | T1555.003, T1078, T1213.006, T1657 |
+| [Dropbox GitHub Phishing](https://csoh.org/breaches/dropbox-github-phishing.html) | 2022 | GitHub | T1566.002, T1111, T1213.003, T1552.001 |
+| [PyTorch / torchtriton](https://csoh.org/breaches/pytorch-torchtriton.html) | 2022 | PyPI | T1195.001, T1204.005, T1552.004, T1048.001 |
 | [Storm-0558](https://csoh.org/breaches/storm-0558.html) | 2023 | Azure | T1078, T1552, T1606, T1114.002 |
 | [Microsoft SAS Leak](https://csoh.org/breaches/microsoft-sas-leak.html) | 2023 | Azure | T1552.001, T1530 |
 | [Scattered Spider / MGM](https://csoh.org/breaches/scattered-spider-mgm.html) | 2023 | Okta / Azure | T1566.004, T1078, T1098, T1486 |

@@ -1,0 +1,584 @@
+title: PyTorch / torchtriton 2022
+page: breaches/pytorch-torchtriton.html
+as-of: 2027-01-01
+promise: A package name was free on PyPI. Someone registered it, and pip installed their copy with PyTorch's Linux nightly builds.
+
+== At a glance: December 2022
+layout: stats
+stat: 2,300+ | downloads, by BleepingComputer's count | Others go up to around 2,800; a download is not a victim
+stat: 1,000 | files read from the home directory, at most | SSH keys and environment variables too
+stat: 0 | victims named in public | No source confirms any misuse of the data
+Users of PyTorch's stable releases were not affected. Installing the package did not run the malicious program; code had to import it.
+notes:
+PyTorch is an open source machine learning library. Its nightly builds are test versions, newer than any release. In late 2022 the nightly builds for Linux depended on a package called torchtriton. PyTorch served it from its own package index, and nobody had registered the name on PyPI, the public Python registry. In December 2022 someone did.
+
+Their copy worked like the real package. It also carried a program that collected environment variables, SSH keys, Git settings and files from the home directory, and sent them out inside DNS lookups.
+
+Take the figures in turn. Most published download counts fall between roughly 2,300 and 2,800, and the slide shows the lower end. None of them tells you how many machines ran the program. The 1,000 is a limit in the program, and not a count of files lost. The zero means that no source read for the csoh.org page names a victim. It does not mean that nobody was hit.
+
+Then read out the two sentences at the bottom. People who have heard of this case often think that every PyTorch user was exposed, or that installing was enough. Neither is right.
+
+== What happened, and when
+layout: timeline
+event: December 2 | PyTorch's Linux builds for NVIDIA cards start to require torchtriton
+event: December 17 | Someone registers the name on PyPI
+event: December 21 | The domain that later received the data is registered
+event: December 26 | The look-alike of version 2.0.0 reaches PyPI
+event: December 30 | PyTorch learns of it and starts renaming the dependency
+event: December 31 | PyTorch publishes its advisory
+All in 2022; not to scale. Aqua Security gives December 25 as the upload day. PyPI's own records show December 26.
+notes:
+All six entries are in December 2022.
+
+On December 2 PyTorch changed its build scripts so that the pip packages it built for Linux and NVIDIA graphics cards required torchtriton. The name was free on PyPI for about the next two weeks.
+
+On December 17 version 0.1.0 appeared on PyPI. No source says whether that version was malicious. It would not have matched the version the nightly builds asked for.
+
+The release that mattered came on December 26, between 16:18 and 17:30 UTC. Five files went up, one for each Python version from 3.7 to 3.11.
+
+Explain the date difference, because people will find both. Aqua Security gives December 25, and PyTorch's warning covers installs from December 25. The csoh.org page uses December 26, which is the day in PyPI's records and in Checkmarx's timeline. For your own checks, use the wider window from PyTorch's advisory.
+
+PyTorch learned of the package at about 16:40 GMT on December 30, and its advisory came out the next day.
+
+== Who reported what, and what nobody has published
+layout: compare
+col: PyTorch says | It learned of the package on December 30 | The program needs explicit code to start | Stable releases were not affected
+col: Security companies examined it | Aqua compared it with the original | Sophos took the program apart | Checkmarx built a timeline
+col: Not public | Any victim's name | How many machines ran the program | How the uploader found the name
+PyTorch's advisory is short. It gives no download figure.
+notes:
+Use this slide as the reference for the rest of the deck.
+
+The left column is PyTorch's own advisory. It is the project's account of itself, and it is short. It does not say who told PyTorch about the package, and it gives no figure for downloads.
+
+The middle column is where most of the technical detail comes from. These companies, along with reporters, examined the package. None of them is describing its own incident. Where their accounts differ from each other or from public records, later slides say so.
+
+The right column is a partial list of the gaps. No source confirms that the program ran on a build server, or that stolen data was used to enter a cloud account. No source read for the page reports a stolen account, token or build server at PyTorch or at PyPI.
+
+There is a fourth voice: a person who said they had claimed the package name and called it research. Nobody has verified that claim. Stage 08 sets it out, and neither this deck nor the page names the person.
+
+== The kill chain on one slide
+layout: flow
+step: 01 | Background | Name left free on PyPI | -
+step: 02 | Resource Development | Look-alike uploaded | T1608.001
+step: 03 | Initial Access | pip picks public copy | T1195.001
+step: 04 | Execution | Program runs on import | T1204.005
+step: 05 | Credential Access | Keys and files read | T1552.004
+step: 06 | Exfiltration | Data sent in DNS lookups | T1048.001
+step: 07 | Response | Dependency renamed | -
+step: 08 | Aftermath | Unverified claim | -
+Stages 01, 07 and 08 carry no ATT&CK technique.
+notes:
+The page has eight stages. Stages 02 to 06 are what the uploader and the malicious program did. Stage 01 is the condition that made it possible. Stage 07 is what PyTorch did, and stage 08 is what has been claimed since.
+
+Each box shows one technique. Several stages carry more, and the stage slides list them.
+
+Stage 01 has no technique because nobody has published how the uploader found the name.
+
+Stage 03 is the one to spend time on. Two packages had the same name, and pip installed the one on PyPI. The slides after it look at why, and the sources do not agree.
+
+Point out what is missing from the chain. There is no later stage in which a stolen key opens a cloud account or a server, because no source reports one. There is also no stage in which PyTorch itself is broken into. The real package was never touched.
+
+== PyTorch used a package name that was free on PyPI
+layout: stage
+stage: 01
+phase: Background
+fact: Package | torchtriton, built by PyTorch for itself
+fact: Served from | PyTorch's nightly index, which is public
+fact: Version asked for | exactly 2.0.0 plus a commit identifier
+fact: Stop | register every internal package name in public too
+fact: Detect | compare internal names with public registries on a schedule
+pip searches PyPI by default, so a name left free there is open to anyone.
+notes:
+torchtriton was a package that PyTorch built for itself. Checkmarx describes it as an internal dependency, part of an experimental feature since October 2022. On December 2, 2022 PyTorch changed its build scripts so that its pip packages for Linux and NVIDIA graphics cards required it.
+
+The scripts asked for one exact version: 2.0.0 followed by ten characters that identify a commit in the Triton source code. An exact version looks like protection. Stage 03 shows why it was not.
+
+The index and the build scripts are both public, so anyone could have read the name there. How the uploader found it has not been published. That is why this stage carries no ATT&CK technique.
+
+The weakness was already known. In 2021 BleepingComputer reported that a researcher had run code inside more than 35 companies by registering the names of their private packages on public registries. That researcher said every organization involved had given permission for its security to be tested. No source read for the page says that PyTorch had agreed to this one.
+
+== A working copy of the package, with one program added
+layout: stage
+stage: 02
+phase: Resource Development
+technique: T1608.001 | Stage Capabilities: Upload Malware
+technique: T1036.005 | Match Legitimate Resource Name or Location
+fact: Added | a Linux program, and a few lines that start it
+fact: Hidden | output thrown away and errors ignored
+fact: Antivirus | no VirusTotal engine flagged it then, two reports say
+fact: Detect | an __init__.py that launches a compiled program
+Everything else worked as before, so a user would have seen nothing wrong.
+notes:
+Aqua Security compared the look-alike with the original and found two differences. One was a Linux program in the package's runtime folder. The other was a few lines added to that folder's __init__.py, the file Python runs when a package is imported. The lines started the program, threw away its output and ignored any error.
+
+Checkmarx adds that the PyPI listing pointed at the real project's GitHub repository, which made it look established. Both Checkmarx and BleepingComputer reported that no antivirus engine on VirusTotal flagged the program at the time. Aqua calls a package that launches a compiled program this way unusual and a reason for suspicion.
+
+The page maps five techniques here. The three not on the slide are T1585, Establish Accounts; T1583.001, Acquire Infrastructure: Domains; and T1587.001, Develop Capabilities: Malware.
+
+If someone asks about version 3.0.0: it appeared on December 30 with a description saying it was not the real package, and who uploaded it is not stated. Sophos reports that PyPI served an empty package from 08:38 UTC that day and credits PyTorch. PyTorch says it learned of the problem about eight hours later. The sources leave that unresolved.
+
+== pip found two torchtritons and installed the public one
+layout: stage
+stage: 03
+phase: Initial Access
+technique: T1195.001 | Compromise Software Dependencies and Development Tools
+fact: The command | named PyTorch's index with --extra-index-url
+fact: Its effect | pip searches that index and PyPI, as equals
+fact: Stop | one index you control, and installs checked by hash
+fact: Detect | an internal package name that arrives from PyPI
+This is dependency confusion. An extra package index is not a private one.
+notes:
+The install command for the nightly used pip's --extra-index-url option. That option adds an index and leaves PyPI in place. From then on pip looks in both places for every package it needs, including the ones that only the added index is meant to supply.
+
+Nothing in that command says which index owns a name. So pip was free to take the public copy.
+
+The full technique name is Supply Chain Compromise: Compromise Software Dependencies and Development Tools.
+
+People often ask whether pinning a version would have helped. It was pinned. The nightly builds asked for exactly 2.0.0 plus the commit identifier, and the file names on PyPI carried that same version.
+
+For detection, look at installer output or proxy logs. You need a list of your own internal package names first, and then the question is simple: did any of them come from PyPI?
+
+Keep one point clear for the audience. The real package on PyTorch's index was never touched. The next slides cover why pip chose the other one.
+
+== Why pip chose the public copy: the accounts differ
+layout: table
+row: Source | Its explanation | How it fits
+row: PyTorch | PyPI takes precedence over other indexes | pip's manual describes it differently
+row: pip's manual | No priority between locations; the best match is installed | LWN explains the incident this way
+row: Aqua Security | The look-alike had a higher version | PyPI's records do not show that
+row: csoh.org's page | The platform tag in the file name decided it | An inference that nobody has confirmed
+Nobody disputes that pip installed the copy on PyPI.
+notes:
+Go through this table slowly, because each row is easy to repeat as settled fact.
+
+PyTorch explains the result by saying that PyPI takes precedence. pip's own manual says: "There is no priority in the locations that are searched." pip collects the files from every index, treats them as equals and installs the best match. LWN explains the incident the same way.
+
+The best match is normally the highest version, and Aqua says the look-alike had a higher one. PyPI's records do not show that for the files uploaded on December 26. A version 3.0.0 did appear on December 30, but the builds asked for exactly 2.0.0 plus the commit, so it would not have matched.
+
+The last row is the csoh.org page's own reading. It is an inference from public records, and no source read for the page states it about torchtriton. The next slide shows it.
+
+The practical advice does not depend on who is right. Whatever the tie-breaker was, pip had been told to treat a public index and PyTorch's own as equals.
+
+== Same version, different platform tag: csoh.org's reading
+layout: compare
+col: File on PyTorch's index | Version 2.0.0+0d7e753227 | Platform tag linux_x86_64
+col: File on PyPI | Version 2.0.0+0d7e753227 in its name | Platform tag manylinux_2_17_x86_64, which is more specific
+When versions match, pip prefers the more specific tag. The selection code of two pip releases, run on the two names, chose the PyPI file. Likely, but nobody has confirmed it.
+notes:
+The platform tag is the end of a Python package's file name. It says which systems the file is built for.
+
+The two files carried the same version in their names. What differed was the tag. When two files have the same version, pip prefers the more specific tag. A contributor to the Python packaging discussion made that general point on January 9, 2023, while explaining why pinning a version is not enough.
+
+For the page, csoh.org ran the selection code of two pip releases, 21.2.3 from 2021 and 26.2.1, on the two file names. Both chose the PyPI file whichever was listed first. The source code of pip 22.3.1, current in December 2022, sorts the same way.
+
+One point stays open, so say it. PyPI's records list the release as plain 2.0.0, with the longer version only in the file names, and pip rejects a file whose inner version differs from its name. Nobody at csoh.org opened the file to check.
+
+So present this as a likely explanation, and say whose it is.
+
+== A version is a label; a hash identifies the file
+layout: background
+source: csoh.org glossary, Pinning | https://csoh.org/glossary.html#term-pinning
+credit: Also from the csoh.org glossary, Dependency Confusion and Package Registry (csoh.org)
+A label such as a version tag points to whatever the publisher has put behind it. A hash is calculated from the file itself. If the file changes, the hash no longer matches and the install can stop.
+notes:
+This is background, in general terms, from the csoh.org glossary.
+
+The glossary defines pinning as referring to a dependency by an identifier that cannot change, such as a content hash, instead of a label that can be moved. When the file has been tampered with, the hash no longer matches and the build fails, instead of shipping the new contents without a warning.
+
+It also defines dependency confusion: a public package matches the name of a private internal one and gets pulled by mistake. And it says that projects install whatever the registry serves under a package's name, unless a lockfile already holds that version's hash.
+
+Put those together. A name and a version describe what you want. They do not prove which file you got. A hash does, as long as you recorded it from a place you trust.
+
+There is a cost. Somebody, or a tool, has to move each pin when you want a new version. And a pin covers only what it names, so a dependency you did not pin is still open.
+
+== Four download counts, and none of them counts victims
+layout: bars
+bar: 2,102 | PyPI records, pip only, December 26 to 30
+bar: 2,300+ | BleepingComputer, in one week
+bar: 2,717 | CSO, citing Snyk
+bar: 2,800 | Checkmarx: around 2,800
+Some counts may include mirrors, one person can download many times, and the program still had to start.
+notes:
+How many people got the package has not been published. These are four counts of downloads, each made in its own way.
+
+The first was queried for the csoh.org page on January 1, 2027. It covers version 2.0.0 and only downloads made by pip itself, all of them on Linux. The other three are published figures: BleepingComputer saw over 2,300 in the week before its report, CSO gave 2,717 and credited Snyk, and Checkmarx gave around 2,800.
+
+PyTorch's advisory gives no figure.
+
+The line at the bottom gives three reasons why none of them is a count of victims. Mirrors copy packages automatically. One person, or one automated job, can download many times. And a downloaded package did nothing until code imported it.
+
+If someone quotes one of these numbers as the number of machines compromised, this is the slide to come back to. The number of machines that ran the program has not been published.
+
+== The program started on import, not on install
+layout: stage
+stage: 04
+phase: Execution
+technique: T1204.005 | User Execution: Malicious Library
+technique: T1059.006 | Command and Scripting Interpreter: Python
+fact: Trigger | code that imports triton; not default, PyTorch says
+fact: Ran with | the access of whoever ran the Python code
+fact: Stop | run nightlies in a container with no home folder or cloud keys
+fact: Detect | Python starting a compiled program in its site-packages
+Holding the package is not running it. But by csoh.org's reading, torch.compile on an NVIDIA GPU machine also imported triton.
+notes:
+Installing put the files on disk. The added lines ran only when Python imported triton. PyTorch says that needs explicit code and is not its default behavior.
+
+That code did not have to be the user's own. By the csoh.org page's reading of PyTorch's source from that week, its new torch.compile feature imported triton on machines with an NVIDIA GPU. No source read for the page makes this point. So the page's advice is to treat any GPU machine that used torch.compile with the affected nightly as one where the program may have run.
+
+Once started, the program was a separate process with the same access as the Python code that had imported it. On a developer's machine, that means the developer's own files.
+
+The page also lists T1497, Virtualization/Sandbox Evasion, because BleepingComputer reported that the program used known techniques for noticing that it was inside a virtual machine. It did not say which ones, and no other source read mentions them. Aqua ran the program in its own test setup and still recorded what it sent.
+
+LWN notes that automated build bots may have installed the nightly too. No source confirms a build runner on which the program ran.
+
+== It read SSH keys, settings and home directory files
+layout: stage
+stage: 05
+phase: Credential Access
+technique: T1552.001 | Unsecured Credentials: Credentials In Files
+technique: T1552.004 | Unsecured Credentials: Private Keys
+fact: From the system | host and user names, nameservers, environment variables
+fact: From disk | .ssh, .gitconfig, and the first 1,000 files in $HOME
+fact: Stop | short-lived cloud credentials; a passphrase on SSH keys
+fact: Detect | a new process reading .ssh, then many unrelated files
+No source confirms the loss of a cloud account, a repository or a server.
+notes:
+PyTorch's advisory lists what was taken. It also names the working directory, /etc/hosts and /etc/passwd, and says the program sent only files smaller than 99,999 bytes. BleepingComputer adds that the program read .bash_history, the record of commands typed in the shell.
+
+The advisory does not say what "first" means, or whether the program looked inside subfolders. Sophos advises assuming that any file under the size limit could have been taken.
+
+What that exposes depends on the machine. Sophos points out that environment variables often hold keys and tokens for cloud services, and that SSH private keys open other servers. On a notebook server, a cloud virtual machine or a build server, one environment variable can be enough to sign in to a cloud account.
+
+That describes what was within reach. No source confirms misuse. None lists the cloud metadata service among the things the program queried, and none says that it looked for the keys of a particular cloud provider.
+
+The page maps five techniques here. The three not on the slide are T1082, System Information Discovery; T1552.003, Shell History; and T1005, Data from Local System.
+
+== The stolen data left inside ordinary DNS lookups
+layout: stage
+stage: 06
+phase: Exfiltration
+technique: T1048.001 | Exfiltration Over Symmetric Encrypted Non-C2 Protocol
+technique: T1030 | Data Transfer Size Limits
+fact: Method | compress, encrypt, turn into text, cut into DNS names
+fact: Weak point | one fixed key, stored inside the program
+fact: Stop | allow only your own resolver; refuse newly registered domains
+fact: Detect | many long, random-looking names under one domain
+Sophos warns that anyone who recorded the lookups could decode them.
+notes:
+Sophos took the program apart. The program compressed the data, encrypted it with AES-256-GCM, turned the result into letters and digits, and cut that into pieces short enough for a DNS name. Each piece ended in the same domain. The domain was stored in scrambled form, so a search of the file for it would have found nothing. This deck leaves the domain out; the kill chain page lists it for log searches.
+
+PyTorch calls these encrypted DNS queries. The encryption was applied to the data inside them. The lookups were ordinary DNS, and no source describes DNS over HTTPS or DNS over TLS.
+
+The encryption was weak in practice, because the key was the same every time and sat inside the program. Aqua decoded some of the traffic from its own test machine.
+
+PyTorch names a DNS server that the program used. No source says whether the program contacted it directly. That matters for the stop line: blocking outside DNS servers might not have been enough on its own.
+
+No source reports commands coming back in the answers, so the page does not map this stage to command and control. It does list T1027.013, Encrypted/Encoded File, for the preparation.
+
+== How a DNS lookup can carry data out
+layout: background
+source: RFC 1034, Domain Names: Concepts and Facilities | https://www.rfc-editor.org/rfc/rfc1034
+credit: Also from the csoh.org glossary, DNS (csoh.org)
+A name is a row of labels, each up to 63 characters. A server that cannot answer can pass the question on, until it reaches the one responsible for that domain. So a made-up name reaches the domain's owner.
+notes:
+This is background, from the DNS standard and the csoh.org glossary, in general terms.
+
+DNS turns names into addresses. RFC 1034 describes a name as a series of labels. Each label can be up to 63 octets long, which for ordinary letters and digits means 63 characters.
+
+No single server knows every name. The standard describes two ways to handle a question that another server has to answer. In one, the first server asks on your behalf. In the other, it points you to a server that is closer to the answer. Either way the question ends up with a server that is responsible for the domain.
+
+Now put data into the labels. The person who owns the domain runs the server that is asked, so they can read the name in the question. The answer does not matter.
+
+The glossary adds why attackers like this: most networks let DNS lookups out. A computer that cannot open a web connection to an outside server may still be able to look up a name.
+
+== PyTorch renamed the dependency and pulled the builds
+layout: stage
+stage: 07
+phase: Response
+fact: About 16:40 GMT | PyTorch learns of the package, December 30
+fact: 17:37 UTC | a rename to pytorch-triton is open for review
+fact: 21:35 UTC | an empty package holds the new name on PyPI
+fact: Also | affected nightlies removed; old name requested from PyPI
+fact: Not in advisory | any advice to change exposed keys
+Uninstalling removes the program. Keys it had already sent stay usable until someone changes them.
+notes:
+PyTorch does not say who told it. It began replacing the dependency about an hour after it learned of the problem, and it took the new name on PyPI the same day, so that nobody else could register it.
+
+PyTorch also removed every nightly package that depended on torchtriton from its index, and asked PyPI for ownership of the old name and for the malicious version to be deleted. LWN says PyPI's administrators removed it promptly.
+
+The advisory came out on December 31. It told anyone who had installed the nightly on Linux with pip between December 25 and December 30 to uninstall it together with torchtriton, clear pip's cache and move to a build newer than December 30. It includes a command that looks for the added program on disk.
+
+The last fact is the lesson. The advisory does not mention changing keys. Sophos advised new SSH keys, and CSO advised changing any credentials that may have been exposed. Sophos also warned that a missing file does not prove a machine is clean.
+
+== A research claim that nobody has verified
+layout: stage
+stage: 08
+phase: Aftermath
+fact: The claim | it was research, and the data has been deleted
+fact: Verified by | nobody, in any source read for the page
+fact: Named victims | none
+fact: Lesson | once data has left, plan as if it still exists
+The person who said they had claimed the package name apologized. This deck does not name them.
+notes:
+On January 1, 2023 BleepingComputer published a statement from the owner of the domain that received the data. They said they had claimed the torchtriton name. They said they had meant no harm, had collected so much data in order to work out which companies were affected, and were wrong to do it. They apologized and said everything they had received had been deleted.
+
+All of that is one person's account. LWN's view is that the deletion can hardly be checked either way.
+
+No source read for the page reports a named victim, a later intrusion that used the data, or a criminal charge.
+
+If the room wants to debate whether this was research, let them, and keep two things apart. One is what the person intended, which nobody here can settle. The other is what the program did, which several companies examined. For anyone whose machine ran it, the safe assumption is that the keys were copied and may still exist somewhere.
+
+== The uploader's claims, next to what sources show
+layout: table
+row: The person claimed | What sources show
+row: The problem was reported to Facebook on December 29 | PyTorch says it learned on December 30; it mentions no earlier report
+row: Other companies were told through bug bounty programs | None is named, and none is shown confirming it
+row: Only details like the host name were sent (domain notice) | The program took file contents and SSH keys
+row: All the data has been deleted | Nobody has confirmed it
+The other claims come from a statement to BleepingComputer.
+notes:
+The left column is what one person said. The right column is what the sources read for the page show.
+
+PyTorch began at Facebook, which is why the person says they reported the problem there. PyTorch's advisory says the project learned of the package on December 30, and it mentions no earlier report. Both statements could be true if a report was made and did not reach the project. No source says that this happened.
+
+None of the other companies is named.
+
+The third row is the one that conflicts with the evidence. The notice on the domain said the script sent only details such as the host name and working directory. The program took file contents, SSH keys and environment variables as well. In the statement to BleepingComputer, the person said they had collected so much data in order to work out which companies were affected, and were wrong to do it.
+
+Checkmarx wrote that taking keys and environment variables is not acceptable behavior for a researcher, whatever the stated purpose.
+
+Compare that with the 2021 research from stage 01. That researcher said every organization involved had given permission. No source read for the page says that PyTorch had agreed to this one.
+
+== Four package attacks, and four ways in
+layout: table
+row: Case | How the bad code got in | Real package changed?
+row: torchtriton | The name was free on the public registry | No
+row: LiteLLM | A stolen publishing token | Yes, bad versions were published
+row: Ultralytics | The project's own build was poisoned first | Yes, at first through its build
+row: event-stream | The maintainer gave a volunteer the right to publish | Yes, by that volunteer
+The four chains on csoh.org end in the same place: a bad package is installed.
+notes:
+The page compares this case with three other chains on the site. They reach the same place by other routes.
+
+In LiteLLM, a stolen publishing token put bad versions into the real package. In Ultralytics, the project's own build was poisoned first. In event-stream, the maintainer gave a volunteer the right to publish. In this one the real package was never touched, because the public name was free.
+
+The comparison helps when you choose defenses. Protecting a publishing token would do nothing here, because no token was stolen. And taking your internal names on PyPI would do nothing for the other three, because the attackers there used the real name.
+
+Checking a file's hash is different. It refuses a file that is not the one you recorded, whatever the route. It cannot help if the file was already bad when you recorded it.
+
+Do not suggest a link between the people behind these cases. The comparison is only about the way in.
+
+== Seven defenses against stages 01 to 06
+layout: matrix
+columns: 01 | 02 | 03 | 04 | 05 | 06
+row: One index that you control | 03
+row: An installer that ties names to an index | 03
+row: Check the hash as well as the version | 03
+row: Register your internal names in public | 01 | 02
+row: Treat DNS as a way out | 06
+row: Keep lasting keys away from trial code | 04 | 05
+row: Replace what the program could read | 05 | 06
+The mapping is this deck's, not the page's. A mark means the defense touches that stage, not that it stops it. Replacing keys is recovery.
+notes:
+These are the page's seven defenses, in its order. The page does not tie them to stage numbers, so the marks are this deck's. A cell is marked where the defense's own words name something that happens in that stage. Stages 07 and 08 are left out because they are the response and the aftermath.
+
+Registering your names covers stage 01, where the name is free, and stage 02, because nobody else can then publish under it.
+
+Keeping lasting keys away from trial code is marked at 04 because stage 04 gives a container as its stop. Read that mark with care. The program would still run inside the container. What changes is how little it could read, which is stage 05.
+
+Replacing what the program could read does not prevent anything. It makes the stolen keys useless afterwards, which is the mark at 05. The mark at 06 is there because the page's advice for this defense includes searching DNS logs.
+
+Notice how the rows group. Three act at the install, one acts before it, and three assume that something bad has already been installed. You need some from each group.
+
+== Decide which index owns a name, and check the file
+layout: compare
+col: One index | Use --index-url with an internal index or proxy | It serves your own names itself | Test that it never looks for them in public
+col: Name tied to index | uv (January 2027) stops at the first index with the package | Pin each internal package, or uv can still reach PyPI
+col: Hash as well as version | pip's --require-hashes refuses a different file | Record hashes from the index you trust
+A proxy that merges both sources without a rule has the same problem as pip.
+notes:
+These are the first three defenses on the page. All three act when the installer chooses a file.
+
+One index. pip's manual calls --extra-index-url unsafe for packages that are not on the main index. Point pip at one internal index or package proxy. Have it serve your own package names itself and fetch everything else from PyPI.
+
+Name tied to index. As of January 2027 the uv installer stops at the first index that has a package, and consults PyPI last unless you tell it otherwise. Its manual gives the torchtriton attack as the example of what this prevents. There is a catch: if your index does not have the name, uv still moves on to PyPI. So pin each internal package to its index in the project file.
+
+Hash. The nightly builds asked for one exact version, and the look-alike's file names carried it. With --require-hashes, pip installs only files whose hash you have recorded. It applies to every package in the install, so lock the whole set.
+
+== Take the name first, and limit what a bad package reaches
+layout: compare
+col: Internal names in public | Publish something real where you can | Use a prefix your organization owns
+col: DNS as a way out | Send lookups through your own resolver | Keep the names in a log | Block DNS to other servers
+col: Trial code away from keys | No home directory, SSH keys or cloud role | Short-lived credentials on shared machines and in CI/CD
+PyPI's rules count an empty package as name squatting, so do not rely on a placeholder alone.
+notes:
+These are the next three defenses on the page.
+
+Internal names. PyTorch put an empty package under the new name on PyPI the same day it made the change. Do that before someone else does. It also protects users whose installer is set up badly. But PyPI's rules on names count an empty package as name squatting and say it will be removed. Publish something real under the name where you can.
+
+DNS. No source says whether this program contacted an outside DNS server directly or went through the normal resolver. A block alone might not have stopped it, and a resolver's log shows only the lookups that go through it. So do both.
+
+Trial code. Nightly builds are experimental versions. Run them in a container or virtual machine with no home directory, no SSH keys and no cloud role. On shared machines and in build pipelines, use short-lived credentials, so that a copied environment variable stops working within the hour or so that it was issued for.
+
+== If the program may have run: what to do, in order
+layout: checklist
+check: Uninstall torch, torchvision, torchaudio and torchtriton.
+check: Clear pip's cache.
+check: Replace the SSH keys that were on the machine.
+check: Replace tokens, cloud keys and other credentials it held.
+check: Search DNS logs for the domain listed on the kill chain page.
+By csoh.org's reading, a GPU machine that used torch.compile with this nightly counts. A missing program file does not clear a machine.
+notes:
+The first two steps come from PyTorch and Aqua. The page gives the commands: pip3 uninstall with the yes option and the four package names, then pip3 cache purge. Clearing the cache matters because pip could otherwise install the saved copy again.
+
+The program may have run if any code imported triton. By the csoh.org page's reading, torch.compile did that on machines with an NVIDIA GPU.
+
+The third step is Sophos's advice, and the fourth is CSO's. Neither is in PyTorch's advisory. They matter most, because uninstalling does nothing about keys that have already been sent.
+
+For the scope, start from what the program could read: environment variables, .ssh, Git settings and the first 1,000 files in the home directory. Sophos advises assuming that any file under the size limit could have been taken.
+
+The last step can show that data went out, if you keep DNS logs. A match is strong evidence. An empty resolver log does not clear the machine, because the program may have asked an outside server directly, or your logs may not reach back that far.
+
+Use the same order for the next package like this one. Remove it, clear the cache, replace the credentials, and then look for the traffic.
+
+== Hunting: what stages 03 to 06 leave behind
+layout: table
+row: Stage | What to look for | Where
+row: 03 | An internal package name that arrives from PyPI | Installer output or proxy logs
+row: 04 | Python starting a compiled program from site-packages | Process records
+row: 05 | A new process reading .ssh, then many other files | File access records
+row: 06 | Many long, random-looking names under one domain | DNS logs
+The records named for 04 and 05 are this deck's suggestion. The page also lists the domain, the program's path and its SHA-256 hash.
+notes:
+The middle column comes from the detection lines on the page's stages. For stages 04 and 05 the page does not name a log, so the right column there is this deck's wording for the kind of record you would need. Check that you keep file access records, because many systems do not unless someone turns them on.
+
+These patterns are worth more than the indicators from this one case. The domain and the file hash help you answer whether you were hit in December 2022. The patterns can find the next package that behaves this way.
+
+Expect some noise at stage 04. Some Python packages start compiled programs for good reasons. Aqua's point is narrower: a package whose __init__.py launches a compiled program is unusual and a reason for suspicion.
+
+A YARA rule published on January 2, 2023 uses the fixed encryption key to recognize the program. The page links it, and so does the sources slide.
+
+If you can set up only one of these, start with stage 03. It can catch the problem before anything has run.
+
+== Check your own environment
+layout: checklist
+check: Do any install commands or config files use --extra-index-url?
+check: Do you have a list of your internal package names?
+check: Is each of those names registered on the public registry?
+check: Would an install fail if a file's hash changed?
+check: Can build and research machines reach any DNS server?
+check: Do you keep a log of the names they look up?
+check: Which lasting keys sit on machines that try nightlies?
+notes:
+These questions come from the page's stages and defenses, turned around so a team can answer them about itself.
+
+For the first, search more than scripts. Look in container build files, pipeline definitions, pip configuration files and the setup notes that new colleagues copy from.
+
+The second and third go together. If nobody has the list, making it is the first task.
+
+For the fourth, try it. Change one character of a recorded hash in a test project and run the install. It should stop.
+
+For the fifth and sixth, ask whoever runs your network. Sophos notes that networks which filter web and SSH traffic strictly sometimes do not filter DNS at all.
+
+For the last, pick one real machine and look at its environment variables and its .ssh folder. Do not print the values on a shared screen. The point is to see how much one imported package could have read.
+
+== Is pinning every version enough?
+layout: question
+Your team installs internal packages with --extra-index-url and pins an exact version for each one. A colleague says that is enough. What would you tell them, and how would you show it?
+notes:
+The team and the colleague are invented. The question comes from stage 03.
+
+Give the room a minute. Many people will agree with the colleague at first, because pinning an exact version is common advice.
+
+If the group needs a push, remind them what the nightly builds asked for: exactly 2.0.0 plus ten characters that identify a commit. Then ask what was in the look-alike's file name.
+
+The second half of the question matters as much as the first. Ask for a test that the team could run safely, without publishing anything to a public registry. Somebody may suggest a local test index, which is a good idea.
+
+Someone may also say that an attacker would need to know the name and the version. Ask them where those names are written down, and who can read that place.
+
+== The version was pinned here too, and it did not help
+layout: answer
+Both file names carried the exact version that PyTorch's builds asked for.
+- Record each file's hash, and have the installer refuse any other.
+- Point pip at one index that serves your internal names itself.
+notes:
+The version tells pip which files qualify. When two qualify, pip has to choose, and with an extra index one of them may come from someone you have never heard of.
+
+A hash removes the choice, because only one file can match it. That works if you recorded it from the index you mean to trust. With pip it also means locking every package in the install, since --require-hashes applies to all of them.
+
+A single index removes the second source. Have it serve your own package names itself and fetch everything else from PyPI. Then test it, because a proxy that merges both sources without that rule has the same problem as pip.
+
+On showing it: run two local test indexes that offer the same name and version, and watch which file pip takes. That is a safe demonstration, and it does not touch PyPI.
+
+If the team also registers its names in public, it is protected when somebody's laptop is set up differently.
+
+== The program file is gone. Can you close the ticket?
+layout: question
+A data scientist installed the nightly on December 29, 2022, and has since rebuilt the Python environment. The malicious program is not on disk. What do you check, and what do you replace?
+notes:
+The data scientist is invented. The date falls inside the window that PyTorch's advisory gives, December 25 to December 30.
+
+Let people propose checks first. They will probably suggest looking for the file, which the question has already ruled out as proof. Ask what its absence tells them.
+
+Then ask what would show that the program had run. This brings out the difference between installed and imported. Did any code import triton? Did the machine have an NVIDIA GPU, and did anyone use torch.compile?
+
+Finally ask about the machine. What was in its environment variables? Were there SSH keys, and did they have a passphrase? Was there a cloud key in a file?
+
+Somebody may say that the uploader claimed the data was deleted. Ask whether that changes the decision, and why.
+
+== A missing file does not prove the machine was clean
+layout: answer
+Sophos gives that warning.
+- Check DNS logs for the domain on the kill chain page.
+- Replace the keys unless you can show it never ran. By csoh.org's reading, torch.compile on an NVIDIA GPU could start it.
+notes:
+The warning about the missing file is Sophos's. Rebuilding the environment removes the evidence too, because the package goes with it.
+
+DNS logs are the best evidence, because the data left in lookups for one domain. A match is strong evidence that the program ran. An empty resolver log does not clear the machine, because the program may have asked an outside server directly. If the logs do not go back that far, you have learned nothing either way.
+
+The decision about keys depends on what you can show. If you cannot show that triton was never imported, replace the SSH keys, as Sophos advised, and the other credentials the machine held, as CSO advised. The second bullet is this deck's way of putting the page's advice, which is to assume the keys were copied if the program ran.
+
+On the claim that the data was deleted: no source has confirmed it. The page's lesson is to plan as if the data still exists, whatever the person who took it says.
+
+== Primary sources
+layout: links
+link: PyTorch: its advisory | https://pytorch.org/blog/compromised-nightly-dependency/
+link: PyTorch: the rename, pull request 91539 | https://github.com/pytorch/pytorch/pull/91539
+link: Sophos: how the program works | https://www.sophos.com/en-us/blog/pytorch-machine-learning-toolkit-pwned-from-christmas-to-new-year
+link: Aqua Security: the look-alike compared | https://www.aquasec.com/blog/pytorch-dependency-confusion-administered-malware/
+link: BleepingComputer: its report | https://www.bleepingcomputer.com/news/security/pytorch-discloses-malicious-dependency-chain-compromise-over-holidays/
+link: LWN: PyTorch and the PyPI supply chain | https://lwn.net/Articles/919588/
+link: pip documentation: pip install | https://pip.pypa.io/en/stable/cli/pip_install/
+link: 100 Days of YARA: detection rule | https://github.com/100DaysofYARA/2023/pull/3
+The kill chain page links the rest.
+notes:
+These are eight of the sources the csoh.org kill chain cites. Every fact about the incident in this deck comes from that page, which links them all.
+
+The first two come from PyTorch. The advisory is dated December 31, 2022, and the pull request was opened the day before.
+
+Sophos published on January 1, 2023 and Aqua Security on January 4. Together they give most of the technical detail. BleepingComputer's report, also from January 1, carries the uploader's statement. LWN's article is dated January 11.
+
+pip's documentation was read on January 1, 2027, so it describes pip today. It has the warning about --extra-index-url and the sentence about there being no priority between locations.
+
+Among those left out here for space, and linked on the page: Checkmarx, CSO, PyTorch's build script changes, the public PyPI records, pip's source code, the Python forum post on pinning, uv's manual, PyPI's rules on names, BleepingComputer's 2021 report and the MITRE ATT&CK pages.
+
+== Related kill chains and defense topics
+layout: links
+link: LiteLLM | breaches/litellm-pypi-teampcp.html
+link: Ultralytics | breaches/ultralytics-cache-poisoning.html
+link: event-stream | breaches/event-stream-npm.html
+link: Software supply chain | software-supply-chain.html
+link: CI/CD security | ci-cd.html
+link: AI/ML security | ai-ml-security.html
+link: Network security | network-security.html
+link: Incident response | incident-response.html
+The kill chains are here to compare the way in. The page does not connect the people behind them.
+notes:
+Each of the three kill chains shows another way for bad code to reach people through a package. LiteLLM is the stolen publishing token, Ultralytics is the poisoned build, and event-stream is the volunteer who was given the right to publish. Together with this case they make a good set for a session on package security.
+
+The other five are the defense topics that the page lists.
+
+Read the kill chain page itself before you present. It leaves these open: who was hit, how many machines ran the program, how the uploader found the name, who told PyTorch, exactly why pip chose the public file, and whether the data was deleted.
+
+If your audience is new to this, the page also has a beginner version that explains every term.
