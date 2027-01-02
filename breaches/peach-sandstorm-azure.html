@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Peach Sandstorm tried passwords at thousands of organizations in 2023. Microsoft says it used Azure to stay in some it entered. A composite, no victim named.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Peach Sandstorm 2023, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, Peach Sandstorm, HOLMIUM, APT33, Iran, nation-state, password spray, Tor, go-http-client, Microsoft Entra ID, Azure Active Directory, AzureHound, ROADtools, Azure subscription, rogue subscription, Azure Arc, EagleRelay, protocol tunneling, Azure virtual machines, Golden SAML, AD FS, AnyDesk, multi-factor authentication, defense sector, satellite sector, pharmaceutical sector">
+    <title>Peach Sandstorm / Azure 2023 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/peach-sandstorm-azure.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/peach-sandstorm-azure.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/peach-sandstorm-azure.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Peach Sandstorm / Azure 2023 Breach Kill Chain">
+    <meta property="og:description" content="On September 14, 2023 Microsoft reported that Peach Sandstorm, which it calls an Iranian nation-state actor, had sprayed passwords at thousands of organizations since February. That is the number tried. Microsoft does not say how many were breached, and names no victim. In some of the places where a password worked, the group mapped the directory, created a new Azure subscription on the target's tenant, or joined a target's device to its own Azure through Azure Arc. In a handful of environments it ran a custom tunnel on new virtual machines in a compromised Azure subscription, and in a small number of intrusions it took data. This page is a composite: no published source shows one victim that had all six steps.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Peach Sandstorm / Azure 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="Peach Sandstorm">
+    <meta property="article:tag" content="password spray">
+    <meta property="article:tag" content="Microsoft Entra ID">
+    <meta property="article:tag" content="Azure subscription">
+    <meta property="article:tag" content="Azure Arc">
+    <meta property="article:tag" content="AzureHound">
+    <meta property="article:tag" content="EagleRelay">
+    <meta property="article:tag" content="multi-factor authentication">
+    <meta property="og:url" content="https://csoh.org/breaches/peach-sandstorm-azure.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/peach-sandstorm-azure.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Peach Sandstorm / Azure 2023 Breach Kill Chain">
+    <meta name="twitter:description" content="On September 14, 2023 Microsoft reported that Peach Sandstorm, which it calls an Iranian nation-state actor, had sprayed passwords at thousands of organizations since February. That is the number tried. Microsoft does not say how many were breached, and names no victim. In some of the places where a password worked, the group mapped the directory, created a new Azure subscription on the target's tenant, or joined a target's device to its own Azure through Azure Arc. In a handful of environments it ran a custom tunnel on new virtual machines in a compromised Azure subscription, and in a small number of intrusions it took data. This page is a composite: no published source shows one victim that had all six steps.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/peach-sandstorm-azure.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Peach Sandstorm / Azure - Password Spray Through Tor → Directory Mapped With Public Tools → New Azure Subscription on a Target's Tenant → A Target's Device Joined to the Attacker's Azure → Tunnel From New Virtual Machines → Data Taken in a Small Number of Intrusions",
+  "description": "Peach Sandstorm tried passwords at thousands of organizations in 2023. Microsoft says it used Azure to stay in some it entered. A composite, no victim named.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/peach-sandstorm-azure.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Peach Sandstorm password spraying and follow-on intrusions using Azure, February to July 2023",
+    "description": "A composite account of intrusions Microsoft attributes to Peach Sandstorm, an Iranian nation-state actor by its account, between February and July 2023. Microsoft reported on September 14, 2023 that the group had sprayed passwords at thousands of organizations through Tor. It does not say how many were breached. In a small subset of the cases where a password worked, the group used AzureHound or Roadtools to map the directory. In some cases it created a new Azure subscription on the target's tenant. It also installed the Azure Arc client on a device inside a target and connected it to a subscription it controlled. In a handful of environments it ran a custom tunneling tool, EagleRelay, on new virtual machines in a compromised Azure subscription, and in a small number of intrusions it took data. Microsoft names no victim, and no published source shows one victim that had all of these steps."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Microsoft"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "Organization",
+      "name": "IBM X-Force"
+    },
+    {
+      "@type": "Organization",
+      "name": "NVISO"
+    },
+    {
+      "@type": "Thing",
+      "name": "Peach Sandstorm"
+    },
+    {
+      "@type": "Thing",
+      "name": "EagleRelay"
+    },
+    {
+      "@type": "Thing",
+      "name": "AzureHound"
+    },
+    {
+      "@type": "Thing",
+      "name": "ROADtools"
+    },
+    {
+      "@type": "Thing",
+      "name": "Azure Arc"
+    },
+    {
+      "@type": "Thing",
+      "name": "Microsoft Entra ID"
+    },
+    {
+      "@type": "Thing",
+      "name": "Password spraying"
+    },
+    {
+      "@type": "Thing",
+      "name": "Golden SAML"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Peach Sandstorm / Azure 2023",
+      "item": "https://csoh.org/breaches/peach-sandstorm-azure.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Peach Sandstorm / Azure 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Peach Sandstorm / Azure 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="peach-sandstorm-azure">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">February to July 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-azure">Azure</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/peach-sandstorm-azure.html">Beginner</a>
+        <a class="reading-level-opt" href="peach-sandstorm-azure.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Peach Sandstorm / Azure - Password Spray Through Tor &rarr; Directory Mapped With Public Tools &rarr; New Azure Subscription on a Target's Tenant &rarr; A Target's Device Joined to the Attacker's Azure &rarr; Tunnel From New Virtual Machines &rarr; Data Taken in a Small Number of Intrusions</h2>
+    <p class="inc-summary">On September 14, 2023 Microsoft reported that a group it calls Peach Sandstorm had been trying passwords on accounts at thousands of organizations since February. Microsoft describes the group as an Iranian nation-state <a class="glossary-link" href="../glossary.html#term-threat-actor">threat actor</a>. Where a password worked, what came next varied from place to place. In some cases the group mapped the organization's <a class="glossary-link" href="../glossary.html#term-entra-id">Microsoft Entra ID</a> directory, created a new <a class="glossary-link" href="../glossary.html#term-azure-subscription">Azure subscription</a> there, or put one of the organization's own machines under the control of an Azure subscription it ran. Microsoft judges that the campaign was likely meant to help collect intelligence for the Iranian state.</p>
+    <p class="inc-summary"><strong>Thousands is the number of organizations tried, and the number breached is not public.</strong> Microsoft names no victim. It says the activity after a break-in affected organizations in the defense, satellite and pharmaceutical sectors.</p>
+    <p class="inc-summary"><strong>This page is a composite, and one company saw all of it.</strong> The six steps below come from separate intrusions, and Microsoft does not say how many. No published source shows a single victim that had all six. The facts about the 2023 campaign come from Microsoft: its post of September 14, 2023, its annual report that October, and a few lines in a post of August 2024. We found no victim statement and no independent investigation. Each step says how widely Microsoft saw it, in Microsoft's terms.</p>
+    <p class="inc-summary">The same post describes a second way in. The group also tried to exploit known flaws in two products that organizations run themselves, Zoho ManageEngine (<a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2022-47966) and Confluence (CVE-2022-26134). In its text, Microsoft lists steps 02, 03 and 04 under the password spray, though its diagram draws step 04, Azure Arc, as open to both ways in. It reports steps 05 and 06 without tying them to either one.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Thousands</strong> of organizations had passwords tried against them, per Microsoft. How many were breached is not public</div>
+      <div class="inc-stat"><strong>February to July 2023</strong>, the wave of password spraying Microsoft describes</div>
+      <div class="inc-stat"><strong>A handful</strong> of environments with the custom tunnel, and <strong>a small number</strong> of intrusions with data taken, per Microsoft</div>
+      <div class="inc-stat"><strong>Threat actor:</strong> Peach Sandstorm, an Iranian nation-state group by Microsoft's account</div>
+    </div>
+    <a class="pm-link" href="https://www.microsoft.com/en-us/security/blog/2023/09/14/peach-sandstorm-password-spray-campaigns-enable-intelligence-collection-at-high-value-targets/" target="_blank" rel="noopener">📄 Microsoft: Peach Sandstorm password spray campaigns, September 14, 2023 ↗</a>
+    <a class="pm-link" href="https://cdn.geekwire.com/wp-content/uploads/2023/10/MDDR_FINAL_2023_1004.pdf" target="_blank" rel="noopener">📄 Microsoft Digital Defense Report 2023, page 66 (PDF, copy hosted by GeekWire) ↗</a>
+  </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: Passwords Tried Through Tor</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Between February and July 2023 Peach Sandstorm tried passwords against accounts at thousands of organizations, and some of them worked</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1110/003/" target="_blank" rel="noopener">T1110.003 - Brute Force: Password Spraying</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1090/003/" target="_blank" rel="noopener">T1090.003 - Proxy: Multi-hop Proxy</a>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+        </div>
+        <p class="step-desc"><a class="glossary-link" href="../glossary.html#term-password-spraying">Password spraying</a> turns the usual guessing attack around. The attacker takes one password, or a short list of common ones, and tries it on many different accounts. Each account sees only a few failures, so the lockout that stops repeated guessing is less likely to trigger.</p>
+        <p class="step-desc">Microsoft says the sprays consistently came from Tor, a network that hides where a connection starts, and that they gave their <a class="glossary-link" href="../glossary.html#term-user-agent">user agent</a> as <code>go-http-client</code>. In late May and June the activity fell almost exclusively between 9:00 AM and 5:00 PM Iran Standard Time. Microsoft reads that as matching working life in Iran.</p>
+        <p class="step-desc">The targets were spread over several sectors and regions. Microsoft had seen the group go after some of them before. It also says the volume and range suggest that at least part of the early activity was opportunistic.</p>
+        <p class="step-desc">Several things a defender would want to know are not public: which sign-in page or protocol was used, which passwords worked, how often they worked, and whether the accounts that opened had <a class="glossary-link" href="../glossary.html#term-mfa">multi-factor authentication</a> (MFA). Microsoft recommends MFA against this attack. It does not say that it was missing.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> thousands of organizations tried, in Microsoft's count<br>
+          <span class="hl">Source of the attempts:</span> Tor addresses<br>
+          <span class="hl">User agent:</span> go-http-client<br>
+          <span class="hl">Published indicators:</span> four IP addresses, with no dates and no note of which step they belong to<br>
+          <span class="hl">Why it worked:</span> some accounts had a password that could be guessed. Microsoft publishes nothing more on the cause<br>
+          <span class="hl">Not public:</span> organizations or accounts breached, the sign-in route, the passwords, and the accounts' MFA state<br>
+          <span class="hl">Detect:</span> many accounts failing from Tor addresses, then one success. Alert names on Microsoft's list include "Activity from a Tor IP address" and "Password Spray"<br>
+          <span class="hl">Stop:</span> a second factor on every account, and no sign-in route that cannot ask for one
+        </div>
+        <div class="step-tags"><span class="stag">Password Spray</span><span class="stag">Tor</span><span class="stag">go-http-client</span><span class="stag">Number Breached Not Public</span><span class="stag">T1110.003</span><span class="stag">T1090.003</span><span class="stag">T1078.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Discovery: The Directory Read With Public Tools</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In a small subset of the cases where a password worked, the group used AzureHound or Roadtools to map the organization's directory</div>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1087/004/" target="_blank" rel="noopener">T1087.004 - Account Discovery: Cloud Account</a>
+        </div>
+        <p class="step-desc">An ordinary account can be enough to start learning about a cloud environment. AzureHound collects data from Microsoft Entra ID and from Azure Resource Manager, the service that manages Azure resources. It does this through two Microsoft <a class="glossary-link" href="../glossary.html#term-api">APIs</a>, Microsoft Graph and the Azure REST API. Roadtools reads Entra ID and puts what it finds in one database that can be searched later.</p>
+        <p class="step-desc">Both are public tools, and defenders and testers use them too. Microsoft says "AzureHound or Roadtools", so this page does not claim that both were used on the same victim.</p>
+        <p class="step-desc">Microsoft does not say what was collected, or how it shaped what the group did next.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> a small subset of the cases where a password worked<br>
+          <span class="hl">Tools:</span> AzureHound or Roadtools, both public<br>
+          <span class="hl">Read through:</span> Microsoft Graph and Azure REST APIs, for AzureHound<br>
+          <span class="hl">Why it worked:</span> the requests came from a real, signed-in account<br>
+          <span class="hl">Not public:</span> what was collected, and from how many organizations<br>
+          <span class="hl">Detect:</span> one ordinary user reading large parts of the directory in a short time. The enumeration alerts on Microsoft's list are written for PowerShell, and none names these two tools<br>
+          <span class="hl">Mapping:</span> the ATT&amp;CK technique is this page's choice
+        </div>
+        <div class="step-tags"><span class="stag">AzureHound</span><span class="stag">Roadtools</span><span class="stag">Microsoft Graph</span><span class="stag">Small Subset</span><span class="stag">T1087.004</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🔁 <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: A New Azure Subscription on a Target's Tenant</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In some cases the group created a new Azure subscription on a target's tenant, used Azure resources it had already compromised, or did both</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1666/" target="_blank" rel="noopener">T1666 - Modify Cloud Resource Hierarchy</a>
+        </div>
+        <p class="step-desc">An Azure subscription is a container for cloud resources, with its own bill and its own access rules. A <a class="glossary-link" href="../glossary.html#term-tenant">tenant</a> is the organization's directory, and it can hold many subscriptions. A new one gives an intruder a place to run things that is not among the subscriptions the security team already watches.</p>
+        <p class="step-desc">Microsoft says these subscriptions were then used to communicate with the group's own infrastructure. It adds that the group used the access they gave to attack other organizations. As we read it, one victim's tenant could become a base for reaching the next.</p>
+        <p class="step-desc">Microsoft does not say what rights the compromised accounts held, what kind of subscription was created, or who paid for it. MITRE cites this report on its ATT&amp;CK page for the technique. That page speaks in general of an attacker with a Global Administrator account, which Microsoft does not say was the case here.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> some of the cases that began with a password spray<br>
+          <span class="hl">Created:</span> a new Azure subscription on the target's tenant<br>
+          <span class="hl">Used for:</span> traffic to the group's infrastructure, and attacks on other organizations<br>
+          <span class="hl">Why it worked:</span> an account the group held could create a subscription. Which right allowed that is not public<br>
+          <span class="hl">Not public:</span> the account's role, the type of subscription, who paid, and how many were created<br>
+          <span class="hl">Detect:</span> a subscription on your tenant that nobody asked for<br>
+          <span class="hl">Stop:</span> limit who can create subscriptions, and compare the full list with the approved one on a schedule
+        </div>
+        <div class="step-tags"><span class="stag">Azure Subscription</span><span class="stag">Used Against Others</span><span class="stag">Role Not Public</span><span class="stag">T1666</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">🛰️ Persistence: A Target's Machine Joined to the Attacker's Azure</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The group installed the Azure Arc client on a device inside a target and connected it to a subscription the group controlled</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1219/" target="_blank" rel="noopener">T1219 - Remote Access Tools</a>
+        </div>
+        <p class="step-desc"><a href="https://learn.microsoft.com/en-us/azure/azure-arc/servers/overview" target="_blank" rel="noopener noreferrer">Azure Arc</a> is a Microsoft service for managing machines that do not run in Azure. An administrator installs a small agent on a server, connects it to a subscription, and can then manage that server from Azure as if it were a cloud machine.</p>
+        <p class="step-desc">The group used it in the other direction. The machine belonged to the target, and the subscription was one the group controlled. Microsoft says this let the group control devices in the target's on-premises environment from its own cloud. Microsoft does not describe the group taking over an Arc setup the target already had.</p>
+        <p class="step-desc">IBM X-Force, which tested this use of Arc in its own lab, points out that the agent does not have to connect to the same tenant as the rest of the organization. It also notes that the traffic goes to well-known Microsoft addresses, so security software on the machine <a href="https://www.ibm.com/think/x-force/identifying-abusing-azure-arc-for-hybrid-escalation-persistence" target="_blank" rel="noopener noreferrer">typically overlooks it</a>.</p>
+        <p class="step-desc"><strong>The biggest gap in this chain is here.</strong> We found no public explanation of how the group got from a cloud account to installing software on a machine in the target's own network. Microsoft also does not say whether the subscription behind Arc was one of those created in step 03.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> no count given. Microsoft's annual report places it in intrusions early in 2023, separate from the Golden SAML case noted below<br>
+          <span class="hl">Installed:</span> the Azure Arc client, a legitimate Microsoft agent<br>
+          <span class="hl">Connected to:</span> an Azure subscription controlled by the group<br>
+          <span class="hl">Why it worked:</span> the agent does not have to join the organization's own tenant, per IBM X-Force, and it is a legitimate Microsoft product<br>
+          <span class="hl">Not public:</span> how the device was reached, how many devices, and what was run on them<br>
+          <span class="hl">Detect:</span> an Azure Arc agent on a machine where your team did not put one, or an agent that reports to a tenant or a subscription you do not recognize<br>
+          <span class="hl">Mapping:</span> T1219 is the closest fit. This page does not use the technique for running cloud commands, because nobody reports any
+        </div>
+        <div class="step-tags"><span class="stag">Azure Arc</span><span class="stag">Attacker's Subscription</span><span class="stag">Route to Device Not Public</span><span class="stag">T1219</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">🚇 <a class="glossary-link" href="../glossary.html#term-c2">Command and Control</a>: A Tunnel From New Virtual Machines</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">In a handful of environments the group created virtual machines in a compromised Azure subscription and ran its own tunneling tool on them</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1578/002/" target="_blank" rel="noopener">T1578.002 - Modify Cloud Compute Infrastructure: Create Cloud Instance</a>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1572/" target="_blank" rel="noopener">T1572 - Protocol Tunneling</a>
+        </div>
+        <p class="step-desc">Microsoft calls the tool EagleRelay and describes it as custom. It passed traffic between systems the group controlled and systems at the target. The virtual machines that ran it sat in Azure. To a target, such traffic would come from a Microsoft cloud address and not from the group's own servers. That last point is our reading.</p>
+        <p class="step-desc"><strong>Whose subscription this was is left open.</strong> Microsoft says "a compromised Azure subscription" and never says it was the target's own. Its diagram draws the subscription outside the box that stands for the target, with an arrow to it labelled "Create Azure subscription". It may have been one the group had created, as in step 03, or one that belonged to another organization it had already broken into.</p>
+        <p class="step-desc">Microsoft reports this in a part of its post that covers both ways in, so the intrusion may have started with a password spray or with one of the two software flaws.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> a handful of environments. Microsoft does not tie them to one way in<br>
+          <span class="hl">Created:</span> new virtual machines in a compromised Azure subscription<br>
+          <span class="hl">Tool:</span> EagleRelay, custom. No file hashes, protocol or other indicators were published<br>
+          <span class="hl">Why it worked:</span> whoever holds enough rights in a subscription can start machines in it<br>
+          <span class="hl">Not public:</span> whose subscription, and the size, region and number of the machines<br>
+          <span class="hl">Detect:</span> a new virtual machine in a subscription that rarely gets one, or one created by an account that has never done it before<br>
+          <span class="hl">Mapping:</span> both techniques are this page's choice
+        </div>
+        <div class="step-tags"><span class="stag">EagleRelay</span><span class="stag">Azure Virtual Machines</span><span class="stag">Subscription Owner Not Stated</span><span class="stag">T1578.002</span><span class="stag">T1572</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📦 <a class="glossary-link" href="../glossary.html#term-exfiltration">Exfiltration</a>: Data Taken in a Small Number of Intrusions</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Microsoft saw the group take data out in a small number of intrusions, and has not said what, how much, or from whom</div>
+        </div>
+        <p class="step-desc">Microsoft's post says this in two places, briefly. The opening gives the scale, a small number of intrusions. A later passage says that in known compromises the group used different mixes of methods to move around and, in the end, to take data. Neither gives a victim, sector, volume or type of data. The later passage comes right after Microsoft introduces both ways in, so, like step 05, this step is not tied to one of them.</p>
+        <p class="step-desc">The route is not described either. Microsoft does not say that the data went through EagleRelay or through an Azure subscription, so this page does not connect the steps. With no channel published, the step carries no ATT&amp;CK technique.</p>
+        <p class="step-desc">One case has a little more detail. Microsoft's annual report describes an intrusion in March 2023 in which the group moved from an on-premises network into the cloud in order to take data. Nobody has said that it began with a password spray, so it is in the note below and not in this chain.</p>
+        <div class="step-code">
+          <span class="hl">Scope:</span> a small number of intrusions. Microsoft does not tie them to one way in<br>
+          <span class="hl">Not public:</span> what was taken, how much, from whom, and how it left<br>
+          <span class="hl">Purpose:</span> likely intelligence collection for the Iranian state, in Microsoft's assessment<br>
+          <span class="hl">Notified:</span> Microsoft says it notifies customers directly when they have been targeted or compromised<br>
+          <span class="hl">Detect:</span> an account reading or downloading far more than it normally does, above all soon after a sign-in from a new place
+        </div>
+        <div class="step-tags"><span class="stag">Small Number of Intrusions</span><span class="stag">Route Not Public</span><span class="stag">No Technique Assigned</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>📎 Note: Also Seen, and Not Part of the Six Steps</h3>
+      <p>Microsoft lists other methods in the same campaign. It does not say which way in led to them.</p>
+      <p><strong>A forged sign-in, in one intrusion.</strong> In March 2023 the group carried out a <a class="glossary-link" href="../glossary.html#term-golden-saml">Golden SAML</a> attack. In general, that means stealing the signing key from an organization's AD FS server, which handles its sign-ins, and using the key to forge a pass that the cloud accepts. Microsoft's annual report says this one went from a compromised <a class="glossary-link" href="../glossary.html#term-on-premises">on-premises</a> network into the cloud. How that network was first entered is not public. A second factor may not stop this attack. Australia's cyber security agency and its partners <a href="https://www.cyber.gov.au/business-government/detecting-responding-to-threats/detecting-and-mitigating-active-directory-compromises" target="_blank" rel="noopener noreferrer">warn</a> that it "can bypass any MFA controls" when Entra ID trusts the AD FS server to vouch for them. If a signing key may have been stolen, they say to replace the AD FS certificates twice in quick succession. <a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-emergency-ad-fs-certificate-rotation" target="_blank" rel="noopener noreferrer">Microsoft's instructions</a> do the same, and warn of a possible outage.</p>
+      <p><strong>AnyDesk, in a subset of intrusions.</strong> The group installed this commercial <a class="glossary-link" href="../glossary.html#term-rmm">remote management tool</a> to keep its access. Microsoft notes that it may be allowed to run where a help desk already uses it.</p>
+      <p><strong>A hijacked VMware program, in at least one intrusion.</strong> The group used a genuine VMware executable to load its own code. Which program, and what the code did, are not public.</p>
+      <p><strong>Remote desktop, in at least one case.</strong> Microsoft says the group was attempting to move to other machines this way. It does not say whether that worked.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🏷️ Note: Who Microsoft Says This Was</h3>
+      <p>All attribution here is Microsoft's, and its wording has changed. In September 2023 it called Peach Sandstorm an Iranian nation-state group. In October 2023 its annual report described the group as linked to the Islamic Revolutionary Guard Corps (IRGC). In August 2024 it assessed that the group operates on behalf of the IRGC.</p>
+      <p>Microsoft used to call the group HOLMIUM. It says the activity overlaps with what others report as APT33, Elfin and Refined Kitten. <a href="https://attack.mitre.org/groups/G0064/" target="_blank" rel="noopener noreferrer">MITRE</a> lists HOLMIUM, Elfin and Peach Sandstorm as other names for APT33. We found no government attribution, sanction or indictment for this campaign, and no claim of responsibility.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔭 Note: Later Activity</h3>
+      <p>In August 2024 Microsoft <a href="https://www.microsoft.com/en-us/security/blog/2024/08/28/peach-sandstorm-deploys-new-custom-tickler-malware-in-long-running-intelligence-gathering-operations/" target="_blank" rel="noopener noreferrer">reported</a> on the same group's work from April to July of that year. It is a separate campaign. The group had a new <a class="glossary-link" href="../glossary.html#term-backdoor">backdoor</a>, which Microsoft named Tickler, and ran its command and control from fraudulent Azure subscriptions. It got those subscriptions through Azure tenants it set up itself and through compromised accounts in the education sector, and its sprays still gave the <code>go-http-client</code> user agent.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🧭 Note: What Azure Does Differently Now</h3>
+      <p>Two things have changed since 2023, going by Microsoft's documentation as read on January 1, 2027. Starting in October 2024 Azure began to <a href="https://learn.microsoft.com/en-us/entra/identity/authentication/concept-mandatory-multifactor-authentication" target="_blank" rel="noopener noreferrer">require MFA</a> from people who sign in to its portal to create, read, change or delete anything. A second phase, from October 1, 2025, covers command-line tools and the REST API when they create, change or delete. Both phases roll out gradually. The second one leaves out read operations, and step 02 was reading.</p>
+      <p>Since May 1, 2026 <a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/manage-azure-subscription-policy" target="_blank" rel="noopener noreferrer">moving a subscription</a> into or out of a directory is blocked unless an administrator allows it. That covers transfers. It does not cover creating a new subscription, which is what Microsoft describes in step 03.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 How It Compares</h3>
+      <p><a href="mercury-dev-1084-azure.html">MERCURY and DEV-1084</a> also involves Iran, Azure and early 2023, and most of it also rests on a Microsoft post. That was a different group and one victim, and it ended in destruction. <a href="midnight-blizzard-microsoft.html">Midnight Blizzard</a> began with a password spray too, but there the victim is known, and the account that opened is known to have had no MFA. <a href="storm-0501-cloud-ransomware.html">Storm-0501</a> also used AzureHound and took over Azure subscriptions, for ransom. <a href="solarwinds.html">SolarWinds</a> is the chain to read for Golden SAML, which was central there and is a side note here.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Ask every account for a second factor, and close the routes that cannot ask.</strong> This is for step 01. <a href="https://www.microsoft.com/en-us/security/blog/2023/09/14/peach-sandstorm-password-spray-campaigns-enable-intelligence-collection-at-high-value-targets/" target="_blank" rel="noopener noreferrer">Microsoft</a> recommends MFA against password spraying, and so do <a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-290a" target="_blank" rel="noopener noreferrer">CISA and its partners</a> in a 2024 advisory on Iranian actors who guess passwords. CISA asks for the <a class="glossary-link" href="../glossary.html#term-phishing-resistant">phishing-resistant</a> kind. Where a second factor was enforced, a guessed password alone would not have opened the account. Microsoft also says to block legacy authentication, meaning older sign-in protocols that cannot ask for a second factor. MFA does not cover an attack through a software flaw, and it may not have stopped the March 2023 Golden SAML intrusion described above.</div>
+        <div class="def-item"><strong>Refuse the passwords a spray tries.</strong> Also for step 01. Microsoft recommends Entra password protection, which blocks known weak passwords. <a href="https://learn.microsoft.com/en-us/entra/identity/authentication/concept-password-ban-bad" target="_blank" rel="noopener noreferrer">Its documentation today</a> says a global list applies to every Entra tenant, and that you can add your own words, such as the company name. The check runs when a password is changed or reset, so a weak password set earlier can stay in use until then.</div>
+        <div class="def-item"><strong>Treat a success after a spray as a break-in.</strong> Reset the password, and end the sessions that are already open. Microsoft's advice on resets is wider: it covers every account the spray targeted, not only those that opened. <a href="https://www.microsoft.com/en-us/security/blog/2023/09/14/peach-sandstorm-password-spray-campaigns-enable-intelligence-collection-at-high-value-targets/" target="_blank" rel="noopener noreferrer">Microsoft</a> says to revoke session cookies as well as reset passwords, and <a href="https://www.cisa.gov/news-events/analysis-reports/ar21-134a" target="_blank" rel="noopener noreferrer">CISA's eviction guidance</a>, written for the SolarWinds compromise, says to revoke all Microsoft 365 tokens once privileged identities are fixed. Microsoft adds that any MFA settings the attacker changed should be undone. Then look for steps 03, 04 and 05, because a password reset removes none of them.</div>
+        <div class="def-item"><strong>Watch Tor sign-ins, and do not stop there.</strong> <a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-183a" target="_blank" rel="noopener noreferrer">CISA and the FBI</a> advise organizations to weigh their risk and block or closely monitor traffic from known Tor nodes. In step 01 that would have shown the spray. It may not show the sign-in that follows: Microsoft <a href="https://www.microsoft.com/en-us/security/blog/2024/08/28/peach-sandstorm-deploys-new-custom-tickler-malware-in-long-running-intelligence-gathering-operations/" target="_blank" rel="noopener noreferrer">wrote in 2024</a> that once the group had checked a password, it signed in again from commercial <a class="glossary-link" href="../glossary.html#term-vpn">VPN</a> services. Look at every sign-in to an account that was sprayed, wherever it comes from.</div>
+        <div class="def-item"><strong>Keep a list of every subscription on your tenant, and alert when it grows.</strong> This is for step 03. <a href="https://blog.nviso.eu/2022/05/18/detecting-preventing-rogue-azure-subscriptions/" target="_blank" rel="noopener noreferrer">NVISO</a>, which saw an intruder create subscriptions in a different case, published a way to list them on a schedule and alert on a new one. <a href="https://attack.mitre.org/techniques/T1666/" target="_blank" rel="noopener noreferrer">MITRE</a> also advises periodic audits at the top of the hierarchy. NVISO wrote in May 2022 that any member of the directory could create a subscription by default, and that even global administrators did not see it unless they raised their own access. Check both in your own tenant. It also advised turning off self-service sign-up, which Microsoft <a href="https://learn.microsoft.com/en-us/entra/identity/users/directory-self-service-signup" target="_blank" rel="noopener noreferrer">still documents</a> as a tenant-wide setting. None of this would show a subscription that belongs to somebody else.</div>
+        <div class="def-item"><strong>Treat an Azure Arc agent you did not install as an alert.</strong> This is for step 04, and it rests on one source. <a href="https://www.ibm.com/think/x-force/identifying-abusing-azure-arc-for-hybrid-escalation-persistence" target="_blank" rel="noopener noreferrer">IBM X-Force</a> suggests comparing the tenant ID in each machine's <code>agentconfig.json</code> file with your own. An agent joined to another organization's tenant would stand out. One joined to a subscription the group had created on your own tenant, as in step 03, would not, because the tenant ID would match. So check which subscription each agent reports to as well. That limit and that extra check are our reading. A mismatch tells you that a machine was connected to somebody else's Azure, and not how they reached it.</div>
+        <div class="def-item"><strong>Alert on new virtual machines where you do not expect them.</strong> This is for step 05. Azure's Activity Log <a href="https://techcommunity.microsoft.com/blog/microsoft-defender-experts/hunting-in-azure-subscriptions/4125875" target="_blank" rel="noopener noreferrer">records</a> each resource that is created, including virtual machines. Collect it from every subscription, new ones included. It helps if the subscription is yours. If the tunnel ran in another organization's subscription, which Microsoft leaves open, your logs would show only the traffic.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2023/09/14/peach-sandstorm-password-spray-campaigns-enable-intelligence-collection-at-high-value-targets/" target="_blank" rel="noopener">Microsoft Threat Intelligence: Peach Sandstorm password spray campaigns enable intelligence collection at high-value targets (September 14, 2023)</a>
+        <a class="src-link" href="https://cdn.geekwire.com/wp-content/uploads/2023/10/MDDR_FINAL_2023_1004.pdf" target="_blank" rel="noopener">Microsoft: Microsoft Digital Defense Report 2023, page 66 (October 2023; copy hosted by GeekWire)</a>
+        <a class="src-link" href="https://www.microsoft.com/en-us/security/blog/2024/08/28/peach-sandstorm-deploys-new-custom-tickler-malware-in-long-running-intelligence-gathering-operations/" target="_blank" rel="noopener">Microsoft Threat Intelligence: Peach Sandstorm deploys new custom Tickler malware in long-running intelligence gathering operations (August 28, 2024)</a>
+        <a class="src-link" href="https://attack.mitre.org/groups/G0064/" target="_blank" rel="noopener">MITRE ATT&amp;CK: group G0064, APT33</a>
+        <a class="src-link" href="https://www.ibm.com/think/x-force/identifying-abusing-azure-arc-for-hybrid-escalation-persistence" target="_blank" rel="noopener">IBM X-Force: Identifying and abusing Azure Arc for hybrid escalation and persistence (general, with nothing on this campaign)</a>
+        <a class="src-link" href="https://blog.nviso.eu/2022/05/18/detecting-preventing-rogue-azure-subscriptions/" target="_blank" rel="noopener">NVISO Labs: Detecting &amp; Preventing Rogue Azure Subscriptions (May 18, 2022; a different case)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-290a" target="_blank" rel="noopener">CISA and partners: advisory AA24-290A, on Iranian actors who guess passwords (October 16, 2024; used for defenses only)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/analysis-reports/ar21-134a" target="_blank" rel="noopener">CISA: AR21-134A, Eviction Guidance for Networks Affected by the SolarWinds and Active Directory/M365 Compromise</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-183a" target="_blank" rel="noopener">CISA and FBI: advisory AA20-183A, on defending against malicious activity from Tor</a>
+        <a class="src-link" href="https://www.cyber.gov.au/business-government/detecting-responding-to-threats/detecting-and-mitigating-active-directory-compromises" target="_blank" rel="noopener">Australian Signals Directorate and partners: Detecting and mitigating Active Directory compromises</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-emergency-ad-fs-certificate-rotation" target="_blank" rel="noopener">Microsoft Learn: Emergency rotation of the AD FS certificates</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/azure-arc/servers/overview" target="_blank" rel="noopener">Microsoft Learn: Azure Arc-enabled servers overview</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/authentication/concept-mandatory-multifactor-authentication" target="_blank" rel="noopener">Microsoft Learn: mandatory multifactor authentication for Azure</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/manage-azure-subscription-policy" target="_blank" rel="noopener">Microsoft Learn: Manage Azure subscription policies</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/authentication/concept-password-ban-bad" target="_blank" rel="noopener">Microsoft Learn: Microsoft Entra Password Protection</a>
+        <a class="src-link" href="https://learn.microsoft.com/en-us/entra/identity/users/directory-self-service-signup" target="_blank" rel="noopener">Microsoft Learn: self-service sign-up for Microsoft Entra ID</a>
+        <a class="src-link" href="https://techcommunity.microsoft.com/blog/microsoft-defender-experts/hunting-in-azure-subscriptions/4125875" target="_blank" rel="noopener">Microsoft Defender Experts: Hunting in Azure subscriptions</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1110/003/" target="_blank" rel="noopener">MITRE T1110.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1090/003/" target="_blank" rel="noopener">MITRE T1090.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1087/004/" target="_blank" rel="noopener">MITRE T1087.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1666/" target="_blank" rel="noopener">MITRE T1666</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1219/" target="_blank" rel="noopener">MITRE T1219</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1572/" target="_blank" rel="noopener">MITRE T1572</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1578/002/" target="_blank" rel="noopener">MITRE T1578.002</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../azure-security.html">Azure security</a>
+    <a class="src-link" href="../iam.html">IAM &amp; cloud identity</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="microsoft-sas-leak.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="retool-2023.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js?v=4770b850" defer integrity="sha384-cxAODTuX4ClbSjpYB03V4iU38FiBgBjkBulwVzRJBtaSphGeGUKGYgifScaVYp0E"></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
