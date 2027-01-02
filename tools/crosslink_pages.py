@@ -27,7 +27,7 @@ two disagree.
 
 Skip zones (no linking inside any of these):
   - existing <a>...</a> elements
-  - <head>, <title>, <button>
+  - <head>, <title>, <button>, <summary>
   - <code>, <pre>, <script>, <style>
   - <h1>-<h6>
   - <header>, <footer>, <nav>
@@ -36,6 +36,8 @@ Skip zones (no linking inside any of these):
     deck, carrying data-breach-deck, data-howto-deck or data-topic-deck, or
     the -hub-deck form of one (the deck strip on a hub page's card)
   - the attack map between the attack-map markers on a breach page
+  - the kill chain lists that tools/sync_kill_chain_index.py writes, between
+    the chain-index-* and kill-chains markers
   - HTML comments
   - HTML attribute values
   - JSON-LD blocks

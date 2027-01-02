@@ -27,14 +27,14 @@ csoh.org is a **pure static site** - no server-side code, no database, no user a
 ## HTTP Security Headers
 
 All responses from csoh.org include these security headers. They are declared in
-**three** places, and all three have to stay in step by hand. CI asserts two of
-them against production and nothing asserts the third (see
+**three** places, and all three have to stay in step by hand. CI asserts all
+three against production, once a deploy has published (see
 [Edge header drift is a CI gate](#edge-header-drift-is-a-ci-gate)):
 
 | Where | Covers | File | Asserted by CI |
 |-------|--------|------|----------------|
 | Cloudflare edge ruleset (`csoh-security-headers`) | every response, whichever origin served it | [`infra/terraform/cloudflare/rules.tf`](infra/terraform/cloudflare/rules.tf) | yes, against the apex |
-| GCP origin (nginx on Cloud Run) | responses served by that origin directly | [`nginx-security-headers.conf`](nginx-security-headers.conf), `include`d into every `location` block of `nginx.conf` | no |
+| GCP origin (nginx on Cloud Run) | responses served by that origin directly | [`nginx-security-headers.conf`](nginx-security-headers.conf), `include`d into every `location` block of `nginx.conf` | yes, against the Cloud Run hostname |
 | AWS origin (CloudFront response headers policy) | responses served by that distribution directly | [`infra/terraform/aws/cloudfront.tf`](infra/terraform/aws/cloudfront.tf) | yes, against the CloudFront hostname |
 
 The origin-level copies are not redundancy for its own sake. Each origin
@@ -129,22 +129,26 @@ requests in bursts, not evenly, so a run of 25 samples can miss Azure
 entirely. Use `--samples 1` only when pointing at a single origin hostname,
 where there is nothing to sample.
 
-**CI runs it twice.** Against the apex with the default 40 samples, which
-asserts the edge ruleset, and against the CloudFront hostname with
-`--samples 1`, which asserts that origin's own response-headers policy.
-`nginx-security-headers.conf` is *not* asserted against anything. See invariant
-6 below: keeping the nginx copy in step is a manual discipline, and a run
+**CI runs it in three steps.** Against the apex with the default 40 samples,
+which asserts the edge ruleset. Against the CloudFront hostname with
+`--samples 1`, which asserts that origin's own response-headers policy. And
+against the Cloud Run hostname with `--samples 1`, once for each kind of
+`location` in `nginx.conf`, which asserts `nginx-security-headers.conf` as the
+image serves it. All three take their expected values from `rules.tf`, and no
+step compares the three files with each other (see invariant 6 below). A run
 against the apex that happens to sample only AWS and GCP responses tells you the
 origins are healthy, not that the edge is.
 
-The `purge-cloudflare` job in `deploy.yml` runs both after the SRI verification
-and **fails the deploy on any drift**: a forgotten apply, a dashboard edit, or
-someone with the Cloudflare API token weakening a header. That job's
-`actions/checkout` (with `persist-credentials: false`) exists only to fetch the
-checkers.
+The `purge-cloudflare` job in `deploy.yml` runs all three after the SRI
+verification and **fails the deploy on any drift**: a forgotten apply, a
+dashboard edit, or someone with the Cloudflare API token weakening a header.
+That job's `actions/checkout` (with `persist-credentials: false`) exists only
+to fetch the checkers.
 
-Delete the script and that step when the cloudflare v5 provider upgrade lets
-`ignore_changes` go away and Terraform manages the ruleset for real again.
+When the cloudflare v5 provider upgrade lets `ignore_changes` go away and
+Terraform manages the ruleset for real again, the step against the apex can go.
+Keep the script and the two origin steps: nothing else compares what the
+CloudFront and Cloud Run origins serve with `rules.tf`.
 
 ---
 
@@ -173,8 +177,12 @@ drops. It needs Docker and is run by hand after either file changes.
 | `nginx.conf` rule | Status | What it refuses |
 |-------------------|--------|-----------------|
 | `location ~ /\.` | 403 | Any dotted path: `.git/`, `.env`, `.claude/` |
-| `location ~* \.(py\|pyc\|md\|sh\|bak\|config\|dist\|fla\|inc\|ini\|log\|psd\|sql\|swp\|swo\|pem\|key\|crt)$` | 403 | Scripts, docs, backups, configs, key material |
+| `location ~* \.(py\|pyc\|pyo\|md\|sh\|bak\|config\|dist\|fla\|inc\|ini\|log\|psd\|sql\|swp\|swo\|pem\|key\|crt)$` | 403 | Scripts, docs, backups, configs, key material |
 | `location ~* \.(tfvars\|tfstate)` | 403 | Terraform variable and state files |
+| `location ~* -report\.txt$` | 403 | The reports the URL tools write into the repo root |
+| `location ~ /__pycache__/` | 403 | Python's bytecode folders, at any depth |
+| `location ^~ /tools/`, `^~ /seo-audits/`, `^~ /dist/` | 403 | Whole directories at the repo root: internal tooling, audit reports, build output |
+| `location = /Dockerfile`, and the same for `/docker-compose.yml`, `/nginx.conf`, `/nginx-security-headers.conf`, `/pyproject.toml`, `/LICENSE`, `/preview-check.txt` and `/normalize-output.txt` | 403 | Single files at the repo root: container and server config, the Python project file, the licence text and two tool outputs |
 | `location ~* \.json$` | 403 | Every JSON file not allowlisted below |
 | `location ~ /$` | 404 | Directory URLs other than `/`, so this origin answers like the other two |
 
@@ -196,13 +204,15 @@ This matters because `/security.txt` names `https://csoh.org/.well-known/securit
 in its `Canonical:` field, and RFC 9116 tooling follows that URL; a 403 there
 fails validation. The MTA-STS policy file lives in the same directory.
 
-**Exceptions: the JSON files below** are allowlisted because the site needs to fetch them:
+**Exceptions: the JSON files below** are allowlisted because the site needs to fetch them, or offers them as downloads:
 - `preview-mapping.json`, resource preview thumbnails (`main.js`)
 - `manifest.json`, PWA "Add to Home Screen" metadata
 - `meetings-search-index.json`, the meetings.html full-text search index (`meetings.js`)
 - `search-index.json`, the site-wide search index, lazy-loaded by `search-init.js`
 - `glossary-usage.json`, the glossary's "Used on N pages" lists (`glossary.js`)
 - `resources-index.json`, the resources hub's search index and `#card-` link forwarding (`resources-hub.js`)
+- `kill-chains.json`, every breach kill chain as data. No page script reads it: it is a download, linked from breach-kill-chain-data.html
+- `kill-chains.schema.json`, the JSON Schema that file follows, linked from the same page
 
 Both lists have to name a file. If the filter does not, the file is never
 staged; if `nginx.conf` does not, the GCP origin refuses it.
@@ -489,9 +499,11 @@ path. It is approved by `CSOH_PAT` and auto-merged. On that path the controls
 are the job split, `tools/vet_new_resources.py` and the required status
 checks, not a human review. The vetter drops a new card whose link is not a
 public web address, does not answer with a 2xx status, or matches
-`tools/removed_resources.json`. It fetches those links from the runner in a
-step that holds no credential, to public addresses only at every redirect hop,
-and it does not judge what a page that loads contains. When the model also
+`tools/removed_resources.json`. It fetches those links in the second job, in a
+step that is given no credential and runs before the token is minted, though
+later steps of that job name the App key and `CSOH_PAT`. It requests public
+addresses only at every redirect hop, reads only the status and the address it
+ends on, and does not judge what a page that loads contains. When the model also
 changed some other file in its own job, those changes are discarded and the
 pull request is opened without the approval or auto-merge, so a person reads
 it.
@@ -535,7 +547,7 @@ handed with a script of ours that has planted hostile cases in its
 |---|---|---|---|
 | `update-calendar.yml` | the public Google Calendar feed | `calendar.html` | `sync_calendar.py --take`: a page identical to its own outside the calendar markers, with only the elements, attributes and kinds of link the renderer writes between them |
 | `check-pagespeed.yml` | Google's PageSpeed API | one line of text | `check_pagespeed.py --take`: one scorecard row dated today or yesterday, with no link, mention or markup |
-| `publish-recaps.yml` | meeting summaries from Zoom's API | the changed pages, data files, recap sources and social cards | `rebuild_recaps.py --take`: paths it works out itself, for files that are what their names say. What the pages say is for the person who reviews the pull request |
+| `publish-recaps.yml` | meeting summaries from Zoom's API | the changed pages, data files, recap sources and social cards, and a list of the recaps flagged for a rewrite | `rebuild_recaps.py --take`: paths it works out itself, for files that are what their names say. `rebuild_recaps.py --review-notes`: lines that hold a recap page's path and the flagging rule's own labels, and nothing else. What the pages say is for the person who reviews the pull request |
 | `site-update-deploy.yml` | every outside link, and the pages behind new resource cards | a JSON map of where each link leads, and preview images | `normalize_urls.py --resolutions` and `generate_preview.py --take`: see below |
 
 `site-update-deploy.yml` (housekeeping) needs the most care, because it pushes
@@ -952,7 +964,7 @@ so start there before changing any of them.
    one of those environments; never loosen the condition. `pr-preview` has no
    branch policy, so never bind that subject to a broader identity, and never
    give its service account write on the repository production deploys from.
-6. **The three header locations stay in step, and CI checks two of them.**
+6. **The three header locations stay in step, and CI checks all three.**
    `infra/terraform/cloudflare/rules.tf`,
    `infra/terraform/aws/cloudfront.tf`, and `nginx-security-headers.conf`.
    Change a header in one, change it in all three.
@@ -1016,7 +1028,7 @@ been done, not something the rest of this document quietly covers.
 | Rate limiting | There is no rate-limit rule. None is declared in `infra/terraform/cloudflare/`, so a request the edge cache cannot answer always reaches an origin. |
 | Two-factor authentication on the GitHub organization | Not required by the organization (`gh api orgs/CloudSecurityOfficeHours --jq .two_factor_requirement_enabled` prints `false`). |
 | The CI App's Workflows permission | `csoh-ci` holds `workflows: write` and bypasses the `Main` ruleset. Only `promote-qa.yml` asks for that permission, so only its token can change the deploy workflow on `main`, but the App's private key can mint a token that carries it. |
-| Write token on a runner that renders Zoom's text | `rebuild-recaps.yml` mints the `csoh-ci` token in the job that renders the recap sources, which start as text from Zoom's API. It runs only when someone with write access pushes an edited source to the recap pull request's branch, or by hand. It fetches no outside content, but it does install Playwright on that machine. Every workflow that fetches outside content keeps the token in a later job. |
+| Write token on a runner that renders Zoom's text | `rebuild-recaps.yml` mints the `csoh-ci` token in the job that renders the recap sources, which start as text from Zoom's API. It runs only when someone with write access pushes an edited source to the recap pull request's branch, or by hand. It fetches no outside content, but it does install Playwright on that machine. Every workflow that parses outside content keeps the token in a later job. The only outside links requested in a job that names the key are the ones `update-resources.yml` checks, before the token is minted and without reading a page's body. |
 | Auto-approved pull requests | Several scheduled workflows, one of them model-written from web pages, open pull requests that `CSOH_PAT` approves and GitHub auto-merges. No person reads those diffs before they deploy. |
 | A blocked security review is reported at the next daily run, not at once | `security-impact-review.yml` runs on `pull_request_target`, which GitHub allows on a public repository only while an Actions policy permits it. If that policy is missing or changed, each run ends as `startup_failure` with no job and no pull request comment. The `watch-startup` job in `pr-preview.yml` reads the run list once a day and keeps a tracking issue labeled `workflow-startup`, so a pull request opened before that run has no review and no alert yet. Nothing reports if `pr-preview.yml` is itself rejected or its schedule stops. The check is in CLAUDE.md, "The security review needs an Actions policy". |
 | Private vulnerability reporting | GitHub's private reporting is off for this repository. Email is the private channel. |
@@ -1029,5 +1041,5 @@ been done, not something the rest of this document quietly covers.
 | Origins answer directly | All three origin hostnames answer anyone who learns them, bypassing the edge. The content is public; what a direct request skips is the WAF, the redirects and, on Azure, the security headers. The CloudFront hostname also accepts TLS 1.0, which the edge refuses. |
 | Azure origin sets no security headers | Azure Blob static websites cannot emit custom response headers. That origin relies entirely on the Cloudflare edge ruleset; the other two set their own. Revisit if the origin is ever fronted by Azure Front Door or a Function. |
 | Header copies are compared only after a deploy | The edge, the CloudFront origin and the Cloud Run origin are each asserted against `rules.tf` once a deploy has published. Nothing compares `rules.tf`, `cloudfront.tf` and `nginx-security-headers.conf` with each other beforehand, so a header changed in one file and not the others is live before the deploy fails. |
-| Cloudflare header ruleset is inert to `terraform apply` | `lifecycle { ignore_changes = [rules] }` in `infra/terraform/cloudflare/rules.tf`, because the cloudflare v4 provider expects header blocks sorted alphabetically by name and ours are not. `tools/check_edge_headers.py` compensates by failing the deploy on live drift. Remove both on the v5 provider upgrade. |
+| Cloudflare header ruleset is inert to `terraform apply` | `lifecycle { ignore_changes = [rules] }` in `infra/terraform/cloudflare/rules.tf`, because the cloudflare v4 provider expects header blocks sorted alphabetically by name and ours are not. `tools/check_edge_headers.py` compensates by failing the deploy on live drift. On the v5 provider upgrade, remove the `lifecycle` block and the checker's run against the apex, and keep its two origin runs. |
 | `http://flaws.cloud` link | Intentional. That AWS security training site only serves over HTTP. |

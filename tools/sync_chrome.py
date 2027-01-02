@@ -133,8 +133,9 @@ CANON_THEME_TOGGLE = (
 # Learn carries three single-axis columns - Foundations (concept), By Cloud
 # (platform), The subject (the work) - and the pages that do not fit a column
 # live on topics.html, reached by the .mega-all row. The third column leads
-# with the learning path and the how-to hub, then identity, workloads,
-# detection, logging, and working a finding. The pages on how this site is
+# with the learning path, the solo builder path and the how-to hub, then
+# identity, workloads, detection, logging, working a finding, and the
+# software supply chain. The pages on how this site is
 # deployed (cloud-deployment, GitHub Actions, Terraform, Git) are not the
 # front door, so they stay out of Learn and are listed under topics.html#build.
 # Their entry point, cloud-deployment.html, and its companion
@@ -166,7 +167,7 @@ CANON_THEME_TOGGLE = (
 # in Careers only (higher intent match than Community > Live), and
 # chat-resources / contribute-resources are in Resources only. Threat Intel
 # is current events only: news, threat research, breach kill chains with their
-# slide decks, and the year in review. Cloud SOC, detection engineering, incident response,
+# index and slide decks, and the year in review. Cloud SOC, detection engineering, incident response,
 # pentesting, and human risk are practice pages; they stay on topics.html
 # (detection and response is also a Learn link). CTFs stay under Resources,
 # so Threat Intel does not carry a second copy. learning-path.html is featured

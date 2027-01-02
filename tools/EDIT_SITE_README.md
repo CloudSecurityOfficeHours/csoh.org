@@ -103,7 +103,7 @@ A save is refused, and nothing is written, when the file changed after the page 
 
 A check that was already failing before you edited anything is listed apart and never blocks a push. The editor learns which those are the first time it runs the checks with nothing saved. Started with edits waiting, it has no such run to compare with, and every failing check counts as caused by the edits.
 
-Many checks fail because a second copy of the text you changed is now out of step. Those have a **Run fixer** button, which runs the tool that owns the copy. Whatever the fixer changes joins your saved changes and goes into the same pull request. The exception is a file that is not a page, such as `glossary-usage.json`, which the glossary fixer also rewrites. It is listed with a **Discard file** button, and Push refuses while it is in the list (step 2 under [Push](#push)).
+Many checks fail because a second copy of the text you changed is now out of step. Those have a **Run fixer** button, which runs the tool that owns the copy. Whatever the fixer changes joins your saved changes and goes into the same pull request. That includes the two data files the fixers keep, `glossary-usage.json` and `kill-chains.json`. Each is listed with a **Discard file** button. Leave it in the list: without it the same check fails on the pull request.
 
 | Check | Typical cause | What to do |
 |---|---|---|
@@ -115,6 +115,7 @@ Many checks fail because a second copy of the text you changed is now out of ste
 | Breach page registration, breach deck index | A breach card's title changed | Run fixer |
 | Breach timeline index | A card's title, date or industries changed | Run fixer. If it still fails, the output names a value that is not allowed, such as an industry that is not on the list |
 | Attack map copies | A beginner page's attack map changed | Run fixer |
+| Kill chain data file | Text on a breach page, or its card on the timeline, changed. `kill-chains.json`, the file people download, holds a copy | Run fixer. It rewrites `kill-chains.json`, which goes into the same pull request |
 | Slide decks (how-to, breach, topic, beginner) | A card's title changed, or a deck quotes wording that changed | Run fixer. A finding that still names a `.deck` file needs that outline line changed in `tools/decks/`, which is a job for a session |
 | Code block labels | A code sample with a hand-set language label changed | Needs its entry in `stamp_code_langs.py` updated, in a session |
 | Writing rules | A dash, or another style rule | Change the text |
@@ -128,7 +129,7 @@ The panel lists more checks than this table: Menu and footer, Latest recap link,
 **Push: open a pull request** does these in order:
 
 1. Runs the checks again and waits for them. If a check fails that passed before your edits, it stops and shows which. **Open the pull request anyway** is there for when you want the pull request up regardless; its checks on GitHub will then fail the same way. The private meeting links check is the exception: it has to pass.
-2. Refuses if the saved changes include something a pull request must not carry: a file the pipeline rebuilds on `main`, a changed `?v=` or `integrity=` stamp, a file that is not a page (`sitemap.xml` is allowed, unless it lost a `<lastmod>` date), or an added, deleted or renamed file.
+2. Refuses if the saved changes include something a pull request must not carry: a file the pipeline rebuilds on `main`, a changed `?v=` or `integrity=` stamp, a file that is not a page (`glossary-usage.json` and `kill-chains.json` are allowed, and so is `sitemap.xml`, unless it lost a `<lastmod>` date), or an added, deleted or renamed file.
 3. Makes one commit of everything saved.
 4. If a pull request from `site-edits` is open, pushes to it. The new commit joins that pull request.
 5. Otherwise moves your commits onto the current `main`, pushes, and opens a new pull request. Its description lists each edit as old wording and new wording.

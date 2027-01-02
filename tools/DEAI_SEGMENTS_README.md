@@ -79,7 +79,9 @@ python3 tools/deai_segments.py self-test
 ## What is never extracted
 
 Headings, `<head>`, code, `<pre>`, SVG, scripts, styles, blockquotes, the
-generated `SESSION_BLOCK` and `QUOTES` regions, page chrome (byline, TOC,
+generated `SESSION_BLOCK` and `QUOTES` regions, any region between a
+`<!--name:start-->` and a `<!--name:end-->` comment (the lists the generators
+write), page chrome (byline, TOC,
 author card, breadcrumbs, share bar, card markup), and any block containing
 the page's pull quote. Generated and recorded pages belong in the exclusion list of the pass
 itself; see the standard.

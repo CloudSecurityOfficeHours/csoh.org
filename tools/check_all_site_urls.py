@@ -39,9 +39,10 @@ Who runs it:
     --resolve-added-since the pull request's base; and in full every Monday
     and on demand.
   - site-update-deploy.yml, the housekeeping workflow that runs on each push
-    to main that changes site files, in full. A failure stops that job
-    before it normalizes URLs or captures previews. It does not stop the
-    site from publishing, because deploy.yml does not wait for that job.
+    to main that changes site files, in full. A failure stops that run
+    before it normalizes URLs or captures previews; its SRI hash commit is
+    still made. It does not stop the site from publishing, because
+    deploy.yml does not wait for that workflow.
   - normalize-urls.yml, monthly, in full, before it rewrites any link.
 
 normalize_urls.py imports extract_urls_from_html() from this file, so a

@@ -183,6 +183,9 @@ python3 tools/build_topic_decks.py --check
 python3 tools/build_beginner_decks.py --check
 python3 tools/build_deck_notes.py --check            # the deck PDFs with speaker notes
 python3 tools/sync_breach_deck_index.py --check      # the breach deck list
+python3 tools/sync_kill_chain_index.py --check       # the kill chain lists by platform, actor and topic
+python3 tools/build_kill_chain_json.py --check       # kill-chains.json matches the breach pages
+python3 tools/sync_whats_new.py --check              # the what's new lists and whats-new.xml
 python3 tools/sync_breach_timeline_index.py --check  # the breach timeline index
 python3 tools/sync_page_finder.py --check            # the "Find on this page" field
 python3 tools/sync_attack_maps.py --check            # the attack map on each technical kill chain page
@@ -306,7 +309,7 @@ below for the full walk-through.
 | --- | --- | --- | --- |
 | [`security-impact-review.yml`](.github/workflows/security-impact-review.yml) | PR opened/updated by anyone other than the owner or `csoh-ci` | Two layers over the PR diff: `tools/pr_security_triage.py` applies fixed rules and sets the verdict, then a Claude Code pass writes an advisory narrative that *cannot* change it. Posts one sticky comment. Uses `pull_request_target` so it runs before the fork-approval gate. Read that file's header before touching it | Run goes red; not a required check |
 | [`lint.yml`](.github/workflows/lint.yml) | every PR, and push to `main` | Six jobs in parallel: `actionlint`, `ruff`, `yamllint`, the workflow-secret audit (`tools/rotate_secrets.py audit --check`), the dark-mode mirror check (`tools/sync_dark_branch.py --check`) and the `--self-test` of each tool the job lists, mostly the tools that handle text from outside the repository | Yes |
-| [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Far more than its name suggests. W3C HTML5 validation, plus the repo gates: the CSP check, SVG dimensions, JSON-LD, crosslink and glossary coverage, docs consistency, FAQ parity, README coverage, code-block languages, card ids, recap videos, the latest-recap link, glossary usage lists, the deck builders (how-to, breach, topic and beginner) and the decks' notes PDFs, the breach indexes and kill chain registration, the page finder, the attack maps, the beginner links on the breach hubs, private invites, theme.js, the nav and footer, and news dates. The workflow file is the list of record | Yes, with PR comment |
+| [`validate-html.yml`](.github/workflows/validate-html.yml) | every PR; push to `main` when HTML, Markdown, or a gate's inputs change; Mon 07:00 | Far more than its name suggests. W3C HTML5 validation, plus the repo gates: the CSP check, SVG dimensions, JSON-LD, crosslink and glossary coverage, docs consistency, FAQ parity, README coverage, code-block languages, card ids, recap videos, the latest-recap link, glossary usage lists, the deck builders (how-to, breach, topic and beginner) and the decks' notes PDFs, the breach indexes and kill chain registration, the kill chain lists and data file, the what's new lists, the page finder, the attack maps, the beginner links on the breach hubs, private invites, theme.js, the nav and footer, and news dates. The workflow file is the list of record | Yes, with PR comment |
 | [`check-url-safety.yml`](.github/workflows/check-url-safety.yml) | every PR + Mon 06:30 | URL safety scan: fails on an unsafe link: a destination on the blocklist (redirects are followed first), a scheme other than http(s), or an address that cannot be read. Shortener domains, lookalike hostnames, throwaway TLDs and raw-IP hosts are listed in the report and do not fail the check | Yes |
 | [`check-mobile-layout.yml`](.github/workflows/check-mobile-layout.yml) | every PR, push to `main` on html/css/js + Mon 07:20 | Drives Playwright/Chromium at one phone-sized viewport (390x844) and fails on overflow, tap-target, and layout regressions | Yes |
 | [`check-broken-links.yml`](.github/workflows/check-broken-links.yml) | PRs on `**.html`/`**.tf` + Mon 06:00 | Lychee crawl of every link, including the published Terraform comments. Findings go to the weekly tracking issue and nothing is posted on the PR. A broken link never fails the job; a crawl that *did not run* always does | No. Link rot is everywhere |
@@ -363,7 +366,7 @@ QA run and is therefore unpromotable.
 - `publish-gcp` builds the `Dockerfile` from a fresh checkout. Its first stage runs the same `tools/stage_site.sh`. The job scans the image with Trivy and fails on a fixable HIGH or CRITICAL finding, pushes the image to Artifact Registry and deploys a Cloud Run revision. The scan runs before the push and the deploy, so a failing image is never published. When the commit's image is already in Artifact Registry (a QA promotion or a rerun), the job pulls and scans that image instead of building one. The deploy names the image by digest, so the bytes that were scanned are the bytes that run. Authentication is Workload Identity Federation, with no stored key.
 - `purge-cloudflare` runs only after all three origins are updated. It clears the edge cache, then checks the live site against the repo: it re-derives every versioned asset's SRI hash from what the edge and each origin serve, runs `tools/check_edge_headers.py` to compare the security headers at the edge, at the CloudFront origin and at the Cloud Run origin with `infra/terraform/cloudflare/rules.tf`, and runs `tools/check_robots_parity.py` to compare the served `robots.txt` with the repo's copy, at the edge and at each origin. Any mismatch fails the deploy. The header check exists because the Cloudflare ruleset carries `ignore_changes = [rules]`, so a header edit can pass `terraform apply` and change nothing. The `robots.txt` check exists because a Cloudflare dashboard setting can add a managed block ahead of the origin's file, and Terraform does not declare that setting.
 
-**What housekeeping does, in order.** `site-update-deploy.yml` starts on the same push. The parts that touch other sites run first, in two jobs that hold no secret: `check-links` runs the safety scan (step 2) and follows the redirects for step 3, and `capture-previews` makes the images for step 9. The `commit-housekeeping` job holds the key that can push. It takes their results as untrusted data ([SECURITY.md](SECURITY.md#outside-content-with-no-model-update-newsyml-and-normalize-urlsyml) says how) and commits to `main` after each step whose script changed something:
+**What housekeeping does, in order.** `site-update-deploy.yml` starts on the same push. The parts that touch other sites run first, in two jobs that hold no secret: `check-links` runs the safety scan (step 2) and follows the redirects for step 3, and `capture-previews` makes the images for step 10. The `commit-housekeeping` job holds the key that can push. It takes their results as untrusted data ([SECURITY.md](SECURITY.md#outside-content-with-no-model-update-newsyml-and-normalize-urlsyml) says how) and commits to `main` after each step whose script changed something:
 
 1. Re-stamps SRI hashes and `?v=` cache-bust keys (`update_sri.py`).
 2. Scans every URL for safety (`tools/check_all_site_urls.py`). An unsafe URL stops every step but the first.
@@ -371,9 +374,10 @@ QA run and is therefore unpromotable.
 4. Regenerates the `VideoObject` JSON-LD on `presentations.html` (`tools/update_presentations_schema.py`) and carries each recording onto its recap (`tools/sync_recap_videos.py`).
 5. Stamps the next session date (`tools/sync_next_session.py`).
 6. Rebuilds the meetings search index (`tools/build_meetings_search_index.py`).
-7. Refreshes `<lastmod>` dates in `sitemap.xml` from git history (`tools/update_sitemap.py`).
-8. Checks that every news source has a banner image (`tools/check_news_banners.py`).
-9. Generates preview images for new cards (`tools/generate_preview.py`), optimizes them, writes their WebP siblings and records them in `preview-mapping.json`. It then points each card's image at the mapped file and adds the image to a card that has none. `tools/wrap_img_webp.py` wraps a card image in `<picture>` once its WebP sibling exists.
+7. Copies the cloud headlines on `news.html` into `news-archive.html` and drops the ones past its cut-off (`tools/sync_news_archive.py`).
+8. Refreshes `<lastmod>` dates in `sitemap.xml` from git history (`tools/update_sitemap.py`).
+9. Checks that every news source has a banner image (`tools/check_news_banners.py`).
+10. Generates preview images for new cards (`tools/generate_preview.py`), optimizes them, writes their WebP siblings and records them in `preview-mapping.json`. It then points each card's image at the mapped file and adds the image to a card that has none. `tools/wrap_img_webp.py` wraps a card image in `<picture>` once its WebP sibling exists.
 
 **The deploy and housekeeping run at the same time, and the deploy does not wait.** Both start on the same push, in different concurrency groups. Housekeeping commits carry a CI-skip marker, so whatever housekeeping generates misses the publish that triggered it. The deploy therefore derives what it can for itself: its build re-stamps SRI, regenerates the meetings search index and the presentations `VideoObject` schema, and stamps the next session date before staging, so `dist/` is consistent whichever workflow finishes first. `tools/update_sitemap.py` is deliberately not run in the deploy. It reads commit dates from `git log`, and on the deploy's shallow checkout every path would resolve to the same commit, so every date would come back identical: a plausible wrong answer, not an error. It stays in housekeeping, where the clone is already deep, and its output ships with the next deploy. New preview images are the one thing the deploy cannot regenerate, so when housekeeping pushes previews its `redeploy-for-previews` job starts `deploy.yml`.
 
@@ -499,10 +503,10 @@ When you add a new HTML page, do all of the following. The gates catch some omis
    - **Learn** (3-column mega-menu):
      - **Foundations**: orientation pages (what-is, shared responsibility, CSPM vs CNAPP, best practices, vendor landscape, glossary, FAQ)
      - **By Cloud**: AWS / Azure / GCP hubs and the AWS-vs-Azure-vs-GCP comparison
-     - **The subject**: learning path, how-to hub, IAM, workloads, detection & response, logging & telemetry, working a finding
+     - **The subject**: learning path, solo builder path, how-to hub, IAM, workloads, detection & response, logging & telemetry, working a finding, software supply chain
      - Everything else (workloads, domains, governance, AI, and the dogfooded site-build pages) lives on `topics.html`, reached by the menu's "Browse every topic" row. Site-build pages are listed under `topics.html#build`. Those the nav links directly, "How We Deploy" and "How We Secure It", sit in the Community menu's Connect column.
    - **Resources** (dropdown): catalog filters, CTFs, reading list, chat resources, contribute
-   - **Threat Intel** (dropdown): news, threat research, breach kill chains, kill chain slide decks, year in review only. Practice pages (Cloud SOC, detection, IR, pentesting) and CTFs stay on `topics.html` / Resources.
+   - **Threat Intel** (dropdown): news, threat research, breach kill chains, the kill chain index, kill chain slide decks, year in review only. Practice pages (Cloud SOC, detection, IR, pentesting) and CTFs stay on `topics.html` / Resources.
    - **Careers** (3-column mega-menu): Getting Started / Engineering Roles / Specialist & Field Roles
    - **Community** (4-column mega-menu): Live / Archive / Session Digests / Connect
 
@@ -519,12 +523,13 @@ When you add a new HTML page, do all of the following. The gates catch some omis
     git checkout origin/main -- search-index.json
     ```
     Root-level pages are picked up automatically (minus `EXCLUDE_FILES`); `breaches/`, `breaches/beginner/`, `meetings/`, `howto/`, `portfolio/`, and `homelab/` are indexed page-level via `SUBDIR_TYPES` (`howto/`, `portfolio/`, and `homelab/` use type `guide`, which the search UI labels "Guide"). `portfolio/` and `homelab/` are still deliberately **not** glossary-cross-linked.
-13. **Re-sync the site chrome and counts**:
+13. **Re-sync the site chrome, the counts and the What's New lists**:
     ```bash
     python3 tools/sync_chrome.py     # nav + header buttons + footer
     python3 tools/sync_counts.py     # numberOfItems, count markers, OG subtitles
+    python3 tools/sync_whats_new.py  # whats-new.html, the home page's short list, whats-new.xml
     ```
-    `sync_chrome.py --check` is a gate in `validate-html.yml`. No workflow runs `sync_counts.py --check`: `update-counts.yml` runs the fixer on `main`, weekly and when a count source changes. Run it yourself when your page adds or removes cards, so the pull request shows the right numbers.
+    `sync_chrome.py --check` is a gate in `validate-html.yml`. So is `sync_whats_new.py --check`: a page that carries `datePublished` in its structured data is an entry in those lists, so commit the files the tool rewrote. No workflow runs `sync_counts.py --check`: `update-counts.yml` runs the fixer on `main`, weekly and when a count source changes. Run it yourself when your page adds or removes cards, so the pull request shows the right numbers.
 14. Add the page to the repo map in `ARCHITECTURE.md` and to the project tree in `README.md`. `tools/check_readme_coverage.py` fails the pull request until the page is named in both. If readers will visit the page, also describe it in `README.md`: a row in the matching Featured Guides table and an entry under Website Pages. No gate checks that part.
 15. Leave SRI stamps to the deploy, which re-stamps every page. Run `python3 update_sri.py` only when your local preview needs it, and keep the restamped pages out of the pull request.
 16. **Run the gates** listed under [Automated Checks](#automated-checks-run-by-ci-on-your-pr) before you push.

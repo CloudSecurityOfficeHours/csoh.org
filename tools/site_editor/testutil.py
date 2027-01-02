@@ -139,7 +139,8 @@ def make_site(t: Path) -> tuple[Path, dict[str, str]]:
     work.mkdir()
     git(work, "init", "-q", "-b", "main", env=env)
     for name, body in {"about.html": ABOUT, "index.html": INDEX, "sitemap.xml": SITEMAP,
-                       "search-index.json": "{}\n", "style.css": "h1 { color: navy; }\n"}.items():
+                       "search-index.json": "{}\n", "glossary-usage.json": "{}\n",
+                       "kill-chains.json": "{}\n", "manifest.json": "{}\n", "style.css": "h1 { color: navy; }\n"}.items():
         (work / name).write_text(body)
     (work / "tools").mkdir()
     (work / "tools" / "template.html").write_text("<body><p>not a page</p></body>\n")

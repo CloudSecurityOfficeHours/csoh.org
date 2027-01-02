@@ -14,13 +14,14 @@
 #   5. recap recording links + video schema    (sync_recap_videos.py)
 #   6. next-session date                       (sync_next_session.py)
 #   7. meetings search index                   (build_meetings_search_index.py)
-#   8. sitemap <lastmod> dates                 (update_sitemap.py)
-#   9. news-source banner check                (check_news_banners.py)
-#  10. preview images for new resource cards   (generate_preview.py), then
+#   8. news archive headlines                  (sync_news_archive.py)
+#   9. sitemap <lastmod> dates                 (update_sitemap.py)
+#  10. news-source banner check                (check_news_banners.py)
+#  11. preview images for new resource cards   (generate_preview.py), then
 #                                               image optimization, WebP
 #                                               siblings, and a mapping sync
 #
-# Items 2, 3 and 10 deal with text and pages that strangers control: they
+# Items 2, 3 and 11 deal with text and pages that strangers control: they
 # follow the links in the site's pages and load the sites behind new cards. The
 # csoh-ci App key, which can push to main past the ruleset, must never be on
 # the machine that does that. So the work is split into jobs, each on its own
@@ -37,7 +38,7 @@
 # This workflow publishes nothing. `deploy.yml` deploys to production. It
 # starts from the same push (both watch main with path filters), runs at the
 # same time, and does not wait for this workflow. Its build runs items 1 and
-# 4 to 7 above itself, so what it publishes is consistent without the commits
+# 4 to 8 above itself, so what it publishes is consistent without the commits
 # made here. Those commits keep the repo in step with what was published.
 #
 # Each step that commits-and-pushes uses
@@ -48,8 +49,9 @@
 # Every commit made here carries a CI-skip marker in its message, and GitHub
 # starts no workflow for a push whose head commit has one. Without the marker,
 # each housekeeping commit would start this workflow, and a deploy, again.
-# The cost is that output only this workflow produces (normalized URLs,
-# sitemap dates) reaches production with the next deploy, whenever that is.
+# The cost is that output only this workflow produces (normalized URLs, the
+# news archive, sitemap dates) reaches production with the next deploy,
+# whenever that is.
 # New preview images do not wait: deploy.yml cannot regenerate them in its
 # build, so when they are pushed the `redeploy-for-previews` job starts
 # deploy.yml and they go live.
@@ -403,6 +405,15 @@ jobs:
           fi
           cat preview-check.txt
 
+      # Playwright and a headless Chromium, for the screenshots below. Only a
+      # run with a missing preview needs them. Pinned for the same reason as
+      # Pillow above.
+      - name: Install the capture browser
+        if: steps.check_previews.outputs.missing == 'true'
+        run: |
+          pip install 'playwright==1.59.0'
+          playwright install chromium
+
       # This `if:` reads the output the previous step published
       # (steps.check_previews.outputs.missing) and runs only when it equals the
       # string 'true'. Note the quotes: step outputs are always text, so we
@@ -415,12 +426,17 @@ jobs:
       #
       # The pages behind those URLs are chosen by whoever added the card, so
       # the script limits what a capture may touch (public web addresses only,
-      # bounded known image formats). `--self-test` feeds those limits planted
-      # cases first; if one fails, no page is loaded.
+      # bounded known image formats). The two self-tests feed those limits
+      # planted cases first; if one fails, no outside page is loaded.
+      #
+      # `--self-test-browser` also fails when Playwright is missing. Without
+      # that, `--batch-auto` would fall back to thum.io or a placeholder for
+      # every card that needs a screenshot, and the run would stay green.
       - name: Generate missing previews
         if: steps.check_previews.outputs.missing == 'true'
         run: |
           python3 tools/generate_preview.py --self-test
+          python3 tools/generate_preview.py --self-test-browser
           python3 tools/generate_preview.py --batch-auto
 
       # Squeeze ONLY the JPGs the generate step just produced (strip metadata,
@@ -632,7 +648,8 @@ jobs:
           path: ${{ runner.temp }}/links
 
       # Strip tracking params and resolve redirects on every URL in the pages
-      # at the repository root (the tool does not read subdirectories). Same script
+      # at the repository root (the tool does not read subdirectories, and it
+      # skips news-archive.html, a dated record of links). Same script
       # as the monthly normalize-urls workflow, which opens a PR; this step
       # commits its changes straight to main.
       #
@@ -887,6 +904,11 @@ jobs:
           # The WebP siblings too - without these the <source srcset> the
           # sync step just wrote would point at files that aren't published.
           git add img/previews/*.webp || true
+          # The marker files that say which images are placeholders. An image
+          # committed without its marker counts as a real preview, so no later
+          # run would try that page again. `-A` also stages the removal of a
+          # marker whose page has since been captured.
+          git add -A img/previews/.placeholders || true
           git add preview-mapping.json || true
           # Also pick up any HTML rewrites from the --fix-html step.
           git add resources-*.html ctfs.html threat-research.html conferences.html cloud-security-reading-list.html || true

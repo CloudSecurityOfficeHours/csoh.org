@@ -180,9 +180,10 @@ see a CloudFront policy that is missing or stale. The expected values still come
 The third run, "Verify security headers at the Cloud Run origin", does the same for the
 Cloud Run hostname (the repo Variable `GCP_ORIGIN_HOST`), whose headers come from
 `nginx-security-headers.conf` inside the image. It runs the script once for each kind
-of `location` in [`nginx.conf`](../nginx.conf): the home page, a page, a stylesheet, a
-script, an image, a font, an allowed JSON file, the sitemap, the calendar file, a
-plain-text file, a missing page and a refused path. In nginx, a `location` that sets a
+of `location` in [`nginx.conf`](../nginx.conf): the home page, a page, the search page,
+a stylesheet, a script, an image, a font, two of the allowed JSON files, the sitemap, the
+calendar file, a plain-text file, a missing page and a refused path. In nginx, a
+`location` that sets a
 header of its own drops the ones it would have inherited, so a location that does not
 include the headers file serves none of them, and only a request that lands in that
 location shows it.
