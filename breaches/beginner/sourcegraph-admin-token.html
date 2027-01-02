@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="The 2023 Sourcegraph break-in in plain language: an admin token left in code let a stranger become a site admin and raise limits on the company's AI.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Sourcegraph 2023, beginner, explained, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, Sourcegraph, Cody, access token, hardcoded secret, secret scanning, site admin, privilege escalation, rate limits, LLM proxy, license keys, leaked credential, pull request, Sourcegraph.com, API abuse, free AI access, token revocation, push protection">
+    <title>Sourcegraph Admin Token 2023 Breach Explained for Beginners - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/beginner/sourcegraph-admin-token.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/beginner/sourcegraph-admin-token.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/beginner/sourcegraph-admin-token.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Sourcegraph Admin Token 2023 Breach Explained for Beginners">
+    <meta property="og:description" content="The 2023 Sourcegraph break-in in plain language: an admin token left in code let a stranger become a site admin and raise limits on the company's AI.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Sourcegraph Admin Token 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="Sourcegraph">
+    <meta property="article:tag" content="Cody">
+    <meta property="article:tag" content="access token">
+    <meta property="article:tag" content="hardcoded secret">
+    <meta property="article:tag" content="secret scanning">
+    <meta property="article:tag" content="site admin">
+    <meta property="article:tag" content="privilege escalation">
+    <meta property="article:tag" content="rate limits">
+    <meta property="article:tag" content="LLM proxy">
+    <meta property="article:tag" content="license keys">
+    <meta property="article:tag" content="beginner">
+    <meta property="og:url" content="https://csoh.org/breaches/beginner/sourcegraph-admin-token.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/sourcegraph-admin-token.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Sourcegraph Admin Token 2023 Breach Explained for Beginners">
+    <meta name="twitter:description" content="The 2023 Sourcegraph break-in in plain language: an admin token left in code let a stranger become a site admin and raise limits on the company's AI.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/sourcegraph-admin-token.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Sourcegraph Admin Token 2023: Leaked Admin Token → Ordinary New Account → Account Made Admin → Use Limits Raised",
+      "description": "The 2023 Sourcegraph break-in in plain language: an admin token left in code let a stranger become a site admin and raise limits on the company's AI.",
+      "author": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "url": "https://csoh.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Cloud Security Office Hours",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://csoh.org/banner.png"
+        }
+      },
+      "datePublished": "2027-01-01",
+      "dateModified": "2027-01-01",
+      "mainEntityOfPage": "https://csoh.org/breaches/beginner/sourcegraph-admin-token.html",
+      "image": "https://csoh.org/banner.png",
+      "articleSection": "Cloud Security Breach Analysis",
+      "educationalLevel": "Beginner",
+      "isBasedOn": "https://csoh.org/breaches/sourcegraph-admin-token.html",
+      "about": {
+        "@type": "Event",
+        "name": "Unauthorized admin access to Sourcegraph.com with a leaked site-admin access token, August 2023",
+        "description": "On July 14, 2023 a Sourcegraph engineer committed a code change holding a working site-admin token for Sourcegraph.com. On August 30 a user whose account was less than two days old used the token to become a site admin and opened the admin dashboard. The user also raised API limits for a small number of users, at a time that is not public. That user, or somebody connected to them, also built a proxy app that gave people free use of Sourcegraph's AI. Sourcegraph revoked the account's access the same day. It says it has no indication that customer data was viewed or copied, and also that the user opened a page showing the first 20 license key items. How the token was found, and who the attacker is, have not been made public."
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://csoh.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Breach Kill Chains",
+          "item": "https://csoh.org/breach-timeline.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Sourcegraph Admin Token 2023",
+          "item": "https://csoh.org/breaches/sourcegraph-admin-token.html"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Beginner version",
+          "item": "https://csoh.org/breaches/beginner/sourcegraph-admin-token.html"
+        }
+      ]
+    }
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../../glossary.html">Glossary</a></li>
+                            <li><a href="../../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../../aws-security.html">AWS Security</a></li>
+                            <li><a href="../../azure-security.html">Azure Security</a></li>
+                            <li><a href="../../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../resources.html">Browse All Resources</a></li>
+                        <li><a href="../../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../../news.html">News</a></li>
+                        <li><a href="../../threat-research.html">Threat Research</a></li>
+                        <li><a href="../../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../../learning-path.html">Learning Path</a></li>
+                            <li><a href="../../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../../calendar.html">Calendar</a></li>
+                            <li><a href="../../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../../conferences.html">Conferences</a></li>
+                            <li><a href="../../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../../presentations.html">Presentations</a></li>
+                            <li><a href="../../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../../whats-new.html">What's New</a></li>
+                            <li><a href="../../rss.html">RSS Feed</a></li>
+                            <li><a href="../../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><a href="../sourcegraph-admin-token.html">Sourcegraph Admin Token 2023</a></li>
+            <li><span aria-current="page">Beginner version</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../../banner.webp" type="image/webp"><img src="../../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Sourcegraph Admin Token 2023: Beginner Version</h1>
+        <p>The same <a class="glossary-link" href="../../glossary.html#term-kill-chain">kill chain</a> as the technical page, told in plain language with every term explained. No cloud experience needed.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+        <div class="incident-panel active kc-plain" role="article" id="sourcegraph-admin-token-beginner">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">July to August 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-blue"><a class="glossary-link" href="../../glossary.html#term-saas">SaaS</a> / Code Search</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="sourcegraph-admin-token.html" aria-current="page">Beginner</a>
+        <a class="reading-level-opt" href="../sourcegraph-admin-token.html">Technical</a>
+      </span>
+      <span class="reading-level-hint">Already work in cloud? The technical version has the full technical detail and ATT&amp;CK mapping.</span>
+    </nav>
+    <h2 class="inc-title">Sourcegraph: Leaked Admin Token → Ordinary New Account → Account Made Admin → Use Limits Raised</h2>
+    <p class="inc-summary">Sourcegraph makes a tool for searching code and an AI coding assistant called Cody. In July 2023 one of its engineers left a secret token in a code change. The token had the powers of a site admin, an account that can view and change other accounts on the company's public website. In late August somebody used it to make their own new account a site admin and look around. They also raised limits for a small number of users. That person, or somebody connected to them, built an app that let people use Sourcegraph's AI for free. Almost all of this comes from Sourcegraph's own post.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>46 full days</strong> from the token going into the code to its first reported use, by this page's count</div>
+      <div class="inc-stat"><strong>6 hours 38 minutes</strong> from the account becoming a site admin to Sourcegraph shutting it out, by this page's count</div>
+      <div class="inc-stat"><strong>20</strong> license key items (codes issued to paying customers) on a page that Sourcegraph says the attacker opened</div>
+      <div class="inc-stat"><strong>Who did it:</strong> not named. Sourcegraph describes a single attacker</div>
+    </div>
+  </div>
+
+  <section class="plain-section" aria-labelledby="plain-how">
+    <h2 class="plain-h" id="plain-how">How to read this page</h2>
+    <p class="plain-lede">Security people describe a break-in as a kill chain: the list of steps the attacker had to get through, in order. This breach took five. Each step below says what happened, compares it to something familiar, explains why it worked, and defines the new words it uses.</p>
+    <p class="plain-lede">The last line of each step gives the name the technical version uses, with its code from <a class="glossary-link" href="../../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a>, a public catalogue of attacker techniques that security teams use as a shared vocabulary.</p>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-primer">
+    <h2 class="plain-h" id="plain-primer">Six ideas to know first</h2>
+    <p class="plain-lede">The whole story is built from these. Skim them now and come back when a step uses one.</p>
+    <ul class="plain-primer" role="list">
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">☁️</span>Online service</p>
+        <p class="primer-def">Software that runs on its maker's computers and is used over the internet, often through a website. Sourcegraph.com is one. Anyone could open a free account there, and free users of Cody signed in through it.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-saas">SaaS</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🎟️</span>Access token</p>
+        <p class="primer-def">A long string of characters that stands in for a login. Whoever shows it gets the rights attached to it. It works until it expires or somebody cancels it. The one in this story had a site admin's rights.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-access-token">access token</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">📝</span>Pull request</p>
+        <p class="primer-def">A proposed change to a program's code, shared so that other people can check it before it is accepted. The code and its history are kept in a store called a repository. Sourcegraph says the token leaked in a pull request.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-pull-request">pull request</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🔌</span>API</p>
+        <p class="primer-def">An entrance to a service for programs, where a web page is the entrance for people. A program can show a token to be let in. In this story, people used Sourcegraph's APIs to reach its AI.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-api">API</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🤖</span>Large language model</p>
+        <p class="primer-def">The kind of AI that reads a request and writes an answer, in words or in code. Each request costs money for the company that provides it. Sourcegraph's AI has one behind it.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-llm">LLM</a>, <a class="glossary-link" href="../../glossary.html#term-ai">AI</a></p>
+      </li>
+      <li>
+        <p class="primer-name"><span class="primer-icon" aria-hidden="true">🚦</span>Rate limit</p>
+        <p class="primer-def">A cap on how many requests one user may make in a given time. It stops a free service from being used without end. The attacker raised this cap for a small number of users.</p>
+        <p class="primer-aka">Glossary: <a class="glossary-link" href="../../glossary.html#term-rate-limiting">rate limiting</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. The dashed box is Sourcegraph.com, the company's public website. The attacker starts outside it. The code change that held the token is drawn outside it too, although Sourcegraph's post does not say where that code was kept. Arrow 1 is the token, arrows 2 to 6 are the attacker's moves, and arrow 7 is other people's requests.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Sourcegraph attack</title>
+        <desc id="pl-map-desc">A token left in a code change reaches an attacker. The attacker opens a free account on Sourcegraph.com and uses the token to make it a site admin. The account opens the dashboard and a page of license keys, and limits on the AI service are raised for a small number of users. A proxy app outside the site passes other people's requests to the AI service.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="412" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">Outside the site</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Sourcegraph.com, the public site</text>
+
+        <rect class="pl-n pl-n--key" x="12" y="74" width="144" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Code change</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">holds the token</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">signs up for free</text>
+
+        <rect class="pl-n" x="12" y="338" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Proxy app</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">passes requests on</text>
+
+        <rect class="pl-n" x="216" y="74" width="130" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="281" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Dashboard</text>
+        <text class="pl-t pl-t--soft" x="281" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">for site admins</text>
+
+        <rect class="pl-n pl-n--data" x="408" y="74" width="130" height="64" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="473" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">License keys</text>
+        <text class="pl-t pl-t--soft" x="473" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">one page opened</text>
+
+        <rect class="pl-n" x="232" y="206" width="160" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">New account</text>
+        <text class="pl-t pl-t--soft" x="312" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">free, then site admin</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">AI service</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">a limit for each user</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 138 L84 201" marker-end="url(#pl-ah)"/>
+          <path d="M156 224 L227 224" marker-end="url(#pl-ah)"/>
+          <path d="M156 252 L227 252" marker-end="url(#pl-ah)"/>
+          <path d="M290 206 L290 143" marker-end="url(#pl-ah)"/>
+          <path d="M346 106 L403 106" marker-end="url(#pl-ah)"/>
+          <path d="M312 270 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M156 372 L227 372" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="84" cy="168" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="172.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="190" cy="224" r="11" fill="#dc2626"/><text class="pl-badge-n" x="190" y="228.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="190" cy="252" r="11" fill="#dc2626"/><text class="pl-badge-n" x="190" y="256.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="290" cy="175" r="11" fill="#dc2626"/><text class="pl-badge-n" x="290" y="179.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="369" cy="106" r="11" fill="#dc2626"/><text class="pl-badge-n" x="369" y="110.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="312" cy="300" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="304.5" fill="#fff">6</text>
+          <circle class="pl-badge" cx="190" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="190" y="376.5" fill="#fff">7</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The token left in the code change reaches the attacker.</li>
+          <li>The attacker opens an ordinary free account.</li>
+          <li>The attacker uses the token to make that account a site admin.</li>
+          <li>The account opens the dashboard, the control page for site admins.</li>
+          <li>Sourcegraph says a page with the first 20 license key items was opened there.</li>
+          <li>The attacker raises the limit for a small number of users.</li>
+          <li>Other people send requests to the AI for free through a proxy app, which passes them along. The attacker, or somebody connected to them, built it.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-cred">🔑 Step 1: A Token Left in Code</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On July 14, 2023 a Sourcegraph engineer saved a code change with a working site admin token inside</div>
+        </div>
+        <p class="step-desc">This step was the company's own mistake. Nobody broke in to cause it. Sourcegraph says the token leaked in a pull request. It had site admin rights on Sourcegraph.com, so whoever held it could view and change account information.</p>
+        <p class="step-desc">Sourcegraph says its internal controls, including automatic checks of its code, failed to catch the token, and does not say why. Another software company, authentik, says the code was in Sourcegraph's repository on GitHub, a website where many companies keep code. Anybody can read a repository that is set to public. Ars Technica, a news site, wrote that the code was published to a public copy of Sourcegraph.</p>
+        <p class="step-desc">Nobody has said in public how the attacker found the token, whose it was, what it was for, or why it was in the code.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Think of Sourcegraph.com as a public library that anyone can join for free. A worker hands round a folder of papers to be checked, and a working manager's pass is tucked inside. The check misses it.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The token was not caught, and it stayed valid. It still worked 46 days later.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-hardcoded-secret">Hardcoded secret</a>:</dt> <dd>a password, key or token written straight into code, where anyone who can read the code can copy it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-secret-scanning">Secret scanning</a>:</dt> <dd>an automatic search of code for passwords, keys and tokens that should not be there.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-credential-access">Credential access</a>:</dt> <dd>the part of an attack where passwords, keys or tokens get into the wrong hands.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Credential Access</strong>. <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 Unsecured Credentials: Credentials In Files</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🧾 Step 2: An Ordinary New Account</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On August 28, 2023 somebody opened a new free account on Sourcegraph.com</div>
+        </div>
+        <p class="step-desc">Accounts on the site were free, so this took no stolen access. The new account had the same rights as any other free user. It matters because of what the attacker did with it about 41 and a half hours later.</p>
+        <p class="step-desc">Sourcegraph has not published the email address, network or sign-in method behind the account. It also does not say whether the attacker already had the token when they signed up.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>Somebody asks at the library's front desk for a member's card and gets one. The card has no special powers. To the staff, this looks like any other sign-up.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Anybody could open an account. The site was meant to work that way, so the sign-up alone looked normal.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-threat-actor">Threat actor</a>:</dt> <dd>the person or group behind an attack. Sourcegraph describes a single attacker here.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Resource Development</strong>. <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1585/" target="_blank" rel="noopener">T1585 Establish Accounts</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">⬆️ Step 3: Becoming an Admin</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On August 30, 2023 the attacker used the leaked token to make their own account a site admin</div>
+        </div>
+        <p class="step-desc">At 06:47:59 UTC, the standard world time, the account from step 2 became a site admin. Sourcegraph says the attacker did this with the leaked token. The token's rights included changing what another account could do. One leaked string of characters became an admin account under the attacker's control.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">46 days</p>
+          <ol class="days" role="list">
+            <li><strong>July 14</strong><span>The token goes into the code</span></li>
+            <li class="days-gap"><strong>46 days</strong><span>The token is not caught, and still works</span></li>
+            <li><strong>August 30</strong><span>Its first reported use</span></li>
+          </ol>
+        </figure>
+        <p class="step-desc">Elsewhere the same post describes this differently. It says the token was used to impersonate a user, which means to act under somebody else's account, in order to reach the admin pages. It does not explain how that fits with promoting the new account. It reports no alert at this moment. It does not say whether a second check was needed, such as another admin's approval.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The new member shows the manager's pass and has their own card changed into a manager's card. The pass is real, so the change goes through.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>The token still worked, and its rights covered other people's accounts.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-privilege-escalation">Privilege escalation</a>:</dt> <dd>getting more rights than an account was given. Here a free account became an admin.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-least-privilege">Least privilege</a>:</dt> <dd>giving each person, program or token only the rights its job needs. This token could change what other accounts were allowed to do.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Privilege Escalation</strong>. <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 Use Alternate Authentication Material: Application Access Token</a> <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">T1098.003 Account Manipulation: Additional Cloud Roles</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🔍 Step 4: Looking Around Inside</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker explored the dashboard and opened a page of license keys</div>
+        </div>
+        <p class="step-desc">The attacker could now use the dashboard, the control page for site admins. Sourcegraph says they kept testing the system by switching the account between site admin and regular user several times. It does not say when or why.</p>
+        <p class="step-desc">Paying customers run their own copies of Sourcegraph, separate from the public site. A license key is a code given to such a customer. Sourcegraph says the attacker opened a page that would have shown only the first 20 license key items. It says these keys do not open a customer's copy, and that private code, passwords and usernames could not be reached.</p>
+        <p class="step-desc">What was seen is less clear. Sourcegraph says the attacker could have viewed the email addresses of people who received license keys and of community users, who have free accounts on the public site. It says it has "no indication" that the addresses or the keys were viewed, changed or copied. But it also says the page of keys was opened, so the two statements have to be read together. How many addresses were within reach is not public.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>With a manager's card, the person walks around the library's back office. They open a drawer of customer records, and the first 20 entries are in view. Customers' private papers are kept in another building, which the card does not open.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>A site that anybody could join also held the license records of every customer. An admin of the public site could open them.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-blast-radius">Blast radius</a>:</dt> <dd>how much an attacker can reach from one stolen secret or account. Here it took in license records but, Sourcegraph says, no private code.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-cloudtrail">Audit log</a>:</dt> <dd>a record of who did what in a system, and when. Sourcegraph had a record of the page being opened, and the list always sorts the same way, so it could work out which 20 items were on it.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-exfiltration">Exfiltration</a>:</dt> <dd>copying data out of a system to somewhere the attacker controls. No source says that happened here.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Discovery</strong>. <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1538/" target="_blank" rel="noopener">T1538 Cloud Service Dashboard</a></p>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Step 5: Free AI for Others</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker raised limits for a small number of users, and an app let people use Sourcegraph's AI for free</div>
+        </div>
+        <p class="step-desc">Sourcegraph says the attacker raised API limits for a small number of users. The attacker, or somebody connected to them, also built a proxy app, a program that sits in the middle and passes requests along. To use it, people opened their own free account and made their own token. Then they asked the attacker for a much higher limit.</p>
+        <figure class="plain-figure">
+          <p class="plain-figure-title">Two ways to use the same AI</p>
+          <div class="trick">
+            <div class="trick-lane trick-lane--ok">
+              <p class="trick-lane-title">As a free user of Cody</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Free user</li>
+                <li class="trick-msg">asks for help with code</li>
+                <li class="trick-node">Cody</li>
+                <li class="trick-msg">sends the request on, under the normal limit</li>
+                <li class="trick-node">Language model</li>
+                <li class="trick-end">Free use stops at the limit.</li>
+              </ol>
+            </div>
+            <div class="trick-lane trick-lane--bad">
+              <p class="trick-lane-title">Through the proxy app</p>
+              <ol class="trick-flow" role="list">
+                <li class="trick-node">Free user</li>
+                <li class="trick-msg">sends requests, with a much higher limit</li>
+                <li class="trick-node trick-node--bad">Proxy app</li>
+                <li class="trick-msg">passes them to the APIs</li>
+                <li class="trick-node">Language model</li>
+                <li class="trick-end">A raised limit allows far more free use.</li>
+              </ol>
+            </div>
+          </div>
+        </figure>
+        <p class="step-desc">Sourcegraph says the app and its instructions drew close to 2 million views. That counts views, not people. How many people used the app and what it cost are not public. Sourcegraph says the attacker used their privileges to raise the limits. That suggests it happened after step 3, but the post gives no time for it, or for the app.</p>
+        <p class="step-desc">The heavy use gave the attacker away. On August 30 Sourcegraph's team noticed a large rise in API use and judged that it was not natural growth. By 13:25:54 UTC they had found the admin account and shut it out. Its post does not say whether the leaked token itself was canceled, which is not evidence that the token stayed valid.</p>
+        <p class="plain-analogy"><span class="plain-label">Picture it like this</span>The library lets each member send a set number of questions to a research service that the library pays for. The false manager raises that number on a few cards. Outside, a stall run by the same person, or somebody connected to them, passes in questions for free. The staff notice the flood.</p>
+        <p class="plain-why"><span class="plain-label">Why it worked</span>Anybody could open a free account, and an admin could raise the limit on it. That limit was there to hold down free use.</p>
+        <div class="plain-words">
+          <span class="plain-label">New words in this step</span>
+          <dl>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-llmjacking">LLMjacking</a>:</dt> <dd>using AI models at somebody else's expense, usually with stolen keys. Here people brought their own free accounts, and the raised limits gave them more.</dd></div>
+            <div><dt><a class="glossary-link" href="../../glossary.html#term-dwell-time">Dwell time</a>:</dt> <dd>how long an attacker has access before the victim finds out. Here the account was an admin for 6 hours 38 minutes.</dd></div>
+          </dl>
+        </div>
+        <p class="plain-pro">On the technical page this step is <strong>Impact</strong>. <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/004/" target="_blank" rel="noopener">T1496.004 Resource Hijacking: Cloud Service Hijacking</a></p>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How This Could Have Been Stopped</h3>
+      <p class="def-intro">Each defense below blocks, limits or catches one step of the attack.</p>
+      <div class="def-items">
+        <div class="def-item"><span class="def-step">Step 1</span><strong>Search for tokens before code leaves the engineer's computer.</strong> A company can give the tokens it issues a fixed opening, so that a simple rule spots them. In a public repository, a check that waits for the pull request is too late, because anybody can already read the code.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Cancel a leaked token at once, and give every token an end date.</strong> Deleting the line of code does not help, because the token stays in the code's history. Canceling the token would have left the attacker with an ordinary free account, by Sourcegraph's account of step 3. Even a 30-day limit would have ended this token before its first reported use. It would not have helped against somebody who found the token in its first weeks.</div>
+        <div class="def-item"><span class="def-step">Step 3</span><strong>Let only a signed-in person create a new admin.</strong> Ask that person for a second proof of who they are, known as <a class="glossary-link" href="../../glossary.html#term-mfa">multi-factor authentication</a>. That rule refuses a token that tries to promote an account. Sourcegraph also says the token was used to impersonate a user, so this page cannot say the rule would have closed every route.</div>
+        <div class="def-item"><span class="def-step">Steps 3 and 4</span><strong>Send an alert when an account becomes an admin.</strong> Say in the alert how old the account is and who made the change. This account was less than two days old. Add a second alert for an account that switches in and out of the admin role.</div>
+        <div class="def-item"><span class="def-step">Step 4</span><strong>Keep customer records away from the public site.</strong> Private code was held in systems separate from that site, which is why Sourcegraph says it was not reached. License records were on the public site, so an admin there could open them.</div>
+        <div class="def-item"><span class="def-step">Step 5</span><strong>Treat a raised AI limit as spending money.</strong> Set a ceiling that one admin cannot lift alone, and record who raised each limit and why. Compare total use with a normal day. That is how Sourcegraph found this attacker, but it is a late sign, because the free use has already begun.</div>
+      </div>
+    </div>
+
+    <div class="plain-next">
+      <h3>Ready for the technical version?</h3>
+      <p>It covers the same five steps with the details this page leaves out: the exact times that Sourcegraph published, what Sourcegraph's published code shows about its tokens, the points where other accounts of the dates differ, what changed in its secret scanning afterwards, how it compares with three other incidents, and its own technical slide deck.</p>
+      <p><a href="../sourcegraph-admin-token.html">Read the technical kill chain for Sourcegraph Admin Token 2023</a></p>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://sourcegraph.com/blog/security-update-august-2023" target="_blank" rel="noopener">Sourcegraph: Security update: incident involving unauthorized admin access (August 30, 2023, updated August 31, 2023)</a>
+        <a class="src-link" href="https://news.ycombinator.com/item?id=37353665" target="_blank" rel="noopener">Hacker News: comment on which email addresses were exposed, from a user who gives their title as Sourcegraph's Head of Security (September 1, 2023)</a>
+        <a class="src-link" href="https://sourcegraph.com/docs/cli/how-tos/revoking-an-access-token" target="_blank" rel="noopener">Sourcegraph documentation: Revoking an access token (current page, read January 2027)</a>
+        <a class="src-link" href="https://sourcegraph.com/blog/increasing-the-completions-rate-limit" target="_blank" rel="noopener">Sourcegraph: We're doubling the Cody completions rate limit (June 8, 2023)</a>
+        <a class="src-link" href="https://github.com/sourcegraph/sourcegraph-public-snapshot/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Sourcegraph public code snapshot: changelog, for the token prefix (5.1.0) and token expiry (5.3.0)</a>
+        <a class="src-link" href="https://github.com/sourcegraph/sourcegraph-public-snapshot/blob/main/doc/dev/security/secret_formats.md" target="_blank" rel="noopener">Sourcegraph public code snapshot: secret formats</a>
+        <a class="src-link" href="https://github.com/sourcegraph/sourcegraph-public-snapshot/blob/231d0ac7d7/doc/api/graphql/index.md" target="_blank" rel="noopener">Sourcegraph public code snapshot: GraphQL API documentation, for the sudo scope (copy of September 1, 2023)</a>
+        <a class="src-link" href="https://github.com/sourcegraph/sourcegraph-public-snapshot/blob/231d0ac7d7/cmd/frontend/graphqlbackend/schema.graphql" target="_blank" rel="noopener">Sourcegraph public code snapshot: GraphQL schema, for the daily AI quota call (copy of September 1, 2023)</a>
+        <a class="src-link" href="https://github.com/sourcegraph/sourcegraph-public-snapshot/blob/231d0ac7d7/.github/workflows/trufflehog.yml" target="_blank" rel="noopener">Sourcegraph public code snapshot: the TruffleHog pull request check</a>
+        <a class="src-link" href="https://github.com/sourcegraph/sourcegraph-public-snapshot/commits/main/.github/workflows/trufflehog.yml" target="_blank" rel="noopener">Sourcegraph public code snapshot: history of that check (added September 1, 2023, removed October 17, 2023)</a>
+        <a class="src-link" href="https://github.com/sourcegraph/handbook/blob/main/content/departments/security/tooling/push-protection.md" target="_blank" rel="noopener">Sourcegraph handbook: GitHub Push Protection (first added March 2024)</a>
+        <a class="src-link" href="https://goauthentik.io/blog/2023-08-11-sourcegraph-security-incident/" target="_blank" rel="noopener">authentik: Sourcegraph security incident: the good, the bad, and the dangers of access tokens (September 11, 2023; the address carries an earlier date)</a>
+        <a class="src-link" href="https://www.arnica.io/blog/how-to-ensure-you-dont-have-sourcegraph-secrets-in-source-code" target="_blank" rel="noopener">Arnica: How to Ensure You Don't Have Sourcegraph Secrets in Source Code (September 4, 2023)</a>
+        <a class="src-link" href="https://arstechnica.com/security/2023/09/pii-leaked-after-sourcegraph-an-ai-driven-service-for-code-development-is-hacked/" target="_blank" rel="noopener">Press: Ars Technica: report on the incident (September 1, 2023)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/sourcegraph-website-breached-using-leaked-admin-access-token/" target="_blank" rel="noopener">Press: BleepingComputer: Sourcegraph website breached using leaked admin access token</a>
+        <a class="src-link" href="https://www.securityweek.com/sourcegraph-discloses-data-breach-following-access-token-leak/" target="_blank" rel="noopener">Press: SecurityWeek: Sourcegraph Discloses Data Breach Following Access Token Leak</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1585/" target="_blank" rel="noopener">MITRE T1585</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">MITRE T1550.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1098/003/" target="_blank" rel="noopener">MITRE T1098.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1538/" target="_blank" rel="noopener">MITRE T1538</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1496/004/" target="_blank" rel="noopener">MITRE T1496.004</a>
+      </div>
+    </div>
+  </div>
+        </div>
+
+    <div class="src-box defense-topics-box">
+      <h4>Keep learning</h4>
+      <div class="src-links">
+        <a class="src-link" href="../../what-is-cloud-security.html">What is cloud security?</a>
+        <a class="src-link" href="../../shared-responsibility-model.html">Shared responsibility model</a>
+        <a class="src-link" href="../../learning-path.html">Learning path</a>
+        <a class="src-link" href="../../glossary.html">Glossary</a>
+      </div>
+    </div>
+        <nav class="incident-pager" aria-label="Other versions and breach kill chains">
+            <a class="pager-link pager-prev" href="../sourcegraph-admin-token.html">← Technical version</a>
+            <a class="pager-link pager-index" href="../../breach-timeline.html">All breaches</a>
+        </nav>
+    </main>
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../../about.html">About</a></li>
+        <li><a href="../../privacy.html">Privacy</a></li>
+        <li><a href="../../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../../security-policy.html">Security</a></li>
+        <li><a href="../../accessibility.html">Accessibility</a></li>
+        <li><a href="../../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
