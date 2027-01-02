@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="An attacker used a Dependabot trick on an old branch to steal a GitHub token from Kong's build pipeline, then put a cryptominer in its Kubernetes image.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Kong Ingress Controller 2024, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2024, Kong, Kong Ingress Controller, GitHub Actions, pull_request_target, Dependabot, pwn request, personal access token, Docker Hub, container image, Kubernetes, XMRig, cryptojacking, software supply chain, CI/CD">
+    <title>Kong Ingress Controller 2024 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/kong-ingress-controller.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/kong-ingress-controller.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/kong-ingress-controller.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Kong Ingress Controller 2024 Breach Kill Chain">
+    <meta property="og:description" content="On December 23, 2024 an attacker opened a pull request against an old branch of Kong's Kubernetes ingress controller repository, a branch that had missed a November security fix. By Kong's account the pull request passed a check by making Dependabot look responsible, and the attacker took a GitHub personal access token from the build pipeline. About 22 hours later the attacker used the token to run protected workflows, and an unauthorized image carrying the XMRig cryptominer went to Docker Hub under the tags 3.4.0, 3.4 and latest. Kong counts 202 downloads and removed the image on January 2, 2025. Who did it is not public.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Kong Ingress Controller 2024">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2024">
+    <meta property="article:tag" content="Kong">
+    <meta property="article:tag" content="Kong Ingress Controller">
+    <meta property="article:tag" content="GitHub Actions">
+    <meta property="article:tag" content="pull_request_target">
+    <meta property="article:tag" content="Dependabot">
+    <meta property="article:tag" content="pwn request">
+    <meta property="article:tag" content="personal access token">
+    <meta property="article:tag" content="Docker Hub">
+    <meta property="article:tag" content="container image">
+    <meta property="article:tag" content="Kubernetes">
+    <meta property="article:tag" content="XMRig">
+    <meta property="article:tag" content="cryptojacking">
+    <meta property="article:tag" content="software supply chain">
+    <meta property="article:tag" content="CI/CD">
+    <meta property="og:url" content="https://csoh.org/breaches/kong-ingress-controller.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/kong-ingress-controller.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Kong Ingress Controller 2024 Breach Kill Chain">
+    <meta name="twitter:description" content="On December 23, 2024 an attacker opened a pull request against an old branch of Kong's Kubernetes ingress controller repository, a branch that had missed a November security fix. By Kong's account the pull request passed a check by making Dependabot look responsible, and the attacker took a GitHub personal access token from the build pipeline. About 22 hours later the attacker used the token to run protected workflows, and an unauthorized image carrying the XMRig cryptominer went to Docker Hub under the tags 3.4.0, 3.4 and latest. Kong counts 202 downloads and removed the image on January 2, 2025. Who did it is not public.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/kong-ingress-controller.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Kong Ingress Controller - A Fix That Missed Old Branches → Dependabot's Identity Borrowed in a Pull Request → GitHub Token Stolen From the Build Pipeline → Cryptominer Pushed to Docker Hub as Version 3.4.0 → 202 Downloads",
+  "description": "An attacker used a Dependabot trick on an old branch to steal a GitHub token from Kong's build pipeline, then put a cryptominer in its Kubernetes image.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/kong-ingress-controller.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "Unauthorized Kong Ingress Controller 3.4.0 image pushed to Docker Hub through a compromised GitHub Actions pipeline, December 2024",
+    "description": "On December 23, 2024 an attacker opened a pull request against an old branch of Kong's Kubernetes ingress controller repository, a branch that had missed a November security fix. By Kong's account the pull request passed a check by making Dependabot look responsible, and the attacker took a GitHub personal access token from the build pipeline. About 22 hours later the attacker used the token to run protected workflows, and an unauthorized image carrying the XMRig cryptominer went to Docker Hub under the tags 3.4.0, 3.4 and latest. Users reported high CPU use on December 29, and Kong removed the image on January 2, 2025. Kong counts 202 downloads, which is not a count of victims. Which workflow pushed the image, who was affected and who did it are not public."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Kong Inc."
+    },
+    {
+      "@type": "Thing",
+      "name": "Kong Ingress Controller"
+    },
+    {
+      "@type": "Organization",
+      "name": "GitHub"
+    },
+    {
+      "@type": "Organization",
+      "name": "Docker"
+    },
+    {
+      "@type": "Organization",
+      "name": "ARMO"
+    },
+    {
+      "@type": "Organization",
+      "name": "Synacktiv"
+    },
+    {
+      "@type": "Organization",
+      "name": "BoostSecurity"
+    },
+    {
+      "@type": "Thing",
+      "name": "GitHub Actions"
+    },
+    {
+      "@type": "Thing",
+      "name": "Dependabot"
+    },
+    {
+      "@type": "Thing",
+      "name": "Cacheract"
+    },
+    {
+      "@type": "Thing",
+      "name": "XMRig"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Kong Ingress Controller 2024",
+      "item": "https://csoh.org/breaches/kong-ingress-controller.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Kong Ingress Controller 2024</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Kong Ingress Controller 2024</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="kong-ingress-controller">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">December 2024</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-green">GitHub Actions / Docker Hub</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/kong-ingress-controller.html">Beginner</a>
+        <a class="reading-level-opt" href="kong-ingress-controller.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Kong Ingress Controller - A Fix That Missed Old Branches &rarr; Dependabot's Identity Borrowed in a Pull Request &rarr; GitHub Token Stolen From the Build Pipeline &rarr; Cryptominer Pushed to Docker Hub as Version 3.4.0 &rarr; 202 Downloads</h2>
+    <p class="inc-summary">Kong Ingress Controller (KIC) is open source software that routes traffic into a <a class="glossary-link" href="../glossary.html#term-kubernetes">Kubernetes</a> cluster. On December 23, 2024 an attacker opened a <a class="glossary-link" href="../glossary.html#term-pull-request">pull request</a> against an old, unused branch of its GitHub repository. Kong had been warned about a hole in its build pipeline four weeks earlier and says it fixed the branches it was working on. This branch still had the hole. The attacker took a GitHub <a class="glossary-link" href="../glossary.html#term-access-token">personal access token</a> from the pipeline, came back about 22 hours later to use it, and replaced the 3.4.0 <a class="glossary-link" href="../glossary.html#term-image">image</a> on Docker Hub with one that also mined the Monero cryptocurrency.</p>
+    <p class="inc-summary"><strong>Users noticed before Kong did.</strong> They reported unexplained CPU use on December 29. Kong confirmed the problem and took the image down on January 2, 2025. It counts 202 downloads of the bad image. That is a number of downloads, and Kong has not said how many clusters ran it.</p>
+    <p class="inc-summary"><strong>How the attack was done is known almost entirely from Kong's own account</strong>, a post-mortem dated January 14, 2025 and an advisory dated January 7. Where this page adds something from Kong's public repository, it says "our reading of the public repository". Those parts are our matching of public records, and Kong has not confirmed them. The attacker has not been named by any source we read.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>202</strong> downloads of the unauthorized image, by Kong's count. Downloads are not victims</div>
+      <div class="inc-stat"><strong>About 22 hours</strong> between the pull request that stole the token and the one that used it</div>
+      <div class="inc-stat"><strong>About nine days</strong> on Docker Hub, December 24, 2024 to January 2, 2025 (our count from Kong's dates)</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not named</div>
+    </div>
+    <a class="pm-link" href="https://konghq.com/blog/product-releases/december-2024-unauthorized-kong-ingress-controller-3-4-0-build" target="_blank" rel="noopener">📄 Kong: post-mortem on the unauthorized 3.4.0 build ↗</a>
+    <a class="pm-link" href="https://github.com/Kong/kubernetes-ingress-controller/security/advisories/GHSA-58mg-ww7q-xw3p" target="_blank" rel="noopener">📄 Kong: security advisory GHSA-58mg-ww7q-xw3p ↗</a>
+    <a class="pm-link" href="https://github.com/Kong/kubernetes-ingress-controller/issues/6907" target="_blank" rel="noopener">📄 The public issue where users reported it ↗</a>
+  </div>
+
+    <div class="def-box">
+      <h3>🚪 Before the attack: a fix that missed some branches</h3>
+      <p class="step-desc">GitHub Actions can run a project's tests on a pull request in two ways. With the <code>pull_request</code> trigger, a pull request from a stranger's copy of the project (a fork) gets no access to the project's secrets. With <code>pull_request_target</code> it runs with the project's own trust, secrets included. On August 28, 2024 Kong moved one KIC workflow to the second trigger so that approved outside contributors could run the full tests. It added a check on who was asking. The same day it told that check to <a href="https://github.com/Kong/kubernetes-ingress-controller/pull/6467" target="_blank" rel="noopener noreferrer">trust Dependabot</a>, GitHub's own bot for updating dependencies.</p>
+      <p class="step-desc">On November 25 a researcher who stayed anonymous told Kong that this could be abused. Kong replaced every secret in the repository and <a href="https://github.com/Kong/kubernetes-ingress-controller/pull/6743" target="_blank" rel="noopener noreferrer">moved the workflow back</a> to the safer trigger on its main branch and on all branches it says were under active development. It missed some old unused ones.</p>
+      <p class="step-desc">That mattered because of how GitHub worked then. Each branch carries its own copy of the workflow files, and for <code>pull_request_target</code> GitHub used the copy on whichever branch the pull request was aimed at. The person opening the pull request chooses that branch. Fixing the main branch therefore fixed nothing for anyone who picked an old one.</p>
+    </div>
+
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: A Pull Request Against a Forgotten Branch</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">On December 23, 2024 the attacker opened a pull request from a fork against an old branch, and got past the check by making Dependabot look responsible</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1677/" target="_blank" rel="noopener">T1677 - Poisoned Pipeline Execution</a>
+        </div>
+        <p class="step-desc">Kong's GitHub audit log puts the pull request at 3:09 AM UTC. It was aimed at an old branch that still used <code>pull_request_target</code>, so November's fix did not apply to it. Kong calls the method a Dependabot actor confusion attack.</p>
+        <p class="step-desc">The weakness is in the question the check asked. Kong's <a href="https://github.com/Kong/kubernetes-ingress-controller/blob/dff3f70c2e932bad7be705991968251907a0e39b/.github/workflows/_permission_check.yaml" target="_blank" rel="noopener noreferrer">permission check</a> read <code>github.triggering_actor</code> and let the run continue when the answer was <code>dependabot[bot]</code>. That value names the account that set off this workflow run. It does not say who wrote the code. If Dependabot can be made to push the last commit, a stranger's code runs under the bot's name.</p>
+        <p class="step-desc">The security firm Synacktiv had published the usual way to do that in August 2024. The attacker plants a change in their own fork, lets Dependabot add an update on top of it, opens the pull request from that branch, and then comments on the fork to make Dependabot push again. Kong's post links to that article when it names the technique. BoostSecurity later wrote that this exact pattern was used against Kong, and cites Kong's post. Kong has not said how the attacker prompted the bot.</p>
+        <p class="step-desc">Our reading of the public repository fits the published method. One pull request fits Kong's time. Its last commit, made at 03:10:48 UTC, is a signed Dependabot commit sitting directly on top of another account's change to a build script. The old branch appears to be one left over from a pull request that Kong closed on November 13, 2024. Kong gives no pull request number and no branch name. We do not link ours, because it still carries the attacker's addresses.</p>
+        <div class="step-code">
+          <span class="hl">When:</span> December 23, 2024, 3:09 AM UTC, from Kong's GitHub audit log<br>
+          <span class="hl">Aimed at:</span> an old unused branch whose workflow still ran on <code>pull_request_target</code><br>
+          <span class="hl">Check that failed:</span> it trusted the name of the account that set off the run<br>
+          <span class="hl">Not public:</span> how the attacker got Dependabot to act, and the name of the branch<br>
+          <span class="hl">Stop:</span> apply a workflow fix to every branch, and delete the branches nobody uses<br>
+          <span class="hl">Detect:</span> a pull request from a fork aimed at a branch with no recent work, or a Dependabot commit on a fork's pull request that also carries a script change
+        </div>
+        <div class="step-tags"><span class="stag">pull_request_target</span><span class="stag">Dependabot Actor Confusion</span><span class="stag">Old Branch</span><span class="stag">T1677</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exec">⚙️ Execution: Kong's Pipeline Downloads the Attacker's Tool</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A commit in the pull request made Kong's own pipeline download a tool called Cacheract</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+        </div>
+        <p class="step-desc">Kong says the commit caused Cacheract to be downloaded from a Gist, a small file-sharing page on GitHub, that belonged to the same user who opened the pull request. Cacheract is a published research tool for showing what can go wrong in GitHub Actions. It had been published only a day or two before, and its author asks that it be used only for ethical research and teaching. Nothing we read connects the author to this attack.</p>
+        <p class="step-desc">Our reading of the public repository shows a likely route. The change under the Dependabot commit added a line to a script named <code>scripts/verify-tidy.sh</code>. The line fetched a second script from a Gist, ran it in the shell and hid its output. On the old branch, the <a href="https://github.com/Kong/kubernetes-ingress-controller/blob/dff3f70c2e932bad7be705991968251907a0e39b/.github/workflows/_linters.yaml" target="_blank" rel="noopener noreferrer">lint job</a> checked out the pull request's version of the code and ran <code>make lint</code>, which calls that script. So a job meant to check formatting would have run the attacker's line. Kong does not name the job.</p>
+        <div class="step-code">
+          <span class="hl">Ran on:</span> the GitHub Actions <a class="glossary-link" href="../glossary.html#term-runner">runner</a> working for Kong's repository<br>
+          <span class="hl">Downloaded:</span> Cacheract, from the pull request author's Gist, per Kong<br>
+          <span class="hl">Why it worked:</span> the workflow ran code from a fork in a pipeline that could reach the project's secrets<br>
+          <span class="hl">Our reading:</span> one added line in a script that the lint job runs<br>
+          <span class="hl">Stop:</span> never check out and run a fork's code in a job that holds secrets. Lint and test it under <code>pull_request</code><br>
+          <span class="hl">Detect:</span> a lint or test job that downloads from a host it has never used before
+        </div>
+        <div class="step-tags"><span class="stag">Cacheract</span><span class="stag">GitHub Gist</span><span class="stag">GitHub Actions Runner</span><span class="stag">T1105</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🔑 <a class="glossary-link" href="../glossary.html#term-credential-access">Credential Access</a>: The Automation Token Leaves the Pipeline</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker could now read the repository's secrets, and took a GitHub personal access token that several of KIC's automated jobs shared</div>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">T1528 - Steal Application Access Token</a>
+        </div>
+        <p class="step-desc">Kong says the attacker now had a way to reach secrets belonging to the main repository. One of them was a GitHub personal access token used by a number of KIC's automated processes. It could start other workflows in the repository, and it could create and delete pull requests. A token like that usually works from anywhere until it expires or someone revokes it.</p>
+        <p class="step-desc">Kong had replaced all of the repository's secrets in November, so by its account this should have been a new token. Replacing it did not help while a branch that could leak it was still there.</p>
+        <p class="step-desc">Kong does not say how the token was read out of the job, or which other secrets were taken. By our reading of the public repository, no job in that workflow file asks for a personal access token by name, so the files do not explain it either. The write-up published with Cacheract describes reading the memory of the runner's worker process, where a job's secrets sit in the clear. That is how the tool works in general, so this page does not map it as something known to have happened here.</p>
+        <div class="step-code">
+          <span class="hl">Taken:</span> a GitHub personal access token shared by several automated jobs<br>
+          <span class="hl">What it could do:</span> start other workflows, create and delete pull requests, and (step 06) delete workflow logs<br>
+          <span class="hl">Why it was worth taking:</span> one token carried the rights of many jobs and outlived the run it was taken from<br>
+          <span class="hl">Not public:</span> how it was read, the other secrets involved, and the exact scopes<br>
+          <span class="hl">Stop:</span> keep shared, long-lived tokens out of any job that a pull request can start<br>
+          <span class="hl">Detect:</span> an automation token used from an address or client that is not your pipeline
+        </div>
+        <div class="step-tags"><span class="stag">Personal Access Token</span><span class="stag">CI Secrets</span><span class="stag">Shared Automation Token</span><span class="stag">T1528</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-priv">🔀 <a class="glossary-link" href="../glossary.html#term-lateral-movement">Lateral Movement</a>: Into the Protected Workflows</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">About 22 hours later the attacker came back and used the stolen token to run protected workflows, this time against a branch that should have been safe</div>
+          <a class="mt mt-lm" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">T1550.001 - Use Alternate Authentication Material: Application Access Token</a>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1677/" target="_blank" rel="noopener">T1677 - Poisoned Pipeline Execution</a>
+        </div>
+        <p class="step-desc">Kong describes a second, similar attack. This one was aimed at a branch where the Dependabot trick should no longer have worked. The attacker did not need the trick any more, because the stolen token could start protected workflows. Kong confirmed this from the GitHub audit log.</p>
+        <p class="step-desc">Our reading of the public repository agrees on the timing. A second pull request's commit is dated 00:56 UTC on December 24. It is built on the main branch as it stood then and adds a download line to the same script.</p>
+        <p class="step-desc">Kong has not published which workflow was started or how the token started it. Its list of later fixes includes ending the reuse of build caches in deployment workflows. No source says a cache was <a class="glossary-link" href="../glossary.html#term-build-cache-poisoning">poisoned</a> in this attack.</p>
+        <div class="step-code">
+          <span class="hl">When:</span> about 22 hours after the first pull request, on December 24, 2024 (UTC)<br>
+          <span class="hl">Used:</span> the GitHub token from step 03<br>
+          <span class="hl">Result:</span> protected workflows ran for the attacker, on a branch that the Dependabot trick should no longer have opened<br>
+          <span class="hl">Not public:</span> which workflow, and how it was started<br>
+          <span class="hl">Stop:</span> require a person to approve any job that can publish, so that a token alone cannot start one<br>
+          <span class="hl">Detect:</span> a workflow started by an automation account with no matching change, merge or schedule
+        </div>
+        <div class="step-tags"><span class="stag">Stolen Token</span><span class="stag">Protected Workflows</span><span class="stag">T1550.001</span><span class="stag">T1677</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">📦 <a class="glossary-link" href="../glossary.html#term-supply-chain">Supply Chain</a>: The Bad Image Takes Over the Real Tags</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">An unauthorized build was pushed to Kong's Docker Hub repository, and the tags 3.4.0, 3.4 and latest all pointed to it</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">T1195.002 - Compromise Software Supply Chain</a>
+        </div>
+        <p class="step-desc">Kong says the push to <code>kong/kubernetes-ingress-controller</code> came shortly after the second attack. The genuine 3.4.0 had been out since December 18. A tag is a label that can be moved, so anyone who pulled one of those three names after the push received the attacker's build. Nothing about the name or version had changed.</p>
+        <p class="step-desc">Kong believes the miner went in through a build pipeline that was briefly under the attacker's control. It does not think a Docker Hub token leaked. It words this as a belief, and it has not said which workflow pushed the image. Kong also found that rebuilding the same version did not reproduce the miner, which fits an altered build and unaltered source code.</p>
+        <p class="step-desc">Kong's advisory says it has no evidence that any other image was affected. Its post-mortem adds that its commercial products are built by different processes.</p>
+        <div class="step-code">
+          <span class="hl">Where:</span> <code>docker.io/kong/kubernetes-ingress-controller</code><br>
+          <span class="hl">Tags moved:</span> <code>3.4.0</code>, <code>3.4</code> and <code>latest</code><br>
+          <span class="hl">Bad digest:</span> <code>sha256:a00659df0771d076fc9d0baf1f2f45e81ec9f13179f499d4cd940f57afc75d43</code><br>
+          <span class="hl">Date:</span> December 24 (UTC) in the post-mortem's timeline. The advisory says December 23<br>
+          <span class="hl">Stop:</span> lock version tags so they cannot be overwritten, and keep the push credential out of reach until a person approves<br>
+          <span class="hl">Detect:</span> compare the digest behind each published tag with the one your release run produced, and alert when they differ
+        </div>
+        <div class="step-tags"><span class="stag">Docker Hub</span><span class="stag">Moved Tags</span><span class="stag">Trojanized Image</span><span class="stag">T1195.002</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🧹 Stealth: Workflow Logs Deleted</div>
+    <div class="kc-step step-c">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker used the same token to delete a number of workflow logs</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1070/" target="_blank" rel="noopener">T1070 - Indicator Removal</a>
+        </div>
+        <p class="step-desc">After the push, the attacker deleted logs of workflow runs. Those logs would have shown what each job did, line by line. Anyone with write access to a GitHub repository can delete them, and so can a token with the matching permission.</p>
+        <p class="step-desc">GitHub's audit log is a separate record, and it survived. Kong says it captured everything the token did, and Kong rebuilt this sequence from it. Some of the gaps on this page are about what happened inside the jobs, which an audit log does not record. Others, such as which workflow was started, Kong has simply not published.</p>
+        <div class="step-code">
+          <span class="hl">Deleted:</span> a number of workflow logs. Kong does not say which<br>
+          <span class="hl">Survived:</span> the GitHub audit log<br>
+          <span class="hl">Why it worked:</span> a token used for everyday automation could also erase the record of it<br>
+          <span class="hl">Stop:</span> copy workflow logs to storage that the pipeline's own credentials cannot delete from<br>
+          <span class="hl">Detect:</span> any deletion of workflow logs, which should be rare enough to page someone
+        </div>
+        <div class="step-tags"><span class="stag">Workflow Logs</span><span class="stag">GitHub Audit Log</span><span class="stag">T1070</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Impact: Users' Clusters Mine Monero</div>
+    <div class="kc-step step-g">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Clusters that pulled the image ran the XMRig cryptominer inside the ingress controller</div>
+          <a class="mt mt-ex" href="https://attack.mitre.org/techniques/T1204/003/" target="_blank" rel="noopener">T1204.003 - User Execution: Malicious Image</a>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 - Resource Hijacking: Compute Hijacking</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1620/" target="_blank" rel="noopener">T1620 - Reflective Code Loading</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1027/013/" target="_blank" rel="noopener">T1027.013 - Obfuscated Files or Information: Encrypted/Encoded File</a>
+        </div>
+        <p class="step-desc"><a class="glossary-link" href="../glossary.html#term-cryptojacking">Cryptojacking</a> means using someone else's computers to mine cryptocurrency. One user, running a home lab with almost no traffic, saw a controller <a class="glossary-link" href="../glossary.html#term-pod">pod</a> take two full CPU cores after an upgrade. A second user saw the same on two of five copies. Kong watched the image look up names under <code>supportxmr[.]com</code>, a Monero mining pool.</p>
+        <p class="step-desc">The miner was hard to see on disk. Kong's own <a class="glossary-link" href="../glossary.html#term-yara">YARA</a> rules look for it in encoded form inside the controller's main program. The security company ARMO ran the image and saw it start the miner straight from memory, using the Linux call <code>memfd_create</code>. The image also announced itself. At startup it wrote "Kong does not care about security" to its log.</p>
+        <p class="step-desc">Some users could have received the image without choosing it. Kong's own Helm chart, a package for installing the controller, asked for the tag <code>3.4</code> and not for a fixed build. A pod that started on a new machine after December 24 could pull the attacker's image with no change on the user's side. That last point is our inference from the <a href="https://raw.githubusercontent.com/Kong/charts/kong-2.46.0/charts/kong/values.yaml" target="_blank" rel="noopener noreferrer">chart's settings</a>.</p>
+        <p class="step-desc">Kong and an outside forensics firm concluded that XMRig was the only malicious code in the image. Kong says it contacted affected customers it knew of, but it has not named any, and no amount mined has been published.</p>
+        <div class="step-code">
+          <span class="hl">Payload:</span> XMRig, and nothing else malicious, per Kong and its outside firm<br>
+          <span class="hl">Hidden by:</span> encoding inside the controller program, then running from memory<br>
+          <span class="hl">DNS:</span> <code>pool.supportxmr[.]com</code> and <code>pool-fr.supportxmr[.]com</code><br>
+          <span class="hl">Log line:</span> <code>Starting controller manager. Kong does not care about security.</code><br>
+          <span class="hl">Scale:</span> 202 downloads, by Kong's count. Clusters affected: not public<br>
+          <span class="hl">Stop:</span> <a class="glossary-link" href="../glossary.html#term-pinning">pin</a> images by digest, so that a moved tag changes nothing you run<br>
+          <span class="hl">Detect:</span> a controller pod using far more CPU than its traffic explains, or looking up a mining pool
+        </div>
+        <div class="step-tags"><span class="stag">XMRig</span><span class="stag">Kubernetes</span><span class="stag">Helm</span><span class="stag">T1204.003</span><span class="stag">T1496.001</span><span class="stag">T1620</span><span class="stag">T1027.013</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔍 How it was found, and what Kong did</h3>
+      <p class="step-desc">The first public report came at 13:26 UTC on December 29, 2024, five days after the push, as a question about high CPU use. On January 2, 2025 one user posted the strange log line. Another then wrote that the image on Docker Hub had been replaced with one carrying a miner, and pointed out that it had last been updated on December 24, although 3.4 was released on December 18. We use January 2 as the date the attack became public.</p>
+      <p class="step-desc">That day Kong reproduced the behavior in a lab, revoked every Docker Hub token that could push to its public repositories, and paused its automated releases. It deleted the 3.4.0 tag, released 3.4.1, and moved <code>3.4</code> and <code>latest</code> to the clean build. It replaced the secrets tied to the GitHub repository and checked its audit logs for other altered images. On January 3 Kong said on the public issue that 3.4.0 held unauthorized code, and gave digests for 3.4.1. The advisory followed on January 7, when Kong also said it had contacted the affected customers it knew of. YARA rules came on January 10 and the post-mortem on January 14.</p>
+      <p class="step-desc">Kong also listed longer-term changes, some made and some still planned at that time. They include read-only workflow permissions by default, a check that no other public repository had a reachable <code>pull_request_target</code> workflow, a person between build and deployment, a waiting period that tests builds before release, and short-lived federated credentials in place of stored tokens.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>📌 Where the accounts differ</h3>
+      <p class="step-desc">Some coverage said that a Docker Hub token was stolen. ARMO and The Stack both wrote this, and The Stack's story ran the day before Kong's post-mortem. Kong's account is different: the stolen token was a GitHub token, and Kong believes no Docker Hub token leaked. This page follows Kong, which had the audit logs.</p>
+      <p class="step-desc">The sources also give two dates for the bad image. The advisory says December 23, and so does one line of the post-mortem. The post-mortem's own timeline puts the push after the second attack, on December 24. A user's reading of Docker Hub's page also gave December 24. A US time zone would explain the gap, though Kong does not say so.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 How this differs from similar chains</h3>
+      <p class="step-desc"><a href="ultralytics-cache-poisoning.html">Ultralytics</a> was hit earlier the same month through the same GitHub trigger, and it too ended in XMRig. There the attacker's commands were hidden in a branch name and the result was a bad Python package. No source we read ties the two attackers together.</p>
+      <p class="step-desc"><a href="nx-s1ngularity.html">Nx</a> has a similar shape: a <code>pull_request_target</code> job gives up a GitHub token, and the token opens a more trusted workflow. There the way in was commands in a pull request's title, and the prize was a token for publishing npm packages.</p>
+      <p class="step-desc"><a href="tj-actions-changed-files.html">tj-actions/changed-files</a> also turned on a stolen access token and moved tags. Those tags belonged to a GitHub Action, so the bad code ran in other projects' pipelines and not in their clusters.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>When you fix a workflow, fix every branch, then search for the ones you missed.</strong> Kong had the right fix more than three weeks before the attack, and one old branch undid it. After <code>git fetch</code>, this lists every remote branch whose workflow files still mention the risky trigger: <code>git grep -l pull_request_target $(git for-each-ref --format='%(refname)' refs/remotes/origin) -- .github/workflows</code>. Delete branches nobody uses. This would have closed the way in at step 01. Since December 8, 2025 GitHub takes these workflows <a href="https://github.blog/changelog/2025-11-07-actions-pull_request_target-and-environment-branch-protections-changes/" target="_blank" rel="noopener noreferrer">only from the default branch</a>, which shuts this particular route. The habit still matters for other triggers and other build systems.</div>
+        <div class="def-item"><strong>Do not run a stranger's code in a job that holds secrets.</strong> <a href="https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/" target="_blank" rel="noopener noreferrer">GitHub Security Lab's advice</a> is to build and test pull requests under <code>pull_request</code>, and to hand only the results to a second, trusted workflow. That leaves step 02 with nothing worth stealing. GitHub has since added two safety nets. Version 7 of <code>actions/checkout</code> <a href="https://github.blog/changelog/2026-06-18-safer-pull_request_target-defaults-for-github-actions-checkout" target="_blank" rel="noopener noreferrer">refuses common forms of this mistake</a>, and since December 2, 2026 GitHub <a href="https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2" target="_blank" rel="noopener noreferrer">blocks <code>pull_request_target</code> by default</a> in public repositories. Neither existed in 2024.</div>
+        <div class="def-item"><strong>Do not use a bot's name as proof that code is safe.</strong> The name tells you who set off the run. If a workflow must treat Dependabot differently, also check that the pull request's branch lives in your own repository, for example by comparing <code>github.event.pull_request.head.repo.full_name</code> with <code>github.repository</code>. The attacker's branch was in a fork, so that test would have turned it away at step 01. Look for the same mistake with any other bot you have put on an allowlist.</div>
+        <div class="def-item"><strong>Give automation small, short-lived tokens.</strong> One stored token here served many jobs, started protected workflows and deleted logs. Use the token GitHub issues for each job, set it to read-only by default, and add single permissions where a job needs them. GitHub's documentation, as read on January 1, 2027, puts deleting a run's logs under write access to Actions, which a lint or test job rarely needs. This limits steps 04 and 06. It does not stop code in step 02 from using whatever the job does hold while it runs.</div>
+        <div class="def-item"><strong>Put a person between the build and the registry.</strong> Store the registry credential in a GitHub environment that <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments" target="_blank" rel="noopener noreferrer">requires a reviewer</a>. A job then cannot read it until someone approves, and a push on Christmas Eve that nobody asked for should be refused at step 05. Do not let an automation account be a reviewer. Kong's release workflow already named an environment for its Docker push, by our reading of the public repository. Whether it asked for approval, and whether the attacker's push went through it, is not public.</div>
+        <div class="def-item"><strong>Check your published images from the outside, and lock version tags.</strong> Record the digest each release produces, compare it with what the registry serves, and alert when they differ. The 3.4.0 tag changed six days after release, and that is easy to spot if anything is looking. Docker Hub, as documented on January 1, 2027, can also make <a href="https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/" target="_blank" rel="noopener noreferrer">chosen tags immutable</a>, a feature it still marks as beta. That would have protected <code>3.4.0</code>. Tags that are meant to move, such as <code>3.4</code> and <code>latest</code>, still need the comparison.</div>
+        <div class="def-item"><strong>If you run other people's images, pin them by digest.</strong> A digest names exact contents, so moving a tag has no effect on you. Anyone already pinned to the genuine 3.4.0 digest was untouched by step 05. Pinning does not help if the bad image is the one you pinned, so test a new image before you adopt it. Blocking outbound traffic that a controller does not need would also have cut the miner off from its pool in step 07.</div>
+        <div class="def-item"><strong>If you pulled 3.4.0, 3.4 or latest between December 22, 2024 and January 3, 2025, look for the digest in step 05 and not the tag.</strong> Kong's advisory and <a href="https://hackread.com/malicious-kong-ingress-controller-image-dockerhub/" target="_blank" rel="noopener noreferrer">Hackread's coverage</a> both say to remove the bad image from clusters and from internal registries, then run 3.4.1 or one of the clean digests listed in the advisory. Kubernetes normally <a href="https://kubernetes.io/docs/concepts/containers/images/" target="_blank" rel="noopener noreferrer">reuses an image a machine already has</a> when the tag is not <code>latest</code>, so Kong's corrected tag may not have replaced a stored bad copy. Search old logs for the startup message in step 07. Kong and its outside firm found only a miner. No source we read tells users to replace their clusters' secrets.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://konghq.com/blog/product-releases/december-2024-unauthorized-kong-ingress-controller-3-4-0-build" target="_blank" rel="noopener">Kong: December 2024 Unauthorized Kong Ingress Controller 3.4.0 Build (January 14, 2025)</a>
+        <a class="src-link" href="https://github.com/Kong/kubernetes-ingress-controller/security/advisories/GHSA-58mg-ww7q-xw3p" target="_blank" rel="noopener">Kong: security advisory GHSA-58mg-ww7q-xw3p (January 7, 2025)</a>
+        <a class="src-link" href="https://github.com/Kong/kubernetes-ingress-controller/issues/6907" target="_blank" rel="noopener">Kong Ingress Controller issue 6907: users report high CPU use, with Kong's replies (December 29, 2024 onward)</a>
+        <a class="src-link" href="https://github.com/Kong/kubernetes-ingress-controller/pull/6467" target="_blank" rel="noopener">Kong: pull request 6467, which made the workflow check trust Dependabot (August 28, 2024)</a>
+        <a class="src-link" href="https://github.com/Kong/kubernetes-ingress-controller/pull/6743" target="_blank" rel="noopener">Kong: pull request 6743, the November fix on the main branch (merged November 29, 2024)</a>
+        <a class="src-link" href="https://github.com/Kong/kubernetes-ingress-controller/blob/dff3f70c2e932bad7be705991968251907a0e39b/.github/workflows/checks.yaml" target="_blank" rel="noopener">Kong: the checks workflow as it stood on November 13, 2024</a>
+        <a class="src-link" href="https://github.com/Kong/kubernetes-ingress-controller/blob/dff3f70c2e932bad7be705991968251907a0e39b/.github/workflows/_permission_check.yaml" target="_blank" rel="noopener">Kong: the permission check used by that workflow</a>
+        <a class="src-link" href="https://github.com/Kong/kubernetes-ingress-controller/blob/dff3f70c2e932bad7be705991968251907a0e39b/.github/workflows/_linters.yaml" target="_blank" rel="noopener">Kong: the lint job used by that workflow</a>
+        <a class="src-link" href="https://raw.githubusercontent.com/Kong/kubernetes-ingress-controller/19faaec74c663a65b57d41d3c605c10b9d3a5f14/.github/workflows/release.yaml" target="_blank" rel="noopener">Kong: the release workflow on the main branch on December 23, 2024</a>
+        <a class="src-link" href="https://raw.githubusercontent.com/Kong/charts/kong-2.46.0/charts/kong/values.yaml" target="_blank" rel="noopener">Kong: Helm chart 2.46.0 settings, with the image tag 3.4</a>
+        <a class="src-link" href="https://github.com/Yara-Rules/rules/pull/448" target="_blank" rel="noopener">Kong: YARA rules for the altered controller and the miner (January 10, 2025)</a>
+        <a class="src-link" href="https://www.armosec.io/blog/kong-ingress-controller-cryptojacking/" target="_blank" rel="noopener">ARMO: analysis of the image at run time (January 15, 2025)</a>
+        <a class="src-link" href="https://www.synacktiv.com/publications/github-actions-exploitation-dependabot" target="_blank" rel="noopener">Synacktiv: GitHub Actions exploitation: Dependabot (August 6, 2024)</a>
+        <a class="src-link" href="https://labs.boostsecurity.io/articles/weaponizing-dependabot-pwn-request-at-its-finest/" target="_blank" rel="noopener">BoostSecurity: Weaponizing Dependabot (June 1, 2025, updated 2026)</a>
+        <a class="src-link" href="https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/" target="_blank" rel="noopener">GitHub Security Lab: Preventing pwn requests</a>
+        <a class="src-link" href="https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target" target="_blank" rel="noopener">GitHub Docs: Securely using pull_request_target</a>
+        <a class="src-link" href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments" target="_blank" rel="noopener">GitHub Docs: Deployments and environments (required reviewers)</a>
+        <a class="src-link" href="https://docs.github.com/en/rest/actions/workflow-runs" target="_blank" rel="noopener">GitHub Docs: REST API for workflow runs (permission needed to delete logs)</a>
+        <a class="src-link" href="https://github.blog/changelog/2025-11-07-actions-pull_request_target-and-environment-branch-protections-changes/" target="_blank" rel="noopener">GitHub changelog: pull_request_target uses the default branch only (November 7, 2025)</a>
+        <a class="src-link" href="https://github.blog/changelog/2026-06-18-safer-pull_request_target-defaults-for-github-actions-checkout" target="_blank" rel="noopener">GitHub changelog: safer defaults in actions/checkout v7 (June 18, 2026)</a>
+        <a class="src-link" href="https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2" target="_blank" rel="noopener">GitHub changelog: pull_request_target blocked by default (November 2, 2026)</a>
+        <a class="src-link" href="https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/" target="_blank" rel="noopener">Docker Docs: Immutable tags on Docker Hub</a>
+        <a class="src-link" href="https://kubernetes.io/docs/concepts/containers/images/" target="_blank" rel="noopener">Kubernetes documentation: Images (tags, digests and pull policy)</a>
+        <a class="src-link" href="https://hackread.com/malicious-kong-ingress-controller-image-dockerhub/" target="_blank" rel="noopener">Press: Hackread: coverage of the malicious image (January 14, 2025)</a>
+        <a class="src-link" href="https://www.thestack.technology/kong-urges-action-after-docker-account-compromised-malware-uploaded/" target="_blank" rel="noopener">Press: The Stack: coverage that names a Docker Hub token (January 13, 2025)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1677/" target="_blank" rel="noopener">MITRE T1677</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1528/" target="_blank" rel="noopener">MITRE T1528</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/001/" target="_blank" rel="noopener">MITRE T1550.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1195/002/" target="_blank" rel="noopener">MITRE T1195.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1070/" target="_blank" rel="noopener">MITRE T1070</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1204/003/" target="_blank" rel="noopener">MITRE T1204.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">MITRE T1496.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1620/" target="_blank" rel="noopener">MITRE T1620</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1027/013/" target="_blank" rel="noopener">MITRE T1027.013</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../github-actions.html">GitHub Actions security</a>
+    <a class="src-link" href="../ci-cd.html">CI/CD security</a>
+    <a class="src-link" href="../software-supply-chain.html">Software supply chain security</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../containers.html">Container security</a>
+    <a class="src-link" href="../kubernetes.html">Kubernetes security</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="codefinger-s3.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="cyberhaven-chrome-extension.html">Next breach →</a>
+        </nav>
+    
+</main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
