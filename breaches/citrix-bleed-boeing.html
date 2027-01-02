@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="A joint US and Australian advisory says LockBit affiliates got into Boeing's parts business in 2023 through Citrix Bleed, a flaw that leaks session cookies.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="Citrix Bleed 2023, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, post-mortem, 2023, Boeing, Boeing Distribution, LockBit, LockBit 3.0, CVE-2023-4966, CitrixBleed, NetScaler ADC, NetScaler Gateway, session cookie, session hijacking, multi-factor authentication, MFA bypass, buffer over-read, kill aaa session, data extortion, leak site, AA23-325A, CISA, Mandiant">
+    <title>Citrix Bleed / Boeing 2023 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/citrix-bleed-boeing.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/citrix-bleed-boeing.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/citrix-bleed-boeing.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="Citrix Bleed / Boeing 2023 Breach Kill Chain">
+    <meta property="og:description" content="A joint advisory says Boeing observed LockBit 3.0 affiliates exploiting CVE-2023-4966, known as Citrix Bleed, to get into its parts and distribution business. The flaw makes a Citrix NetScaler appliance send back pieces of its memory, which can include the session cookie of a user who has already passed multi-factor authentication. LockBit said it had taken files, listed Boeing on October 27, 2023 and published files on November 10. Boeing confirmed to CyberScoop that it is the company in a US indictment that alleges a $200 million demand. What the attackers did inside has not been made public.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="Citrix Bleed / Boeing 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="post-mortem">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="Citrix Bleed">
+    <meta property="article:tag" content="CVE-2023-4966">
+    <meta property="article:tag" content="NetScaler">
+    <meta property="article:tag" content="Boeing">
+    <meta property="article:tag" content="LockBit">
+    <meta property="article:tag" content="session hijacking">
+    <meta property="article:tag" content="session cookie">
+    <meta property="article:tag" content="MFA bypass">
+    <meta property="article:tag" content="data extortion">
+    <meta property="og:url" content="https://csoh.org/breaches/citrix-bleed-boeing.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/citrix-bleed-boeing.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Citrix Bleed / Boeing 2023 Breach Kill Chain">
+    <meta name="twitter:description" content="A joint advisory says Boeing observed LockBit 3.0 affiliates exploiting CVE-2023-4966, known as Citrix Bleed, to get into its parts and distribution business. The flaw makes a Citrix NetScaler appliance send back pieces of its memory, which can include the session cookie of a user who has already passed multi-factor authentication. LockBit said it had taken files, listed Boeing on October 27, 2023 and published files on November 10. Boeing confirmed to CyberScoop that it is the company in a US indictment that alleges a $200 million demand. What the attackers did inside has not been made public.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/citrix-bleed-boeing.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Citrix Bleed / Boeing - NetScaler Leaks a Session Cookie → Open Session Used, MFA Never Asked → LockBit Says It Took Files → $200 Million Demanded, Files Published",
+  "description": "A joint US and Australian advisory says LockBit affiliates got into Boeing's parts business in 2023 through Citrix Bleed, a flaw that leaks session cookies.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/citrix-bleed-boeing.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "LockBit intrusion at Boeing Distribution Inc. through Citrix Bleed, made public in October 2023",
+    "description": "A joint advisory says Boeing observed LockBit 3.0 affiliates exploiting CVE-2023-4966, known as Citrix Bleed, to get into its parts and distribution business. The flaw makes a Citrix NetScaler appliance send back pieces of its memory, which can include the session cookie of a user who has already passed multi-factor authentication. LockBit said it had taken files, listed Boeing on October 27, 2023 and published files on November 10. Boeing confirmed to CyberScoop that it is the company in a US indictment that alleges a $200 million demand. What the attackers did inside has not been made public."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Boeing"
+    },
+    {
+      "@type": "Organization",
+      "name": "Boeing Distribution Inc."
+    },
+    {
+      "@type": "Organization",
+      "name": "LockBit"
+    },
+    {
+      "@type": "Organization",
+      "name": "Citrix"
+    },
+    {
+      "@type": "Thing",
+      "name": "CVE-2023-4966 (Citrix Bleed)"
+    },
+    {
+      "@type": "Thing",
+      "name": "NetScaler Gateway"
+    },
+    {
+      "@type": "Organization",
+      "name": "Cybersecurity and Infrastructure Security Agency"
+    },
+    {
+      "@type": "Organization",
+      "name": "Federal Bureau of Investigation"
+    },
+    {
+      "@type": "Organization",
+      "name": "Multi-State Information Sharing and Analysis Center"
+    },
+    {
+      "@type": "Organization",
+      "name": "Australian Signals Directorate's Australian Cyber Security Centre"
+    },
+    {
+      "@type": "Organization",
+      "name": "Mandiant"
+    },
+    {
+      "@type": "Organization",
+      "name": "Assetnote"
+    },
+    {
+      "@type": "Organization",
+      "name": "Xfinity"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Citrix Bleed / Boeing 2023",
+      "item": "https://csoh.org/breaches/citrix-bleed-boeing.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">Citrix Bleed / Boeing 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>Citrix Bleed / Boeing 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="citrix-bleed-boeing">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">October 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-purple">Citrix NetScaler</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/citrix-bleed-boeing.html">Beginner</a>
+        <a class="reading-level-opt" href="citrix-bleed-boeing.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">Citrix Bleed / Boeing - NetScaler Leaks a Session Cookie &rarr; Open Session Used, MFA Never Asked &rarr; LockBit Says It Took Files &rarr; $200 Million Demanded, Files Published</h2>
+    <p class="inc-summary">Boeing Distribution Inc. is the parts and distribution business of the airplane maker Boeing. In 2023 attackers got into it through Citrix NetScaler, a <a class="glossary-link" href="../glossary.html#term-network-appliance">network appliance</a> that companies place in front of their internal applications and remote desktops. A joint advisory of November 21, 2023, from <a class="glossary-link" href="../glossary.html#term-cisa">CISA</a>, the FBI, MS-ISAC and Australia's cyber agency, the ACSC, says that Boeing observed affiliates of the LockBit 3.0 <a class="glossary-link" href="../glossary.html#term-ransomware">ransomware</a> group exploiting <a class="glossary-link" href="../glossary.html#term-cve">CVE</a>-2023-4966, known as Citrix Bleed. The flaw makes an appliance send back pieces of its memory. Those pieces can include the <a class="glossary-link" href="../glossary.html#term-session-cookie">session cookie</a> of someone who has already signed in, and whoever holds that cookie is let in with no password and no second factor.</p>
+    <p class="inc-summary">LockBit listed Boeing on its site on October 27, 2023 and said it had taken files. On November 10 it published more than 43 GB, by BleepingComputer's count. Boeing confirmed a "cyber incident" and said that flight safety was not affected. In May 2024 CyberScoop reported that Boeing had confirmed it was the unnamed company in a US indictment, which alleges a demand of $200 million. Boeing reportedly did not pay.</p>
+    <p class="inc-summary">The public record on Boeing is thin. One sentence of the advisory says how the attackers got in, and nobody has published what they did next. Each of the four numbered steps below rests on something a named party or a news report has said about Boeing, and says where that record stops. Steps 01 and 02 also explain how the flaw works on any affected appliance. A box below the steps covers what the same advisory gathered from the FBI, the ACSC and Boeing without saying which item came from which.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>October 10, 2023</strong> Citrix released the fix</div>
+      <div class="inc-stat"><strong>October 27</strong> LockBit listed Boeing</div>
+      <div class="inc-stat"><strong>November 21</strong> the advisory named the way in</div>
+      <div class="inc-stat"><strong>More than 43 GB</strong> published, by BleepingComputer's count</div>
+      <div class="inc-stat"><strong>$200 million</strong> demanded, alleged in an indictment and confirmed by Boeing, according to CyberScoop</div>
+      <div class="inc-stat"><strong>Not published</strong> when the attackers got in, and what they did inside</div>
+    </div>
+    <a class="pm-link" href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-325a" target="_blank" rel="noopener">📄 CISA and partners: joint advisory AA23-325A ↗</a>
+    <a class="pm-link" href="https://cloud.google.com/blog/topics/threat-intelligence/session-hijacking-citrix-cve-2023-4966" target="_blank" rel="noopener">📄 Mandiant: investigation of Citrix Bleed session hijacking ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1s_h7NbXvoJiaiPweb7NhG7IpPcEGqemVimwViU65G3s/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/breaches/citrix-bleed-boeing-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1s_h7NbXvoJiaiPweb7NhG7IpPcEGqemVimwViU65G3s/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <!-- attack-map -->
+  <!-- Copied from beginner/citrix-bleed-boeing.html by tools/sync_attack_maps.py. Edit the map there and re-run it. -->
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. They count arrows, not steps: arrows 1 and 2 are step 1, arrow 3 is step 2, and arrow 4 belongs to steps 3 and 4. The dashed box is Boeing's side, and the attacker starts outside it. Arrows 1 to 3 show how the flaw works on any such gateway. Where Boeing kept the files is not public, so their place in the drawing is a guess.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 472" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="472" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the Citrix Bleed attack on Boeing</title>
+        <desc id="pl-map-desc">An attacker on the internet sends an oversized request to the gateway of Boeing's parts business, and a session cookie can come back with the reply. The attacker shows the cookie to the gateway, which lets them into a session that is already open. There is no arrow from the session to Boeing's files, because what happened in between is not public. Files then appear on LockBit's site.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="444" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Boeing's side</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="74" width="144" height="96" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="118" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="138" text-anchor="middle" font-size="12.5" fill="currentColor">a LockBit affiliate</text>
+
+        <rect class="pl-n" x="232" y="74" width="160" height="96" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="118" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Gateway</text>
+        <text class="pl-t pl-t--soft" x="312" y="138" text-anchor="middle" font-size="12.5" fill="currentColor">Citrix NetScaler</text>
+
+        <rect class="pl-n pl-n--key" x="232" y="238" width="160" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="266" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Open session</text>
+        <text class="pl-t pl-t--soft" x="312" y="286" text-anchor="middle" font-size="12.5" fill="currentColor">already signed in</text>
+
+        <text class="pl-t pl-t--soft" x="312" y="332" text-anchor="middle" font-size="12.5" fill="currentColor">What happened in between</text>
+        <text class="pl-t pl-t--soft" x="312" y="349" text-anchor="middle" font-size="12.5" fill="currentColor">is not public</text>
+
+        <rect class="pl-n pl-n--data" x="232" y="370" width="160" height="68" rx="10" fill="#eff6ff" stroke="#0369a1" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="400" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Boeing's files</text>
+        <text class="pl-t pl-t--soft" x="312" y="420" text-anchor="middle" font-size="12.5" fill="currentColor">taken, LockBit says</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="370" width="144" height="68" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="400" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">LockBit's site</text>
+        <text class="pl-t pl-t--soft" x="84" y="420" text-anchor="middle" font-size="12.5" fill="currentColor">files appear here</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M156 92 L227 92" marker-end="url(#pl-ah)"/>
+          <path d="M232 120 L161 120" marker-end="url(#pl-ah)"/>
+          <path d="M156 148 L227 148" marker-end="url(#pl-ah)"/>
+          <path d="M312 170 L312 233" marker-end="url(#pl-ah)"/>
+          <path d="M232 404 L161 404" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="191" cy="92" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="96.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="197" cy="120" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="124.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="191" cy="148" r="11" fill="#dc2626"/><text class="pl-badge-n" x="191" y="152.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="312" cy="198" r="11" fill="#dc2626"/><text class="pl-badge-n" x="312" y="202.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="197" cy="404" r="11" fill="#dc2626"/><text class="pl-badge-n" x="197" y="408.5" fill="#fff">4</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker sends the gateway an oversized request. No sign-in is needed to send it.</li>
+          <li>The gateway sends back too much, and a session cookie can be in the extra part.</li>
+          <li>The attacker shows the cookie to the gateway, which lets them into a session it is already holding open.</li>
+          <li>Files that LockBit says it took from Boeing appear on its site. How they left Boeing is not public.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+  <!-- /attack-map -->
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-init">⚡ <a class="glossary-link" href="../glossary.html#term-initial-access">Initial Access</a>: An Appliance That Sends Back Its Own Memory</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A NetScaler Appliance Leaks a Session Cookie Through Citrix Bleed</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">T1190 - Exploit Public-Facing Application</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1539/" target="_blank" rel="noopener">T1539 - Steal Web Session Cookie</a>
+        </div>
+        <p class="step-desc">One sentence in the joint advisory ties the flaw to this victim. It says that Boeing "observed LockBit 3.0 affiliates exploiting CVE-2023-4966" to get into Boeing Distribution Inc. The rest of this step is how the flaw works on any affected appliance, as Mandiant and the security company Assetnote describe it.</p>
+        <p class="step-desc">A NetScaler appliance answers a web request at <code>/oauth/idp/.well-known/openid-configuration</code> with a short description of its sign-in service. The caller does not have to sign in first. The appliance builds the answer by copying the request's Host header, the part that names the site being asked for, into the text six times. Assetnote found the mistake in the code that sends it. The text was kept inside a fixed-size space in memory, but the number of bytes to send was the length the text would have had with unlimited room. A very long Host header made that number larger than the space, so the reply ran on into whatever lay next to it.</p>
+        <p class="step-desc">What lies next to it can include a valid session cookie for the appliance's own sign-in service, which Citrix calls AAA. The flaw reads memory out. It does not run the attacker's code. Citrix scored it 9.4 out of 10 on the <a class="glossary-link" href="../glossary.html#term-cvss">CVSS</a> scale. It affects appliances that customers run themselves and have set up as a gateway or as a sign-in (AAA) server. Citrix said customers of its managed cloud services had nothing to do.</p>
+        <p class="step-desc">The theft leaves little behind. Mandiant says the appliance's web server does not record these requests, and that it knew of no setting that would make it. Only something in front of the appliance, such as a <a class="glossary-link" href="../glossary.html#term-waf">web application firewall</a>, would have a record. Boeing has not published which appliance was hit, which version it ran, or whether it had been patched by then.</p>
+        <div class="step-code">
+          <span class="hl">Flaw:</span> CVE-2023-4966, a buffer over-read in NetScaler ADC and NetScaler Gateway<br>
+          <span class="hl">Request:</span> an unauthenticated GET to the path above, with an oversized Host header<br>
+          <span class="hl">Why it worked:</span> the code did not check the reply's length against the space it was stored in, and live session cookies could sit in the memory beside it<br>
+          <span class="hl">Stop:</span> install the fixed build. Citrix says there is no workaround. Until it is installed, take the appliance off the internet or limit which addresses can reach it<br>
+          <span class="hl">Detect:</span> a web application firewall's log of unusual requests to that path, or to <code>/oauth/rp/.well-known/openid-configuration</code>, where Assetnote found the same missing check. Mandiant says the appliance does not log requests to the first path
+        </div>
+        <div class="step-tags"><span class="stag">Citrix Bleed</span><span class="stag">NetScaler</span><span class="stag">Memory Over-Read</span><span class="stag">No Log Entry</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-cred">🍪 Past the Sign-In: Using a Session That Is Already Open</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The Cookie Opens a Session, and <a class="glossary-link" href="../glossary.html#term-mfa">MFA</a> Is Never Asked For</div>
+          <a class="mt mt-p2" href="https://attack.mitre.org/techniques/T1550/004/" target="_blank" rel="noopener">T1550.004 - Use Alternate Authentication Material: Web Session Cookie</a>
+        </div>
+        <p class="step-desc">The appliance issues this cookie after a user has signed in, and after multi-factor authentication (MFA) if the company requires it. Whoever presents the cookie is treated as that user. The advisory says that LockBit 3.0 affiliates with a valid cookie set up an authenticated session with no username, password or MFA token. Turning on MFA does not close this gap, because the check has already been passed.</p>
+        <p class="step-desc">Patching alone does not close it either. Mandiant warned on October 17 that sessions "may persist after the update", and said it had seen session data stolen before a patch and used afterward. The fix stops new leaks. A cookie that has already leaked keeps working until its session ends. On October 23, 13 days after the fix came out, a Citrix blog post told customers to end every active session as well.</p>
+        <p class="step-desc">A hijacked session reaches what its real user could reach. No source describes the cookie or the session used at Boeing. That they were used follows from the flaw the advisory names. Whose session it was, how many were used, what they opened, whether that gateway required MFA, and whether this was before or after a patch have not been published. The advisory says the parts business "maintains a separate environment". It does not say how far the attackers got inside it, or whether they tried to go beyond it. What the advisory does describe after this point is in a box below the steps, because it does not say which of it happened at Boeing.</p>
+        <p class="step-desc">The advisory files the bypass under a technique for modifying MFA, the takeover under remote service session hijacking, and the use of the cookie under T1539, which this page gives in step 01. This page uses the technique for replaying a web session cookie, because nothing published says that an MFA setting was changed. That choice is ours.</p>
+        <div class="step-code">
+          <span class="hl">Replayed:</span> a NetScaler AAA session cookie. Assetnote's analysis gives its name as <code>NSC_AAAC</code><br>
+          <span class="hl">Why it worked:</span> the cookie is proof of a sign-in that has already happened, and the appliance accepted it from someone else<br>
+          <span class="hl">Stop:</span> after patching, end every session on the appliance, so that a cookie leaked earlier stops working<br>
+          <span class="hl">Detect:</span> one session used from two internet addresses. In the appliance's <code>TCPCONNSTAT</code> log entries, <code>Client_ip</code> and <code>Source</code> then differ. People who change networks cause this too
+        </div>
+        <div class="step-tags"><span class="stag">Session Hijacking</span><span class="stag">MFA Not Asked</span><span class="stag">User Not Public</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-exfil">📂 The Files: What LockBit Says It Took</div>
+    <div class="kc-step step-p">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Files Are Taken, by LockBit's Account. How Has Not Been Published</div>
+        </div>
+        <p class="step-desc">On October 27 LockBit claimed on its site that it had taken "a tremendous amount of sensitive data" from Boeing. On November 10 it published files. Boeing's reply was that a criminal group had released "information it alleges to have taken from our systems". In May 2024 CyberScoop wrote that Boeing had never commented on the stolen data. So the theft rests on LockBit's claim and on the files themselves, and The Register said it had not verified them.</p>
+        <p class="step-desc">BleepingComputer reported that most of the files were backups of various systems, the newest dated October 22. Among them were configuration backups for IT management software, logs from monitoring tools, and backups of Citrix appliances. A researcher told The Register that company emails were included. Another research group, quoted by SecurityWeek, said many files seemed to belong to Aviall, a parts company that Boeing bought in 2006.</p>
+        <p class="step-desc">BleepingComputer counted more than 43 GB. SecurityWeek wrote over 40, and The Register about 50. These figures measure what was published. LockBit claimed that this was all it had taken, according to The Register. Boeing has given no figure, and no count of affected people was found for this page.</p>
+        <p class="step-desc">This step has no ATT&amp;CK technique, because no source says how the files left Boeing.</p>
+        <div class="step-code">
+          <span class="hl">Published:</span> more than 43 GB, by BleepingComputer's count. Other counts run from 40 to 50<br>
+          <span class="hl">Contents:</span> mostly system backups, by BleepingComputer's account<br>
+          <span class="hl">Why it worked:</span> not public. Neither the route to the files nor the account that read them has been described<br>
+          <span class="hl">Stop:</span> keep backups and configuration files where an ordinary remote user's session cannot open them<br>
+          <span class="hl">Detect:</span> a large outbound transfer from a server that does not normally send data out, or a user account reading backup stores
+        </div>
+        <div class="step-tags"><span class="stag">LockBit's Claim</span><span class="stag">System Backups</span><span class="stag">Method Not Public</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💰 Impact: Listed, Removed, Listed Again, Published</div>
+    <div class="kc-step step-b">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">LockBit Names Boeing, Demands $200 Million and Publishes the Files</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">T1657 - Financial Theft</a>
+        </div>
+        <p class="step-desc">LockBit ran a <a class="glossary-link" href="../glossary.html#term-leak-site">leak site</a> where it named victims who had not paid. It listed Boeing on Friday, October 27, with a deadline of November 2. Some reports give October 28. By Monday the listing was gone, and LockBit told the malware research group vx-underground that talks had begun. Only LockBit said so. Boeing declined to say whether it would pay. The listing came back on November 7, and the files were published on November 10.</p>
+        <p class="step-desc">The size of the demand came out six months later. On May 7, 2024 US prosecutors unsealed an indictment that, according to press reports, alleges LockBit demanded $200 million from an unnamed aeronautical and defense company. CyberScoop reported the next day that Boeing had confirmed it was that company. Boeing reportedly did not pay. The reports read for this page do not say when the demand was made.</p>
+        <p class="step-desc">No source found for this page says that Boeing's systems were encrypted. Information Security Media Group wrote in November 2023 that this "remains unclear". This page therefore describes the case as <a class="glossary-link" href="../glossary.html#term-data-extortion">data extortion</a>, a demand backed by the threat to publish, and lists no technique for <a class="glossary-link" href="../glossary.html#term-encryption">encryption</a>.</p>
+        <p class="step-desc">Boeing confirmed a "cyber incident" in its parts and distribution business on November 1. It said that flight safety was not affected and that it was notifying customers and suppliers. At least one website of that business was down with a message about technical issues. The Record wrote that it was unclear whether the attack was the cause.</p>
+        <div class="step-code">
+          <span class="hl">Listed:</span> October 27, 2023, and again on November 7<br>
+          <span class="hl">Published:</span> November 10, 2023<br>
+          <span class="hl">Demand:</span> $200 million, alleged in the indictment and confirmed by Boeing, according to CyberScoop<br>
+          <span class="hl">Paid:</span> reportedly not<br>
+          <span class="hl">Stop:</span> nothing at this point brings the files back. The choices that matter are in steps 01 to 03<br>
+          <span class="hl">Detect:</span> the listing was the first public sign. How and when Boeing itself noticed has not been published
+        </div>
+        <div class="step-tags"><span class="stag">LockBit</span><span class="stag">Leak Site</span><span class="stag">$200 Million</span><span class="stag">No Encryption Reported</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔎 Not Known to Be Boeing: What the Advisory Pools From Three Sources</h3>
+      <p class="step-desc">This is not a step of the attack on Boeing. What happened there between the hijacked session and the taking of files has not been published. The advisory does describe later activity, but it says the details came from the FBI, the ACSC and Boeing, and it does not mark which came from whom. Read this box as activity seen somewhere in the campaign.</p>
+      <p class="step-desc">The malware it describes starts with a PowerShell script, <code>123.ps1</code>. The script joins two blocks of encoded text, saves the result as <code>adobelib.dll</code> and runs it with the Windows program <code>rundll32</code>. The file needs a 104-character key to work, and then contacts a domain made to look like Adobe's. For staying in, the advisory lists two scheduled tasks, <code>UpdateAdobeTask</code> and <code>\MEGA\MEGAcmd</code>, and remote management software called AnyDesk, installed as a service that starts by itself. It names Splashtop as well. It also lists commands sent with <code>wmiexec</code>, a tool for running commands on other Windows computers, and a file transfer (FTP) from a compromised system to an address located in Russia.</p>
+      <p class="step-desc">CISA separately analyzed four files, without saying who sent them. They save parts of the Windows registry, copy the memory of LSASS, the Windows process that handles sign-ins, and try to open sessions on other machines. The advisory's last table of indicators names Citrix Bleed in its heading, where the four before it name LockBit 3.0, although the text introduces all five as related to LockBit affiliates. It records a password-dumping tool on an Azure <a class="glossary-link" href="../glossary.html#term-vm">virtual machine</a>, and does not say whose machine it was.</p>
+      <p class="step-desc">Some news reports place the script and the remote tools inside Boeing. The advisory does not, so this page does not. One point holds for any victim: a remote tool installed during a hijacked session no longer needs that session. Patching the appliance and ending its sessions leaves the tool in place. Security researcher Kevin Beaumont wrote in November 2023 that LockBit had been installing tools such as Atera across its Citrix Bleed attacks, and that this access outlived the patch. The post does not say that any such tool was found at Boeing.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>📅 Note: What the Dates Show</h3>
+      <p class="step-desc">Mandiant found that the flaw was being used from late August 2023, as a <a class="glossary-link" href="../glossary.html#term-zero-day">zero-day</a>. Citrix released the fix on October 10 and said that it knew of no attacks at that time. CISA added the flaw to its catalog of exploited vulnerabilities on October 18. Assetnote published working <a class="glossary-link" href="../glossary.html#term-exploit-code">exploit code</a> on October 24.</p>
+      <p class="step-desc">Where Boeing fits on that line is not public. LockBit told vx-underground that its affiliate had used a zero-day, and vx-underground said it could not check that. If the newest file date of October 22 is right, files were taken on that day or later, at least 12 days after the fix came out. That is our arithmetic. It says nothing about when the attackers first got in or when the cookie leaked. Kevin Beaumont wrote in November that an internet scanning service showed an unpatched Boeing NetScaler. The post does not say which part of Boeing it belonged to, and Boeing has not confirmed it.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🧯 Note: The Order of Work Advised at the Time</h3>
+      <p class="step-desc">This is the advice published for any owner of a vulnerable appliance in October and November 2023. The main steps have two sources each. Where only one source gives a piece of advice, the text names that source alone.</p>
+      <p class="step-desc">Isolate the appliance until it can be patched (Mandiant and the advisory). Before changing it, save a copy of its memory if you want evidence (Mandiant and Citrix). Mandiant adds that a restart before that copy is made should be avoided. Then install the fixed build (Citrix, Mandiant and CISA).</p>
+      <p class="step-desc">Next, end every session (Citrix and Mandiant). Both name <code>kill aaa session -all</code>, <code>kill icaconnection -all</code> and a command that clears the load balancer's persistent sessions. Citrix writes the last as <code>clear lb persistentSessions</code>, and Mandiant adds the name of the virtual server. Citrix also lists <code>kill rdp connection -all</code> and <code>kill pcoipConnection -all</code>.</p>
+      <p class="step-desc">Consider replacing the <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> of everyone who was given access through the appliance (Mandiant as a precaution, and the advisory). Then look for what may have been left behind. The advisory says to take affected hosts offline, rebuild them and create new account credentials. Mandiant says to rebuild an appliance from a clean image if a <a class="glossary-link" href="../glossary.html#term-backdoor">backdoor</a> is found on it.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>👥 Note: Others Hit Through the Same Flaw</h3>
+      <p class="step-desc">By October 31, 2023 Mandiant was tracking four separate groups that used Citrix Bleed. On November 21 a CISA official said the agency had warned nearly 300 organizations that seemed to run vulnerable appliances, and that both criminals and nation-state groups were using the flaw.</p>
+      <p class="step-desc">The telecom brand Xfinity, owned by Comcast, told customers that someone had access to its internal systems between October 16 and 19, 2023 through this flaw. That was after the fix was out and before Xfinity had mitigated it. SecurityWeek reported that Xfinity gave Maine's attorney general a figure of 35,879,455 people. Xfinity did not name an attacker, and nothing found for this page connects that case to LockBit or to Boeing.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>⚖️ Note: The Case and the Cost</h3>
+      <p class="step-desc">The indictment accuses one person of building and running LockBit. It is an accusation, and no trial in that case was found for this page. An account that speaks for LockBit said that the authorities had the wrong person. It also told CyberScoop that the company in the indictment was Boeing. The indictment's own text could not be read for this page, so its contents are given here from press reports. Which affiliate attacked Boeing has not been published.</p>
+      <p class="step-desc">Boeing's annual report for 2023 names the incident at Boeing Distribution among past attacks that "have not materially affected" its business strategy, results or finances. Its report for 2024 says the same.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 Note: Related Kill Chains</h3>
+      <p class="step-desc"><a href="circleci-session-theft.html">CircleCI</a> and the <a href="okta-support-har.html">Okta support system</a> breach also turned on session cookies or tokens that had already passed MFA. Those were taken from an engineer's laptop and from files that customers had uploaded. Here the gateway itself gave the cookie out. At <a href="mitre-nerve-ivanti.html">MITRE</a> an attacker also hijacked live sessions on a remote access appliance, and stayed hidden for months. <a href="change-healthcare-alphv.html">Change Healthcare</a> was entered through a Citrix portal that had no MFA. Citrix Bleed shows that such a portal needs MFA and that the session still has to be protected afterward.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Patch an internet-facing gateway within days, and be ready to take it offline until then.</strong> This is for step 01. The advisory recommends patching vulnerable systems within 24 to 48 hours of disclosure. The fixed NetScaler build stops the leak. Decide beforehand who may switch the gateway off, and how people will work without it. Since Boeing's entry date is not public, nobody outside can say that a faster patch would have kept the attackers out. A patch also does nothing against an attack that came before it.</div>
+        <div class="def-item"><strong>End every session after you patch.</strong> This is for step 02. Write it into the patch procedure for any device that signs people in: install, end all sessions, then confirm that users are asked to sign in again. A cookie leaked before the patch then stops working. It does not remove anything the attacker has already installed.</div>
+        <div class="def-item"><strong>Make a stolen cookie less useful.</strong> This is for step 02. ATT&amp;CK's advice on cookie theft is to shorten how long a cookie lasts and to allow sign-ins only from trusted devices. Ask your gateway's vendor whether a session can be tied to the device or address it was issued to, which is called <a class="glossary-link" href="../glossary.html#term-token-binding">session binding</a>. Short sessions narrow the window. They do not stop an attacker who uses the cookie at once.</div>
+        <div class="def-item"><strong>Send the gateway's logs somewhere else, and look for shared sessions.</strong> This is for steps 01 and 02. Mandiant says that the default logs hold about 2.5 megabytes in total, which is often too little to cover an investigation. Forward them to a central log system. Search for one session used from two addresses, and for one address using several people's sessions. Put a web application firewall or another recording device in front, since the appliance does not log the theft itself. Citrix says that its own <a class="glossary-link" href="../glossary.html#term-firewall">firewall</a> signatures cannot fix the flaw, so use this to see attempts and not in place of the patch.</div>
+        <div class="def-item"><strong>Limit what one remote session can open.</strong> This is for steps 02 and 03. A hijacked session has its user's rights. Publish to each group only the applications it needs, and use <a class="glossary-link" href="../glossary.html#term-network-segmentation">network segmentation</a> between the gateway's desktops and servers. The advisory says that Boeing's parts business had a separate environment. It does not say what that separation prevented.</div>
+        <div class="def-item"><strong>Keep backups and configuration files out of reach of ordinary accounts.</strong> This is for step 03. By BleepingComputer's account, most of what LockBit published was backups, including backups of Citrix appliances. Such files can hold passwords and keys. Store them under separate administrator accounts, encrypted, and alert when anything other than the backup system reads them. Where Boeing kept the files has not been published, so this may not match what happened there.</div>
+        <div class="def-item"><strong>Allow only the remote tools you chose.</strong> This is for the activity in the box titled "Not Known to Be Boeing", and is not tied to anything known about Boeing. The advisory recommends allow-listing remote access programs, so that an unlisted one cannot be installed or run. An attacker can still misuse a tool that is on the list, so review who uses each one.</div>
+        <div class="def-item"><strong>Decide early how you will answer a demand.</strong> This is for step 04. Agree who decides, who speaks to customers and suppliers, and when law enforcement is called. The FBI and CISA do not encourage paying, and say that payment does not guarantee that files will be recovered. Here the only word of negotiations came from the attackers. A plan does not prevent the leak. It keeps an attacker's post from being the only account your customers have.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-325a" target="_blank" rel="noopener">CISA, FBI, MS-ISAC and ASD's ACSC: joint advisory AA23-325A (November 21, 2023)</a>
+        <a class="src-link" href="https://www.cisa.gov/news-events/analysis-reports/ar23-325a" target="_blank" rel="noopener">CISA: malware analysis report AR23-325A, on four malware files not tied to Boeing (November 2023)</a>
+        <a class="src-link" href="https://www.cisa.gov/guidance-addressing-citrix-netscaler-adc-and-gateway-vulnerability-cve-2023-4966-citrix-bleed" target="_blank" rel="noopener">CISA: guidance on Citrix Bleed, with the dates of Citrix's updates</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/session-hijacking-citrix-cve-2023-4966" target="_blank" rel="noopener">Mandiant: investigation of session hijacking via CVE-2023-4966 (October 31, 2023)</a>
+        <a class="src-link" href="https://cloud.google.com/blog/topics/threat-intelligence/remediation-netscaler-adc-gateway-cve-2023-4966" target="_blank" rel="noopener">Mandiant: remediation for CVE-2023-4966, with a link to its guide (October 17, 2023)</a>
+        <a class="src-link" href="https://www.netscaler.com/blogs/2023-10/cve-2023-4966-critical-security-update-now-available-for-netscaler-adc-and-netscaler-gateway" target="_blank" rel="noopener">Citrix (NetScaler): security update and the commands that end sessions (October 23, 2023)</a>
+        <a class="src-link" href="https://www.netscaler.com/blogs/2023-11/netscaler-investigation-recommendations-for-cve-2023-4966" target="_blank" rel="noopener">Citrix (NetScaler): investigation recommendations (November 20, 2023)</a>
+        <a class="src-link" href="https://www.slcyber.io/research/citrix-bleed-leaking-session-tokens-with-cve-2023-4966" target="_blank" rel="noopener">Assetnote: analysis of the flaw (October 24, 2023)</a>
+        <a class="src-link" href="https://www.sec.gov/Archives/edgar/data/12927/000001292724000010/ba-20231231.htm" target="_blank" rel="noopener">Boeing: Form 10-K for 2023, on the incident at Boeing Distribution</a>
+        <a class="src-link" href="https://www.sec.gov/Archives/edgar/data/12927/000001292725000015/ba-20241231.htm" target="_blank" rel="noopener">Boeing: Form 10-K for 2024, which repeats the statement</a>
+        <a class="src-link" href="https://assets.xfinity.com/assets/dotcom/learn/Data_Incident.pdf" target="_blank" rel="noopener">Xfinity: notice to customers (December 2023, PDF)</a>
+        <a class="src-link" href="https://cyberscoop.com/boeing-confirms-attempted-200-million-ransomware-extortion-attempt/" target="_blank" rel="noopener">Press: CyberScoop, on Boeing and the $200 million demand (May 8, 2024)</a>
+        <a class="src-link" href="https://www.claimsjournal.com/news/national/2024/05/08/323510.htm" target="_blank" rel="noopener">Press: Claims Journal (Bloomberg), on what the indictment alleges (May 8, 2024)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/lockbit-ransomware-leaks-gigabytes-of-boeing-data/" target="_blank" rel="noopener">Press: BleepingComputer, on the published files (November 12, 2023)</a>
+        <a class="src-link" href="https://www.bleepingcomputer.com/news/security/boeing-confirms-cyberattack-amid-lockbit-ransomware-claims/" target="_blank" rel="noopener">Press: BleepingComputer, with Boeing's statement (November 2, 2023)</a>
+        <a class="src-link" href="https://therecord.media/boeing-cyberattack-parts-distribution-business" target="_blank" rel="noopener">Press: The Record, on the listing and the website (November 2, 2023)</a>
+        <a class="src-link" href="https://www.theregister.com/security/2023/11/10/lockbit-leaks-boeing-files-after-failed-ransom-negotiations/1482598" target="_blank" rel="noopener">Press: The Register, with Boeing's second statement (November 10, 2023)</a>
+        <a class="src-link" href="https://www.securityweek.com/ransomware-group-leaks-files-allegedly-stolen-from-boeing/" target="_blank" rel="noopener">Press: SecurityWeek, on the leak and Aviall (November 13, 2023)</a>
+        <a class="src-link" href="https://www.bankinfosecurity.com/boeing-reports-cyber-incident-ransomware-group-claims-hit-a-23474" target="_blank" rel="noopener">Press: Information Security Media Group, on the zero-day claim and encryption (November 2023)</a>
+        <a class="src-link" href="https://www.techtarget.com/news/CISA-FBI-warn-of-LockBit-attacks-on-Citrix-Bleed/837481/" target="_blank" rel="noopener">Press: TechTarget, on the advisory and CISA's warnings (November 21, 2023)</a>
+        <a class="src-link" href="https://www.securityweek.com/xfinity-data-breach-impacts-36-million-individuals/" target="_blank" rel="noopener">Press: SecurityWeek, on the number of people affected at Xfinity (December 2023)</a>
+        <a class="src-link" href="https://doublepulsar.com/lockbit-ransomware-group-assemble-strike-team-to-breach-banks-law-firms-and-governments-4220580bfcee" target="_blank" rel="noopener">Kevin Beaumont: on LockBit's use of Citrix Bleed (November 2023)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1190/" target="_blank" rel="noopener">MITRE T1190</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1539/" target="_blank" rel="noopener">MITRE T1539</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1550/004/" target="_blank" rel="noopener">MITRE T1550.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1657/" target="_blank" rel="noopener">MITRE T1657</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../vulnerability-management.html">Vulnerability management</a>
+    <a class="src-link" href="../network-security.html">Network security</a>
+    <a class="src-link" href="../zero-trust.html">Zero trust</a>
+    <a class="src-link" href="../iam.html">IAM, MFA &amp; cloud identity</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="elektra-leak.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="okta-support-har.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>

@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="description" content="Unit 42 leaked AWS keys on GitHub from its own decoy accounts. An attacker used one within five minutes and mined Monero once Unit 42 lifted AWS's quarantine.">
+    <meta name="author" content="Cloud Security Office Hours">
+    <meta name="keywords" content="EleKtra-Leak, Elektra-Leak 2023, breach analysis, kill chain, MITRE ATT&amp;CK, cloud security incident, 2023, Unit 42, Palo Alto Networks, AWS, IAM access key, leaked AWS key, GitHub, commit history, secret scanning, push protection, AWSCompromisedKeyQuarantine, AWSCompromisedKeyQuarantineV2, decoy account, honeypot, GetCallerIdentity, RunInstances, c5a.24xlarge, EC2 user data, Google Drive, cryptojacking, Monero, SupportXMR, CloudTrail">
+    <title>EleKtra-Leak 2023 Breach Kill Chain - CSOH</title>
+
+    <link rel="canonical" href="https://csoh.org/breaches/elektra-leak.html">
+    <link rel="alternate" hreflang="en-US" href="https://csoh.org/breaches/elektra-leak.html">
+    <link rel="alternate" hreflang="x-default" href="https://csoh.org/breaches/elektra-leak.html">
+    <link rel="alternate" type="application/rss+xml" title="CSOH Cloud Security News" href="/feed.xml">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-title" content="CSOH">
+
+    <meta property="og:title" content="EleKtra-Leak 2023 Breach Kill Chain">
+    <meta property="og:description" content="On October 30, 2023 Unit 42 described an attacker who searches public GitHub repositories for AWS keys and uses them to mine Monero. Every step was seen in Unit 42's own decoy accounts, with keys it leaked on purpose. A key was found and used within five minutes of its exposure. AWS quarantined the user within two minutes, and Unit 42 says that policy would have prevented the attack. It lifted the policy itself to watch the rest: new security groups, large servers across 16 regions, and a miner fetched from Google Drive. It also counted 474 unique miners on the attacker's wallet, potentially EC2 servers. No victim is named, and nobody has been identified as the attacker.">
+    <meta property="og:site_name" content="Cloud Security Office Hours">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="article:published_time" content="2027-01-01">
+    <meta property="article:modified_time" content="2027-01-01">
+    <meta property="article:author" content="Cloud Security Office Hours">
+    <meta property="article:section" content="Breach Kill Chains">
+    <meta property="article:tag" content="EleKtra-Leak 2023">
+    <meta property="article:tag" content="breach analysis">
+    <meta property="article:tag" content="kill chain">
+    <meta property="article:tag" content="MITRE ATT&amp;CK">
+    <meta property="article:tag" content="cloud security incident">
+    <meta property="article:tag" content="2023">
+    <meta property="article:tag" content="Unit 42">
+    <meta property="article:tag" content="AWS">
+    <meta property="article:tag" content="GitHub">
+    <meta property="article:tag" content="leaked AWS key">
+    <meta property="article:tag" content="secret scanning">
+    <meta property="article:tag" content="AWS quarantine policy">
+    <meta property="article:tag" content="decoy account">
+    <meta property="article:tag" content="cryptojacking">
+    <meta property="article:tag" content="Monero">
+    <meta property="article:tag" content="EC2">
+    <meta property="og:url" content="https://csoh.org/breaches/elektra-leak.html">
+    <meta property="og:image" content="https://csoh.org/img/og/breaches/elektra-leak.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EleKtra-Leak 2023 Breach Kill Chain">
+    <meta name="twitter:description" content="On October 30, 2023 Unit 42 described an attacker who searches public GitHub repositories for AWS keys and uses them to mine Monero. Every step was seen in Unit 42's own decoy accounts, with keys it leaked on purpose. A key was found and used within five minutes of its exposure. AWS quarantined the user within two minutes, and Unit 42 says that policy would have prevented the attack. It lifted the policy itself to watch the rest: new security groups, large servers across 16 regions, and a miner fetched from Google Drive. It also counted 474 unique miners on the attacker's wallet, potentially EC2 servers. No victim is named, and nobody has been identified as the attacker.">
+    <meta name="twitter:image" content="https://csoh.org/img/og/breaches/elektra-leak.jpg">
+    <link rel="preconnect" href="https://csoh.kit.com" crossorigin>
+    <link rel="preconnect" href="https://github.com" crossorigin>
+    <link rel="dns-prefetch" href="https://github.com">
+    <link rel="dns-prefetch" href="https://buymeacoffee.com">
+    <link rel="dns-prefetch" href="https://img.youtube.com">
+
+    <script defer src="/theme.js?v=86e5567e" integrity="sha384-cZ16bP0Ft6mGnA0PITmXJ4RzSrKplKNa7sxasHtCF7PhgE7Cm8IqiS1RQsgWm/SX"></script>
+    <link rel="preload" href="/style.css?v=f3561f07" as="style"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/style.css?v=f3561f07"
+        integrity="sha384-qTJ79p+EKC0HAD6dErG15lfDTvoNdescyr30CWrxm/KO6vjWyncy8CwDEunQG2AM">
+    <link rel="stylesheet" href="/breach-timeline.css?v=ce1bdc5a" integrity="sha384-I4KUv5rI/OOwI2yckUekCUUkMwGmpAG2rB7cNBfuaBSc2Tw9gDvxvVZAqqXJXpco">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "EleKtra-Leak - Decoy AWS Key Found in Public GitHub History → AWS Account Mapped → Security Groups Created → Servers Started in 16 Regions → Miner Fetched From Google Drive → Monero Mining",
+  "description": "Unit 42 leaked AWS keys on GitHub from its own decoy accounts. An attacker used one within five minutes and mined Monero once Unit 42 lifted AWS's quarantine.",
+  "author": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "url": "https://csoh.org/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Cloud Security Office Hours",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://csoh.org/banner.png"
+    }
+  },
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "mainEntityOfPage": "https://csoh.org/breaches/elektra-leak.html",
+  "speakable": {
+    "@type": "SpeakableSpecification",
+    "cssSelector": [
+      "h1",
+      "main p:first-of-type"
+    ]
+  },
+  "image": "https://csoh.org/banner.png",
+  "articleSection": "Cloud Security Breach Analysis",
+  "about": {
+    "@type": "Event",
+    "name": "EleKtra-Leak, a cryptocurrency mining campaign that uses AWS keys exposed on GitHub, as seen in Unit 42's decoy accounts, reported October 2023",
+    "description": "On October 30, 2023 Unit 42 described an attacker who searches public GitHub repositories for AWS keys and uses them to mine Monero. Every step was seen in Unit 42's own decoy accounts, with keys it leaked on purpose. A key was found and used within five minutes of its exposure. AWS quarantined the user within two minutes, and Unit 42 says that policy would have prevented the attack. It lifted the policy itself to watch the rest: new security groups, large servers across 16 regions, and a miner fetched from Google Drive. It also counted 474 unique miners on the attacker's wallet, potentially EC2 servers. No victim is named, and nobody has been identified as the attacker."
+  },
+  "mentions": [
+    {
+      "@type": "Organization",
+      "name": "Palo Alto Networks"
+    },
+    {
+      "@type": "Organization",
+      "name": "Unit 42"
+    },
+    {
+      "@type": "Organization",
+      "name": "Amazon Web Services"
+    },
+    {
+      "@type": "Organization",
+      "name": "GitHub"
+    },
+    {
+      "@type": "Organization",
+      "name": "Intezer"
+    },
+    {
+      "@type": "Thing",
+      "name": "Amazon EC2"
+    },
+    {
+      "@type": "Thing",
+      "name": "AWS CloudTrail"
+    },
+    {
+      "@type": "Thing",
+      "name": "Google Drive"
+    },
+    {
+      "@type": "Thing",
+      "name": "Monero"
+    },
+    {
+      "@type": "Thing",
+      "name": "SupportXMR"
+    },
+    {
+      "@type": "Organization",
+      "name": "MITRE"
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://csoh.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Breach Kill Chains",
+      "item": "https://csoh.org/breach-timeline.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "EleKtra-Leak 2023",
+      "item": "https://csoh.org/breaches/elektra-leak.html"
+    }
+  ]
+}
+    </script>
+  <noscript><link rel="stylesheet" href="/noscript.css?v=4592ba4a" integrity="sha384-5vbHHn82qoUMZ/z6znApKLHI0SsKaaCRd3vPTP04ArZdsy0xdeYHV5fG9rENlKyy"></noscript>
+</head>
+
+<body class="js-enabled">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header>
+        <div class="header-content">
+            <div class="logo">
+                <a href="/" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CSOH logo"><defs><linearGradient id="lm-cloud" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M7 19 a4 4 0 0 1 4-4 a6 6 0 0 1 11 0 a3.5 3.5 0 0 1 3.5 3.5 a3.5 3.5 0 0 1 -3.5 3.5 H8 a3.5 3.5 0 0 1 -1-7 z" fill="url(#lm-cloud)"/><path d="M11 13 L21 13 L21 18 a5 5.5 0 0 1 -5 5 a5 5.5 0 0 1 -5 -5 z" fill="#f59e0b"/><path d="M13.5 16.7 L15.3 18.4 L18.6 15" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div class="logo-title">CSOH</div>
+                </a>
+                <p>Cloud Security Office Hours</p>
+            </div>
+            <a href="https://csoh.kit.com/39feb4f397" class="nav-cta nav-cta--mobile" target="_blank" rel="noopener noreferrer"><span class="nav-cta__lead">Get the </span>Zoom link</a>
+            <button class="hamburger" aria-label="Toggle navigation" aria-controls="site-nav" aria-expanded="false">☰</button>
+            <button class="theme-toggle" aria-label="Switch to dark mode" data-theme-icon="dark"><svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.5 14.2A7.2 7.2 0 0 1 9.8 6.5 7.5 7.5 0 1 0 17.5 14.2z"/></svg><svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M5.1 18.9l1.6-1.6M17.3 6.7l1.6-1.6"/></svg></button>
+            <nav id="site-nav" aria-label="Main">
+                <ul>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Learn <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Foundations</span>
+                          <ul>
+                            <li><a href="../what-is-cloud-security.html">What is Cloud Security?</a></li>
+                            <li><a href="../shared-responsibility-model.html">Shared Responsibility</a></li>
+                            <li><a href="../cspm-vs-cnapp.html">CSPM vs CNAPP</a></li>
+                            <li><a href="../cloud-security-best-practices.html">Best Practices</a></li>
+                            <li><a href="../vendor-landscape.html">Vendor Landscape</a></li>
+                            <li><a href="../glossary.html">Glossary</a></li>
+                            <li><a href="../faq.html">FAQ</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">By Cloud</span>
+                          <ul>
+                            <li><a href="../aws-security.html">AWS Security</a></li>
+                            <li><a href="../azure-security.html">Azure Security</a></li>
+                            <li><a href="../gcp-security.html">GCP Security</a></li>
+                            <li><a href="../cloud-security-comparison.html">AWS vs Azure vs GCP</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">The subject</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../learning-path.html">Learning Path<span class="mega-tag">New to this, or changing careers</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-for-solo-builders.html">Solo Builder Path<span class="mega-tag">Building your own product</span></a></li>
+                            <li class="mega-featured"><a href="../cloud-security-how-to.html">How-To Guides<span class="mega-tag">OPA &middot; regex &middot; jq &middot; Sigma</span></a></li>
+                            <li><a href="../iam.html">IAM &amp; identity</a></li>
+                            <li><a href="../topics.html#workloads">Workloads</a></li>
+                            <li><a href="../topics.html#detect-respond">Detection &amp; response</a></li>
+                            <li><a href="../cloud-logging.html">Logging &amp; telemetry</a></li>
+                            <li><a href="../working-a-finding.html">Working a finding</a></li>
+                            <li><a href="../software-supply-chain.html">Software supply chain</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../topics.html">Browse every topic <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Resources <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../resources.html">Browse All Resources</a></li>
+                        <li><a href="../resources-security-tools.html">Security Tools</a></li>
+                        <li><a href="../resources-labs-training.html">Labs &amp; Training</a></li>
+                        <li><a href="../resources-certifications.html">Certifications</a></li>
+                        <li><a href="../ctfs.html">CTF Challenges</a></li>
+                        <li><a href="../resources-ai-security.html">AI Security</a></li>
+                        <li><a href="../resources-job-search.html">Job Search</a></li>
+                        <li><a href="../resources-newsletters.html">Newsletters</a></li>
+                        <li><a href="../resources-github-projects.html">GitHub Projects</a></li>
+                        <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                        <li><a href="../chat-resources.html">Chat Resources</a></li>
+                        <li><a href="../contribute-resources.html">Add a Resource</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown">
+                      <button class="dropdown-toggle active" aria-expanded="false" aria-haspopup="true">Threat Intel <span class="caret" aria-hidden="true">▾</span></button>
+                      <ul class="dropdown-menu">
+                        <li><a href="../news.html">News</a></li>
+                        <li><a href="../threat-research.html">Threat Research</a></li>
+                        <li><a href="../breach-timeline.html" aria-current="page">Breach Kill Chains</a></li>
+                        <li><a href="../breach-kill-chain-index.html">Kill Chain Index</a></li>
+                        <li><a href="../breach-kill-chain-decks.html">Kill Chain Slide Decks</a></li>
+                        <li><a href="../cloud-breach-year-in-review.html">Year in Review</a></li>
+                      </ul>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Careers <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-3col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Getting Started</span>
+                          <ul>
+                            <li><a href="../breaking-into-cloud-security.html">Breaking In</a></li>
+                            <li><a href="../learning-path.html">Learning Path</a></li>
+                            <li><a href="../cloud-security-certifications.html">Certifications</a></li>
+                            <li><a href="../cloud-security-degree-programs.html">Degree Programs</a></li>
+                            <li><a href="../cloud-security-home-lab.html">Home Lab</a></li>
+                            <li><a href="../cloud-security-portfolio-projects.html">Portfolio Projects</a></li>
+                            <li><a href="../cloud-security-reading-list.html">Reading List</a></li>
+                            <li><a href="../cloud-security-interview-questions.html">Interview Questions</a></li>
+                            <li><a href="../cloud-security-resume-guide.html">Resume Guide</a></li>
+                            <li><a href="../mentorship.html">Mentorship</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Engineering Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-engineer.html">Cloud Security Engineer</a></li>
+                            <li><a href="../cloud-security-architect.html">Security Architect</a></li>
+                            <li><a href="../cloud-security-platform-engineer.html">Platform / Security SRE</a></li>
+                            <li><a href="../cloud-security-appsec-engineer.html">AppSec / IaC Engineer</a></li>
+                            <li><a href="../cloud-security-cnapp-analyst.html">CSPM / CNAPP Analyst</a></li>
+                            <li><a href="../cloud-security-iam-architect.html">IAM / Identity Architect</a></li>
+                            <li><a href="../cloud-security-ai-security-engineer.html">AI Security Engineer</a></li>
+                            <li><a href="../cloud-security-leader.html">Security Leader / Manager</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Specialist &amp; Field Roles</span>
+                          <ul>
+                            <li><a href="../cloud-security-detection-engineer.html">Detection Engineer</a></li>
+                            <li><a href="../cloud-security-soc-analyst.html">SOC Analyst</a></li>
+                            <li><a href="../cloud-security-incident-responder.html">Incident Responder (DFIR)</a></li>
+                            <li><a href="../cloud-security-penetration-tester.html">Penetration Tester / Red Team</a></li>
+                            <li><a href="../cloud-security-grc-engineer.html">GRC / Compliance Engineer</a></li>
+                            <li><a href="../cloud-security-sales-engineer.html">Sales Engineer</a></li>
+                            <li><a href="../cloud-security-customer-success-engineer.html">Customer Success Engineer</a></li>
+                          </ul>
+                        </div>
+                        <a class="mega-all" href="../cloud-security-careers.html">All career guides <span class="mega-all-arrow" aria-hidden="true">&rarr;</span></a>
+                      </div>
+                    </li>
+                    <li class="has-dropdown has-mega">
+                      <button class="dropdown-toggle" aria-expanded="false" aria-haspopup="true">Community <span class="caret" aria-hidden="true">▾</span></button>
+                      <div class="dropdown-menu mega-menu mega-4col">
+                        <div class="mega-col">
+                          <span class="mega-heading">Live</span>
+                          <ul>
+                            <li><a href="../sessions.html">Friday Zoom Sessions</a></li>
+                            <li><a href="../calendar.html">Calendar</a></li>
+                            <li><a href="../community.html">Community &amp; Signal</a></li>
+                            <li><a href="../conferences.html">Conferences</a></li>
+                            <li><a href="../present.html">Present at CSOH</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Archive</span>
+                          <ul>
+                            <li><a href="../meetings.html">Meeting Recaps</a></li>
+                            <li><a href="../presentations.html">Presentations</a></li>
+                            <li><a href="../speakers.html">Guest Speakers</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Session Digests</span>
+                          <ul>
+                            <li class="mega-featured"><a href="../what-practitioners-think.html">What Practitioners Think<span class="mega-tag">All the session digests</span></a></li>
+                            <li><a href="../what-practitioners-think-about-ai-security.html">AI Security</a></li>
+                            <li><a href="../what-breaking-into-cloud-security-really-takes.html">Breaking In</a></li>
+                            <li><a href="../what-practitioners-think-about-vulnerability-management.html">Vulnerability Management</a></li>
+                            <li><a href="../what-practitioners-think-about-supply-chain-security.html">Supply Chain</a></li>
+                            <li><a href="../what-practitioners-think-about-security-regulation.html">Regulation</a></li>
+                            <li><a href="../what-practitioners-think-about-security-conferences.html">Attending Conferences</a></li>
+                            <li><a href="../what-practitioners-think-about-human-risk.html">Human Risk</a></li>
+                            <li><a href="../what-practitioners-think-about-identity.html">Identity &amp; Passwords</a></li>
+                          </ul>
+                        </div>
+                        <div class="mega-col">
+                          <span class="mega-heading">Connect</span>
+                          <ul>
+                            <li><a href="mailto:admin@csoh.org">Contact</a></li>
+                            <li><a href="https://csoh.kit.com/39feb4f397" target="_blank" rel="noopener noreferrer">Mailing List</a></li>
+                            <li><a href="https://github.com/CloudSecurityOfficeHours/csoh.org" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                            <li><a href="../cloud-deployment.html">How We Deploy</a></li>
+                            <li><a href="../how-csoh-org-is-secured.html">How We Secure It</a></li>
+                            <li><a href="../whats-new.html">What's New</a></li>
+                            <li><a href="../rss.html">RSS Feed</a></li>
+                            <li><a href="../contribute.html">Contribute</a></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </li>
+                    <li class="nav-coffee-item"><a href="https://buymeacoffee.com/csoh" class="nav-coffee" target="_blank" rel="noopener noreferrer" title="Support CSOH on Buy Me a Coffee" aria-label="Support CSOH on Buy Me a Coffee"><span class="nav-coffee-icon" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.8 6.2h8.4v3.4a3.6 3.6 0 0 1-3.6 3.6H6.4a3.6 3.6 0 0 1-3.6-3.6z"/><path d="M11.2 7.3h1.3a1.75 1.75 0 0 1 0 3.5h-1.3"/><path d="M5.6 2.2v1.7M8.4 2.2v1.7"/></svg></span> <span class="nav-coffee-label">Support</span></a></li>
+                    <li class="nav-cta-item"><a href="https://csoh.kit.com/39feb4f397" class="nav-cta" target="_blank" rel="noopener noreferrer">Get the Zoom link →</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <ol>
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../breach-timeline.html">Breach Kill Chains</a></li>
+            <li><span aria-current="page">EleKtra-Leak 2023</span></li>
+        </ol>
+    </nav>
+
+    <section class="hero hero--compact">
+        <picture><source srcset="../banner.webp" type="image/webp"><img src="../banner.png" alt="Cloud Security Office Hours Banner" width="1200" height="400" class="hero-img" decoding="async" loading="eager"></picture>
+        <h1>EleKtra-Leak 2023</h1>
+        <p>Step-by-step <a class="glossary-link" href="../glossary.html#term-kill-chain">kill chain</a> mapped to <a class="glossary-link" href="../glossary.html#term-mitre-att-ck">MITRE ATT&amp;CK</a> Cloud, sourced from official post-mortems and primary technical analyses.</p>
+    </section>
+
+    <main class="kc-main kc-page" id="main-content">
+<div class="incident-panel active" role="article" id="elektra-leak">
+
+  <div class="inc-header">
+    <div class="inc-meta">
+      <span class="inc-year">Reported October 2023</span>
+      <span class="sev-badge sev-critical">Critical</span>
+      <span class="prov-tag prov-aws">AWS / GitHub</span>
+    </div>
+    <nav class="reading-level" aria-label="Reading level">
+      <span class="reading-level-label">Reading level</span>
+      <span class="reading-level-opts">
+        <a class="reading-level-opt" href="beginner/elektra-leak.html">Beginner</a>
+        <a class="reading-level-opt" href="elektra-leak.html" aria-current="page">Technical</a>
+      </span>
+      <span class="reading-level-hint">New to cloud security? The beginner version explains every term.</span>
+    </nav>
+    <h2 class="inc-title">EleKtra-Leak - Decoy AWS Key Found in Public GitHub History &rarr; AWS Account Mapped &rarr; Security Groups Created &rarr; Servers Started in 16 Regions &rarr; Miner Fetched From Google Drive &rarr; Monero Mining</h2>
+    <p class="inc-summary">On October 30, 2023 Unit 42, the research team at Palo Alto Networks, described an attacker who watches public GitHub repositories for AWS access keys and uses them to mine cryptocurrency. It named the campaign EleKtra-Leak. <strong>Every step on this page was seen in Unit 42's own decoy accounts, with keys it had leaked on purpose.</strong> The attacker found and used a key within five minutes of its exposure on GitHub. In the decoys it looked around the account, created security groups, started large <a class="glossary-link" href="../glossary.html#term-ec2">EC2</a> servers across 16 regions, and had them install a program that mines the cryptocurrency Monero.</p>
+    <p class="inc-summary"><strong>AWS's defense worked, and the researchers took it off to see more.</strong> GitHub spotted the leaked keys and told AWS. Within two minutes AWS had put a quarantine policy on the user, which refuses new servers. Unit 42 says the policy "would have successfully prevented this attack". It then replaced the policy with its own permissive one and let the attacker carry on. Steps 04 to 06 therefore show what this attacker does with a key that nobody has restricted. They do not show a way past AWS's block.</p>
+    <p class="inc-summary"><strong>One company's report is the whole first-hand record, and the steps are not one recorded run.</strong> Unit 42 built and destroyed decoy accounts over and over. It does not say which run each later step comes from, or when those runs took place. It says that it also found "other potential victims", perhaps targeted in a different way, but gives no name, number, sector or country for them, and no bill or loss. Palo Alto Networks sells cloud security products, and the report promotes them.</p>
+    <p class="inc-summary">Its one measure of the wider activity is a count. Watching the attacker's mining wallet from August 30 to October 6, 2023, Unit 42 saw 474 unique miners, which it calls "potentially actor-controlled Amazon EC2 instances". That is not a number of victims or accounts. A box after the steps explains what it can and cannot tell you.</p>
+    <div class="inc-stats">
+      <div class="inc-stat"><strong>Within five minutes</strong> of a key's exposure on GitHub, the attacker had found and used it. Unit 42 prints no time for the first server or miner</div>
+      <div class="inc-stat"><strong>Within two minutes</strong> of the leak, AWS had quarantined the user. Unit 42 later lifted that itself</div>
+      <div class="inc-stat"><strong>474</strong> unique miners on one wallet in just over five weeks, "potentially" EC2 servers. Not a count of victims</div>
+      <div class="inc-stat"><strong><a class="glossary-link" href="../glossary.html#term-threat-actor">Threat actor</a>:</strong> not identified. EleKtra-Leak is Unit 42's name for the campaign</div>
+    </div>
+    <a class="pm-link" href="https://unit42.paloaltonetworks.com/malicious-operations-of-exposed-iam-keys-cryptojacking/" target="_blank" rel="noopener">📄 Unit 42: the report on EleKtra-Leak ↗</a>
+    <a class="pm-link" href="https://unit42.paloaltonetworks.com/detecting-exposed-aws-iam-credentials/" target="_blank" rel="noopener">📄 Unit 42: how AWS's quarantine policy works, and how it has changed ↗</a>
+    <p class="u-mt-075" data-breach-deck><strong>Slides:</strong> download the PDF (<a href="https://docs.google.com/presentation/d/1ihNWcoCaS8Xwxj21T05L7e2YcvqmhnBLiWAJlcGpzC4/export/pdf" target="_blank" rel="noopener noreferrer">slides only</a> or <a href="/slides/breaches/elektra-leak-slides-with-notes.pdf" download>with speaker notes</a>) or <a href="https://docs.google.com/presentation/d/1ihNWcoCaS8Xwxj21T05L7e2YcvqmhnBLiWAJlcGpzC4/copy" target="_blank" rel="noopener noreferrer">make your own editable copy</a> (copying needs a Google account). The slides are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.</p>
+  </div>
+
+  <!-- attack-map -->
+  <!-- Copied from beginner/elektra-leak.html by tools/sync_attack_maps.py. Edit the map there and re-run it. -->
+  <section class="plain-section" aria-labelledby="plain-map">
+    <h2 class="plain-h" id="plain-map">The whole attack on one map</h2>
+    <p class="plain-lede">Follow the numbers. Everything inside the dashed box is a decoy that belongs to Unit 42, the researchers. The attacker starts outside it, on the left, and picks up a key that the researchers had left on GitHub as bait. Each arrow runs from whoever acts to what they act on. One thing is not drawn: AWS's block stood in the way of arrow 4, and the researchers took it off first.</p>
+    <figure class="plain-figure plain-figure--map">
+      <svg viewBox="0 0 560 572" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pl-map-title pl-map-desc" width="560" height="572" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        <title id="pl-map-title">Map of the EleKtra-Leak attack on decoy accounts</title>
+        <desc id="pl-map-desc">An attacker finds a key that researchers left on public GitHub as bait. The attacker uses it to look around the researchers' decoy accounts on AWS, sets traffic rules, and starts large servers in 16 regions after the researchers have taken off AWS's block. The servers fetch a mining program from Google Drive and mine through a pool that pays one wallet.</desc>
+        <defs>
+          <marker id="pl-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="pl-ah" d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect class="pl-zone" x="206" y="14" width="340" height="544" rx="14" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="7 5"/>
+        <text class="pl-t pl-t--soft" x="84" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="currentColor">The internet</text>
+        <text class="pl-t pl-t--zone" x="376" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1">Unit 42's decoy accounts</text>
+
+        <rect class="pl-n pl-n--key" x="12" y="74" width="144" height="64" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Public GitHub</text>
+        <text class="pl-t pl-t--soft" x="84" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">a key left as bait</text>
+
+        <rect class="pl-n pl-n--bad" x="12" y="206" width="144" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Attacker</text>
+        <text class="pl-t pl-t--soft" x="84" y="254" text-anchor="middle" font-size="12.5" fill="currentColor">not identified</text>
+
+        <rect class="pl-n" x="12" y="338" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Google Drive</text>
+        <text class="pl-t pl-t--soft" x="84" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">holds the miner</text>
+
+        <rect class="pl-n" x="12" y="470" width="144" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="84" y="500" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Mining pool</text>
+        <text class="pl-t pl-t--soft" x="84" y="520" text-anchor="middle" font-size="12.5" fill="currentColor">pays one wallet</text>
+
+        <rect class="pl-n" x="222" y="74" width="130" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="287" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Account info</text>
+        <text class="pl-t pl-t--soft" x="287" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">what is there</text>
+
+        <rect class="pl-n" x="400" y="74" width="130" height="64" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="465" y="102" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Traffic rules</text>
+        <text class="pl-t pl-t--soft" x="465" y="122" text-anchor="middle" font-size="12.5" fill="currentColor">for servers</text>
+
+        <rect class="pl-n" x="232" y="338" width="160" height="68" rx="10" fill="#f1f5f9" stroke="#5b6573" stroke-width="1.5"/>
+        <text class="pl-t" x="312" y="368" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Large servers</text>
+        <text class="pl-t pl-t--soft" x="312" y="388" text-anchor="middle" font-size="12.5" fill="currentColor">in 16 regions</text>
+
+        <g class="pl-arrow" fill="none" stroke="#dc2626" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 206 L84 143" marker-end="url(#pl-ah)"/>
+          <path d="M156 224 L181 224 L181 106 L217 106" marker-end="url(#pl-ah)"/>
+          <path d="M156 244 L465 244 L465 143" marker-end="url(#pl-ah)"/>
+          <path d="M120 270 L120 304 L312 304 L312 333" marker-end="url(#pl-ah)"/>
+          <path d="M232 372 L161 372" marker-end="url(#pl-ah)"/>
+          <path d="M312 406 L312 504 L161 504" marker-end="url(#pl-ah)"/>
+        </g>
+
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <circle class="pl-badge" cx="84" cy="174" r="11" fill="#dc2626"/><text class="pl-badge-n" x="84" y="178.5" fill="#fff">1</text>
+          <circle class="pl-badge" cx="181" cy="164" r="11" fill="#dc2626"/><text class="pl-badge-n" x="181" y="168.5" fill="#fff">2</text>
+          <circle class="pl-badge" cx="330" cy="244" r="11" fill="#dc2626"/><text class="pl-badge-n" x="330" y="248.5" fill="#fff">3</text>
+          <circle class="pl-badge" cx="250" cy="304" r="11" fill="#dc2626"/><text class="pl-badge-n" x="250" y="308.5" fill="#fff">4</text>
+          <circle class="pl-badge" cx="186" cy="372" r="11" fill="#dc2626"/><text class="pl-badge-n" x="186" y="376.5" fill="#fff">5</text>
+          <circle class="pl-badge" cx="250" cy="504" r="11" fill="#dc2626"/><text class="pl-badge-n" x="250" y="508.5" fill="#fff">6</text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol class="plain-legend">
+          <li>The attacker finds the key in the history of a public GitHub repository, where Unit 42 had left it as bait.</li>
+          <li>The key is tested. The attacker's program then asks AWS what is in the account.</li>
+          <li>The attacker creates rules for the traffic in and out of servers. What the rules say has not been published.</li>
+          <li>The attacker starts large servers in 16 regions. Unit 42 says AWS's block would have refused this, and the researchers had taken it off.</li>
+          <li>Each new server is told to fetch the mining program, called a miner, from Google Drive.</li>
+          <li>The servers are set to mine through a pool, where many computers share the work and the rewards. It pays one wallet, the address that receives the coins.</li>
+        </ol>
+      </figcaption>
+    </figure>
+  </section>
+  <!-- /attack-map -->
+  <!-- page-finder -->
+  <div class="page-finder" role="search">
+      <label for="page-finder-input" class="visually-hidden"><span class="no-glossary">Find on this page</span></label>
+      <div class="search-wrapper">
+          <input type="search" class="page-finder-input" id="page-finder-input" placeholder="Find on this page" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <p class="page-finder-status"><span class="page-finder-count" role="status"></span> <button type="button" class="page-finder-step page-finder-prev is-hidden" aria-label="Previous match" title="Previous match (Shift+Enter)"><span aria-hidden="true">&uarr;</span></button> <button type="button" class="page-finder-step page-finder-next is-hidden" aria-label="Next match" title="Next match (Enter)"><span aria-hidden="true">&darr;</span></button></p>
+  </div>
+  <!-- /page-finder -->
+  <div class="kill-chain">
+
+    <div class="phase-lbl ph-recon">🔍 <a class="glossary-link" href="../glossary.html#term-reconnaissance">Reconnaissance</a>: Public GitHub Searched for AWS Keys</div>
+    <div class="kc-step step-r">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker found a working AWS key in the history of a public GitHub repository, where Unit 42 had left it as bait</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1593/003/" target="_blank" rel="noopener">T1593.003 - Search Open Websites/Domains: Code Repositories</a>
+          <a class="mt mt-ca" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">T1552.001 - Unsecured Credentials: Credentials In Files</a>
+        </div>
+        <p class="step-desc">GitHub lets anyone list its public repositories, so an attacker can watch new ones appear. To set its bait, Unit 42 copied a randomly chosen public repository into a new one of its own, wrote a working AWS key into a file, committed it, and deleted the key again straight away. The current files looked clean. The key was still in the commit history, and that was enough.</p>
+        <p class="step-desc">The attacker found keys written in plain text. Keys that Unit 42 had first encoded in Base64 drew nobody, so it believes that the attacker's tools were not decoding Base64 at the time. That is inferred from which keys were taken. Unit 42 says that the attacker "appears to have used automated tools" to clone public repositories continually and scan them.</p>
+        <p class="step-desc">Unit 42 also believes that the attacker keeps a blocklist of AWS accounts that leak keys often, to stay clear of researchers. It says that its own earlier account ID was put on that list, and it does not explain how it knew. To get round this, it had <a class="glossary-link" href="../glossary.html#term-terraform">Terraform</a> build new, partly random decoy accounts for each round.</p>
+        <div class="step-code">
+          <span class="hl">Bait:</span> a plain-text <a class="glossary-link" href="../glossary.html#term-aws-access-key">AWS access key</a> in a past commit of a new public repository<br>
+          <span class="hl">Not picked up:</span> keys encoded in Base64<br>
+          <span class="hl">Why it worked:</span> a long-lived key works for whoever holds it, and deleting it in a later commit leaves it in the history<br>
+          <span class="hl">Not public:</span> the scanning tool, and the exact time of any leak<br>
+          <span class="hl">Stop:</span> check for secrets before a push reaches a public repository, and give programs temporary <a class="glossary-link" href="../glossary.html#term-credentials">credentials</a> so that there is no lasting key to leak<br>
+          <span class="hl">Detect:</span> Unit 42 suggests GitHub Enterprise's record of who cloned a repository. Strangers clone public repositories all the time, so by this page's reading that is a weak signal
+        </div>
+        <div class="step-tags"><span class="stag">GitHub</span><span class="stag">Commit History</span><span class="stag">Decoy Key</span><span class="stag">T1593.003</span><span class="stag">T1552.001</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-disco">🧭 Discovery: The Key Is Tried and the Account Mapped</div>
+    <div class="kc-step step-o">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">Someone tested the key, and six seconds later the attacker's script began listing regions, server types and networks</div>
+          <a class="mt mt-ta" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">T1078.004 - Valid Accounts: Cloud Accounts</a>
+          <a class="mt mt-di" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">T1580 - Cloud Infrastructure Discovery</a>
+        </div>
+        <p class="step-desc">Unit 42 prints one run from <a class="glossary-link" href="../glossary.html#term-cloudtrail">CloudTrail</a>, the AWS log of calls made in an account. It is dated August 29, 2023 and gives no time zone. AWS attached the quarantine policy at 13:30:22. From 13:34:06 to 13:34:09 there were five calls to <code>GetCallerIdentity</code>, which tells the holder of a key which account and user it belongs to. At 13:34:15 came <code>DescribeRegions</code>, which Unit 42 marks as the start of the attacker's reconnaissance. Calls for server types, networks and security groups followed within three seconds.</p>
+        <p class="step-desc">The two groups of calls came from different software. The first used <code>python-requests</code>, a library for the Python language. The second used the AWS tools for PowerShell on Windows. Unit 42 does not discuss the first group. It may have been the same attacker or another scanner, so this page says only that someone tested the key.</p>
+        <p class="step-desc">A second table, with no times, adds more questions from the same PowerShell client. One is <code>GetServiceQuota</code>, which reads the limits on what an account may run. Unit 42 also saw indications that the automation ran behind a <a class="glossary-link" href="../glossary.html#term-vpn">VPN</a>. It names no provider and no address.</p>
+        <p class="step-desc"><strong>"Within five minutes" means from exposure to first use.</strong> Unit 42 does not print the time of the leak, so nobody else can check the sum. Its conclusion goes further and says the attacker can launch a "full-scale mining operation" in that time, but it gives no time for any server launch. This page uses the narrower reading. Speed like this is not peculiar to one attacker. Comparitech, in a separate test with decoy AWS keys on GitHub, reported abuse within one minute.</p>
+        <p class="step-desc"><strong>Later, Unit 42 itself took the quarantine off.</strong> That was the researchers' act and not the attacker's. Unit 42 gives no date for it. A box below the steps explains what the quarantine blocked.</p>
+        <div class="step-code">
+          <span class="hl">Key test:</span> <code>GetCallerIdentity</code>, five times in about three seconds, from <code>python-requests/2.31.0</code><br>
+          <span class="hl">Mapping:</span> <code>DescribeRegions</code>, <code>DescribeInstanceTypes</code>, <code>DescribeVpcs</code>, <code>DescribeSecurityGroups</code><br>
+          <span class="hl">Also listed, without times:</span> <code>DescribeAccountAttributes</code>, <code>DescribeInstanceTypeOfferings</code>, <code>DescribeInstances</code>, <code>GetServiceQuota</code><br>
+          <span class="hl">Why it worked:</span> the key was valid, and the quarantine policy does not deny these calls, by this page's check of its list<br>
+          <span class="hl">Stop:</span> deactivate the key. The quarantine alone leaves it able to look around<br>
+          <span class="hl">Detect:</span> <code>GetCallerIdentity</code> from a client you do not use, then a burst of <code>Describe</code> calls. Today GitHub's own check of a leaked key, where it is turned on, makes the first call too, under a client name that says so. Client names in the log are easy to change, so treat them as a hint
+        </div>
+        <div class="step-tags"><span class="stag">GetCallerIdentity</span><span class="stag">DescribeRegions</span><span class="stag">PowerShell</span><span class="stag">T1078.004</span><span class="stag">T1580</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-recon">🧱 Preparation: New Security Groups</div>
+    <div class="kc-step step-y">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The attacker created new security groups before it started any server</div>
+        </div>
+        <p class="step-desc">A <a class="glossary-link" href="../glossary.html#term-security-group">security group</a> is a set of <a class="glossary-link" href="../glossary.html#term-firewall">firewall</a> rules that AWS applies to a server: which traffic may come in, and which may go out. Unit 42 says that the attacker created groups after its reconnaissance and before it launched any server. The log table shows <code>CreateSecurityGroup</code> from the same PowerShell client as step 02. It has no times, and Unit 42 does not say whether the quarantine was already off.</p>
+        <p class="step-desc">The rules inside the groups have not been published, so this page does not say that any port was opened. That is also why this step has no ATT&amp;CK tag. <a class="glossary-link" href="../glossary.html#term-mitre">MITRE</a>'s nearest entry, Cloud Firewall, is about changes that let traffic in or lift a limit, and nothing public shows that these groups did either.</p>
+        <div class="step-code">
+          <span class="hl">Call:</span> <code>CreateSecurityGroup</code><br>
+          <span class="hl">Order:</span> after the reconnaissance, before the first server<br>
+          <span class="hl">Why it worked:</span> the decoy user had been given wide permissions on purpose<br>
+          <span class="hl">Not public:</span> the rules, the names and the number of groups<br>
+          <span class="hl">Stop:</span> leave this permission out of any key that belongs to a program. The quarantine policy's list does not include this call, by this page's check<br>
+          <span class="hl">Detect:</span> <code>CreateSecurityGroup</code> from an identity that has never made one, above all in several regions within minutes
+        </div>
+        <div class="step-tags"><span class="stag">CreateSecurityGroup</span><span class="stag">Rules Not Public</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-de">🌍 Stealth and Defense Impairment: Servers Across 16 Regions</div>
+    <div class="kc-step step-p">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The script started large EC2 servers in every region it could reach, 16 of them in Unit 42's table</div>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1578/002/" target="_blank" rel="noopener">T1578.002 - Modify Cloud Compute Infrastructure: Create Cloud Instance</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1535/" target="_blank" rel="noopener">T1535 - Unused/Unsupported Cloud Regions</a>
+        </div>
+        <p class="step-desc">EC2 is the AWS service that rents out virtual servers, and <code>RunInstances</code> is the call that starts them. Unit 42 says that the attacker launched several "per region across any accessible AWS region". Repeating the same operations region by region made more than 400 calls in seven minutes, according to CloudTrail. The 16 regions in the table are all but one of the 17 that AWS lists today as switched on by default. The missing one is Stockholm. That comparison is this page's own.</p>
+        <p class="step-desc">The servers were big. Fifteen regions got the <code>c5a.24xlarge</code>, which has 96 virtual processors and 192 GiB of memory. Osaka got the <code>c6i.32xlarge</code>. Ohio also got three smaller sizes. The counts in the table add up to 49 by this page's sum. The column is headed only "count", so read that as launch records and not as 49 servers known to have run.</p>
+        <p class="step-desc">The servers started from private disk images that are not in the AWS Marketplace. The table lists 16 image IDs, and Unit 42 says some were Ubuntu 18. It does not say who owned them. It gives no launch times, running times or cost, and reports no new user, role or access key.</p>
+        <p class="step-desc">MITRE's T1535 covers servers started in regions that the owner does not use and may not watch, and gives cryptocurrency mining as its example. Unit 42 does not say which regions its decoys used, or why the attacker used so many, so this page does not call it an attempt to hide. More regions also mean more servers, since AWS sets its limits region by region.</p>
+        <div class="step-code">
+          <span class="hl">Call:</span> <code>RunInstances</code>, with a start-up script attached (step 05)<br>
+          <span class="hl">Size:</span> mostly <code>c5a.24xlarge</code><br>
+          <span class="hl">Pace:</span> more than 400 <a class="glossary-link" href="../glossary.html#term-api">API</a> calls in seven minutes, for the whole run across regions<br>
+          <span class="hl">Images:</span> private, 16 IDs<br>
+          <span class="hl">Why it worked:</span> the decoy's own policy let the key start servers, and the policy that refuses this call had been taken off by Unit 42<br>
+          <span class="hl">Stop:</span> the quarantine policy, if it is left on. Before any leak, no <code>ec2:RunInstances</code> for identities that do not launch servers, and a policy that denies regions you do not use<br>
+          <span class="hl">Detect:</span> <code>RunInstances</code> in a region where you have nothing, or for a size you never use
+        </div>
+        <div class="step-tags"><span class="stag">RunInstances</span><span class="stag">c5a.24xlarge</span><span class="stag">16 Regions</span><span class="stag">Private Images</span><span class="stag">T1578.002</span><span class="stag">T1535</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-persist">📥 Execution and <a class="glossary-link" href="../glossary.html#term-persistence">Persistence</a>: A Start-Up Script Installs the Miner</div>
+    <div class="kc-step step-b">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">A script attached to each launch fetched an encrypted miner from Google Drive and installed it as a service</div>
+          <a class="mt mt-co" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">T1105 - Ingress Tool Transfer</a>
+          <a class="mt mt-de" href="https://attack.mitre.org/techniques/T1140/" target="_blank" rel="noopener">T1140 - Deobfuscate/Decode Files or Information</a>
+          <a class="mt mt-pe" href="https://attack.mitre.org/techniques/T1543/002/" target="_blank" rel="noopener">T1543.002 - Create or Modify System Process: Systemd Service</a>
+        </div>
+        <p class="step-desc">Whoever launches an EC2 server can attach a script that it runs when it first starts, known as user data. The attacker put the whole installation there, so nobody had to sign in to a server. The script downloaded a file from Google Drive and would retry for as long as it took. It decrypted the file with <code>openssl</code>, unpacked it and deleted the archive. It then wrote the wallet and pool addresses into a settings file and raised the memory setting called huge pages. The last lines in Unit 42's picture set up a service named <code>appworker</code>, so that the miner comes back after a reboot.</p>
+        <p class="step-desc"><strong>The launch is in CloudTrail, and the script is not.</strong> Unit 42 says that user data is not logged there, so it recovered the script from the servers' disks. In the copy it prints, the Google Drive file ID and the password look like stand-ins for the real ones.</p>
+        <p class="step-desc">Unit 42 adds that a Google Drive link of this kind cannot be traced to a Google account. It calls the program inside a known mining tool, and elsewhere customized mining software. No statement from Google about the file was found for this page.</p>
+        <div class="step-code">
+          <span class="hl">Runs from:</span> EC2 user data, a bash script<br>
+          <span class="hl">Fetch and decrypt:</span> <code>wget</code> with <code>--tries=inf</code>, piped to <code>openssl enc -d -aes-256-cbc</code><br>
+          <span class="hl">Saved as:</span> <code>data.npy</code>, then unpacked with <code>tar</code> and removed<br>
+          <span class="hl">Stays after a reboot:</span> <code>systemctl enable appworker.service</code><br>
+          <span class="hl">Why it worked:</span> user data runs by itself, and the attacker chose both the image and the script<br>
+          <span class="hl">Stop:</span> refuse the launch in step 04. Protection built into your own standard image never runs on a server started from somebody else's<br>
+          <span class="hl">Detect:</span> a server that no deployment of yours created, and on its disk a service called <code>appworker</code>
+        </div>
+        <div class="step-tags"><span class="stag">User Data</span><span class="stag">Google Drive</span><span class="stag">openssl</span><span class="stag">appworker</span><span class="stag">T1105</span><span class="stag">T1140</span><span class="stag">T1543.002</span></div>
+      </div>
+    </div>
+
+    <div class="phase-lbl ph-impact">💥 Impact: Monero Mining for One Wallet</div>
+    <div class="kc-step step-g">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <div class="step-hdr">
+          <div class="step-title">The servers were set to mine Monero through a public pool, for a single wallet</div>
+          <a class="mt mt-ef" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">T1496.001 - Resource Hijacking: Compute Hijacking</a>
+        </div>
+        <p class="step-desc">Mining turns processor time into cryptocurrency. Using somebody else's computers for it is called <a class="glossary-link" href="../glossary.html#term-cryptojacking">cryptojacking</a>: the account owner gets the bill and the attacker keeps the coins. The script pointed each server at SupportXMR, a public mining pool, where many machines work together and share the rewards. The wallet that gets paid was written into the script.</p>
+        <p class="step-desc">What the attacker earned is unknown. Monero is built to hide payments, and Unit 42 says "we cannot track the wallet" to get exact figures. It reports no cost for its own decoys either. It reports no theft of data and no extortion.</p>
+        <div class="step-code">
+          <span class="hl">Pool:</span> <code>pool.supportxmr[.]com</code>, port 443, the port that normal encrypted web traffic uses<br>
+          <span class="hl">Paid to:</span> one Monero wallet. Unit 42 publishes the address in its list of indicators<br>
+          <span class="hl">Earnings and cost:</span> not public<br>
+          <span class="hl">Why it worked:</span> the decoy accounts were built to let it happen<br>
+          <span class="hl">Stop:</span> let servers reach only the outside addresses they need. That helps where the network belongs to you, and less where an attacker can build a new one<br>
+          <span class="hl">Detect:</span> <a class="glossary-link" href="../glossary.html#term-guardduty">GuardDuty</a>'s <code>CryptoCurrency:EC2/BitcoinTool.B</code> finding, or a jump in EC2 cost in a region you do not use
+        </div>
+        <div class="step-tags"><span class="stag">Monero</span><span class="stag">SupportXMR</span><span class="stag">Earnings Unknown</span><span class="stag">T1496.001</span></div>
+      </div>
+    </div>
+
+    <div class="def-box">
+      <h3>🔬 Note: The Researchers Took AWS's Quarantine Off Before Step 04</h3>
+      <p class="step-desc"><strong>This is Unit 42's act, not the attacker's.</strong> GitHub's <a class="glossary-link" href="../glossary.html#term-secret-scanning">secret scanning</a> had found the leaked keys and notified AWS, and AWS had attached its quarantine policy to the decoy user. In the run in step 02 the policy was in place 3 minutes and 44 seconds before the first call with the key. At first Unit 42 left it on and watched. Later it swapped the policy for the decoy's "original overly-permissive" one, using a monitoring tool of its own. It gives no date for the change.</p>
+      <p class="step-desc">The version that fits these dates is <code>AWSCompromisedKeyQuarantineV2</code>. Unit 42's advice section uses that name, while the rest of its report leaves the number out. By Unit 42's later history of the policy, V2 in August 2023 denied <code>RunInstances</code>, <code>StartInstances</code> and <code>RequestSpotInstances</code>, many changes to users and roles, and some actions in other services. <code>RunInstances</code> is the call that step 04 depends on.</p>
+      <p class="step-desc">The policy denies a list of actions and leaves the key switched on. Anything that is not on the list still works if the user's own permissions allow it. That is why step 02 could happen with the quarantine in place.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔢 Note: What 474 Miners Can and Cannot Tell You</h3>
+      <p class="step-desc">The pool shows how many machines are mining to a wallet. Unit 42 read those figures for the attacker's wallet from August 30 to October 6, 2023 and counted 474 unique miners. To turn miners into EC2 servers it had to "speculate that the wallet address was used uniquely for AWS mining operations". If that holds, each miner is one server.</p>
+      <p class="step-desc">One account can run many servers, so 474 says little about how many accounts were involved. Unit 42's conclusion speaks of a changing number of "compromised victim accounts" and gives no figure. It does not say whether any of the 474 were its own decoys. Its chart shows between 4 and 27 miners on any one day. It counted miners at a pool, and does not report watching 474 servers start.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔑 Note: Does It Find Keys That AWS Misses?</h3>
+      <p class="step-desc">Unit 42 says that the attacker "might be able to find exposed AWS keys that aren't automatically detected by AWS", and then that by its evidence "they likely did". Its reasoning is that miners kept appearing on the wallet, although the quarantine would have stopped an attack like this one. Perhaps, it says, those keys were exposed in another way or on another platform. It says that it found other potential victims, and shows no such key and describes none of those victims.</p>
+      <p class="step-desc">The report was amended on November 6, 2023, a week after it came out. The summary now says near the top that AWS's protection had been removed by hand. The first version explained this only further down, so coverage written from its summary can read as if the attacker had beaten the quarantine.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🕰️ Note: When It Began, and a Possible Link to 2021</h3>
+      <p class="step-desc">Unit 42 gives the start in three ways: at least two years before the report, since at least 2020, and since at least December 2020. This page uses the last, as Unit 42's assessment. It bases that month on "associated indicators" and does not say which of them points to December.</p>
+      <p class="step-desc">Unit 42 also believes that the campaign is related to one that Intezer described on January 13, 2021, which got in through Docker, the container software, left open to the internet. The link is the mining file: both reports list the same one, by its hash. That may not prove much. If the file is a stock build of a public miner, anyone could have used it. Unit 42's wallet is not among the ones Intezer lists, and the two campaigns got in by different routes.</p>
+      <p class="step-desc">No later report of this campaign, its wallet or its mining file turned up in the searches for this page, which were made on January 1, 2027. That does not show that it stopped.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>📅 Note: What AWS and GitHub Do Today (Read on January 1, 2027)</h3>
+      <p class="step-desc"><strong>AWS has newer versions of the quarantine policy.</strong> V3 dates from August 21, 2024 and V4 from November 6, 2026. All of them deny <code>RunInstances</code>, and all are still lists of denied actions that leave the key switched on. The AWS pages read here do not say which version it attaches now. Unit 42 got V3 when it tested a leaked key on December 19, 2025, within 10 seconds of the leak. In August 2023 the policy did not yet stop a key from reading files in <a class="glossary-link" href="../glossary.html#term-s3">S3</a> storage. That was added on October 2, 2024.</p>
+      <p class="step-desc"><strong>GitHub now tries to stop the leak itself.</strong> Secret scanning runs free on public repositories and tells AWS about its keys. Push protection, which blocks a push that contains a known kind of secret, is on by default for people pushing to public repositories. In August 2023 it was there only for those who opted in. GitHub announced the change in February 2024. The person pushing can still choose to go ahead, as Unit 42 did in its 2025 test.</p>
+      <p class="step-desc">No source read for this page says that any of these changes was a response to EleKtra-Leak.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🔗 Note: How This Differs From Related Chains</h3>
+      <p class="step-desc">In the <a href="env-file-extortion-aws.html">exposed .env files</a> campaign the keys came from files that web servers gave out. Real organizations were hit, and the attacker made itself an administrator and held data to ransom. Here the key came from a <a class="glossary-link" href="../glossary.html#term-code-repository">code repository</a>, the account was a decoy, and the aim was computing power.</p>
+      <p class="step-desc"><a href="llmjacking.html">LLMjacking</a> is similar in effect: a cloud key turned into somebody else's bill, there through <a class="glossary-link" href="../glossary.html#term-ai">AI</a> models and here through servers. <a href="scarleteel.html">SCARLETEEL</a> also ran a Monero miner in AWS, but it got in through a container, and the miner was one part of an intrusion that also took code and data.</p>
+    </div>
+
+    <div class="def-box">
+      <h3>🛡 How to Defend Against This Chain</h3>
+      <div class="def-items">
+        <div class="def-item"><strong>Give programs temporary credentials, so there is no lasting key to commit.</strong> AWS tells customers to have workloads use <a class="glossary-link" href="../glossary.html#term-iam">IAM</a> roles with temporary credentials, and Unit 42 recommends short-lived ones too. That removes what step 01 was looking for. A temporary credential pasted into a repository still works until it expires, so it shortens the danger and does not end it.</div>
+        <div class="def-item"><strong>Check for secrets before the push, and treat the commit history as public.</strong> Deleting the key in the next commit did not help in step 01. Today GitHub's push protection for users is on by default for public repositories, and protection for a whole repository is a separate setting, so check that it is on. It can be bypassed, and it does nothing for keys that leak through a log, a chat or another site.</div>
+        <div class="def-item"><strong>Leave AWS's quarantine policy on, and treat its arrival as an alarm.</strong> Unit 42 and AWS both say not to remove it. Left alone, it would have refused the launches in step 04. CloudTrail records it as <code>AttachUserPolicy</code> with the policy's name in the request, so send an alert on that to someone who can act. It did not stop the looking around in step 02, and it arrives only if AWS learns of the leak.</div>
+        <div class="def-item"><strong>If a key is exposed, deactivate it, end its sessions, and search every region.</strong> AWS and Unit 42 both say to replace an exposed key. AWS suggests disabling before deleting, because a disabled key can be switched back on if something breaks. Temporary sessions made with the key outlive it and have to be cut off separately. Then look for servers in every region, including those you never use, as AWS and Comparitech both advise: step 04 reached 16. The site's <a href="../howto/leaked-aws-key.html">leaked AWS key guide</a> has the commands.</div>
+        <div class="def-item"><strong>Deny server launches where nobody needs them.</strong> Once the quarantine was off, Unit 42 reports nothing else in the decoys that refused the launches in step 04. Under <a class="glossary-link" href="../glossary.html#term-least-privilege">least privilege</a>, an identity that only reads a storage <a class="glossary-link" href="../glossary.html#term-bucket">bucket</a> has no use for <code>ec2:RunInstances</code>. AWS does not let you switch off its default regions, so close the ones you do not use with a policy on <code>aws:RequestedRegion</code>. A <a class="glossary-link" href="../glossary.html#term-scp">service control policy</a> can apply that to every account in an organization except the management account. Neither helps with a key that has to launch servers in a region you use.</div>
+        <div class="def-item"><strong>Alert on the pattern in the first seconds: a key test, then a burst of questions.</strong> In step 02 the whole printed sequence took 12 seconds, and it came before any server. Look for <code>GetCallerIdentity</code> from an unfamiliar client, followed by <code>Describe</code> calls across regions. The run across regions took seven minutes, so an alert that waits for a person to read it may come too late to prevent the launches. This page's own suggestion is to have the alert deactivate the key, where your systems can tolerate that.</div>
+        <div class="def-item"><strong>Turn on GuardDuty in every region as a backstop.</strong> AWS recommends all supported regions, and this attacker used almost every default one. The mining finding in step 06 fires when a server contacts an address tied to cryptocurrency. By then the servers are running and costing money. AWS does not say whether its list includes this pool.</div>
+      </div>
+    </div>
+
+    <div class="src-box">
+      <h4>Primary Sources</h4>
+      <div class="src-links">
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/malicious-operations-of-exposed-iam-keys-cryptojacking/" target="_blank" rel="noopener">Unit 42: CloudKeys in the Air: Tracking Malicious Operations of Exposed IAM Keys (October 30, 2023, amended November 6, 2023; the tables and the script are images)</a>
+        <a class="src-link" href="https://web.archive.org/web/20231031/https://unit42.paloaltonetworks.com/malicious-operations-of-exposed-iam-keys-cryptojacking/" target="_blank" rel="noopener">Unit 42: the same report as archived on October 31, 2023, before the summary was amended</a>
+        <a class="src-link" href="https://unit42.paloaltonetworks.com/detecting-exposed-aws-iam-credentials/" target="_blank" rel="noopener">Unit 42: From Exposure to Lockdown: How AWS Neutralizes Compromised IAM Credentials through Managed Policies (September 21, 2026; the policy's history and a 2025 test)</a>
+        <a class="src-link" href="https://intezer.com/blog/research/a-rare-look-inside-a-cryptojacking-campaign-and-its-profit/" target="_blank" rel="noopener">Intezer: A Rare Look Inside a Cryptojacking Campaign and its Profit (January 13, 2021; a campaign Unit 42 believes is related)</a>
+        <a class="src-link" href="https://www.theregister.com/security/2023/10/30/cryptojackers-steal-aws-credentials-from-github-in-5-minutes/522761" target="_blank" rel="noopener">Press: The Register: Cryptojackers steal AWS credentials from GitHub in 5 minutes (October 30, 2023)</a>
+        <a class="src-link" href="https://www.comparitech.com/blog/information-security/github-honeypot/" target="_blank" rel="noopener">Comparitech: It takes hackers 1 minute to find and abuse credentials exposed on GitHub (updated July 10, 2022; a separate test)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV2.html" target="_blank" rel="noopener">AWS: AWSCompromisedKeyQuarantineV2, the policy as it reads today</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV3.html" target="_blank" rel="noopener">AWS: AWSCompromisedKeyQuarantineV3</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV4.html" target="_blank" rel="noopener">AWS: AWSCompromisedKeyQuarantineV4</a>
+        <a class="src-link" href="https://repost.aws/knowledge-center/potential-account-compromise" target="_blank" rel="noopener">AWS re:Post: What can I do if I notice unauthorized activity in my AWS account?</a>
+        <a class="src-link" href="https://aws.amazon.com/blogs/security/what-to-do-if-you-inadvertently-expose-an-aws-access-key/" target="_blank" rel="noopener">AWS Security Blog: What to Do If You Inadvertently Expose an AWS Access Key (May 1, 2014)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access_disable-perms.html" target="_blank" rel="noopener">AWS: Disabling permissions for temporary security credentials</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html" target="_blank" rel="noopener">AWS: Security best practices in IAM</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html" target="_blank" rel="noopener">AWS: GetCallerIdentity, API reference</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_examples_aws_deny-requested-region.html" target="_blank" rel="noopener">AWS: an example policy that denies access by Region</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html" target="_blank" rel="noopener">AWS: Service control policies</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html" target="_blank" rel="noopener">AWS: Enable or disable AWS Regions in your account (the default Regions)</a>
+        <a class="src-link" href="https://aws.amazon.com/ec2/instance-types/c5/" target="_blank" rel="noopener">AWS: Amazon EC2 C5 instances (c5a.24xlarge sizes)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-on-demand-instances.html" target="_blank" rel="noopener">AWS: On-Demand Instances (limits are set per Region)</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-ec2.html" target="_blank" rel="noopener">AWS: GuardDuty EC2 finding types</a>
+        <a class="src-link" href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_regions.html" target="_blank" rel="noopener">AWS: GuardDuty Regions and endpoints</a>
+        <a class="src-link" href="https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning" target="_blank" rel="noopener">GitHub: About secret scanning</a>
+        <a class="src-link" href="https://docs.github.com/en/code-security/how-tos/secure-your-secrets/prevent-future-leaks/push-protection-for-users" target="_blank" rel="noopener">GitHub: Push protection for users</a>
+        <a class="src-link" href="https://docs.github.com/en/code-security/concepts/secret-security/push-protection" target="_blank" rel="noopener">GitHub: About push protection</a>
+        <a class="src-link" href="https://github.blog/news-insights/product-news/keeping-secrets-out-of-public-repositories/" target="_blank" rel="noopener">GitHub: push protection on by default for public repositories (February 29, 2024)</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1593/003/" target="_blank" rel="noopener">MITRE T1593.003</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1552/001/" target="_blank" rel="noopener">MITRE T1552.001</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1078/004/" target="_blank" rel="noopener">MITRE T1078.004</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1580/" target="_blank" rel="noopener">MITRE T1580</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1578/002/" target="_blank" rel="noopener">MITRE T1578.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1535/" target="_blank" rel="noopener">MITRE T1535</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1105/" target="_blank" rel="noopener">MITRE T1105</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1140/" target="_blank" rel="noopener">MITRE T1140</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1543/002/" target="_blank" rel="noopener">MITRE T1543.002</a>
+        <a class="src-link" href="https://attack.mitre.org/techniques/T1496/001/" target="_blank" rel="noopener">MITRE T1496.001</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="src-box defense-topics-box">
+  <h4>Related defense topics</h4>
+  <div class="src-links">
+    <a class="src-link" href="../aws-security.html">AWS security</a>
+    <a class="src-link" href="../iam.html">IAM &amp; cloud identity</a>
+    <a class="src-link" href="../non-human-identity.html">Non-human identity</a>
+    <a class="src-link" href="../version-control.html">Git &amp; version control</a>
+    <a class="src-link" href="../detection-engineering.html">Detection engineering</a>
+    <a class="src-link" href="../incident-response.html">Incident response</a>
+  </div>
+</div>
+
+        <nav class="incident-pager" aria-label="Other breach kill chains">
+            <a class="pager-link pager-prev" href="storm-1283-oauth-mining.html">← Previous breach</a>
+            <a class="pager-link pager-index" href="../breach-timeline.html">All breaches</a>
+            <a class="pager-link pager-next" href="citrix-bleed-boeing.html">Next breach →</a>
+        </nav>
+    </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-section footer-about">
+        <h3>CSOH</h3>
+        <p>A free community for cloud security professionals. Weekly Zoom sessions and curated resources.</p>
+      </div>
+      <div class="footer-section footer-support">
+        <h3>Support CSOH</h3>
+        <p>Free since 2023, and staying that way. If it has helped you, a coffee covers the hosting.</p>
+        <a href="https://buymeacoffee.com/csoh" class="footer-coffee" target="_blank" rel="noopener noreferrer"><span class="footer-coffee-icon" aria-hidden="true">&#9749;</span> Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2023-2027 Cloud Security Office Hours</p>
+      <ul class="footer-legal">
+        <li><a href="../about.html">About</a></li>
+        <li><a href="../privacy.html">Privacy</a></li>
+        <li><a href="../code-of-conduct.html">Code of Conduct</a></li>
+        <li><a href="../security-policy.html">Security</a></li>
+        <li><a href="../accessibility.html">Accessibility</a></li>
+        <li><a href="../how-we-research.html#report">Report an error</a></li>
+      </ul>
+    </div>
+  </footer>
+
+    <script src="/main.js?v=20e2fd17" integrity="sha384-qdA4Q0ELVSKWb1XrDfiJ8Kn75k5hqjHtsZ2Qn0bqQ1MgKVC3vUTxOeaOzHWhdKrS"
+        defer></script>
+    <script src="/page-finder.js" defer></script>
+  <script data-goatcounter="https://csoh.goatcounter.com/count" src="/vendor/goatcounter-count.js?v=3f953505" defer integrity="sha384-giWJd09NcqQxGPr7QOj2SnrbkGi0q9fwpqxIMnr4O6m1Q/1cWUGd1fl0nSm5Gr0d"></script>
+</body>
+
+</html>
